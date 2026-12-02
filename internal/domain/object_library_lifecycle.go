@@ -79,6 +79,18 @@ type ObjectLibraryMetadata struct {
 	Archived  bool   `json:"archived,omitempty"`
 }
 
+type ObjectLibraryReferences struct {
+	Policies []ObjectLibraryPolicyReference
+	Devices  []RoleBindingSubject
+}
+
+type ObjectLibraryPolicyReference struct {
+	ResourceID        string
+	Name              string
+	DraftRevision     uint64
+	PublishedRevision uint64
+}
+
 func (m ObjectLibraryMetadata) Valid() bool {
 	return (ObjectLibraryScope{TenantID: m.TenantID, LibraryID: m.LibraryID}).Valid() && inventoryID(m.Name)
 }

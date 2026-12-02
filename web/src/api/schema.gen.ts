@@ -975,6 +975,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/object-library/references": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ObjectLibraryLifecycleService_GetObjectLibraryReferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/object-library/sources": {
         parameters: {
             query?: never;
@@ -2277,6 +2293,12 @@ export interface components {
             ruleSources?: components["schemas"]["switchyard.v1.ObjectLibraryRuleSource"][];
             serviceGroups?: components["schemas"]["switchyard.v1.ObjectLibraryServiceGroup"][];
         };
+        "switchyard.v1.ObjectLibraryDeviceReference": {
+            nodeId?: string;
+            ingressPointId?: string;
+            subjectId?: string;
+            name?: string;
+        };
         "switchyard.v1.ObjectLibraryGroupChange": {
             groupId?: string;
             /**
@@ -2295,6 +2317,19 @@ export interface components {
             name?: string;
             metadataRevision?: string;
             archived?: boolean;
+        };
+        "switchyard.v1.ObjectLibraryPolicyReference": {
+            resourceId?: string;
+            name?: string;
+            draftRevision?: string;
+            publishedRevision?: string;
+        };
+        "switchyard.v1.ObjectLibraryReferences": {
+            tenantId?: string;
+            libraryId?: string;
+            policies?: components["schemas"]["switchyard.v1.ObjectLibraryPolicyReference"][];
+            devices?: components["schemas"]["switchyard.v1.ObjectLibraryDeviceReference"][];
+            hasHiddenReferences?: boolean;
         };
         "switchyard.v1.ObjectLibraryRuleSource": {
             sourceId: string;
@@ -4504,6 +4539,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["switchyard.v1.ObjectLibraryMetadata"];
+                };
+            };
+        };
+    };
+    ObjectLibraryLifecycleService_GetObjectLibraryReferences: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                libraryId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.ObjectLibraryReferences"];
                 };
             };
         };

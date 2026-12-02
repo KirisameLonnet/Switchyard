@@ -191,12 +191,14 @@ func (c *ObjectLibraryServiceHTTPClientImpl) SubmitObjectLibrary(ctx context.Con
 const OperationObjectLibraryLifecycleServiceArchiveObjectLibrary = "/switchyard.v1.ObjectLibraryLifecycleService/ArchiveObjectLibrary"
 const OperationObjectLibraryLifecycleServiceCreateObjectLibrary = "/switchyard.v1.ObjectLibraryLifecycleService/CreateObjectLibrary"
 const OperationObjectLibraryLifecycleServiceGetObjectLibraryMetadata = "/switchyard.v1.ObjectLibraryLifecycleService/GetObjectLibraryMetadata"
+const OperationObjectLibraryLifecycleServiceGetObjectLibraryReferences = "/switchyard.v1.ObjectLibraryLifecycleService/GetObjectLibraryReferences"
 const OperationObjectLibraryLifecycleServiceRenameObjectLibrary = "/switchyard.v1.ObjectLibraryLifecycleService/RenameObjectLibrary"
 
 type ObjectLibraryLifecycleServiceHTTPServer interface {
 	ArchiveObjectLibrary(context.Context, *ArchiveObjectLibraryRequest) (*ObjectLibraryMetadata, error)
 	CreateObjectLibrary(context.Context, *CreateObjectLibraryRequest) (*ObjectLibraryMetadata, error)
 	GetObjectLibraryMetadata(context.Context, *GetObjectLibraryMetadataRequest) (*ObjectLibraryMetadata, error)
+	GetObjectLibraryReferences(context.Context, *GetObjectLibraryReferencesRequest) (*ObjectLibraryReferences, error)
 	RenameObjectLibrary(context.Context, *RenameObjectLibraryRequest) (*ObjectLibraryMetadata, error)
 }
 
@@ -204,6 +206,7 @@ func RegisterObjectLibraryLifecycleServiceHTTPServer(s *http.Server, srv ObjectL
 	r := s.Route("/")
 	r.POST("/v1/object-libraries", _ObjectLibraryLifecycleService_CreateObjectLibrary0_HTTP_Handler(srv))
 	r.GET("/v1/object-library/metadata", _ObjectLibraryLifecycleService_GetObjectLibraryMetadata0_HTTP_Handler(srv))
+	r.GET("/v1/object-library/references", _ObjectLibraryLifecycleService_GetObjectLibraryReferences0_HTTP_Handler(srv))
 	r.POST("/v1/object-library:rename", _ObjectLibraryLifecycleService_RenameObjectLibrary0_HTTP_Handler(srv))
 	r.POST("/v1/object-library:archive", _ObjectLibraryLifecycleService_ArchiveObjectLibrary0_HTTP_Handler(srv))
 }
@@ -245,6 +248,25 @@ func _ObjectLibraryLifecycleService_GetObjectLibraryMetadata0_HTTP_Handler(srv O
 			return err
 		}
 		reply := out.(*ObjectLibraryMetadata)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _ObjectLibraryLifecycleService_GetObjectLibraryReferences0_HTTP_Handler(srv ObjectLibraryLifecycleServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in GetObjectLibraryReferencesRequest
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationObjectLibraryLifecycleServiceGetObjectLibraryReferences)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.GetObjectLibraryReferences(ctx, req.(*GetObjectLibraryReferencesRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*ObjectLibraryReferences)
 		return ctx.Result(200, reply)
 	}
 }
@@ -297,6 +319,7 @@ type ObjectLibraryLifecycleServiceHTTPClient interface {
 	ArchiveObjectLibrary(ctx context.Context, req *ArchiveObjectLibraryRequest, opts ...http.CallOption) (rsp *ObjectLibraryMetadata, err error)
 	CreateObjectLibrary(ctx context.Context, req *CreateObjectLibraryRequest, opts ...http.CallOption) (rsp *ObjectLibraryMetadata, err error)
 	GetObjectLibraryMetadata(ctx context.Context, req *GetObjectLibraryMetadataRequest, opts ...http.CallOption) (rsp *ObjectLibraryMetadata, err error)
+	GetObjectLibraryReferences(ctx context.Context, req *GetObjectLibraryReferencesRequest, opts ...http.CallOption) (rsp *ObjectLibraryReferences, err error)
 	RenameObjectLibrary(ctx context.Context, req *RenameObjectLibraryRequest, opts ...http.CallOption) (rsp *ObjectLibraryMetadata, err error)
 }
 
@@ -339,6 +362,19 @@ func (c *ObjectLibraryLifecycleServiceHTTPClientImpl) GetObjectLibraryMetadata(c
 	pattern := "/v1/object-library/metadata"
 	path := binding.EncodeURL(pattern, in, true)
 	opts = append(opts, http.Operation(OperationObjectLibraryLifecycleServiceGetObjectLibraryMetadata))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "GET", path, nil, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *ObjectLibraryLifecycleServiceHTTPClientImpl) GetObjectLibraryReferences(ctx context.Context, in *GetObjectLibraryReferencesRequest, opts ...http.CallOption) (*ObjectLibraryReferences, error) {
+	var out ObjectLibraryReferences
+	pattern := "/v1/object-library/references"
+	path := binding.EncodeURL(pattern, in, true)
+	opts = append(opts, http.Operation(OperationObjectLibraryLifecycleServiceGetObjectLibraryReferences))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "GET", path, nil, &out, opts...)
 	if err != nil {

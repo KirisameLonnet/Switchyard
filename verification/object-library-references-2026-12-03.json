@@ -1,0 +1,28 @@
+{
+  "date": "2026-12-03",
+  "sourceBase": "8376994",
+  "scope": "常驻 GNS3 的 8445 控制台，真实 Chromium、Kratos、PostgreSQL 和 etcd，复用原 22 台虚拟机。",
+  "libraryId": "library-4418b82ec2355f88704ebf6eee29472ffb489b78dbba231ecedb97c685a97f5b",
+  "policyResourceId": "policy-package-a8c7eff3a0d9c44e30d4fa1c2ebb80e962595c6c0b9459c4f355d1cb0f928da3",
+  "browser": {
+    "draftReferenceListed": true,
+    "openedPolicyFromBlockedArchive": true,
+    "referencedArchiveHTTPStatus": 409,
+    "hiddenPolicyResponseContainsNoReferenceRows": true,
+    "readOnlyReferenceViewAvailable": true,
+    "temporaryGrantsRestored": true,
+    "archivedDraftNoLongerBlocksLibraryArchive": true,
+    "fixtureLibraryAndPolicyArchived": true
+  },
+  "screenshots": [
+    {
+      "path": "web/design-review/implementation/object-library-reference-blocked-real-api.png",
+      "sha256": "bf935bf20372e1651b5858096f146528fe82f7af1e13e92c62755caebbf2ce6e"
+    },
+    {
+      "path": "web/design-review/implementation/object-library-reference-hidden-real-api.png",
+      "sha256": "9dfa4053812231c9539403d10b470088f6cd4accdd237c6010b1188206e0db58"
+    }
+  ],
+  "limitations": "使用同一身份临时移除验收策略的读取授权和验收对象库的写入授权，完成后恢复。该浏览器用例验证草稿引用与权限过滤，未为实机应用测试策略。"
+}

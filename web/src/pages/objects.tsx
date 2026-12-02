@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Dropdown, Input, Select, Space, Table, Tabs, Typography } from 'antd';
+import { Button, Drawer, Dropdown, Input, Select, Space, Table, Tabs, Typography } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
 import { readConsoleDirectory, type ConsoleDirectory, type ConsoleResource } from '../api/console-directory';
 import { ControlError, controlMessage, logout } from '../api/control';
@@ -9,12 +9,14 @@ import { ObjectWorkbench } from '../components/object-workbench';
 import { DNSRuleSources } from '../components/dns-rule-sources';
 import { DomainGroups } from '../components/domain-groups';
 import { ObjectLibraryName } from '../components/object-library-name';
+import { ObjectLibraryReferenceList } from '../components/object-library-references';
 
 export default function ObjectsPage() {
   const [directory, setDirectory] = useState<ConsoleDirectory>({ tenantId: '', tenants: [], resources: [], loading: true, complete: false });
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<ConsoleResource>();
-  const [naming, setNaming] = useState<{ libraryId?: string; archive?: { policies: boolean; subjects: boolean } }>();
+  const [naming, setNaming] = useState<{ libraryId?: string; archive?: boolean }>();
+  const [referenced, setReferenced] = useState<ConsoleResource>();
   const [tab, setTab] = useState('libraries');
   const [sourceLibraryId, setSourceLibraryId] = useState<string>();
   const [locked, setLocked] = useState(false);
@@ -36,6 +38,7 @@ export default function ObjectsPage() {
   function accessLost(error: unknown) {
     setSelected(undefined); setLocked(false); setProblem(error);
     setNaming(undefined);
+    setReferenced(undefined);
     setDirectory(old => ({ ...old, resources: [] }));
     if (error instanceof ControlError && error.status === 401) location.replace('/login');
   }
@@ -68,15 +71,16 @@ export default function ObjectsPage() {
               {tab === 'services' ? row.operations.includes('commit-intent') ? '编辑服务组' : '查看服务组'
                 : row.operations.includes('commit-intent') ? row.revision === '0' ? '配置对象库' : '编辑对象库' : '查看对象库'}
             </Button>
-            {available(row) && row.operations.includes('commit-intent') && <Dropdown trigger={['click']} menu={{
-              items: [{ key: 'rename', label: '重命名' }, ...(tab === 'libraries' && /^library-[0-9a-f]{64}$/.test(row.libraryId || '') ? [{ key: 'archive', label: '归档' }] : [])],
+            {available(row) && (row.operations.includes('commit-intent') || tab === 'libraries') && <Dropdown trigger={['click']} menu={{
+              items: [
+                ...(tab === 'libraries' ? [{ key: 'references', label: '查看引用' }] : []),
+                ...(row.operations.includes('commit-intent') ? [{ key: 'rename', label: '重命名' }] : []),
+                ...(tab === 'libraries' && row.operations.includes('commit-intent') && /^library-[0-9a-f]{64}$/.test(row.libraryId || '') ? [{ key: 'archive', label: '归档' }] : []),
+              ],
               onClick: ({ key, domEvent }) => {
                 domEvent.stopPropagation();
-                const archive = key === 'archive' ? {
-                  policies: directory.resources.some(resource => resource.kind === 'policy' && resource.operations.includes('intent.get-current')),
-                  subjects: directory.resources.some(resource => resource.operations.includes('inventory.list-subjects')),
-                } : undefined;
-                setNaming({ libraryId: row.libraryId, archive });
+                if (key === 'references') setReferenced(row);
+                else setNaming({ libraryId: row.libraryId, archive: key === 'archive' });
               },
             }}><Button type="text" onClick={event => event.stopPropagation()}>更多</Button></Dropdown>}
           </Space> },
@@ -92,7 +96,14 @@ export default function ObjectsPage() {
     {selected?.libraryId && <ObjectWorkbench key={selected.resourceId} scope={{ tenantId: directory.tenantId, libraryId: selected.libraryId, resourceId: selected.resourceId }} title={name(selected)} section={tab === 'services' ? 'service' : 'address'}
       published={selected.revision !== '0'} editable={selected.operations.includes('commit-intent')} onLocked={setLocked} onAccessLost={accessLost}
       onClose={() => { setSelected(undefined); setLocked(false); void refresh(); }} />}
-    {naming && <ObjectLibraryName tenantId={directory.tenantId} libraryId={naming.libraryId} archive={naming.archive} onAccessLost={accessLost} onClose={saved => {
+    {referenced?.libraryId && <Drawer rootClassName="sy-drawer" width={540} title="对象库引用" open onClose={() => setReferenced(undefined)}
+      footer={<div className="sy-binding-footer"><Button onClick={() => setReferenced(undefined)}>关闭</Button></div>}>
+      <div className="sy-binding-flow">
+        <div className="sy-binding-identity"><strong>{name(referenced)}</strong></div>
+        <ObjectLibraryReferenceList tenantId={directory.tenantId} libraryId={referenced.libraryId} resources={directory.resources} onAccessLost={accessLost} />
+      </div>
+    </Drawer>}
+    {naming && <ObjectLibraryName tenantId={directory.tenantId} libraryId={naming.libraryId} archive={naming.archive} resources={directory.resources} onAccessLost={accessLost} onClose={saved => {
       setNaming(undefined);
       if (saved) void refresh();
     }} />}

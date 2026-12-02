@@ -1518,6 +1518,27 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.ObjectLibraryMetadata'
+    /v1/object-library/references:
+        get:
+            tags:
+                - ObjectLibraryLifecycleService
+            operationId: ObjectLibraryLifecycleService_GetObjectLibraryReferences
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: libraryId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.ObjectLibraryReferences'
     /v1/object-library/sources:
         get:
             tags:
@@ -3862,6 +3883,17 @@ components:
                     items:
                         $ref: '#/components/schemas/switchyard.v1.ObjectLibraryServiceGroup'
             additionalProperties: false
+        switchyard.v1.ObjectLibraryDeviceReference:
+            type: object
+            properties:
+                nodeId:
+                    type: string
+                ingressPointId:
+                    type: string
+                subjectId:
+                    type: string
+                name:
+                    type: string
         switchyard.v1.ObjectLibraryGroupChange:
             type: object
             properties:
@@ -3894,6 +3926,34 @@ components:
                 metadataRevision:
                     type: string
                 archived:
+                    type: boolean
+        switchyard.v1.ObjectLibraryPolicyReference:
+            type: object
+            properties:
+                resourceId:
+                    type: string
+                name:
+                    type: string
+                draftRevision:
+                    type: string
+                publishedRevision:
+                    type: string
+        switchyard.v1.ObjectLibraryReferences:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                libraryId:
+                    type: string
+                policies:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.ObjectLibraryPolicyReference'
+                devices:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.ObjectLibraryDeviceReference'
+                hasHiddenReferences:
                     type: boolean
         switchyard.v1.ObjectLibraryRuleSource:
             required:
@@ -5641,7 +5701,7 @@ tags:
       description: Permanently disables the issued access of an unused enrolled node.
     - name: ObjectLibraryLifecycleService
       description: |-
-        Manages names and initial registration. Configuration still uses the
+        Manages registration, display names, references and archives. Configuration still uses the
          ObjectLibraryService preview and publication workflow.
     - name: ObjectLibraryService
       description: Versioned address, service and source configuration. Publication never installs rules.

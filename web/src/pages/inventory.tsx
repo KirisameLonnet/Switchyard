@@ -4,7 +4,7 @@ import { InfoCircleOutlined, SearchOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useConsoleDirectory } from '../api/console-directory';
 import { ControlError, logout } from '../api/control';
-import { confirmInterface, confirmationRequest, inventoryMessage, listInventory } from '../api/inventory';
+import { confirmInterface, confirmationRequest, inventoryMessage, listInventory, readInventoryRows } from '../api/inventory';
 import type { CatalogItem, CatalogKind, CatalogPage, ConfirmationRequest, InventoryQuery, ObservedInterface } from '../api/inventory';
 import { ConsoleLayout } from '../components/console-layout';
 import { BindingWorkbench } from '../components/binding-workbench';
@@ -77,7 +77,7 @@ export default function InventoryPage() {
   const openFromLink = useRef(new URLSearchParams(location.search).get('show') === 'policy');
   const [initial] = useState(() => {
     const params = new URLSearchParams(location.search);
-    return Object.fromEntries(['tenantId', 'nodeId', 'roleId', 'applyPolicyId'].map(key => [key, params.get(key)?.slice(0, 1024) ?? '']));
+    return Object.fromEntries(['tenantId', 'nodeId', 'roleId', 'ingressPointId', 'applyPolicyId'].map(key => [key, params.get(key)?.slice(0, 1024) ?? '']));
   });
   useEffect(() => {
     const timer = setInterval(() => setClock(Date.now()), 1000);
@@ -136,9 +136,14 @@ export default function InventoryPage() {
       setResult({ query, token, previousTokens, page });
       setBusy(undefined);
       if (query.kind === 'subjects' && openFromLink.current && initial.roleId) {
-        const row = page.items.find(item => item.subject?.subjectId === initial.roleId);
+        const matches = (item: CatalogItem) => item.subject?.subjectId === initial.roleId &&
+          (!initial.ingressPointId || item.subject?.ingressPointId === initial.ingressPointId);
+        const row = page.items.find(matches) ?? (await readInventoryRows({ ...query, search: undefined,
+          ingressPointId: initial.ingressPointId || undefined }, controller.signal)).find(matches);
+        if (current !== sequence.current) return;
         openFromLink.current = false;
         if (row) openRole(row);
+        else setNotice('没有找到此接入角色。');
       }
       const aggregate = query.kind === 'subjects' ? page.items : [];
       if (aggregate.length) {

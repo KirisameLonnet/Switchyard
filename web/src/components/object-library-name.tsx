@@ -3,7 +3,9 @@ import { Button, Drawer, Form, Input, Popconfirm, Space } from 'antd';
 import createClient from 'openapi-fetch';
 import { ControlError, controlMessage } from '../api/control';
 import type { components, paths } from '../api/schema.gen';
+import type { ConsoleResource } from '../api/console-directory';
 import { InlineStateBanner } from './clear-track';
+import { ObjectLibraryReferenceList } from './object-library-references';
 
 type Metadata = components['schemas']['switchyard.v1.ObjectLibraryMetadata'];
 const client = createClient<paths>({ fetch: request => fetch(request, {
@@ -19,9 +21,9 @@ function readName(data: Metadata | undefined, response: Response, tenantId: stri
   return data;
 }
 
-export function ObjectLibraryName({ tenantId, libraryId, archive, onClose, onAccessLost }: {
+export function ObjectLibraryName({ tenantId, libraryId, archive, resources, onClose, onAccessLost }: {
   tenantId: string; libraryId?: string; onClose: (saved?: Metadata) => void; onAccessLost: (error: ControlError) => void;
-  archive?: { policies: boolean; subjects: boolean };
+  archive?: boolean; resources: ConsoleResource[];
 }) {
   const [name, setName] = useState('');
   const [before, setBefore] = useState<Metadata>();
@@ -31,6 +33,7 @@ export function ObjectLibraryName({ tenantId, libraryId, archive, onClose, onAcc
   const [unknown, setUnknown] = useState(false);
   const [problem, setProblem] = useState<unknown>();
   const [reason, setReason] = useState<unknown>();
+  const [referenceRefresh, setReferenceRefresh] = useState(0);
   const lifetime = useRef<AbortController>();
   const pending = useRef(false);
 
@@ -63,6 +66,7 @@ export function ObjectLibraryName({ tenantId, libraryId, archive, onClose, onAcc
       }) : await client.POST('/v1/object-libraries', { body: { tenantId, ...change }, signal });
       if (!signal.aborted && result.response.status === 409 && typeof result.error === 'object' && result.error && 'reason' in result.error) {
         setReason(result.error.reason);
+        if (result.error.reason === 'OBJECT_LIBRARY_IN_USE') setReferenceRefresh(value => value + 1);
       }
       const data = readName(result.data, result.response, tenantId, libraryId);
       if (archive && !data.archived) throw new Error('Unexpected object library archive state');
@@ -77,7 +81,6 @@ export function ObjectLibraryName({ tenantId, libraryId, archive, onClose, onAcc
   const blocked = reason === 'OBJECT_LIBRARY_IN_USE';
   const stale = problem instanceof ControlError && problem.status === 409 && !blocked;
   const valid = !!name.trim() && name.trim() !== before?.name && new TextEncoder().encode(name.trim()).length <= 240;
-  const scope = '?' + new URLSearchParams({ tenantId });
   return <Drawer rootClassName="sy-drawer" width={archive ? 540 : 520} open title={archive ? '归档对象库' : libraryId ? '重命名对象库' : '新建对象库'}
     onClose={busy || unknown ? undefined : () => onClose()} closable={!busy && !unknown} keyboard={!busy && !unknown} maskClosable={!busy && !unknown}
     footer={<div className="sy-binding-footer"><Space>
@@ -92,18 +95,16 @@ export function ObjectLibraryName({ tenantId, libraryId, archive, onClose, onAcc
       </Button>
     </Space></div>}>
     <div className="sy-binding-flow">
-      {blocked ? <InlineStateBanner status="unsupported" title="仍有策略包或设备正在使用此对象库">
-        <div>请移除相关引用并确认生效后再归档。</div>
-        <Space>{archive?.policies && <Button type="link" href={'/policies' + scope}>前往策略包</Button>}
-          {archive?.subjects && <Button type="link" href={'/subjects' + scope}>前往接入角色</Button>}</Space>
-      </InlineStateBanner> : problem !== undefined && <InlineStateBanner status={unknown ? 'ack_unknown' : stale ? 'stale' : 'unknown'}
+      {blocked ? <InlineStateBanner status="unsupported" title="仍有策略或设备正在引用此对象库，请先移除引用后再归档。" /> : problem !== undefined && <InlineStateBanner status={unknown ? 'ack_unknown' : stale ? 'stale' : 'unknown'}
         title={unknown ? '未收到服务器确认' : stale ? '对象库已更新，请关闭并刷新后重试。' : controlMessage(problem)} />}
       {archive ? before && <div className="sy-binding-impact">归档后将从对象库列表隐藏「{before.name}」，其分组和外部规则源将无法再被新策略选用。历史版本与审计记录仍可查询，设备当前配置保持原样。</div> : change ? <dl className="sy-detail-list">
         {before && <div><dt>当前名称</dt><dd>{before.name}</dd></div>}
         <div><dt>{before ? '修改后' : '对象库名称'}</dt><dd>{change.name}</dd></div>
-      </dl> : <Form layout="vertical"><Form.Item label="对象库名称">
-        <Input value={name} disabled={loading} maxLength={128} onChange={event => setName(event.target.value)} />
+      </dl> : <Form layout="vertical"><Form.Item label="对象库名称" htmlFor="object-library-name">
+        <Input id="object-library-name" value={name} disabled={loading} maxLength={128} onChange={event => setName(event.target.value)} />
       </Form.Item></Form>}
+      {archive && libraryId && <ObjectLibraryReferenceList tenantId={tenantId} libraryId={libraryId} resources={resources}
+        refreshKey={referenceRefresh} onAccessLost={onAccessLost} />}
     </div>
   </Drawer>;
 }

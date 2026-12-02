@@ -23,7 +23,7 @@ service ObjectLibraryService {
   }
 }
 
-// Manages names and initial registration. Configuration still uses the
+// Manages registration, display names, references and archives. Configuration still uses the
 // ObjectLibraryService preview and publication workflow.
 service ObjectLibraryLifecycleService {
   rpc CreateObjectLibrary(CreateObjectLibraryRequest) returns (ObjectLibraryMetadata) {
@@ -31,6 +31,9 @@ service ObjectLibraryLifecycleService {
   }
   rpc GetObjectLibraryMetadata(GetObjectLibraryMetadataRequest) returns (ObjectLibraryMetadata) {
     option (google.api.http) = {get: "/v1/object-library/metadata"};
+  }
+  rpc GetObjectLibraryReferences(GetObjectLibraryReferencesRequest) returns (ObjectLibraryReferences) {
+    option (google.api.http) = {get: "/v1/object-library/references"};
   }
   rpc RenameObjectLibrary(RenameObjectLibraryRequest) returns (ObjectLibraryMetadata) {
     option (google.api.http) = {post: "/v1/object-library:rename" body: "*"};
@@ -49,6 +52,33 @@ message CreateObjectLibraryRequest {
 message GetObjectLibraryMetadataRequest {
   string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
   string library_id = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetObjectLibraryReferencesRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string library_id = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ObjectLibraryReferences {
+  string tenant_id = 1;
+  string library_id = 2;
+  repeated ObjectLibraryPolicyReference policies = 3;
+  repeated ObjectLibraryDeviceReference devices = 4;
+  bool has_hidden_references = 5;
+}
+
+message ObjectLibraryPolicyReference {
+  string resource_id = 1;
+  string name = 2;
+  uint64 draft_revision = 3;
+  uint64 published_revision = 4;
+}
+
+message ObjectLibraryDeviceReference {
+  string node_id = 1;
+  string ingress_point_id = 2;
+  string subject_id = 3;
+  string name = 4;
 }
 
 message RenameObjectLibraryRequest {

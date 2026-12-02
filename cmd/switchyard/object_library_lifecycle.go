@@ -43,14 +43,29 @@ func attachObjectLibraryLifecycle(server *khttp.Server, config serveConfig, auth
 		if err != nil {
 			return err
 		}
-		r := ctx.Request()
-		query, err := url.ParseQuery(r.URL.RawQuery)
-		if err != nil || len(r.URL.RawQuery) > 2048 || r.ContentLength != 0 || len(query) != 2 || len(query["tenantId"]) != 1 || len(query["libraryId"]) != 1 {
-			return objectLibraryLifecycleError(domain.ErrObjectLibrary)
+		scope, err := parseObjectLibraryRead(ctx.Request())
+		if err != nil {
+			return objectLibraryLifecycleError(err)
 		}
 		khttp.SetOperation(ctx, v1.OperationObjectLibraryLifecycleServiceGetObjectLibraryMetadata)
-		out, err := service.get(ctx, actor, domain.ObjectLibraryScope{TenantID: query.Get("tenantId"), LibraryID: query.Get("libraryId")})
+		out, err := service.get(ctx, actor, scope)
 		return objectLibraryLifecycleResult(ctx, out, err)
+	})
+	server.Route("/").GET("/v1/object-library/references", func(ctx khttp.Context) error {
+		actor, err := tenantMemberActor(ctx, auth)
+		if err != nil {
+			return err
+		}
+		scope, err := parseObjectLibraryRead(ctx.Request())
+		if err != nil {
+			return objectLibraryLifecycleError(err)
+		}
+		khttp.SetOperation(ctx, v1.OperationObjectLibraryLifecycleServiceGetObjectLibraryReferences)
+		out, err := service.references(ctx, actor, scope)
+		if err != nil {
+			return objectLibraryLifecycleError(err)
+		}
+		return ctx.Result(http.StatusOK, out)
 	})
 	write := khttp.NewServer(khttp.Timeout(15 * time.Second))
 	write.Route("/").POST("/v1/object-libraries", func(ctx khttp.Context) error {
@@ -116,6 +131,18 @@ func attachObjectLibraryLifecycle(server *khttp.Server, config serveConfig, auth
 	server.Handle("/v1/object-library:rename", rename)
 	server.Handle("/v1/object-library:archive", rename)
 	return nil
+}
+
+func parseObjectLibraryRead(r *http.Request) (domain.ObjectLibraryScope, error) {
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || len(r.URL.RawQuery) > 2048 || r.ContentLength != 0 || len(query) != 2 || len(query["tenantId"]) != 1 || len(query["libraryId"]) != 1 {
+		return domain.ObjectLibraryScope{}, domain.ErrObjectLibrary
+	}
+	scope := domain.ObjectLibraryScope{TenantID: query.Get("tenantId"), LibraryID: query.Get("libraryId")}
+	if !scope.Valid() {
+		return domain.ObjectLibraryScope{}, domain.ErrObjectLibrary
+	}
+	return scope, nil
 }
 
 func (s objectLibraryLifecycle) create(ctx context.Context, actor string, request domain.ObjectLibraryCreate) (domain.ObjectLibraryMetadata, error) {

@@ -355,6 +355,12 @@ func TestObjectLibraryAuthorityPreviewCommitReplayAndCAS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	refs, err := secondStore.LookupObjectLibraryReferences(f.ctx, queryB)
+	if err != nil || len(refs.Devices) != 0 || len(refs.Policies) != 1 || refs.Policies[0] != (domain.ObjectLibraryPolicyReference{
+		ResourceID: otherDraft.ResourceID, Name: otherPolicy.Name, DraftRevision: otherDraft.Revision,
+	}) {
+		t.Fatalf("draft references for this library: %+v %v", refs, err)
+	}
 	archive := domain.ObjectLibraryArchive{ObjectLibraryScope: rename.ObjectLibraryScope, ExpectedRevision: 2, OperationID: "archive-equipment"}
 	if _, err := f.store.ArchiveObjectLibrary(f.ctx, "owner-b", pins, archive); !errors.Is(err, domain.ErrObjectLibraryInUse) {
 		t.Fatalf("library with an active draft reference was archived: %v", err)
@@ -362,6 +368,9 @@ func TestObjectLibraryAuthorityPreviewCommitReplayAndCAS(t *testing.T) {
 	if _, err := f.store.UpdatePolicyPackageDraft(f.ctx, "owner-b", pins, domain.PolicyPackageUpdate{TenantID: tenantB,
 		ResourceID: otherDraft.ResourceID, ExpectedRevision: otherDraft.Revision, Archive: true}, controller.CurrentIntentRecord{}); err != nil {
 		t.Fatal(err)
+	}
+	if refs, err := secondStore.LookupObjectLibraryReferences(f.ctx, queryB); err != nil || len(refs.Policies) != 0 || len(refs.Devices) != 0 {
+		t.Fatalf("archived draft remained a live reference: %+v %v", refs, err)
 	}
 	archived, err := f.store.ArchiveObjectLibrary(f.ctx, "owner-b", pins, archive)
 	if err != nil || !archived.Archived || archived.Name != rename.Name || archived.Revision != 3 {

@@ -7,6 +7,7 @@ import (
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/controller"
 	"switchyard/internal/domain"
+	"switchyard/internal/service/inventory"
 )
 
 func (s *RegistrationService) GetEgressReferences(ctx context.Context, in *v1.GetEgressReferencesRequest) (*v1.EgressReferences, error) {
@@ -45,7 +46,7 @@ func (s *RegistrationService) GetEgressReferences(ctx context.Context, in *v1.Ge
 	for _, ref := range refs.Devices {
 		names, found := visible[ref.Scope.NodeID]
 		if !found {
-			names, err = s.egressReferenceSubjects(ctx, actor, scope.AuthorizationFence, ref.Scope)
+			names, err = inventory.ReferenceSubjectNames(ctx, s.authorizer, s.store, actor, scope.AuthorizationFence, ref.Scope.TenantID, ref.Scope.NodeID)
 			if err != nil && !errors.Is(err, controller.ErrForbidden) {
 				return nil, registrationError(err)
 			}
@@ -60,41 +61,4 @@ func (s *RegistrationService) GetEgressReferences(ctx context.Context, in *v1.Ge
 			IngressPointId: ref.Subject.IngressPointID, SubjectId: ref.Subject.SubjectID, Name: name})
 	}
 	return result, nil
-}
-
-func (s *RegistrationService) egressReferenceSubjects(ctx context.Context, actor string, fence domain.AuthFencePreconditions,
-	scope domain.NodeRecoveryScope,
-) (map[domain.RoleBindingSubject]string, error) {
-	query := domain.InventoryCatalogQuery{Kind: domain.InventoryCatalogSubjects, TenantID: scope.TenantID, NodeID: scope.NodeID}
-	grant, err := s.authorizer.AuthorizeInventoryCatalog(ctx, actor, query)
-	if err != nil {
-		return nil, err
-	}
-	actual, err := registrationFence(grant, actor, scope.TenantID, query.AuthorizationResource(), query.Operation())
-	if err != nil {
-		return nil, err
-	}
-	if actual != fence {
-		return nil, controller.ErrAuthorizationChanged
-	}
-	catalog, err := s.store.ListInventoryCatalog(ctx, query, actor, fence)
-	if err != nil {
-		return nil, err
-	}
-	visible := make(map[domain.RoleBindingSubject]string, len(catalog.Subjects))
-	for _, row := range catalog.Subjects {
-		subject := domain.RoleBindingSubject{TenantID: row.TenantID, NodeID: row.NodeID, IngressPointID: row.IngressPointID, SubjectID: row.SubjectID}
-		if row.TenantID != scope.TenantID || row.NodeID != scope.NodeID || !subject.Valid() {
-			return nil, controller.ErrOutcomeUnknown
-		}
-		name := row.ObservedName
-		if row.Alias != nil && *row.Alias != "" {
-			name = *row.Alias
-		}
-		if name == "" && len(row.ObservedAddresses) != 0 {
-			name = row.ObservedAddresses[0]
-		}
-		visible[subject] = name
-	}
-	return visible, nil
 }

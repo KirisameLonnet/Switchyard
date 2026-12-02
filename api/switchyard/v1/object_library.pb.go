@@ -232,6 +232,270 @@ func (x *GetObjectLibraryMetadataRequest) GetLibraryId() string {
 	return ""
 }
 
+type GetObjectLibraryReferencesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TenantId      string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	LibraryId     string                 `protobuf:"bytes,2,opt,name=library_id,json=libraryId,proto3" json:"library_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetObjectLibraryReferencesRequest) Reset() {
+	*x = GetObjectLibraryReferencesRequest{}
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetObjectLibraryReferencesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetObjectLibraryReferencesRequest) ProtoMessage() {}
+
+func (x *GetObjectLibraryReferencesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetObjectLibraryReferencesRequest.ProtoReflect.Descriptor instead.
+func (*GetObjectLibraryReferencesRequest) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *GetObjectLibraryReferencesRequest) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
+}
+
+func (x *GetObjectLibraryReferencesRequest) GetLibraryId() string {
+	if x != nil {
+		return x.LibraryId
+	}
+	return ""
+}
+
+type ObjectLibraryReferences struct {
+	state               protoimpl.MessageState          `protogen:"open.v1"`
+	TenantId            string                          `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	LibraryId           string                          `protobuf:"bytes,2,opt,name=library_id,json=libraryId,proto3" json:"library_id,omitempty"`
+	Policies            []*ObjectLibraryPolicyReference `protobuf:"bytes,3,rep,name=policies,proto3" json:"policies,omitempty"`
+	Devices             []*ObjectLibraryDeviceReference `protobuf:"bytes,4,rep,name=devices,proto3" json:"devices,omitempty"`
+	HasHiddenReferences bool                            `protobuf:"varint,5,opt,name=has_hidden_references,json=hasHiddenReferences,proto3" json:"has_hidden_references,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *ObjectLibraryReferences) Reset() {
+	*x = ObjectLibraryReferences{}
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ObjectLibraryReferences) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ObjectLibraryReferences) ProtoMessage() {}
+
+func (x *ObjectLibraryReferences) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ObjectLibraryReferences.ProtoReflect.Descriptor instead.
+func (*ObjectLibraryReferences) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ObjectLibraryReferences) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
+}
+
+func (x *ObjectLibraryReferences) GetLibraryId() string {
+	if x != nil {
+		return x.LibraryId
+	}
+	return ""
+}
+
+func (x *ObjectLibraryReferences) GetPolicies() []*ObjectLibraryPolicyReference {
+	if x != nil {
+		return x.Policies
+	}
+	return nil
+}
+
+func (x *ObjectLibraryReferences) GetDevices() []*ObjectLibraryDeviceReference {
+	if x != nil {
+		return x.Devices
+	}
+	return nil
+}
+
+func (x *ObjectLibraryReferences) GetHasHiddenReferences() bool {
+	if x != nil {
+		return x.HasHiddenReferences
+	}
+	return false
+}
+
+type ObjectLibraryPolicyReference struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	ResourceId        string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	Name              string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	DraftRevision     uint64                 `protobuf:"varint,3,opt,name=draft_revision,json=draftRevision,proto3" json:"draft_revision,omitempty"`
+	PublishedRevision uint64                 `protobuf:"varint,4,opt,name=published_revision,json=publishedRevision,proto3" json:"published_revision,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *ObjectLibraryPolicyReference) Reset() {
+	*x = ObjectLibraryPolicyReference{}
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ObjectLibraryPolicyReference) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ObjectLibraryPolicyReference) ProtoMessage() {}
+
+func (x *ObjectLibraryPolicyReference) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ObjectLibraryPolicyReference.ProtoReflect.Descriptor instead.
+func (*ObjectLibraryPolicyReference) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ObjectLibraryPolicyReference) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+func (x *ObjectLibraryPolicyReference) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ObjectLibraryPolicyReference) GetDraftRevision() uint64 {
+	if x != nil {
+		return x.DraftRevision
+	}
+	return 0
+}
+
+func (x *ObjectLibraryPolicyReference) GetPublishedRevision() uint64 {
+	if x != nil {
+		return x.PublishedRevision
+	}
+	return 0
+}
+
+type ObjectLibraryDeviceReference struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	NodeId         string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	IngressPointId string                 `protobuf:"bytes,2,opt,name=ingress_point_id,json=ingressPointId,proto3" json:"ingress_point_id,omitempty"`
+	SubjectId      string                 `protobuf:"bytes,3,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	Name           string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ObjectLibraryDeviceReference) Reset() {
+	*x = ObjectLibraryDeviceReference{}
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ObjectLibraryDeviceReference) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ObjectLibraryDeviceReference) ProtoMessage() {}
+
+func (x *ObjectLibraryDeviceReference) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ObjectLibraryDeviceReference.ProtoReflect.Descriptor instead.
+func (*ObjectLibraryDeviceReference) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ObjectLibraryDeviceReference) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *ObjectLibraryDeviceReference) GetIngressPointId() string {
+	if x != nil {
+		return x.IngressPointId
+	}
+	return ""
+}
+
+func (x *ObjectLibraryDeviceReference) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
+	}
+	return ""
+}
+
+func (x *ObjectLibraryDeviceReference) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
 type RenameObjectLibraryRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	TenantId  string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
@@ -246,7 +510,7 @@ type RenameObjectLibraryRequest struct {
 
 func (x *RenameObjectLibraryRequest) Reset() {
 	*x = RenameObjectLibraryRequest{}
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[2]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -258,7 +522,7 @@ func (x *RenameObjectLibraryRequest) String() string {
 func (*RenameObjectLibraryRequest) ProtoMessage() {}
 
 func (x *RenameObjectLibraryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[2]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -271,7 +535,7 @@ func (x *RenameObjectLibraryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameObjectLibraryRequest.ProtoReflect.Descriptor instead.
 func (*RenameObjectLibraryRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{2}
+	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *RenameObjectLibraryRequest) GetTenantId() string {
@@ -321,7 +585,7 @@ type ArchiveObjectLibraryRequest struct {
 
 func (x *ArchiveObjectLibraryRequest) Reset() {
 	*x = ArchiveObjectLibraryRequest{}
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[3]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -333,7 +597,7 @@ func (x *ArchiveObjectLibraryRequest) String() string {
 func (*ArchiveObjectLibraryRequest) ProtoMessage() {}
 
 func (x *ArchiveObjectLibraryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[3]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -346,7 +610,7 @@ func (x *ArchiveObjectLibraryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ArchiveObjectLibraryRequest.ProtoReflect.Descriptor instead.
 func (*ArchiveObjectLibraryRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{3}
+	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ArchiveObjectLibraryRequest) GetTenantId() string {
@@ -391,7 +655,7 @@ type ObjectLibraryMetadata struct {
 
 func (x *ObjectLibraryMetadata) Reset() {
 	*x = ObjectLibraryMetadata{}
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[4]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -403,7 +667,7 @@ func (x *ObjectLibraryMetadata) String() string {
 func (*ObjectLibraryMetadata) ProtoMessage() {}
 
 func (x *ObjectLibraryMetadata) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[4]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -416,7 +680,7 @@ func (x *ObjectLibraryMetadata) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObjectLibraryMetadata.ProtoReflect.Descriptor instead.
 func (*ObjectLibraryMetadata) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{4}
+	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ObjectLibraryMetadata) GetTenantId() string {
@@ -471,7 +735,7 @@ type GetObjectLibrarySourcesRequest struct {
 
 func (x *GetObjectLibrarySourcesRequest) Reset() {
 	*x = GetObjectLibrarySourcesRequest{}
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[5]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -483,7 +747,7 @@ func (x *GetObjectLibrarySourcesRequest) String() string {
 func (*GetObjectLibrarySourcesRequest) ProtoMessage() {}
 
 func (x *GetObjectLibrarySourcesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[5]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -496,7 +760,7 @@ func (x *GetObjectLibrarySourcesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetObjectLibrarySourcesRequest.ProtoReflect.Descriptor instead.
 func (*GetObjectLibrarySourcesRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{5}
+	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *GetObjectLibrarySourcesRequest) GetTenantId() string {
@@ -526,7 +790,7 @@ type ObjectLibrarySourceOption struct {
 
 func (x *ObjectLibrarySourceOption) Reset() {
 	*x = ObjectLibrarySourceOption{}
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[6]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -538,7 +802,7 @@ func (x *ObjectLibrarySourceOption) String() string {
 func (*ObjectLibrarySourceOption) ProtoMessage() {}
 
 func (x *ObjectLibrarySourceOption) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[6]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -551,7 +815,7 @@ func (x *ObjectLibrarySourceOption) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObjectLibrarySourceOption.ProtoReflect.Descriptor instead.
 func (*ObjectLibrarySourceOption) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{6}
+	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ObjectLibrarySourceOption) GetReference() *ObjectLibraryRuleSource {
@@ -595,7 +859,7 @@ type GetObjectLibrarySourcesResponse struct {
 
 func (x *GetObjectLibrarySourcesResponse) Reset() {
 	*x = GetObjectLibrarySourcesResponse{}
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[7]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -607,7 +871,7 @@ func (x *GetObjectLibrarySourcesResponse) String() string {
 func (*GetObjectLibrarySourcesResponse) ProtoMessage() {}
 
 func (x *GetObjectLibrarySourcesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[7]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -620,7 +884,7 @@ func (x *GetObjectLibrarySourcesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetObjectLibrarySourcesResponse.ProtoReflect.Descriptor instead.
 func (*GetObjectLibrarySourcesResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{7}
+	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GetObjectLibrarySourcesResponse) GetTenantId() string {
@@ -674,7 +938,7 @@ type ObjectLibraryAddressMember struct {
 
 func (x *ObjectLibraryAddressMember) Reset() {
 	*x = ObjectLibraryAddressMember{}
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[8]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -686,7 +950,7 @@ func (x *ObjectLibraryAddressMember) String() string {
 func (*ObjectLibraryAddressMember) ProtoMessage() {}
 
 func (x *ObjectLibraryAddressMember) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[8]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -699,7 +963,7 @@ func (x *ObjectLibraryAddressMember) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObjectLibraryAddressMember.ProtoReflect.Descriptor instead.
 func (*ObjectLibraryAddressMember) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{8}
+	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ObjectLibraryAddressMember) GetId() string {
@@ -760,7 +1024,7 @@ type ObjectLibraryAddressGroup struct {
 
 func (x *ObjectLibraryAddressGroup) Reset() {
 	*x = ObjectLibraryAddressGroup{}
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[9]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -772,7 +1036,7 @@ func (x *ObjectLibraryAddressGroup) String() string {
 func (*ObjectLibraryAddressGroup) ProtoMessage() {}
 
 func (x *ObjectLibraryAddressGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[9]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -785,7 +1049,7 @@ func (x *ObjectLibraryAddressGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObjectLibraryAddressGroup.ProtoReflect.Descriptor instead.
 func (*ObjectLibraryAddressGroup) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{9}
+	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ObjectLibraryAddressGroup) GetId() string {
@@ -814,7 +1078,7 @@ type ObjectLibraryRuleSource struct {
 
 func (x *ObjectLibraryRuleSource) Reset() {
 	*x = ObjectLibraryRuleSource{}
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[10]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -826,7 +1090,7 @@ func (x *ObjectLibraryRuleSource) String() string {
 func (*ObjectLibraryRuleSource) ProtoMessage() {}
 
 func (x *ObjectLibraryRuleSource) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[10]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -839,7 +1103,7 @@ func (x *ObjectLibraryRuleSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObjectLibraryRuleSource.ProtoReflect.Descriptor instead.
 func (*ObjectLibraryRuleSource) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{10}
+	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ObjectLibraryRuleSource) GetSourceId() string {
@@ -885,7 +1149,7 @@ type ObjectLibraryConfig struct {
 
 func (x *ObjectLibraryConfig) Reset() {
 	*x = ObjectLibraryConfig{}
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[11]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -897,7 +1161,7 @@ func (x *ObjectLibraryConfig) String() string {
 func (*ObjectLibraryConfig) ProtoMessage() {}
 
 func (x *ObjectLibraryConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[11]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -910,7 +1174,7 @@ func (x *ObjectLibraryConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObjectLibraryConfig.ProtoReflect.Descriptor instead.
 func (*ObjectLibraryConfig) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{11}
+	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ObjectLibraryConfig) GetSchemaVersion() string {
@@ -953,7 +1217,7 @@ type ObjectLibraryServiceGroup struct {
 
 func (x *ObjectLibraryServiceGroup) Reset() {
 	*x = ObjectLibraryServiceGroup{}
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[12]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -965,7 +1229,7 @@ func (x *ObjectLibraryServiceGroup) String() string {
 func (*ObjectLibraryServiceGroup) ProtoMessage() {}
 
 func (x *ObjectLibraryServiceGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[12]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -978,7 +1242,7 @@ func (x *ObjectLibraryServiceGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObjectLibraryServiceGroup.ProtoReflect.Descriptor instead.
 func (*ObjectLibraryServiceGroup) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{12}
+	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ObjectLibraryServiceGroup) GetId() string {
@@ -1019,7 +1283,7 @@ type ObjectLibraryServicePort struct {
 
 func (x *ObjectLibraryServicePort) Reset() {
 	*x = ObjectLibraryServicePort{}
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[13]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1031,7 +1295,7 @@ func (x *ObjectLibraryServicePort) String() string {
 func (*ObjectLibraryServicePort) ProtoMessage() {}
 
 func (x *ObjectLibraryServicePort) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[13]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1044,7 +1308,7 @@ func (x *ObjectLibraryServicePort) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObjectLibraryServicePort.ProtoReflect.Descriptor instead.
 func (*ObjectLibraryServicePort) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{13}
+	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ObjectLibraryServicePort) GetFirst() uint32 {
@@ -1071,7 +1335,7 @@ type GetObjectLibraryRequest struct {
 
 func (x *GetObjectLibraryRequest) Reset() {
 	*x = GetObjectLibraryRequest{}
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[14]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1083,7 +1347,7 @@ func (x *GetObjectLibraryRequest) String() string {
 func (*GetObjectLibraryRequest) ProtoMessage() {}
 
 func (x *GetObjectLibraryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[14]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1096,7 +1360,7 @@ func (x *GetObjectLibraryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetObjectLibraryRequest.ProtoReflect.Descriptor instead.
 func (*GetObjectLibraryRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{14}
+	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *GetObjectLibraryRequest) GetTenantId() string {
@@ -1127,7 +1391,7 @@ type GetObjectLibraryResponse struct {
 
 func (x *GetObjectLibraryResponse) Reset() {
 	*x = GetObjectLibraryResponse{}
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[15]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1139,7 +1403,7 @@ func (x *GetObjectLibraryResponse) String() string {
 func (*GetObjectLibraryResponse) ProtoMessage() {}
 
 func (x *GetObjectLibraryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[15]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1152,7 +1416,7 @@ func (x *GetObjectLibraryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetObjectLibraryResponse.ProtoReflect.Descriptor instead.
 func (*GetObjectLibraryResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{15}
+	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *GetObjectLibraryResponse) GetTenantId() string {
@@ -1213,7 +1477,7 @@ type PreviewObjectLibraryRequest struct {
 
 func (x *PreviewObjectLibraryRequest) Reset() {
 	*x = PreviewObjectLibraryRequest{}
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[16]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1225,7 +1489,7 @@ func (x *PreviewObjectLibraryRequest) String() string {
 func (*PreviewObjectLibraryRequest) ProtoMessage() {}
 
 func (x *PreviewObjectLibraryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[16]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1238,7 +1502,7 @@ func (x *PreviewObjectLibraryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewObjectLibraryRequest.ProtoReflect.Descriptor instead.
 func (*PreviewObjectLibraryRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{16}
+	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *PreviewObjectLibraryRequest) GetTenantId() string {
@@ -1316,7 +1580,7 @@ type ObjectLibraryGroupChange struct {
 
 func (x *ObjectLibraryGroupChange) Reset() {
 	*x = ObjectLibraryGroupChange{}
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[17]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1328,7 +1592,7 @@ func (x *ObjectLibraryGroupChange) String() string {
 func (*ObjectLibraryGroupChange) ProtoMessage() {}
 
 func (x *ObjectLibraryGroupChange) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[17]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1341,7 +1605,7 @@ func (x *ObjectLibraryGroupChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObjectLibraryGroupChange.ProtoReflect.Descriptor instead.
 func (*ObjectLibraryGroupChange) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{17}
+	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ObjectLibraryGroupChange) GetGroupId() string {
@@ -1391,7 +1655,7 @@ type PreviewObjectLibraryResponse struct {
 
 func (x *PreviewObjectLibraryResponse) Reset() {
 	*x = PreviewObjectLibraryResponse{}
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[18]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1403,7 +1667,7 @@ func (x *PreviewObjectLibraryResponse) String() string {
 func (*PreviewObjectLibraryResponse) ProtoMessage() {}
 
 func (x *PreviewObjectLibraryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[18]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1416,7 +1680,7 @@ func (x *PreviewObjectLibraryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewObjectLibraryResponse.ProtoReflect.Descriptor instead.
 func (*PreviewObjectLibraryResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{18}
+	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *PreviewObjectLibraryResponse) GetResourceId() string {
@@ -1515,7 +1779,7 @@ type SubmitObjectLibraryRequest struct {
 
 func (x *SubmitObjectLibraryRequest) Reset() {
 	*x = SubmitObjectLibraryRequest{}
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[19]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1527,7 +1791,7 @@ func (x *SubmitObjectLibraryRequest) String() string {
 func (*SubmitObjectLibraryRequest) ProtoMessage() {}
 
 func (x *SubmitObjectLibraryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[19]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1540,7 +1804,7 @@ func (x *SubmitObjectLibraryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitObjectLibraryRequest.ProtoReflect.Descriptor instead.
 func (*SubmitObjectLibraryRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{19}
+	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *SubmitObjectLibraryRequest) GetTenantId() string {
@@ -1637,7 +1901,7 @@ type SubmitObjectLibraryResponse struct {
 
 func (x *SubmitObjectLibraryResponse) Reset() {
 	*x = SubmitObjectLibraryResponse{}
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[20]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1649,7 +1913,7 @@ func (x *SubmitObjectLibraryResponse) String() string {
 func (*SubmitObjectLibraryResponse) ProtoMessage() {}
 
 func (x *SubmitObjectLibraryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_object_library_proto_msgTypes[20]
+	mi := &file_switchyard_v1_object_library_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1662,7 +1926,7 @@ func (x *SubmitObjectLibraryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitObjectLibraryResponse.ProtoReflect.Descriptor instead.
 func (*SubmitObjectLibraryResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{20}
+	return file_switchyard_v1_object_library_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *SubmitObjectLibraryResponse) GetResourceId() string {
@@ -1698,7 +1962,30 @@ const file_switchyard_v1_object_library_proto_rawDesc = "" +
 	"\x1fGetObjectLibraryMetadataRequest\x12!\n" +
 	"\ttenant_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\btenantId\x12#\n" +
 	"\n" +
-	"library_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\tlibraryId\"\x8f\x02\n" +
+	"library_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\tlibraryId\"k\n" +
+	"!GetObjectLibraryReferencesRequest\x12!\n" +
+	"\ttenant_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\btenantId\x12#\n" +
+	"\n" +
+	"library_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\tlibraryId\"\x99\x02\n" +
+	"\x17ObjectLibraryReferences\x12\x1b\n" +
+	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x1d\n" +
+	"\n" +
+	"library_id\x18\x02 \x01(\tR\tlibraryId\x12G\n" +
+	"\bpolicies\x18\x03 \x03(\v2+.switchyard.v1.ObjectLibraryPolicyReferenceR\bpolicies\x12E\n" +
+	"\adevices\x18\x04 \x03(\v2+.switchyard.v1.ObjectLibraryDeviceReferenceR\adevices\x122\n" +
+	"\x15has_hidden_references\x18\x05 \x01(\bR\x13hasHiddenReferences\"\xa9\x01\n" +
+	"\x1cObjectLibraryPolicyReference\x12\x1f\n" +
+	"\vresource_id\x18\x01 \x01(\tR\n" +
+	"resourceId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12%\n" +
+	"\x0edraft_revision\x18\x03 \x01(\x04R\rdraftRevision\x12-\n" +
+	"\x12published_revision\x18\x04 \x01(\x04R\x11publishedRevision\"\x94\x01\n" +
+	"\x1cObjectLibraryDeviceReference\x12\x17\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12(\n" +
+	"\x10ingress_point_id\x18\x02 \x01(\tR\x0eingressPointId\x12\x1d\n" +
+	"\n" +
+	"subject_id\x18\x03 \x01(\tR\tsubjectId\x12\x12\n" +
+	"\x04name\x18\x04 \x01(\tR\x04name\"\x8f\x02\n" +
 	"\x1aRenameObjectLibraryRequest\x12!\n" +
 	"\ttenant_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\btenantId\x12#\n" +
 	"\n" +
@@ -1838,10 +2125,11 @@ const file_switchyard_v1_object_library_proto_rawDesc = "" +
 	"\x17GetObjectLibrarySources\x12-.switchyard.v1.GetObjectLibrarySourcesRequest\x1a..switchyard.v1.GetObjectLibrarySourcesResponse\"\"\x82\xd3\xe4\x93\x02\x1c\x12\x1a/v1/object-library/sources\x12\x7f\n" +
 	"\x10GetObjectLibrary\x12&.switchyard.v1.GetObjectLibraryRequest\x1a'.switchyard.v1.GetObjectLibraryResponse\"\x1a\x82\xd3\xe4\x93\x02\x14\x12\x12/v1/object-library\x12\x96\x01\n" +
 	"\x14PreviewObjectLibrary\x12*.switchyard.v1.PreviewObjectLibraryRequest\x1a+.switchyard.v1.PreviewObjectLibraryResponse\"%\x82\xd3\xe4\x93\x02\x1f:\x01*\"\x1a/v1/object-library:preview\x12\x92\x01\n" +
-	"\x13SubmitObjectLibrary\x12).switchyard.v1.SubmitObjectLibraryRequest\x1a*.switchyard.v1.SubmitObjectLibraryResponse\"$\x82\xd3\xe4\x93\x02\x1e:\x01*\"\x19/v1/object-library:submit2\xe2\x04\n" +
+	"\x13SubmitObjectLibrary\x12).switchyard.v1.SubmitObjectLibraryRequest\x1a*.switchyard.v1.SubmitObjectLibraryResponse\"$\x82\xd3\xe4\x93\x02\x1e:\x01*\"\x19/v1/object-library:submit2\x82\x06\n" +
 	"\x1dObjectLibraryLifecycleService\x12\x87\x01\n" +
 	"\x13CreateObjectLibrary\x12).switchyard.v1.CreateObjectLibraryRequest\x1a$.switchyard.v1.ObjectLibraryMetadata\"\x1f\x82\xd3\xe4\x93\x02\x19:\x01*\"\x14/v1/object-libraries\x12\x95\x01\n" +
-	"\x18GetObjectLibraryMetadata\x12..switchyard.v1.GetObjectLibraryMetadataRequest\x1a$.switchyard.v1.ObjectLibraryMetadata\"#\x82\xd3\xe4\x93\x02\x1d\x12\x1b/v1/object-library/metadata\x12\x8c\x01\n" +
+	"\x18GetObjectLibraryMetadata\x12..switchyard.v1.GetObjectLibraryMetadataRequest\x1a$.switchyard.v1.ObjectLibraryMetadata\"#\x82\xd3\xe4\x93\x02\x1d\x12\x1b/v1/object-library/metadata\x12\x9d\x01\n" +
+	"\x1aGetObjectLibraryReferences\x120.switchyard.v1.GetObjectLibraryReferencesRequest\x1a&.switchyard.v1.ObjectLibraryReferences\"%\x82\xd3\xe4\x93\x02\x1f\x12\x1d/v1/object-library/references\x12\x8c\x01\n" +
 	"\x13RenameObjectLibrary\x12).switchyard.v1.RenameObjectLibraryRequest\x1a$.switchyard.v1.ObjectLibraryMetadata\"$\x82\xd3\xe4\x93\x02\x1e:\x01*\"\x19/v1/object-library:rename\x12\x8f\x01\n" +
 	"\x14ArchiveObjectLibrary\x12*.switchyard.v1.ArchiveObjectLibraryRequest\x1a$.switchyard.v1.ObjectLibraryMetadata\"%\x82\xd3\xe4\x93\x02\x1f:\x01*\"\x1a/v1/object-library:archiveB!Z\x1fswitchyard/api/switchyard/v1;v1b\x06proto3"
 
@@ -1858,69 +2146,77 @@ func file_switchyard_v1_object_library_proto_rawDescGZIP() []byte {
 }
 
 var file_switchyard_v1_object_library_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_switchyard_v1_object_library_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_switchyard_v1_object_library_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_switchyard_v1_object_library_proto_goTypes = []any{
-	(ObjectLibraryChangeKind)(0),            // 0: switchyard.v1.ObjectLibraryChangeKind
-	(ObjectLibraryEffect)(0),                // 1: switchyard.v1.ObjectLibraryEffect
-	(*CreateObjectLibraryRequest)(nil),      // 2: switchyard.v1.CreateObjectLibraryRequest
-	(*GetObjectLibraryMetadataRequest)(nil), // 3: switchyard.v1.GetObjectLibraryMetadataRequest
-	(*RenameObjectLibraryRequest)(nil),      // 4: switchyard.v1.RenameObjectLibraryRequest
-	(*ArchiveObjectLibraryRequest)(nil),     // 5: switchyard.v1.ArchiveObjectLibraryRequest
-	(*ObjectLibraryMetadata)(nil),           // 6: switchyard.v1.ObjectLibraryMetadata
-	(*GetObjectLibrarySourcesRequest)(nil),  // 7: switchyard.v1.GetObjectLibrarySourcesRequest
-	(*ObjectLibrarySourceOption)(nil),       // 8: switchyard.v1.ObjectLibrarySourceOption
-	(*GetObjectLibrarySourcesResponse)(nil), // 9: switchyard.v1.GetObjectLibrarySourcesResponse
-	(*ObjectLibraryAddressMember)(nil),      // 10: switchyard.v1.ObjectLibraryAddressMember
-	(*ObjectLibraryAddressGroup)(nil),       // 11: switchyard.v1.ObjectLibraryAddressGroup
-	(*ObjectLibraryRuleSource)(nil),         // 12: switchyard.v1.ObjectLibraryRuleSource
-	(*ObjectLibraryConfig)(nil),             // 13: switchyard.v1.ObjectLibraryConfig
-	(*ObjectLibraryServiceGroup)(nil),       // 14: switchyard.v1.ObjectLibraryServiceGroup
-	(*ObjectLibraryServicePort)(nil),        // 15: switchyard.v1.ObjectLibraryServicePort
-	(*GetObjectLibraryRequest)(nil),         // 16: switchyard.v1.GetObjectLibraryRequest
-	(*GetObjectLibraryResponse)(nil),        // 17: switchyard.v1.GetObjectLibraryResponse
-	(*PreviewObjectLibraryRequest)(nil),     // 18: switchyard.v1.PreviewObjectLibraryRequest
-	(*ObjectLibraryGroupChange)(nil),        // 19: switchyard.v1.ObjectLibraryGroupChange
-	(*PreviewObjectLibraryResponse)(nil),    // 20: switchyard.v1.PreviewObjectLibraryResponse
-	(*SubmitObjectLibraryRequest)(nil),      // 21: switchyard.v1.SubmitObjectLibraryRequest
-	(*SubmitObjectLibraryResponse)(nil),     // 22: switchyard.v1.SubmitObjectLibraryResponse
+	(ObjectLibraryChangeKind)(0),              // 0: switchyard.v1.ObjectLibraryChangeKind
+	(ObjectLibraryEffect)(0),                  // 1: switchyard.v1.ObjectLibraryEffect
+	(*CreateObjectLibraryRequest)(nil),        // 2: switchyard.v1.CreateObjectLibraryRequest
+	(*GetObjectLibraryMetadataRequest)(nil),   // 3: switchyard.v1.GetObjectLibraryMetadataRequest
+	(*GetObjectLibraryReferencesRequest)(nil), // 4: switchyard.v1.GetObjectLibraryReferencesRequest
+	(*ObjectLibraryReferences)(nil),           // 5: switchyard.v1.ObjectLibraryReferences
+	(*ObjectLibraryPolicyReference)(nil),      // 6: switchyard.v1.ObjectLibraryPolicyReference
+	(*ObjectLibraryDeviceReference)(nil),      // 7: switchyard.v1.ObjectLibraryDeviceReference
+	(*RenameObjectLibraryRequest)(nil),        // 8: switchyard.v1.RenameObjectLibraryRequest
+	(*ArchiveObjectLibraryRequest)(nil),       // 9: switchyard.v1.ArchiveObjectLibraryRequest
+	(*ObjectLibraryMetadata)(nil),             // 10: switchyard.v1.ObjectLibraryMetadata
+	(*GetObjectLibrarySourcesRequest)(nil),    // 11: switchyard.v1.GetObjectLibrarySourcesRequest
+	(*ObjectLibrarySourceOption)(nil),         // 12: switchyard.v1.ObjectLibrarySourceOption
+	(*GetObjectLibrarySourcesResponse)(nil),   // 13: switchyard.v1.GetObjectLibrarySourcesResponse
+	(*ObjectLibraryAddressMember)(nil),        // 14: switchyard.v1.ObjectLibraryAddressMember
+	(*ObjectLibraryAddressGroup)(nil),         // 15: switchyard.v1.ObjectLibraryAddressGroup
+	(*ObjectLibraryRuleSource)(nil),           // 16: switchyard.v1.ObjectLibraryRuleSource
+	(*ObjectLibraryConfig)(nil),               // 17: switchyard.v1.ObjectLibraryConfig
+	(*ObjectLibraryServiceGroup)(nil),         // 18: switchyard.v1.ObjectLibraryServiceGroup
+	(*ObjectLibraryServicePort)(nil),          // 19: switchyard.v1.ObjectLibraryServicePort
+	(*GetObjectLibraryRequest)(nil),           // 20: switchyard.v1.GetObjectLibraryRequest
+	(*GetObjectLibraryResponse)(nil),          // 21: switchyard.v1.GetObjectLibraryResponse
+	(*PreviewObjectLibraryRequest)(nil),       // 22: switchyard.v1.PreviewObjectLibraryRequest
+	(*ObjectLibraryGroupChange)(nil),          // 23: switchyard.v1.ObjectLibraryGroupChange
+	(*PreviewObjectLibraryResponse)(nil),      // 24: switchyard.v1.PreviewObjectLibraryResponse
+	(*SubmitObjectLibraryRequest)(nil),        // 25: switchyard.v1.SubmitObjectLibraryRequest
+	(*SubmitObjectLibraryResponse)(nil),       // 26: switchyard.v1.SubmitObjectLibraryResponse
 }
 var file_switchyard_v1_object_library_proto_depIdxs = []int32{
-	12, // 0: switchyard.v1.ObjectLibrarySourceOption.reference:type_name -> switchyard.v1.ObjectLibraryRuleSource
-	8,  // 1: switchyard.v1.GetObjectLibrarySourcesResponse.sources:type_name -> switchyard.v1.ObjectLibrarySourceOption
-	10, // 2: switchyard.v1.ObjectLibraryAddressGroup.members:type_name -> switchyard.v1.ObjectLibraryAddressMember
-	11, // 3: switchyard.v1.ObjectLibraryConfig.address_groups:type_name -> switchyard.v1.ObjectLibraryAddressGroup
-	12, // 4: switchyard.v1.ObjectLibraryConfig.rule_sources:type_name -> switchyard.v1.ObjectLibraryRuleSource
-	14, // 5: switchyard.v1.ObjectLibraryConfig.service_groups:type_name -> switchyard.v1.ObjectLibraryServiceGroup
-	15, // 6: switchyard.v1.ObjectLibraryServiceGroup.destination_ports:type_name -> switchyard.v1.ObjectLibraryServicePort
-	13, // 7: switchyard.v1.GetObjectLibraryResponse.library:type_name -> switchyard.v1.ObjectLibraryConfig
-	13, // 8: switchyard.v1.PreviewObjectLibraryRequest.library:type_name -> switchyard.v1.ObjectLibraryConfig
-	0,  // 9: switchyard.v1.ObjectLibraryGroupChange.kind:type_name -> switchyard.v1.ObjectLibraryChangeKind
-	13, // 10: switchyard.v1.PreviewObjectLibraryResponse.before:type_name -> switchyard.v1.ObjectLibraryConfig
-	13, // 11: switchyard.v1.PreviewObjectLibraryResponse.after:type_name -> switchyard.v1.ObjectLibraryConfig
-	19, // 12: switchyard.v1.PreviewObjectLibraryResponse.changes:type_name -> switchyard.v1.ObjectLibraryGroupChange
-	1,  // 13: switchyard.v1.PreviewObjectLibraryResponse.effect:type_name -> switchyard.v1.ObjectLibraryEffect
-	13, // 14: switchyard.v1.SubmitObjectLibraryRequest.library:type_name -> switchyard.v1.ObjectLibraryConfig
-	7,  // 15: switchyard.v1.ObjectLibraryService.GetObjectLibrarySources:input_type -> switchyard.v1.GetObjectLibrarySourcesRequest
-	16, // 16: switchyard.v1.ObjectLibraryService.GetObjectLibrary:input_type -> switchyard.v1.GetObjectLibraryRequest
-	18, // 17: switchyard.v1.ObjectLibraryService.PreviewObjectLibrary:input_type -> switchyard.v1.PreviewObjectLibraryRequest
-	21, // 18: switchyard.v1.ObjectLibraryService.SubmitObjectLibrary:input_type -> switchyard.v1.SubmitObjectLibraryRequest
-	2,  // 19: switchyard.v1.ObjectLibraryLifecycleService.CreateObjectLibrary:input_type -> switchyard.v1.CreateObjectLibraryRequest
-	3,  // 20: switchyard.v1.ObjectLibraryLifecycleService.GetObjectLibraryMetadata:input_type -> switchyard.v1.GetObjectLibraryMetadataRequest
-	4,  // 21: switchyard.v1.ObjectLibraryLifecycleService.RenameObjectLibrary:input_type -> switchyard.v1.RenameObjectLibraryRequest
-	5,  // 22: switchyard.v1.ObjectLibraryLifecycleService.ArchiveObjectLibrary:input_type -> switchyard.v1.ArchiveObjectLibraryRequest
-	9,  // 23: switchyard.v1.ObjectLibraryService.GetObjectLibrarySources:output_type -> switchyard.v1.GetObjectLibrarySourcesResponse
-	17, // 24: switchyard.v1.ObjectLibraryService.GetObjectLibrary:output_type -> switchyard.v1.GetObjectLibraryResponse
-	20, // 25: switchyard.v1.ObjectLibraryService.PreviewObjectLibrary:output_type -> switchyard.v1.PreviewObjectLibraryResponse
-	22, // 26: switchyard.v1.ObjectLibraryService.SubmitObjectLibrary:output_type -> switchyard.v1.SubmitObjectLibraryResponse
-	6,  // 27: switchyard.v1.ObjectLibraryLifecycleService.CreateObjectLibrary:output_type -> switchyard.v1.ObjectLibraryMetadata
-	6,  // 28: switchyard.v1.ObjectLibraryLifecycleService.GetObjectLibraryMetadata:output_type -> switchyard.v1.ObjectLibraryMetadata
-	6,  // 29: switchyard.v1.ObjectLibraryLifecycleService.RenameObjectLibrary:output_type -> switchyard.v1.ObjectLibraryMetadata
-	6,  // 30: switchyard.v1.ObjectLibraryLifecycleService.ArchiveObjectLibrary:output_type -> switchyard.v1.ObjectLibraryMetadata
-	23, // [23:31] is the sub-list for method output_type
-	15, // [15:23] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	6,  // 0: switchyard.v1.ObjectLibraryReferences.policies:type_name -> switchyard.v1.ObjectLibraryPolicyReference
+	7,  // 1: switchyard.v1.ObjectLibraryReferences.devices:type_name -> switchyard.v1.ObjectLibraryDeviceReference
+	16, // 2: switchyard.v1.ObjectLibrarySourceOption.reference:type_name -> switchyard.v1.ObjectLibraryRuleSource
+	12, // 3: switchyard.v1.GetObjectLibrarySourcesResponse.sources:type_name -> switchyard.v1.ObjectLibrarySourceOption
+	14, // 4: switchyard.v1.ObjectLibraryAddressGroup.members:type_name -> switchyard.v1.ObjectLibraryAddressMember
+	15, // 5: switchyard.v1.ObjectLibraryConfig.address_groups:type_name -> switchyard.v1.ObjectLibraryAddressGroup
+	16, // 6: switchyard.v1.ObjectLibraryConfig.rule_sources:type_name -> switchyard.v1.ObjectLibraryRuleSource
+	18, // 7: switchyard.v1.ObjectLibraryConfig.service_groups:type_name -> switchyard.v1.ObjectLibraryServiceGroup
+	19, // 8: switchyard.v1.ObjectLibraryServiceGroup.destination_ports:type_name -> switchyard.v1.ObjectLibraryServicePort
+	17, // 9: switchyard.v1.GetObjectLibraryResponse.library:type_name -> switchyard.v1.ObjectLibraryConfig
+	17, // 10: switchyard.v1.PreviewObjectLibraryRequest.library:type_name -> switchyard.v1.ObjectLibraryConfig
+	0,  // 11: switchyard.v1.ObjectLibraryGroupChange.kind:type_name -> switchyard.v1.ObjectLibraryChangeKind
+	17, // 12: switchyard.v1.PreviewObjectLibraryResponse.before:type_name -> switchyard.v1.ObjectLibraryConfig
+	17, // 13: switchyard.v1.PreviewObjectLibraryResponse.after:type_name -> switchyard.v1.ObjectLibraryConfig
+	23, // 14: switchyard.v1.PreviewObjectLibraryResponse.changes:type_name -> switchyard.v1.ObjectLibraryGroupChange
+	1,  // 15: switchyard.v1.PreviewObjectLibraryResponse.effect:type_name -> switchyard.v1.ObjectLibraryEffect
+	17, // 16: switchyard.v1.SubmitObjectLibraryRequest.library:type_name -> switchyard.v1.ObjectLibraryConfig
+	11, // 17: switchyard.v1.ObjectLibraryService.GetObjectLibrarySources:input_type -> switchyard.v1.GetObjectLibrarySourcesRequest
+	20, // 18: switchyard.v1.ObjectLibraryService.GetObjectLibrary:input_type -> switchyard.v1.GetObjectLibraryRequest
+	22, // 19: switchyard.v1.ObjectLibraryService.PreviewObjectLibrary:input_type -> switchyard.v1.PreviewObjectLibraryRequest
+	25, // 20: switchyard.v1.ObjectLibraryService.SubmitObjectLibrary:input_type -> switchyard.v1.SubmitObjectLibraryRequest
+	2,  // 21: switchyard.v1.ObjectLibraryLifecycleService.CreateObjectLibrary:input_type -> switchyard.v1.CreateObjectLibraryRequest
+	3,  // 22: switchyard.v1.ObjectLibraryLifecycleService.GetObjectLibraryMetadata:input_type -> switchyard.v1.GetObjectLibraryMetadataRequest
+	4,  // 23: switchyard.v1.ObjectLibraryLifecycleService.GetObjectLibraryReferences:input_type -> switchyard.v1.GetObjectLibraryReferencesRequest
+	8,  // 24: switchyard.v1.ObjectLibraryLifecycleService.RenameObjectLibrary:input_type -> switchyard.v1.RenameObjectLibraryRequest
+	9,  // 25: switchyard.v1.ObjectLibraryLifecycleService.ArchiveObjectLibrary:input_type -> switchyard.v1.ArchiveObjectLibraryRequest
+	13, // 26: switchyard.v1.ObjectLibraryService.GetObjectLibrarySources:output_type -> switchyard.v1.GetObjectLibrarySourcesResponse
+	21, // 27: switchyard.v1.ObjectLibraryService.GetObjectLibrary:output_type -> switchyard.v1.GetObjectLibraryResponse
+	24, // 28: switchyard.v1.ObjectLibraryService.PreviewObjectLibrary:output_type -> switchyard.v1.PreviewObjectLibraryResponse
+	26, // 29: switchyard.v1.ObjectLibraryService.SubmitObjectLibrary:output_type -> switchyard.v1.SubmitObjectLibraryResponse
+	10, // 30: switchyard.v1.ObjectLibraryLifecycleService.CreateObjectLibrary:output_type -> switchyard.v1.ObjectLibraryMetadata
+	10, // 31: switchyard.v1.ObjectLibraryLifecycleService.GetObjectLibraryMetadata:output_type -> switchyard.v1.ObjectLibraryMetadata
+	5,  // 32: switchyard.v1.ObjectLibraryLifecycleService.GetObjectLibraryReferences:output_type -> switchyard.v1.ObjectLibraryReferences
+	10, // 33: switchyard.v1.ObjectLibraryLifecycleService.RenameObjectLibrary:output_type -> switchyard.v1.ObjectLibraryMetadata
+	10, // 34: switchyard.v1.ObjectLibraryLifecycleService.ArchiveObjectLibrary:output_type -> switchyard.v1.ObjectLibraryMetadata
+	26, // [26:35] is the sub-list for method output_type
+	17, // [17:26] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_switchyard_v1_object_library_proto_init() }
@@ -1928,17 +2224,17 @@ func file_switchyard_v1_object_library_proto_init() {
 	if File_switchyard_v1_object_library_proto != nil {
 		return
 	}
-	file_switchyard_v1_object_library_proto_msgTypes[2].OneofWrappers = []any{}
-	file_switchyard_v1_object_library_proto_msgTypes[3].OneofWrappers = []any{}
-	file_switchyard_v1_object_library_proto_msgTypes[8].OneofWrappers = []any{
+	file_switchyard_v1_object_library_proto_msgTypes[6].OneofWrappers = []any{}
+	file_switchyard_v1_object_library_proto_msgTypes[7].OneofWrappers = []any{}
+	file_switchyard_v1_object_library_proto_msgTypes[12].OneofWrappers = []any{
 		(*ObjectLibraryAddressMember_Prefix)(nil),
 		(*ObjectLibraryAddressMember_GroupId)(nil),
 	}
-	file_switchyard_v1_object_library_proto_msgTypes[16].OneofWrappers = []any{
+	file_switchyard_v1_object_library_proto_msgTypes[20].OneofWrappers = []any{
 		(*PreviewObjectLibraryRequest_CreateIfAbsent)(nil),
 		(*PreviewObjectLibraryRequest_ExpectedRevision)(nil),
 	}
-	file_switchyard_v1_object_library_proto_msgTypes[19].OneofWrappers = []any{
+	file_switchyard_v1_object_library_proto_msgTypes[23].OneofWrappers = []any{
 		(*SubmitObjectLibraryRequest_CreateIfAbsent)(nil),
 		(*SubmitObjectLibraryRequest_ExpectedRevision)(nil),
 	}
@@ -1948,7 +2244,7 @@ func file_switchyard_v1_object_library_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_switchyard_v1_object_library_proto_rawDesc), len(file_switchyard_v1_object_library_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   21,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

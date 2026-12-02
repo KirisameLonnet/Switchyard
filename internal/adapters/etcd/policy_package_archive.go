@@ -42,7 +42,7 @@ func (s *Store) pinPolicyPackageArchive(ctx context.Context, read controller.Ato
 		return nil, domain.ErrPolicyPackageDeployed
 	}
 
-	return s.scanBoundPolicyReferences(ctx, scope, keys, snapshot.Header.Revision, func(policy domain.RoleBindingPolicy) error {
+	return s.scanBoundPolicyReferences(ctx, scope, keys, snapshot.Header.Revision, func(_ domain.RoleBindingSubject, policy domain.RoleBindingPolicy) error {
 		if policy.ResourceID == scope.ResourceID {
 			return domain.ErrPolicyPackageInUse
 		}
@@ -53,7 +53,7 @@ func (s *Store) pinPolicyPackageArchive(ctx context.Context, read controller.Ato
 // Both prefixes include records created before archive-aware releases. Range
 // compares catch newly created references after the point-in-time scan.
 func (s *Store) scanBoundPolicyReferences(ctx context.Context, scope controller.AtomicCommit, keys commitKeys, revision int64,
-	visit func(domain.RoleBindingPolicy) error) ([]clientv3.Cmp, error) {
+	visit func(domain.RoleBindingSubject, domain.RoleBindingPolicy) error) ([]clientv3.Cmp, error) {
 	tenant := s.root + "/tenants/" + component(scope.TenantID)
 	rolePrefix := tenant + "/resources/" + component("role-binding")
 	workspacePrefix := tenant + "/nodes/"
@@ -103,7 +103,7 @@ func (s *Store) scanPolicyReferences(ctx context.Context, scope controller.Atomi
 }
 
 func (s *Store) checkPolicyRoleReference(ctx context.Context, scope controller.AtomicCommit, keys commitKeys, rev int64, key string,
-	visit func(domain.RoleBindingPolicy) error) error {
+	visit func(domain.RoleBindingSubject, domain.RoleBindingPolicy) error) error {
 	resourcePrefix := s.root + "/tenants/" + component(scope.TenantID) + "/resources/"
 	name, suffix, found := strings.Cut(strings.TrimPrefix(key, resourcePrefix), "/")
 	if !found || suffix != "current" {
@@ -138,13 +138,13 @@ func (s *Store) checkPolicyRoleReference(ctx context.Context, scope controller.A
 		return controller.ErrOutcomeUnknown
 	}
 	if binding.Managed && binding.Policy != nil {
-		return visit(*binding.Policy)
+		return visit(binding.Subject, *binding.Policy)
 	}
 	return nil
 }
 
 func (s *Store) checkPolicyWorkspaceReference(ctx context.Context, scope controller.AtomicCommit, keys commitKeys, rev int64, key string,
-	visit func(domain.RoleBindingPolicy) error) error {
+	visit func(domain.RoleBindingSubject, domain.RoleBindingPolicy) error) error {
 	if !strings.HasSuffix(key, "/device-policy") {
 		return nil
 	}
@@ -158,7 +158,7 @@ func (s *Store) checkPolicyWorkspaceReference(ctx context.Context, scope control
 	}
 	for _, role := range workspace.Roles {
 		if role.Intent.Managed && role.Intent.Policy != nil {
-			if err := visit(*role.Intent.Policy); err != nil {
+			if err := visit(role.Intent.Subject, *role.Intent.Policy); err != nil {
 				return err
 			}
 		}

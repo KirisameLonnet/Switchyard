@@ -51,4 +51,5 @@ evidence:
       - 真实 Chromium 在三节点 Linux 流量验收中从安装记录发起去向排查。选择设备地址、目的 IP 及 TCP 8080 后，页面依据新鲜的签名核对显示经「B 出口」，与真实 HTTP 端点回包一致。同一轮验证两设备各走指定出口和断链时的阻断。OpenWrt 与 OPNsense 发布制品的解释按编译器用例核对。详见 verification/console-traffic-diagnostic-2026-12-02.json。
       - 复用常驻 GNS3 控制台，以真实 Chromium 新建、发布并归档一份无设备引用的策略包，验证其退出待选目录，安装记录仍可按原名称直达历史版本。真实 etcd 验证活动绑定阻止归档、已归档策略拒绝新绑定以及同一归档请求安全重试。该用例为仅配置操作，不涉及报文。详见 verification/policy-package-archive-2026-12-02.json。
       - 同一常驻面板中使用 Chromium 新建对象库、保存地址组后归档，确认对象库退出目录且保留名称、原地址组和可重新打开的历史安装记录。真实 etcd 验证策略草稿引用会阻止归档，归档拒绝新引用和编辑，相同操作可在另一控制器重试。详见 verification/object-library-archive-2026-12-02.json。
+      - 同一常驻面板中用真实 Chromium 建立域名组和引用它的策略草稿，从查看引用和归档拒绝中直达策略。仅撤去两个验收资源上的指定授权后，浏览器可从只读入口查看存在引用的提示，API 不返回不可见的引用明细。授权恢复后，先归档引用策略再归档对象库。该验证未下发测试策略。详见 verification/object-library-references-2026-12-03.json。
       - 宿主机重启后原控制器权威和 15 条登记仍可读，常驻 22 台虚拟机恢复后，15 台客户端共发起 45 次 HTTP 请求，公司 LAN 与 WireGuard 各有一台从家宽到达受限站点。本次用实验台串口恢复既有传输和采集，新采集设备尚未关联到原有登记，不计入自动重启续跑验收。详见 verification/personal-network-debug-restart-2026-12-02.json。

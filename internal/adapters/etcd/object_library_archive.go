@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"math"
 	"slices"
-	"strings"
 
-	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
 
 	"switchyard/internal/compiler"
@@ -83,7 +81,9 @@ func (s *Store) ArchiveObjectLibrary(ctx context.Context, actor string, fence do
 		if stored.Record.Revision != request.ExpectedRevision {
 			return empty, domain.ErrObjectLibraryNameRevision
 		}
-		pins, err := s.pinUnusedObjectLibrary(ctx, scope, keys, request.LibraryID, view.Header.Revision)
+		pins, err := s.scanObjectLibraryReferences(ctx, scope, keys, request.LibraryID, view.Header.Revision,
+			func(domain.ObjectLibraryPolicyReference) error { return domain.ErrObjectLibraryInUse },
+			func(domain.RoleBindingSubject) error { return domain.ErrObjectLibraryInUse })
 		if err != nil {
 			return empty, err
 		}
@@ -102,105 +102,6 @@ func (s *Store) ArchiveObjectLibrary(ctx context.Context, actor string, fence do
 		}
 	}
 	return empty, controller.ErrRevisionConflict
-}
-
-func (s *Store) pinUnusedObjectLibrary(ctx context.Context, scope controller.AtomicCommit, keys commitKeys, library string, revision int64) ([]clientv3.Cmp, error) {
-	tenant := s.root + "/tenants/" + component(scope.TenantID)
-	draftPrefix, resourcePrefix := tenant+"/policy-packages/", tenant+"/resources/"
-	check := func(raw []byte) error {
-		if len(raw) == 0 {
-			return nil
-		}
-		ids, err := compiler.IntentObjectLibraryIDs(scope.TenantID, raw)
-		if err != nil {
-			return controller.ErrOutcomeUnknown
-		}
-		if slices.Contains(ids, library) {
-			return domain.ErrObjectLibraryInUse
-		}
-		return nil
-	}
-	read := func(key string) (*mvccpb.KeyValue, error) {
-		rows, err := s.readAuthorizedWorkRanges(ctx, scope, keys, nil, []clientv3.Op{clientv3.OpGet(key, clientv3.WithRev(revision))})
-		if err != nil {
-			return nil, err
-		}
-		return oneWorkListRow(rows[0]), nil
-	}
-	archived := map[string]bool{}
-	if err := s.scanPolicyReferences(ctx, scope, keys, revision, draftPrefix, func(key string) error {
-		name, suffix, found := strings.Cut(strings.TrimPrefix(key, draftPrefix), "/")
-		if !found || suffix != "draft" {
-			return nil
-		}
-		resource, valid := canonicalCatalogComponent(name)
-		if !valid {
-			return controller.ErrOutcomeUnknown
-		}
-		row, err := read(key)
-		if err != nil {
-			return err
-		}
-		var draft policyPackageStorage
-		if !durableAuthRecord(row, maxPolicyPackageRecord) || decode(row.Value, &draft) != nil || !validPolicyPackageStorage(draft, scope.TenantID, resource) {
-			return controller.ErrOutcomeUnknown
-		}
-		if draft.Record.Archived {
-			archived[resource] = true
-			return nil
-		}
-		return check(draft.Record.Draft)
-	}); err != nil {
-		return nil, err
-	}
-	checked := map[domain.RoleBindingPolicy]bool{}
-	inspect := func(ref domain.RoleBindingPolicy) error {
-		if checked[ref] {
-			return nil
-		}
-		key := keysFor(s.root, controller.AtomicCommit{TenantID: scope.TenantID, ResourceID: ref.ResourceID}, ref.Revision, "").version
-		row, err := read(key)
-		if err != nil {
-			return err
-		}
-		var version versionRecord
-		if !immutableKV(row) || decode(row.Value, &version) != nil || version.TenantID != scope.TenantID || version.ResourceID != ref.ResourceID ||
-			version.Revision != ref.Revision || version.Digest != ref.Digest || digestBytes(version.Content) != ref.Digest {
-			return controller.ErrOutcomeUnknown
-		}
-		checked[ref] = true
-		return check(version.Content)
-	}
-	if err := s.scanPolicyReferences(ctx, scope, keys, revision, resourcePrefix, func(key string) error {
-		name, suffix, found := strings.Cut(strings.TrimPrefix(key, resourcePrefix), "/")
-		if !found || suffix != "current" {
-			return nil
-		}
-		resource, valid := canonicalCatalogComponent(name)
-		if !valid {
-			return controller.ErrOutcomeUnknown
-		}
-		if archived[resource] || !domain.ValidPolicyPackageScope(scope.TenantID, resource) {
-			return nil
-		}
-		row, err := read(key)
-		if err != nil {
-			return err
-		}
-		current, err := readCurrent(row)
-		if err != nil || current.Revision == 0 {
-			return controller.ErrOutcomeUnknown
-		}
-		return inspect(domain.RoleBindingPolicy{TenantID: scope.TenantID, ResourceID: resource, Revision: current.Revision, Digest: current.Digest})
-	}); err != nil {
-		return nil, err
-	}
-	pins, err := s.scanBoundPolicyReferences(ctx, scope, keys, revision, inspect)
-	if err != nil {
-		return nil, err
-	}
-	return append(pins, clientv3.Compare(clientv3.ModRevision(draftPrefix), "<", revision+1).WithPrefix(),
-		clientv3.Compare(clientv3.ModRevision(resourcePrefix), "<", revision+1).WithPrefix()), nil
 }
 
 // Pin the archive status at every operation that creates a live reference.
