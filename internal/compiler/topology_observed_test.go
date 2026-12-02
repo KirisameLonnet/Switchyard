@@ -65,8 +65,16 @@ func TestProposedOPNsenseOriginIsReadOnly(t *testing.T) {
 	if err != nil || path.ForwardOrigin.PreparedOPNsense != facts || path.ReturnExit.PreparedOPNsense != facts || len(path.ForwardScopes) != 3 {
 		t.Fatalf("proposed OPNsense path: %v, scopes=%v", err, path.ForwardScopes)
 	}
-	if _, err := pinObservedMeshPath(MeshRouteInput{Request: request}, path); err == nil {
-		t.Fatal("a proposed route without staged installation was accepted for publication")
+	pin, err := pinObservedMeshPath(MeshRouteInput{Request: request, EgressID: "mesh-exit", ObservedAt: stamp, Reports: []MeshNativeReports{
+		{Signer: nodes[0].Signer, Observations: nodes[0].Catalog.Observations, InterfaceIdentities: nodes[0].Catalog.InterfaceIdentities},
+		{Signer: nodes[1].Signer, Observations: nodes[1].Catalog.Observations, InterfaceIdentities: nodes[1].Catalog.InterfaceIdentities},
+		{Signer: nodes[2].Signer, Observations: nodes[2].Catalog.Observations, InterfaceIdentities: nodes[2].Catalog.InterfaceIdentities},
+	}}, path)
+	if err != nil || pin.PreparedPFOrigin != facts {
+		t.Fatalf("prepared route did not keep its source proof: %v", err)
+	}
+	if _, err := stagedPFPreparations("tenant", nil, []MeshPathPin{pin}); err == nil {
+		t.Fatal("a proposed route without signed native preparation was accepted for publication")
 	}
 	request.Class.Ports = &domain.PortRange{First: 444, Last: 444}
 	if _, err := PlanObservedTopologyPath("authority", stamp, request, nodes); err == nil {

@@ -207,10 +207,10 @@ func observedTopologyPathWithProof(ctx context.Context, q inventoryCatalogQuery,
 	if plan.ForwardOrigin.Model == domain.InventoryForwardingOPNsensePreparedModel {
 		state = "proposed"
 	}
-	if proof != nil && state == "observed" {
+	if proof != nil {
 		request.Previous = &plan.Choice
 		*proof = compiler.MeshRouteInput{AuthorityID: authority.ID, ObservedAt: now, EgressID: egress.EgressID, EgressRevision: egress.Revision,
-			BaseRevision: proof.BaseRevision, Request: request, Reports: observedMeshReports(plan, nodes)}
+			BaseRevision: proof.BaseRevision, Request: request, Reports: observedMeshReports(plan, nodes), ProposedPFOrigin: state == "proposed"}
 	}
 	return &v1.ObservedTopologyPath{State: state, VerifiedUntil: plan.VerifiedUntil.UTC().Format(time.RFC3339Nano),
 		Forward: topologyPathHops(plan.Witness.Trace.Forward, plan.ForwardScopes), Reply: topologyPathHops(plan.Witness.Trace.Return, plan.ReturnScopes)}, nil

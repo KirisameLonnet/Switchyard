@@ -36,9 +36,8 @@ message ObservedTopologyPathHop {
 }
 
 message ObservedTopologyPath {
-  // observed, proposed, or unavailable. A proposed path is checked against a
-  // native preparation that has not been installed. Both path results are
-  // read-only and do not assert end-to-end connectivity.
+  // observed, proposed, or unavailable. A proposed path is checked against
+  // native preparation evidence. Both path results are read-only.
   string state = 1;
   string reason = 2;
   string verified_until = 3;

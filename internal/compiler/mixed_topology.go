@@ -28,14 +28,16 @@ type MeshNativeReports struct {
 }
 
 type MeshRouteInput struct {
-	AuthorityID    string                     `json:"authorityId"`
-	ObservedAt     time.Time                  `json:"observedAt"`
-	EgressID       string                     `json:"egressId"`
-	EgressRevision uint64                     `json:"egressRevision,string,omitempty"`
-	BaseRevision   uint64                     `json:"baseRevision,string"`
-	Request        ObservedTopologyRequest    `json:"request"`
-	Reports        []MeshNativeReports        `json:"reports"`
-	OpenWrt        *OpenWrtPolicyCapabilities `json:"-"`
+	AuthorityID      string                      `json:"authorityId"`
+	ObservedAt       time.Time                   `json:"observedAt"`
+	EgressID         string                      `json:"egressId"`
+	EgressRevision   uint64                      `json:"egressRevision,string,omitempty"`
+	BaseRevision     uint64                      `json:"baseRevision,string"`
+	Request          ObservedTopologyRequest     `json:"request"`
+	Reports          []MeshNativeReports         `json:"reports"`
+	OpenWrt          *OpenWrtPolicyCapabilities  `json:"-"`
+	PreparedPF       *OPNsensePolicyCapabilities `json:"-"`
+	ProposedPFOrigin bool                        `json:"-"`
 }
 
 func IsStagedRouteCompiler(version string) bool {
@@ -49,20 +51,21 @@ func IsStagedRoutePlan(schema string) bool {
 // MeshPathPin is included in the IR and therefore covered by PlanHash. It
 // excludes unrelated signed inventory from the published release artifact.
 type MeshPathPin struct {
-	SubjectID     string                       `json:"subjectId"`
-	EgressID      string                       `json:"egressId"`
-	Source        netip.Addr                   `json:"source"`
-	Destination   netip.Addr                   `json:"destination"`
-	Forward       []RouteScope                 `json:"forward"`
-	Return        []RouteScope                 `json:"return"`
-	ForwardNative []meshNativeHop              `json:"forwardNative"`
-	ReturnNative  []meshNativeHop              `json:"returnNative"`
-	Terminal      RoutePlatform                `json:"terminalPlatform,omitempty"`
-	TerminalProof string                       `json:"terminalProofSha256,omitempty"`
-	PFOrigin      domain.InventoryOPNsensePath `json:"pfOrigin,omitzero"`
-	Choice        TopologyPathChoice           `json:"choice"`
-	Evidence      []domain.PathSnapshotRef     `json:"evidence"`
-	VerifiedUntil time.Time                    `json:"verifiedUntil"`
+	SubjectID        string                               `json:"subjectId"`
+	EgressID         string                               `json:"egressId"`
+	Source           netip.Addr                           `json:"source"`
+	Destination      netip.Addr                           `json:"destination"`
+	Forward          []RouteScope                         `json:"forward"`
+	Return           []RouteScope                         `json:"return"`
+	ForwardNative    []meshNativeHop                      `json:"forwardNative"`
+	ReturnNative     []meshNativeHop                      `json:"returnNative"`
+	Terminal         RoutePlatform                        `json:"terminalPlatform,omitempty"`
+	TerminalProof    string                               `json:"terminalProofSha256,omitempty"`
+	PFOrigin         domain.InventoryOPNsensePath         `json:"pfOrigin,omitzero"`
+	PreparedPFOrigin domain.InventoryOPNsensePreparedPath `json:"preparedPfOrigin,omitzero"`
+	Choice           TopologyPathChoice                   `json:"choice"`
+	Evidence         []domain.PathSnapshotRef             `json:"evidence"`
+	VerifiedUntil    time.Time                            `json:"verifiedUntil"`
 }
 
 type meshNativeHop struct {
@@ -85,10 +88,6 @@ func bindMeshPath(tenant string, input MeshRouteInput) (MeshPathPin, error) {
 }
 
 func pinObservedMeshPath(input MeshRouteInput, plan ObservedTopologyPlan) (MeshPathPin, error) {
-	if plan.ForwardOrigin.Model == domain.InventoryForwardingOPNsensePreparedModel {
-		return MeshPathPin{}, mixedPathDiagnostic(RouteScope{input.Request.Origin.Scope.NodeID, input.Request.Origin.Scope.NamespaceID},
-			"the proposed PF origin does not have a staged native installation")
-	}
 	var empty MeshPathPin
 	pin := MeshPathPin{SubjectID: input.Request.SubjectID, EgressID: input.EgressID, Source: input.Request.Class.Source.First,
 		Destination: input.Request.Class.Destination.First, Forward: meshScopes(plan.ForwardScopes), Return: meshScopes(plan.ReturnScopes),
@@ -97,6 +96,13 @@ func pinObservedMeshPath(input MeshRouteInput, plan ObservedTopologyPlan) (MeshP
 	pin.ReturnNative = meshNativeHops(input.Reports, pin.Return, plan.Witness.Trace.Return, plan.Choice.Return, plan.Witness.ReturnHops, plan.ReturnExit)
 	if plan.ForwardOrigin.Model == domain.InventoryForwardingOPNsenseOriginModel {
 		pin.PFOrigin = plan.ForwardOrigin.OPNsense
+	}
+	if plan.ForwardOrigin.Model == domain.InventoryForwardingOPNsensePreparedModel {
+		if input.BaseRevision != 0 {
+			return empty, mixedPathDiagnostic(RouteScope{input.Request.Origin.Scope.NodeID, input.Request.Origin.Scope.NamespaceID},
+				"a prepared PF origin currently requires an unpublished routed policy")
+		}
+		pin.PreparedPFOrigin = plan.ForwardOrigin.PreparedOPNsense
 	}
 	if plan.ForwardExit.Model == domain.InventoryForwardingOpenWrtTerminalModel {
 		pin.Terminal = RoutePlatformOpenWrt
@@ -139,7 +145,8 @@ func SameMeshPathOnCurrentReports(previous MeshRouteInput, reports []MeshNativeR
 		return false
 	}
 	next, err := pinObservedMeshPath(current, nextPath)
-	return err == nil && old.PFOrigin == next.PFOrigin && old.Terminal == next.Terminal && old.TerminalProof == next.TerminalProof &&
+	return err == nil && old.PFOrigin == next.PFOrigin && old.PreparedPFOrigin == next.PreparedPFOrigin &&
+		old.Terminal == next.Terminal && old.TerminalProof == next.TerminalProof &&
 		reflect.DeepEqual(old.Choice, next.Choice) &&
 		reflect.DeepEqual(oldPath.Witness.ForwardHops, nextPath.Witness.ForwardHops) &&
 		reflect.DeepEqual(oldPath.Witness.ReturnHops, nextPath.Witness.ReturnHops) &&
@@ -216,6 +223,15 @@ func (p MeshPathPin) valid() bool {
 		p.Forward[0] != p.Return[len(p.Return)-1] || p.Return[0] != p.Forward[len(p.Forward)-1] {
 		return false
 	}
+	if p.PreparedPFOrigin != (domain.InventoryOPNsensePreparedPath{}) {
+		facts := p.PreparedPFOrigin
+		fwd, reply := p.ForwardNative[0], p.ReturnNative[len(p.ReturnNative)-1]
+		return p.PFOrigin == (domain.InventoryOPNsensePath{}) && facts.Valid() &&
+			facts.Return.Destination == p.Source && facts.Destination == p.Destination &&
+			facts.Return.Device == fwd.Ingress && facts.NextHop.Device == fwd.Egress && facts.NextHop.Destination == fwd.Gateway &&
+			fwd.Prefix == netip.PrefixFrom(p.Destination, p.Destination.BitLen()) && reply.Ingress == fwd.Egress &&
+			reply.Egress == facts.Return.Device && reply.Prefix == facts.Return.Prefix && reply.Gateway == facts.Return.Gateway
+	}
 	if p.PFOrigin == (domain.InventoryOPNsensePath{}) {
 		return true
 	}
@@ -227,6 +243,8 @@ func (p MeshPathPin) valid() bool {
 		fwd.Prefix == netip.PrefixFrom(p.Destination, p.Destination.BitLen()) && reply.Ingress == fwd.Egress &&
 		reply.Egress == rule.Device && reply.Prefix == native.Return.Prefix && reply.Gateway == native.Return.Gateway
 }
+
+func (p MeshPathPin) hasPFOrigin() bool { return p.PFOrigin.Valid() || p.PreparedPFOrigin.Valid() }
 
 func validMeshDirection(scopes []RouteScope, selections []domain.ForwardingSelection, hops []meshNativeHop, dest netip.Addr) bool {
 	if len(scopes) < 2 || len(scopes) > MaxPathTraceStates || len(selections) != len(scopes)-1 || len(hops) != len(scopes) {
@@ -302,7 +320,7 @@ func validMeshStagePrograms(pins []MeshPathPin, plans []LinuxStagedPlan, openWrt
 			return false
 		}
 		for i, scope := range pin.Forward {
-			if i == 0 && pin.PFOrigin.Valid() {
+			if i == 0 && pin.hasPFOrigin() {
 				continue // The scoped PF rule and terminal FIB are checked independently.
 			}
 			nativeOpenWrt := slices.ContainsFunc(openWrt, func(plan OpenWrtPolicyCapabilities) bool { return plan.scope() == scope })
@@ -348,6 +366,7 @@ type mixedMeshCapabilities struct {
 	LinuxDNSResolvers []domain.LinuxMeshDNSResolver `json:"linuxDnsResolvers,omitempty"`
 	LinuxDNSGroups    []domain.DNSDomainGroup       `json:"linuxDnsGroups,omitempty"`
 	OpenWrt           []OpenWrtPolicyCapabilities   `json:"openWrt,omitempty"`
+	PreparedPF        []OPNsensePolicyCapabilities  `json:"preparedPf,omitempty"`
 }
 
 func readMixedMeshCapabilities(capabilities domain.Snapshot) (mixedCapabilityObservation, []MeshRouteInput, error) {
@@ -409,7 +428,7 @@ func readMixedV3Observations(tenant string, byKind map[domain.SnapshotKind]domai
 	capabilitiesSnapshot = mixedCapabilitiesV2Sections(capabilitiesSnapshot, capabilities)
 	sections := map[domain.SnapshotKind]domain.Snapshot{domain.SnapshotInventory: byKind[domain.SnapshotInventory], domain.SnapshotCapabilities: capabilitiesSnapshot}
 	if len(capabilities.OPNsense) != 0 && string(capabilities.OPNsense) != "null" {
-		if len(data.MeshPools) != 0 || len(observedPF.rules) != 0 {
+		if len(data.MeshPools) != 0 || len(observedPF.rules) != 0 || len(data.PreparedPF) != 0 {
 			return hostObservations{}, opnsenseObservations{}, nil, ErrUnverifiedPath
 		}
 		host, pf, err := readMixedObservationVersion(tenant, sections, MixedRouteInventorySchemaV2, MixedRouteCapabilitiesSchemaV2)
@@ -497,6 +516,29 @@ func PrepareMixedMeshInputs(inputs domain.CompilationInputs, path MeshRouteInput
 		slices.SortFunc(data.OpenWrt, func(a, b OpenWrtPolicyCapabilities) int { return compareHostScopes(a.scope(), b.scope()) })
 		path.OpenWrt = nil
 	}
+	pfChanged := false
+	if path.PreparedPF != nil {
+		policy := *path.PreparedPF
+		if !validMeshPFPreparation(inputs.TenantID, policy) || !newPin.PreparedPFOrigin.Valid() ||
+			pfPolicyScope(policy.Preparation) != newPin.Forward[0] || policy.Preparation.Digest() != newPin.PreparedPFOrigin.PreparationDigest {
+			return domain.CompilationInputs{}, ErrUnverifiedPath
+		}
+		index := slices.IndexFunc(data.PreparedPF, func(other OPNsensePolicyCapabilities) bool {
+			return pfPolicyScope(other.Preparation) == pfPolicyScope(policy.Preparation)
+		})
+		if index < 0 {
+			data.PreparedPF = append(data.PreparedPF, policy)
+			pfChanged = true
+		} else {
+			pfChanged = !reflect.DeepEqual(data.PreparedPF[index], policy)
+			data.PreparedPF[index] = policy
+		}
+		slices.SortFunc(data.PreparedPF, func(a, b OPNsensePolicyCapabilities) int {
+			return compareHostScopes(pfPolicyScope(a.Preparation), pfPolicyScope(b.Preparation))
+		})
+		path.PreparedPF = nil
+	}
+	path.ProposedPFOrigin = false
 	// Two expired preparations cannot be refreshed one at a time while
 	// preserving each other. Start a new review with only usable evidence.
 	data.Mesh = slices.DeleteFunc(data.Mesh, func(prior MeshRouteInput) bool {
@@ -517,7 +559,7 @@ func PrepareMixedMeshInputs(inputs domain.CompilationInputs, path MeshRouteInput
 		if err == nil && prior.BaseRevision == path.BaseRevision && prior.EgressID == path.EgressID && prior.EgressRevision == path.EgressRevision &&
 			now.Before(priorPin.VerifiedUntil) && reflect.DeepEqual(priorPin.Choice, newPin.Choice) &&
 			slices.Equal(priorPin.ForwardNative, newPin.ForwardNative) && slices.Equal(priorPin.ReturnNative, newPin.ReturnNative) &&
-			reflect.DeepEqual(prior.Reports, path.Reports) && !openWrtChanged {
+			reflect.DeepEqual(prior.Reports, path.Reports) && !openWrtChanged && !pfChanged {
 			return inputs, nil
 		}
 		data.Mesh[index] = path
@@ -526,6 +568,13 @@ func PrepareMixedMeshInputs(inputs domain.CompilationInputs, path MeshRouteInput
 		return !slices.ContainsFunc(data.Mesh, func(route MeshRouteInput) bool {
 			exit := route.Request.Exit.Scope
 			return exit.NodeID == plan.Model.NodeID && exit.NamespaceID == plan.Model.NamespaceID
+		})
+	})
+	data.PreparedPF = slices.DeleteFunc(data.PreparedPF, func(plan OPNsensePolicyCapabilities) bool {
+		scope := pfPolicyScope(plan.Preparation)
+		return !slices.ContainsFunc(data.Mesh, func(route MeshRouteInput) bool {
+			origin := route.Request.Origin.Scope
+			return origin.NodeID == scope.NodeID && origin.NamespaceID == scope.NamespaceID
 		})
 	})
 	data.SchemaVersion = MixedRouteCapabilitiesSchemaV3
@@ -570,6 +619,9 @@ func ValidateMixedMeshPreparation(inputs domain.CompilationInputs) error {
 	if err != nil {
 		return err
 	}
+	if _, err := stagedPFPreparations(inputs.TenantID, capabilities.PreparedPF, pins); err != nil {
+		return err
+	}
 	openWrt := make(map[RouteScope]OpenWrtPolicyCapabilities, len(capabilities.OpenWrt))
 	for _, plan := range capabilities.OpenWrt {
 		if !validStagedOpenWrtPolicy(inputs.TenantID, plan) {
@@ -579,7 +631,7 @@ func ValidateMixedMeshPreparation(inputs domain.CompilationInputs) error {
 	}
 	for _, pin := range pins {
 		for i, scope := range pin.Forward {
-			if i == 0 && pin.PFOrigin.Valid() {
+			if i == 0 && pin.hasPFOrigin() {
 				continue
 			}
 			if plan, exists := openWrt[scope]; exists {
@@ -622,7 +674,7 @@ func ValidateMixedMeshPreparation(inputs domain.CompilationInputs) error {
 			}
 		}
 		for _, scope := range pin.Return {
-			if scope == pin.Forward[0] && pin.PFOrigin.Valid() {
+			if scope == pin.Forward[0] && pin.hasPFOrigin() {
 				continue
 			}
 			if _, exists := openWrt[scope]; exists && slices.Contains(pin.Forward, scope) {
@@ -644,7 +696,7 @@ func (g mixedStageGraph) addMeshOrder(pins []MeshPathPin, plans []LinuxStagedPla
 		}
 		for _, direction := range [][]RouteScope{pin.Forward, pin.Return} {
 			for _, scope := range direction {
-				if scope == pin.Forward[0] && pin.PFOrigin.Valid() {
+				if scope == pin.Forward[0] && pin.hasPFOrigin() {
 					continue
 				}
 				index := slices.IndexFunc(plans, func(plan LinuxStagedPlan) bool { return plan.scope() == scope })
@@ -669,7 +721,7 @@ func (g mixedStageGraph) addMeshOrder(pins []MeshPathPin, plans []LinuxStagedPla
 
 func bindMeshPreparedIngress(pins []MeshPathPin, plans []LinuxStagedPlan, witnesses map[RouteScope][]domain.PathWitnessInput) error {
 	for _, pin := range pins {
-		if pin.PFOrigin.Valid() {
+		if pin.hasPFOrigin() {
 			continue
 		}
 		origin := pin.Forward[0]

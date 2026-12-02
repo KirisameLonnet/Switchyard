@@ -176,6 +176,21 @@ func recoverExpiredOPNsenseGateway(ctx context.Context, now time.Time) (string, 
 		return "", err
 	}
 	if policy.Phase != "" && policy.Phase != "restored" {
+		if policy.Stage != nil {
+			assignment := policy.Stage.Protection.Assignment
+			fence, fenced, err := readRouteAuthorityFence(journal, nil)
+			if err != nil || fenced && !routeFenceAdmits(fence, assignment.Scope, assignment.Platform, assignment.AuthorityID, assignment.Epoch, assignment.AuthorityGeneration) {
+				return "", errors.Join(ErrRouteAuthorityFenced, err)
+			}
+		}
+		if policy.Stage != nil && policy.Stage.Guard != nil {
+			guard := policy.Stage.Guard
+			if guard.Change.Action == "resume" && guard.Observed == "" && !guard.Recovered && !guard.Change.ValidAt(now) {
+				recovery, stop := context.WithTimeout(ctx, 45*time.Second)
+				defer stop()
+				return policy.Permit.PlanHash, restoreStagedPFGuard(recovery, journal, policy)
+			}
+		}
 		if policy.Phase == "verified" || policy.Phase == "conflict" {
 			return "", nil
 		}

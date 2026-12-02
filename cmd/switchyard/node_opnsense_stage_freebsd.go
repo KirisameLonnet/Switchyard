@@ -58,7 +58,7 @@ func opnsenseRouteStageFollowConfig(scope domain.NodeRecoveryScope, management *
 	result := nodeStageFollowConfig{scope: scope, platform: "opnsense", handlers: []nodeStageHandler{
 		{domain.PrepareEgress, agent.PrepareOPNsenseRouteEgress, agent.RefreshOPNsenseRouteEgress},
 		{domain.PrepareReturn, agent.PrepareOPNsenseRouteReturn, agent.RefreshOPNsenseRouteReturn},
-		{domain.ProtectIngress, agent.ProtectOPNsenseRouteIngress, agent.RefreshOPNsenseRouteIngress},
+		opnsenseProtectionStageHandler(management),
 	}}
 	if management != nil {
 		result.handlers = append(result.handlers, opnsenseActivationStageHandler(*management))
@@ -70,6 +70,15 @@ func opnsenseRouteStageFollowConfig(scope domain.NodeRecoveryScope, management *
 		}
 	}
 	return result
+}
+
+func opnsenseProtectionStageHandler(management *opnsense.ManagementPath) nodeStageHandler {
+	return nodeStageHandler{stage: domain.ProtectIngress,
+		prepare: func(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey, authorize func(context.Context) ([]byte, error)) (domain.SignedRouteStageReceipt, error) {
+			return agent.ProtectOPNsenseRouteIngressWithManagement(ctx, management, permit, key, authorize)
+		},
+		observe: agent.RefreshOPNsenseRouteIngress,
+	}
 }
 
 func opnsenseActivationStageHandler(management opnsense.ManagementPath) nodeStageHandler {
@@ -90,6 +99,7 @@ func opnsenseActivationStageHandler(management opnsense.ManagementPath) nodeStag
 func runNodeOPNsensePrepareStage(command string, args []string, out io.Writer) error {
 	usage := "usage: switchyard " + command + " --config FILE --sign-key FILE [--permit FILE] [--refresh]"
 	activate := command == "node-opnsense-activate-ingress"
+	protect := command == "node-opnsense-protect-ingress"
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var configFile, permitFile, signKey, managementFile singleArgument
@@ -99,6 +109,9 @@ func runNodeOPNsensePrepareStage(command string, args []string, out io.Writer) e
 	if activate {
 		flags.Var(&managementFile, "management", "")
 		usage += " --management FILE"
+	} else if protect {
+		flags.Var(&managementFile, "management", "")
+		usage += " [--management FILE]"
 	}
 	refresh := flags.Bool("refresh", false, "observe the previously confirmed stage")
 	var guard bool
@@ -114,7 +127,7 @@ func runNodeOPNsensePrepareStage(command string, args []string, out io.Writer) e
 		return domain.ErrRouteStagePermit
 	}
 	var management opnsense.ManagementPath
-	if activate && readAuthorizeInput(managementFile.value, &management, 128<<10) != nil {
+	if managementFile.set && readAuthorizeInput(managementFile.value, &management, 128<<10) != nil {
 		return opnsense.ErrManagementPath
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 24*time.Second)
@@ -143,7 +156,11 @@ func runNodeOPNsensePrepareStage(command string, args []string, out io.Writer) e
 		prepare, observe = agent.PrepareOPNsenseRouteEgress, agent.RefreshOPNsenseRouteEgress
 	case "node-opnsense-protect-ingress":
 		stage = domain.ProtectIngress
-		prepare, observe = agent.ProtectOPNsenseRouteIngress, agent.RefreshOPNsenseRouteIngress
+		handler := opnsenseProtectionStageHandler(nil)
+		if managementFile.set {
+			handler = opnsenseProtectionStageHandler(&management)
+		}
+		prepare, observe = handler.prepare, handler.observe
 	case "node-opnsense-activate-ingress":
 		handler := opnsenseActivationStageHandler(management)
 		stage, prepare, observe = handler.stage, handler.prepare, handler.observe

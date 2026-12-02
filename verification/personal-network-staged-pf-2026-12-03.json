@@ -1,0 +1,26 @@
+{
+  "scenario": "GNS3 常驻公司路由器上的静态 PF 阶段原语",
+  "sourceBase": "3fedece 加本次 PF 分阶段安装改动",
+  "environment": {
+    "lab": "personal-network",
+    "node": "company-router",
+    "platform": "OPNsense",
+    "sourceInterface": "vtnet2",
+    "firstHopInterface": "wg2",
+    "transport": "IPv4 TCP/443",
+    "initialState": "既有受管 PF 规则组和 WireGuard 链路"
+  },
+  "nativeObservations": [
+    "原生写入并读回受管阻断，清理对应连接状态",
+    "原生写入并读回精确放行，核对 FIB 0 回程",
+    "原生写入并读回再次阻断",
+    "用同一预检逆操作恢复原始规则组，核对原生规则基线"
+  ],
+  "recordSha256": "70e79937374f8b9ead24a8738b4afe33074bcf45b4a5bf1ac6ba79f9db059385",
+  "compilerVerification": "TestMixedV3BindsPreparedPFOriginInOnePublication",
+  "limitations": [
+    "GNS3 操作由本地试验驱动调用实际原生阶段原语。没有经过浏览器或跨节点签名协调。",
+    "规则组从现有受管配置开始。禁用锚点首次发布和实际三平台转发仍需联合验证。",
+    "试验期间临时使用当前版本的原生辅助脚本，已恢复该来宾此前使用的脚本。"
+  ]
+}

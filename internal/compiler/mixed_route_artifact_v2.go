@@ -35,7 +35,12 @@ func verifyMixedRouteArtifactV2(raw []byte, tenant, hash string) (mixedRouteComp
 		if len(plan.Native.PrerequisiteScopes) != 0 {
 			return empty, ErrInvalidPlan
 		}
-		native.OPNsense = append(native.OPNsense, plan.Native)
+		if plan.Native.Policy == nil {
+			if len(plan.PreparedPaths) != 0 {
+				return empty, ErrInvalidPlan
+			}
+			native.OPNsense = append(native.OPNsense, plan.Native)
+		}
 	}
 	if !validMixedV2Steps(candidate) || !validStagedOpenWrtPolicies(tenant, candidate.IR.Policy.Policy, candidate.IR.Mesh, candidate.OpenWrt) ||
 		!separateStagedOpenWrtNodes(candidate) ||
@@ -43,7 +48,19 @@ func verifyMixedRouteArtifactV2(raw []byte, tenant, hash string) (mixedRouteComp
 		return empty, ErrInvalidPlan
 	}
 	for _, plan := range candidate.OPNsense {
-		if !validMixedPFReturns(tenant, plan) {
+		if plan.Native.Policy == nil && !validMixedPFReturns(tenant, plan) {
+			return empty, ErrInvalidPlan
+		}
+		if plan.Native.Policy != nil && (candidate.SchemaVersion != MixedRoutePlanSchemaV3 ||
+			!validStagedPreparedPFPolicy(tenant, candidate.IR.Policy.Policy, candidate.IR.Mesh, plan) ||
+			slices.ContainsFunc(candidate.Linux, func(linux LinuxStagedPlan) bool { return linux.scope().NodeID == plan.Native.NodeID })) {
+			return empty, ErrInvalidPlan
+		}
+	}
+	for _, pin := range candidate.IR.Mesh {
+		if pin.PreparedPFOrigin.Valid() && !slices.ContainsFunc(candidate.OPNsense, func(plan OPNsenseStagedPlan) bool {
+			return plan.Native.scope() == pin.Forward[0] && slices.Contains(plan.PreparedPaths, pin.PreparedPFOrigin)
+		}) {
 			return empty, ErrInvalidPlan
 		}
 	}

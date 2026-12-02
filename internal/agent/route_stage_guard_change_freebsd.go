@@ -146,6 +146,13 @@ func ChangeOPNsenseRouteGuard(ctx context.Context, management opnsense.Managemen
 		return "", err
 	}
 	defer journal.close()
+	policy, err := readOPNsensePolicy(journal)
+	if err != nil {
+		return "", err
+	}
+	if policy.Stage != nil && policy.Stage.Activation != nil && policy.Stage.Activation.Receipt.Permit.Target == permit.Target {
+		return changePreparedPFGuard(ctx, journal, policy, management, permit, key, action, authorize)
+	}
 	stage, native, err := readOPNsenseGuardActivation(journal, permit, key)
 	if err != nil {
 		return "", err

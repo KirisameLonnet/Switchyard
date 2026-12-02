@@ -11,18 +11,23 @@ import (
 )
 
 func TestMixedV3BindsOpenWrtTerminalToPreparedNativePolicy(t *testing.T) {
-	testMixedV3BindsOpenWrtTerminal(t, false)
+	testMixedV3BindsOpenWrtTerminal(t, false, false)
 }
 
 func TestMixedV3BindsThreeNativePlatformsInOnePublication(t *testing.T) {
-	testMixedV3BindsOpenWrtTerminal(t, true)
+	testMixedV3BindsOpenWrtTerminal(t, true, false)
 }
 
-func testMixedV3BindsOpenWrtTerminal(t *testing.T, pfOrigin bool) {
+func TestMixedV3BindsPreparedPFOriginInOnePublication(t *testing.T) {
+	testMixedV3BindsOpenWrtTerminal(t, true, true)
+}
+
+func testMixedV3BindsOpenWrtTerminal(t *testing.T, pfOrigin, proposedPF bool) {
 	t.Helper()
 	stamp, request, nodes, _ := observedThreeNodeFixture(t, true)
 	request.Class.Protocols = []uint16{17}
 	request.Class.Ports = &domain.PortRange{First: 4443, Last: 4443}
+	var prepared OPNsensePolicyCapabilities
 	if pfOrigin {
 		o := nodes[0].Catalog.Observations[0].LastObservation.Observation
 		o.Source.Kind = domain.InventoryOPNsenseConfigd
@@ -39,9 +44,18 @@ func testMixedV3BindsOpenWrtTerminal(t *testing.T, pfOrigin bool) {
 				Prefix: netip.MustParsePrefix("198.18.0.0/30")},
 			Return: domain.OPNsenseReturnRoute{SchemaVersion: domain.OPNsenseReturnRouteSchema, Destination: rule.Source, Device: rule.Device,
 				Prefix: netip.MustParsePrefix("192.0.2.0/24")}}
+		var proposal domain.InventoryOPNsensePreparedPath
+		if proposedPF {
+			p, path := preparedPFMeshFixture(t, request, gateway, facts)
+			prepared, proposal = p, path
+		}
 		for i := range o.Snapshot.Forwarding {
 			row := &o.Snapshot.Forwarding[i]
 			row.Model, row.OPNsense, row.Table, row.NativeSHA256 = domain.InventoryForwardingOPNsenseOriginModel, facts, 0, facts.Digest()
+			if proposedPF {
+				row.Model, row.OPNsense, row.PreparedOPNsense, row.NativeSHA256 =
+					domain.InventoryForwardingOPNsensePreparedModel, domain.InventoryOPNsensePath{}, proposal, proposal.Digest()
+			}
 			if row.Source == rule.Source {
 				row.Gateway = gateway.NextHop
 			} else {
@@ -96,9 +110,15 @@ func testMixedV3BindsOpenWrtTerminal(t *testing.T, pfOrigin bool) {
 	inputs := domain.CompilationInputs{TenantID: "tenant", ResourceID: "mesh-policy", Generation: 1,
 		Inventory: snapshots[1], Capabilities: snapshots[2], Sources: snapshots[3]}
 	mesh.OpenWrt = &openWrt
+	if proposedPF {
+		mesh.PreparedPF = &prepared
+	}
 	attached, err := PrepareMixedMeshInputs(inputs, mesh, stamp)
 	if err != nil || ValidateMixedMeshPreparation(attached) != nil {
 		t.Fatalf("the browser preparation did not accept the matching OpenWrt terminal: %v", err)
+	}
+	if proposedPF {
+		snapshots[2] = attached.Capabilities
 	}
 	raw, hash, err := CompileArtifact("tenant", MixedRouteReleaseCompilerV3, snapshots)
 	if err != nil {
@@ -125,8 +145,15 @@ func testMixedV3BindsOpenWrtTerminal(t *testing.T, pfOrigin bool) {
 			t.Fatal(err)
 		}
 		artifact, _, err := VerifyStagedRouteNodeArtifact(projected, "tenant", steps[a].Scope, domain.PrepareReturn, hash)
-		if err != nil || artifact.OPNsense == nil || len(artifact.OPNsense.ReturnPaths) != 1 ||
-			artifact.OPNsense.ReturnPaths[0].MeshOrigin == nil || artifact.OPNsense.ReturnPaths[0].Route != pin.PFOrigin.Return {
+		if err != nil || artifact.OPNsense == nil {
+			t.Fatalf("the PF projection lost its exact FIB 0 return: %v", err)
+		}
+		if proposedPF && (artifact.OPNsense.Native.Policy == nil || len(artifact.OPNsense.PreparedPaths) != 1 ||
+			artifact.OPNsense.PreparedPaths[0] != pin.PreparedPFOrigin || slot("a", domain.ProtectIngress) >= c) {
+			t.Fatal("the staged PF policy has no native program or ingress protection prerequisite")
+		}
+		if !proposedPF && (len(artifact.OPNsense.ReturnPaths) != 1 ||
+			artifact.OPNsense.ReturnPaths[0].MeshOrigin == nil || artifact.OPNsense.ReturnPaths[0].Route != pin.PFOrigin.Return) {
 			t.Fatalf("the PF projection lost its exact FIB 0 return: %+v %v", artifact.OPNsense, err)
 		}
 	}
@@ -144,11 +171,46 @@ func testMixedV3BindsOpenWrtTerminal(t *testing.T, pfOrigin bool) {
 	if err != nil || trace.Route == nil || trace.Route.Egress != openWrt.Model.Egresses[0].Interface {
 		t.Fatalf("the OpenWrt terminal trace differs from the frozen artifact: %+v %v", trace, err)
 	}
+	if proposedPF {
+		capabilities.PreparedPF = []OPNsensePolicyCapabilities{prepared}
+		capabilities.PreparedPF[0].Preparation.PathDigest = strings.Repeat("f", 64)
+		writeCaps()
+		if _, _, err := CompileArtifact("tenant", MixedRouteReleaseCompilerV3, snapshots); err == nil {
+			t.Fatal("a different signed PF preparation reached publication")
+		}
+		capabilities.PreparedPF[0] = prepared
+	}
 	capabilities.OpenWrt[0].Preparation.RoutingDigest = strings.Repeat("f", 64)
 	writeCaps()
 	if _, _, err := CompileArtifact("tenant", MixedRouteReleaseCompilerV3, snapshots); err == nil {
 		t.Fatal("a different OpenWrt native preparation reached publication")
 	}
+}
+
+func preparedPFMeshFixture(t *testing.T, request ObservedTopologyRequest, gateway domain.OPNsenseGateway, facts domain.InventoryOPNsensePath) (OPNsensePolicyCapabilities, domain.InventoryOPNsensePreparedPath) {
+	t.Helper()
+	model, _ := opnsensePolicyFixture()
+	src, dst := netip.PrefixFrom(request.Class.Source.First, 32), netip.PrefixFrom(request.Class.Destination.First, 32)
+	model.NodeID = "a"
+	model.Sources = []domain.OPNsensePolicySource{{SubjectID: request.SubjectID, InterfaceKey: "lan", Device: "lan", Source: src}}
+	model.Egresses = []domain.OPNsensePolicyEgress{{ID: "wireguard-next", Gateway: gateway, MinimumMTU: 1280}}
+	policy := domain.Policy{Default: &domain.Action{Kind: domain.ActionBlock}, Rules: []domain.Rule{{
+		ID: "native-draft", Match: domain.Match{Sources: []netip.Prefix{src}, Destinations: []netip.Prefix{dst},
+			Protocols: []uint8{17}, DestinationPorts: []domain.PortRange{{First: 4443, Last: 4443}}},
+		Action: domain.Action{Kind: domain.ActionRoute, Egress: "wireguard-next"},
+	}}}
+	program, err := CompileOPNsensePolicyProgram("tenant", policy, model)
+	if err != nil || len(program.Rules) < 2 || program.Rules[0].Action != domain.ActionRoute {
+		t.Fatalf("prepared PF fixture: %v", err)
+	}
+	p := domain.OPNsensePolicyPreparation{SchemaVersion: domain.OPNsensePolicyPreparationVersion, Program: program,
+		OriginalRows:      []string{`<rule uuid="12345678-1234-5678-9234-123456789abc"><enabled>0</enabled></rule>`},
+		GroupBeforeDigest: strings.Repeat("a", 64), CandidateGroupDigest: strings.Repeat("b", 64), ProtectionGroupDigest: strings.Repeat("c", 64),
+		ExternalModelDigest: strings.Repeat("d", 64), NativeUnmanagedDigest: strings.Repeat("e", 64), NativeBeforeDigest: strings.Repeat("f", 64),
+		PathDigest: strings.Repeat("1", 64), NativeCandidateDigest: policyDigest(RenderOPNsensePolicy(program))}
+	return OPNsensePolicyCapabilities{SchemaVersion: OPNsensePolicyCapabilitiesSchema, Preparation: p, EnrolledExecutionVerified: true},
+		domain.InventoryOPNsensePreparedPath{PreparationDigest: p.Digest(), RuleUUID: program.Rules[0].UUID,
+			Protocol: 17, DestinationPort: 4443, Destination: dst.Addr(), NextHop: facts.NextHop, Return: facts.Return}
 }
 
 func openWrtTerminalFixture(t *testing.T, pin MeshPathPin, policy domain.Policy) OpenWrtPolicyCapabilities {

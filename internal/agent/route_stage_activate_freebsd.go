@@ -43,6 +43,15 @@ func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.Manag
 		return empty, err
 	}
 	defer journal.close()
+	if !permit.ValidAt(time.Now()) {
+		record, err := readOPNsensePolicy(journal)
+		if err != nil {
+			return empty, err
+		}
+		if record.Stage != nil && record.Stage.Activation != nil && stagedPFSignedReceipt(*record.Stage.Activation, permit, key) {
+			return *record.Stage.Activation, nil
+		}
+	}
 	file := opnsenseActivationStageFile(permit.Target.StepID, permit.Assignment.Fence)
 	checkpoint, found, err := readOPNsenseStageActivation(journal, file)
 	signer := base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))
@@ -68,6 +77,15 @@ func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.Manag
 	artifact, _, err := compiler.VerifyStagedRoutePermit(claimed, permit, time.Now())
 	if err != nil {
 		return empty, err
+	}
+	if artifact.OPNsense != nil && artifact.OPNsense.Native.Policy != nil {
+		return activatePreparedPF(ctx, journal, management, permit, key, artifact, func() error {
+			current, err := authorize(ctx)
+			if err != nil || !bytes.Equal(claimed, current) || !permit.ValidAt(time.Now()) {
+				return errors.Join(domain.ErrRouteStagePermit, err)
+			}
+			return nil
+		})
 	}
 	assignment, err := opnsenseStageAssignment(permit, artifact.OPNsense)
 	if err != nil {
@@ -214,6 +232,13 @@ func refreshOPNsenseRouteActivationLocked(ctx context.Context, journal *nodeJour
 	authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
 ) (domain.SignedRouteStageObservation, error) {
 	var empty domain.SignedRouteStageObservation
+	policy, policyErr := readOPNsensePolicy(journal)
+	if policyErr != nil {
+		return empty, policyErr
+	}
+	if policy.Stage != nil && policy.Stage.Activation != nil && policy.Stage.Activation.Receipt.Permit.Target == permit.Target {
+		return refreshPreparedPF(ctx, policy, management, permit, key, authorize)
+	}
 	checkpoint, found, err := readOPNsenseStageActivation(journal, opnsenseActivationStageFile(permit.Target.StepID, permit.Assignment.Fence))
 	signer := base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))
 	if err != nil || !found || checkpoint.Proof == nil || checkpoint.SignerPublicKey != signer || !checkpoint.Permit.Equal(permit) {

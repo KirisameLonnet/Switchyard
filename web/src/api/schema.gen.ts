@@ -2385,9 +2385,8 @@ export interface components {
         };
         "switchyard.v1.ObservedTopologyPath": {
             /**
-             * @description observed, proposed, or unavailable. A proposed path is checked against a
-             *      native preparation that has not been installed. Both path results are
-             *      read-only and do not assert end-to-end connectivity.
+             * @description observed, proposed, or unavailable. A proposed path is checked against
+             *      native preparation evidence. Both path results are read-only.
              */
             state?: string;
             reason?: string;

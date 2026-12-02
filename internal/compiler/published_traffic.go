@@ -113,6 +113,11 @@ func readPublishedTrafficPlan(raw []byte, tenant, resource, hash, node, namespac
 		}
 		for _, native := range verified.OPNsense {
 			if native.Native.scope() == scope {
+				if native.Native.Policy != nil {
+					return publishedTrafficPlan{pfTraceSources(native.Native), func(p CompiledPacket) (PublishedTraffic, error) {
+						return explainStagedPFPolicy(verified.Inputs, verified.IR.Mesh, native, p)
+					}}, "", nil
+				}
 				return publishedTrafficPlan{pfTraceSources(native.Native), wrap}, "", nil
 			}
 		}
@@ -155,7 +160,7 @@ func readPublishedTrafficPlan(raw []byte, tenant, resource, hash, node, namespac
 				sources = append(sources, domain.LinuxForwardBlock{SubjectID: source.SubjectID, Interface: source.Device, Source: source.Source})
 			}
 			return publishedTrafficPlan{sources, func(p CompiledPacket) (PublishedTraffic, error) {
-				return explainPublishedPFPolicy(verified, program, p)
+				return explainPublishedPFPolicy(verified.Inputs, program, p)
 			}}, "", nil
 		}
 	case header.SchemaVersion == RoleBindingReleaseSchema:
@@ -197,7 +202,7 @@ func publishedDestination(scope *domain.LinuxBlockScope, destination netip.Addr)
 		!slices.ContainsFunc(scope.InternalDestinations, contains) && !slices.ContainsFunc(scope.ManagementDestinations, contains)
 }
 
-func explainPublishedPFPolicy(verified OPNsenseRouteCompilation, program domain.OPNsensePolicyProgram, p CompiledPacket) (PublishedTraffic, error) {
+func explainPublishedPFPolicy(inputs domain.SnapshotManifest, program domain.OPNsensePolicyProgram, p CompiledPacket) (PublishedTraffic, error) {
 	flow := p.Flow
 	for i, rule := range program.Rules {
 		if rule.SubjectID != p.SubjectID || rule.Device != p.Interface || !rule.Source.Contains(flow.Source) ||
@@ -209,7 +214,7 @@ func explainPublishedPFPolicy(verified OPNsenseRouteCompilation, program domain.
 		if rule.DNSAlias != "" {
 			return PublishedTraffic{Unavailable: "dns-membership-unobserved"}, nil
 		}
-		result := PublishedTraffic{Explanation: CompiledTrafficExplanation{Inputs: verified.Inputs, RuleID: rule.RuleID,
+		result := PublishedTraffic{Explanation: CompiledTrafficExplanation{Inputs: inputs, RuleID: rule.RuleID,
 			Default: rule.RuleID == "", Disposition: rule.Action, Reason: domain.ReasonBlocked,
 			NativePFRule: &CompiledPFRuleReference{UUID: rule.UUID, Position: uint32(i + 1)}}}
 		if rule.Gateway != nil {
@@ -220,4 +225,20 @@ func explainPublishedPFPolicy(verified OPNsenseRouteCompilation, program domain.
 		return result, nil
 	}
 	return PublishedTraffic{}, ErrUnprovenIngress
+}
+
+func explainStagedPFPolicy(inputs domain.SnapshotManifest, pins []MeshPathPin, plan OPNsenseStagedPlan, packet CompiledPacket) (PublishedTraffic, error) {
+	result, err := explainPublishedPFPolicy(inputs, plan.Native.Policy.Program, packet)
+	if err != nil || result.Explanation.Disposition != domain.ActionRoute {
+		return result, err
+	}
+	for _, pin := range pins {
+		if pin.Forward[0] == plan.Native.scope() && pin.SubjectID == packet.SubjectID &&
+			pin.PreparedPFOrigin.RuleUUID == result.Explanation.NativePFRule.UUID {
+			result.EgressID = pin.EgressID
+			result.Explanation.NativePFReturn = &pin.PreparedPFOrigin.Return
+			return result, nil
+		}
+	}
+	return PublishedTraffic{}, ErrUnverifiedPath
 }

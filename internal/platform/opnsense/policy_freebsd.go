@@ -355,7 +355,7 @@ func expectedPolicyRules(ctx context.Context, program domain.OPNsensePolicyProgr
 	if len(text) == 0 {
 		return nil, ErrPolicy
 	}
-	parsed, err := queryInput(ctx, bytes.NewReader(text), "/sbin/pfctl", "-nvf", "-")
+	parsed, err := queryInput(ctx, bytes.NewReader(text), "/sbin/pfctl", "-P", "-nvf", "-")
 	if err != nil {
 		return nil, err
 	}

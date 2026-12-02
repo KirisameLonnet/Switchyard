@@ -127,6 +127,23 @@ func (s *Store) PrepareMeshCompilationInputs(ctx context.Context, req controller
 		path.OpenWrt = &terminal
 		conditions = append(conditions, pins...)
 	}
+	if path.ProposedPFOrigin {
+		if req.ExpectedRevision != 0 {
+			return 0, controller.RejectCompilation(compiler.CompileDiagnostic{Code: "unsupported-capability", Field: "capabilities.mesh",
+				NodeID: path.Request.Origin.Scope.NodeID, Details: "a prepared PF origin currently requires an unpublished routed policy"})
+		}
+		scope := path.Request.Origin.Scope
+		raw, pins, err := s.loadMeshNativePreparation(ctx, req, scope, domain.NodeEnrollmentOPNsense)
+		if err != nil {
+			return 0, err
+		}
+		var preparation compiler.OPNsensePolicyCapabilities
+		if json.Unmarshal(raw, &preparation) != nil {
+			return 0, preparationRequired()
+		}
+		path.PreparedPF = &preparation
+		conditions = append(conditions, pins...)
+	}
 	prepared, err := compiler.PrepareMixedMeshInputs(current, path, time.Now())
 	if err != nil {
 		return 0, controller.RejectCompilation(err)

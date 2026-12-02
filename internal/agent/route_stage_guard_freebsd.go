@@ -56,6 +56,13 @@ func ObserveOPNsenseRouteGuard(ctx context.Context, permit domain.RouteStagePerm
 		return empty, err
 	}
 	defer journal.close()
+	policy, err := readOPNsensePolicy(journal)
+	if err != nil {
+		return empty, err
+	}
+	if policy.Stage != nil && policy.Stage.Activation != nil && policy.Stage.Activation.Receipt.Permit.Target == permit.Target {
+		return observePreparedPFGuardReceipt(ctx, journal, policy, permit, key, authorize)
+	}
 	stage, native, err := readOPNsenseGuardActivation(journal, permit, key)
 	if err != nil {
 		return empty, err

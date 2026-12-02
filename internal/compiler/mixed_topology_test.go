@@ -159,7 +159,7 @@ func meshReleaseFixture(t *testing.T, input MeshRouteInput, pin MeshPathPin, pla
 	caps := hostCapabilities{SchemaVersion: LinuxWireGuardCapabilitiesSchema}
 	inv := hostInventory{SchemaVersion: LinuxWireGuardInventorySchema, Complete: true}
 	for i, scope := range pin.Forward {
-		if i == len(pin.Forward)-1 && pin.Terminal == RoutePlatformOpenWrt || i == 0 && pin.PFOrigin.Valid() {
+		if i == len(pin.Forward)-1 && pin.Terminal == RoutePlatformOpenWrt || i == 0 && pin.hasPFOrigin() {
 			continue
 		}
 		next := pin.ForwardNative[i]

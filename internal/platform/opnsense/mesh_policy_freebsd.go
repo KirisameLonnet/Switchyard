@@ -29,14 +29,26 @@ func ObserveMeshPolicyProtection(ctx context.Context, p domain.OPNsensePolicyPre
 	if err != nil {
 		return "", err
 	}
-	paths, err := observePolicyPaths(ctx, p.Program)
-	if err != nil || paths != p.PathDigest {
+	if err := verifyPolicyUnmanaged(ctx, p); err != nil {
+		return "", err
+	}
+	return rules, nil
+}
+
+// ObserveMeshPolicyForwarding proves the currently activated owned rows.
+// Local ingress protection can still be observed after a route disappears.
+func ObserveMeshPolicyForwarding(ctx context.Context, p domain.OPNsensePolicyPreparation) (string, error) {
+	if !compiler.ValidOPNsensePolicyPreparation(p) || p.DNS != nil || p.Removal != nil {
+		return "", ErrPolicy
+	}
+	state, err := policyModel(ctx, nil, policyModelRequest{Operation: "read", Program: p.Program})
+	if err != nil || state.GroupDigest != p.CandidateGroupDigest || state.ExternalDigest != p.ExternalModelDigest {
 		return "", errors.Join(ErrPolicy, err)
 	}
 	if err := verifyPolicyUnmanaged(ctx, p); err != nil {
 		return "", err
 	}
-	return rules, nil
+	return policyActiveRules(ctx, p.Program)
 }
 
 // ObserveMeshPolicyBase rereads either the original reservation, its
@@ -56,7 +68,14 @@ func ObserveMeshPolicyBase(ctx context.Context, p domain.OPNsensePolicyPreparati
 		return err
 	case p.ProtectionGroupDigest:
 		_, err := ObserveMeshPolicyProtection(ctx, p)
-		return err
+		if err != nil {
+			return err
+		}
+		paths, err := observePolicyPaths(ctx, p.Program)
+		if err != nil || paths != p.PathDigest {
+			return errors.Join(ErrPolicy, err)
+		}
+		return nil
 	case p.GroupBeforeDigest:
 		fresh, err := PreparePolicy(ctx, p.Program)
 		if err != nil || !p.SameNativeBaseline(fresh) {

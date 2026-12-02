@@ -30,9 +30,10 @@ type mixedRouteCompilationV2 struct {
 }
 
 type OPNsenseStagedPlan struct {
-	Native              OPNsenseNativePlan           `json:"native"`
-	ReturnPaths         []OPNsenseReturnPath         `json:"returnPaths"`
-	LinuxTransitReturns []OPNsenseLinuxTransitReturn `json:"linuxTransitReturns,omitempty"`
+	Native              OPNsenseNativePlan                     `json:"native"`
+	ReturnPaths         []OPNsenseReturnPath                   `json:"returnPaths"`
+	LinuxTransitReturns []OPNsenseLinuxTransitReturn           `json:"linuxTransitReturns,omitempty"`
+	PreparedPaths       []domain.InventoryOPNsensePreparedPath `json:"preparedPaths,omitempty"`
 }
 
 type OPNsenseReturnPath struct {
@@ -87,6 +88,21 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 	}
 	result := mixedRouteCompilationV2{SchemaVersion: schema, Inputs: manifest, IR: mixedRouteIR{Policy: resolved, LinuxPlanSchema: host.planSchema, Mesh: pins}}
 	if schema == MixedRoutePlanSchemaV3 {
+		capabilities, err := decodeMixedMeshCapabilities(byKind[domain.SnapshotCapabilities])
+		if err != nil {
+			return empty, err
+		}
+		result.OPNsense, err = stagedPFPreparations(tenant, capabilities.PreparedPF, pins)
+		if err != nil {
+			return empty, err
+		}
+		for _, plan := range result.OPNsense {
+			scope := plan.Native.scope()
+			if len(managed[scope.NodeID]) != 0 || !validStagedPreparedPFPolicy(tenant, resolved.Policy, pins, plan) {
+				return empty, mixedPathDiagnostic(scope, "the prepared PF program does not match the policy at this origin")
+			}
+			managed[scope.NodeID] = []RouteScope{scope}
+		}
 		result.OpenWrt, err = readStagedOpenWrtPolicies(tenant, byKind[domain.SnapshotCapabilities], resolved.Policy, pins)
 		if err != nil {
 			return empty, err
@@ -109,7 +125,7 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 		return empty, err
 	}
 	if len(linux) == 0 || schema == MixedRoutePlanSchemaV2 && len(pfScopes) == 0 || schema == MixedRoutePlanSchemaV3 && len(pins) == 0 ||
-		len(linux)+len(pfScopes)+len(result.OpenWrt) > maxPlanSteps/len(mixedActivationStages) {
+		len(linux)+len(pfScopes)+len(result.OPNsense)+len(result.OpenWrt) > maxPlanSteps/len(mixedActivationStages) {
 		return empty, ErrInvalidPlan
 	}
 	classes := 0
@@ -145,6 +161,9 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 		}
 		result.OPNsense = append(result.OPNsense, plan)
 	}
+	slices.SortFunc(result.OPNsense, func(a, b OPNsenseStagedPlan) int {
+		return compareHostScopes(a.Native.scope(), b.Native.scope())
+	})
 	for _, plan := range linux {
 		scope := plan.scope()
 		staged := LinuxStagedPlan{LinuxHostNativePlan: plan, MeshReturn: meshReturnPaths(pins, scope), MeshEgress: host.automatic[scope]}

@@ -160,6 +160,10 @@ func explainMixedV2Traffic(raw []byte, tenant, hash string, packet CompiledPacke
 		if plan.Native.scope() != scope {
 			continue
 		}
+		if plan.Native.Policy != nil {
+			result, err := explainStagedPFPolicy(mixed.Inputs, mixed.IR.Mesh, plan, packet)
+			return result.Explanation, err
+		}
 		result, err := explainOPNsenseTraffic(hash, mixed.Inputs, mixed.IR.Policy, plan.Native, packet)
 		if err != nil || result.NativePFRule == nil {
 			return result, err

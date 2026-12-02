@@ -30,6 +30,7 @@ type opnsensePolicyRecord struct {
 	Deadline         time.Time                        `json:"deadline"`
 	Result           *OPNsenseInstallResult           `json:"result,omitempty"`
 	Previous         *opnsensePolicyRecord            `json:"previous,omitempty"`
+	Stage            *opnsensePolicyStage             `json:"stage,omitempty"`
 }
 
 func (r opnsensePolicyRecord) valid() bool {
@@ -46,6 +47,9 @@ func (r opnsensePolicyRecord) valid() bool {
 		return false
 	}
 	if r.Previous != nil && (r.Previous.Previous != nil || !r.Previous.valid() || r.Previous.Phase != "verified") {
+		return false
+	}
+	if !r.validStage() {
 		return false
 	}
 	switch r.Phase {
@@ -115,6 +119,9 @@ func ApplyOPNsensePolicy(ctx context.Context, management opnsense.ManagementPath
 	old, err := readOPNsensePolicy(j)
 	if err != nil {
 		return empty, err
+	}
+	if old.Stage != nil && old.Phase != "restored" {
+		return empty, fmt.Errorf("%w: the active policy belongs to a staged route", ErrOPNsenseNode)
 	}
 	verify := func() error {
 		latest, err := authorize(ctx)
@@ -326,6 +333,10 @@ func sameOPNsensePolicyTarget(previous, next domain.OPNsensePlanPermit) bool {
 func restoreOPNsensePolicy(ctx context.Context, j *nodeJournal, r opnsensePolicyRecord) error {
 	r.Phase = "restoring"
 	r.Result = nil
+	if r.Stage != nil {
+		r.Stage = &opnsensePolicyStage{Protection: r.Stage.Protection}
+		r.Permit = opnsenseStagedPolicyPermit(r.Stage.Protection, r.Preparation)
+	}
 	if err := r.save(j); err != nil {
 		return err
 	}

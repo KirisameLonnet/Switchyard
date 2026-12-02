@@ -101,7 +101,7 @@ export function TopologyPathCheck({ tenantId, resources, initialNode }: { tenant
       if (!data?.state) throw new Error('Missing path state');
       if (!abort.signal.aborted) {
         setFinding(data);
-        if (data.state === 'observed') setCheckedFlow(query);
+        if (data.state === 'observed' || data.state === 'proposed') setCheckedFlow(query);
       }
     } catch (error) { if (!abort.signal.aborted) report(error); }
     finally { if (!abort.signal.aborted) setBusy(false); }
@@ -113,6 +113,7 @@ export function TopologyPathCheck({ tenantId, resources, initialNode }: { tenant
   }
 
   const editablePolicies = resources.filter(item => item.kind === 'policy' && item.revision !== undefined &&
+    (finding?.state !== 'proposed' || item.availability === 'unpublished') &&
     (item.availability === 'ready' || item.availability === 'unpublished') && item.operations.includes('commit-intent'));
   const hasPath = finding?.state === 'observed' || finding?.state === 'proposed';
 
@@ -143,7 +144,7 @@ export function TopologyPathCheck({ tenantId, resources, initialNode }: { tenant
     {hasPath && expired && <InlineStateBanner status="stale" title="路由回报已过期，请重新核对" />}
     {hasPath && !expired && <div className="sy-binding-flow">
       <InlineStateBanner status={finding.state === 'proposed' ? 'pending' : 'confirmed'}
-        title={finding.state === 'proposed' ? '已核对拟用路径，策略尚未安装' : '已核对当前路由'}
+        title={finding.state === 'proposed' ? '已核对拟用路径' : '已核对当前路由'}
         actions={checkedFlow && editablePolicies.length > 0 ? <Button onClick={() => setPreparing(true)}>为策略准备路径</Button> : undefined} />
       <dl className="sy-detail-list">
         <div><dt>去程</dt><dd>{path(finding.forward)}</dd></div>
@@ -179,7 +180,7 @@ function TopologyPathPreparation({ flow, expired, policies, forward, reply, onCl
         path: flow, resourceId: policy.resourceId, expectedRevision: policy.revision,
       }, signal: abort.signal });
       if (!response.ok) throw new ControlError(response.status);
-      if (!data?.inputGeneration || data.path?.state !== 'observed') throw new Error('Missing path preparation');
+      if (!data?.inputGeneration || data.path?.state !== 'observed' && data.path?.state !== 'proposed') throw new Error('Missing path preparation');
       if (!abort.signal.aborted) setReady(data.inputGeneration);
     } catch (error) {
       if (!abort.signal.aborted) {

@@ -63,7 +63,7 @@ func attachTopologyPathPreparation(server *khttp.Server, origin string, auth inv
 		if err != nil {
 			return topologyPathError(err)
 		}
-		if path.State != "observed" {
+		if path.State != "observed" && path.State != "proposed" {
 			return topologyPathError(controller.ErrPlanRejected)
 		}
 		generation, err := catalogs.store.PrepareMeshCompilationInputs(ctx, request, proof)

@@ -39,7 +39,16 @@ func RefreshOPNsenseRouteReturn(ctx context.Context, permit domain.RouteStagePer
 }
 
 func observeOPNsenseRouteReturn(ctx context.Context, artifact compiler.StagedRouteNodeArtifact) (string, error) {
-	if artifact.OPNsense == nil || len(artifact.OPNsense.ReturnPaths) == 0 {
+	if artifact.OPNsense == nil {
+		return "", opnsense.ErrReturnRoute
+	}
+	if p := artifact.OPNsense.Native.Policy; p != nil {
+		if err := verifyPreparedPFPaths(ctx, artifact.OPNsense); err != nil {
+			return "", err
+		}
+		return p.PathDigest, nil
+	}
+	if len(artifact.OPNsense.ReturnPaths) == 0 {
 		return "", opnsense.ErrReturnRoute
 	}
 	rows := make([]domain.OPNsenseReturnRoute, 0, len(artifact.OPNsense.ReturnPaths))

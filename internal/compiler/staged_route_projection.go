@@ -208,9 +208,20 @@ func (candidate StagedRouteNodeArtifact) programDigest(tenant string, scope Stag
 		}
 		program = candidate.Linux
 	case RoutePlatformOPNsense:
-		if candidate.Inputs.CompilerVersion == LinuxDevicePolicyReleaseCompiler || candidate.OPNsense == nil || candidate.Linux != nil || candidate.OpenWrt != nil || candidate.OPNsense.Native.scope() != scope.RouteScope ||
-			len(candidate.OPNsense.Native.PrerequisiteScopes) != 0 || !validMixedPFProgram(candidate.OPNsense.Native, tenant) ||
-			!validMixedPFReturns(tenant, *candidate.OPNsense) || !candidate.OPNsense.validLinuxTransitReferences(candidate.Steps) {
+		if candidate.Inputs.CompilerVersion == LinuxDevicePolicyReleaseCompiler || candidate.OPNsense == nil ||
+			candidate.Linux != nil || candidate.OpenWrt != nil || candidate.OPNsense.Native.scope() != scope.RouteScope {
+			return "", ErrInvalidPlan
+		}
+		if candidate.OPNsense.Native.Policy != nil {
+			if candidate.Inputs.CompilerVersion != MixedRouteReleaseCompilerV3 || !validStagedPreparedPF(tenant, *candidate.OPNsense) {
+				return "", ErrInvalidPlan
+			}
+			program = candidate.OPNsense
+			break
+		}
+		if len(candidate.OPNsense.PreparedPaths) != 0 || len(candidate.OPNsense.Native.PrerequisiteScopes) != 0 ||
+			!validMixedPFProgram(candidate.OPNsense.Native, tenant) || !validMixedPFReturns(tenant, *candidate.OPNsense) ||
+			!candidate.OPNsense.validLinuxTransitReferences(candidate.Steps) {
 			return "", ErrInvalidPlan
 		}
 		if candidate.Inputs.CompilerVersion != MixedRouteReleaseCompilerV3 && slices.ContainsFunc(candidate.OPNsense.ReturnPaths,

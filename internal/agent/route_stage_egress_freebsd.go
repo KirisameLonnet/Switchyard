@@ -53,7 +53,16 @@ type opnsenseStageEgress struct {
 }
 
 func observeOPNsenseRouteEgress(ctx context.Context, artifact compiler.StagedRouteNodeArtifact) (string, error) {
-	if artifact.OPNsense == nil || len(artifact.OPNsense.Native.Routes) == 0 {
+	if artifact.OPNsense == nil {
+		return "", errOPNsenseStageEgress
+	}
+	if p := artifact.OPNsense.Native.Policy; p != nil {
+		if err := verifyPreparedPFPaths(ctx, artifact.OPNsense); err != nil {
+			return "", err
+		}
+		return p.PathDigest, nil
+	}
+	if len(artifact.OPNsense.Native.Routes) == 0 {
 		return "", errOPNsenseStageEgress
 	}
 	held := false
