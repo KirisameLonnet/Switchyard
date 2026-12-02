@@ -10,6 +10,15 @@ import (
 )
 
 func ResolvePreparationIntent(job domain.PolicyPreparationJob) (domain.ResolvedPolicy, error) {
+	if job.OpenWrtMesh != nil {
+		candidate, err := OpenWrtMeshIntent(job.Scope.TenantID, *job.OpenWrtMesh)
+		if err != nil || !bytes.Equal(candidate, job.Candidate) {
+			return domain.ResolvedPolicy{}, domain.ErrPolicyPreparation
+		}
+		analysis, err := AnalyzeIntentSnapshot(job.Scope.TenantID, domain.Snapshot{Kind: domain.SnapshotIntent,
+			Version: "mesh-terminal", Content: candidate, Digest: policyDigest(candidate)})
+		return analysis.Resolved, err
+	}
 	if len(job.DevicePolicy) != 0 {
 		projection, err := DecodeDevicePolicyPreparation(job)
 		if err != nil {

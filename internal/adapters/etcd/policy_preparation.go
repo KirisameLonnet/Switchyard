@@ -78,10 +78,10 @@ func decodePreparationJob(row *mvccpb.KeyValue, tenant, resource, id string) (pr
 // StartPolicyPreparation stores a candidate, without updating active compiler
 // inputs or deployment state. Each resource has at most one outstanding job.
 func (s *Store) StartPolicyPreparation(ctx context.Context, r controller.AtomicCommit, operationID string) (PolicyPreparationView, error) {
-	return s.startPolicyPreparation(ctx, r, operationID, nil, nil, nil, nil)
+	return s.startPolicyPreparation(ctx, r, operationID, nil, nil, nil, nil, nil)
 }
 
-func (s *Store) startPolicyPreparation(ctx context.Context, r controller.AtomicCommit, operationID string, projection json.RawMessage, deviceChange *domain.DevicePolicyDeploymentChange, deviceBatch *domain.DevicePolicyDeploymentBatch, deviceConditions []clientv3.Cmp) (PolicyPreparationView, error) {
+func (s *Store) startPolicyPreparation(ctx context.Context, r controller.AtomicCommit, operationID string, projection json.RawMessage, deviceChange *domain.DevicePolicyDeploymentChange, deviceBatch *domain.DevicePolicyDeploymentBatch, mesh *domain.OpenWrtMeshPreparation, proofConditions []clientv3.Cmp) (PolicyPreparationView, error) {
 	var empty PolicyPreparationView
 	if s == nil || s.writer == nil || !validPolicyPreparationScope(r) || !sandboxNodeID(operationID) ||
 		r.ExpectedRevision == math.MaxUint64 || len(r.Content) == 0 || len(r.Content) > controller.MaxCommitIntentBytes {
@@ -101,7 +101,7 @@ func (s *Store) startPolicyPreparation(ctx context.Context, r controller.AtomicC
 		if err != nil || existing.Job.ActorID != r.ActorID || existing.Job.OperationID != operationID ||
 			existing.Job.BaseRevision != r.ExpectedRevision || !bytes.Equal(existing.Job.Candidate, r.Content) ||
 			!bytes.Equal(existing.Job.DevicePolicy, projection) || !reflect.DeepEqual(existing.Job.DevicePolicyChange, deviceChange) ||
-			!reflect.DeepEqual(existing.Job.DevicePolicyBatch, deviceBatch) {
+			!reflect.DeepEqual(existing.Job.DevicePolicyBatch, deviceBatch) || !reflect.DeepEqual(existing.Job.OpenWrtMesh, mesh) {
 			return empty, controller.ErrIdempotencyConflict
 		}
 		return s.GetPolicyPreparation(ctx, r, jobID)
@@ -131,13 +131,16 @@ func (s *Store) startPolicyPreparation(ctx context.Context, r controller.AtomicC
 			}
 			leaseActive = err == nil
 		}
-		if leaseActive && current.Job.LiveAt(now) && current.Fence == r.AuthorizationFence && len(rows[1].Kvs) == 0 {
+		if leaseActive && current.Job.LiveAt(now) && current.Fence == r.AuthorizationFence {
 			if current.Job.ActorID == r.ActorID && current.Job.BaseRevision == r.ExpectedRevision && bytes.Equal(current.Job.Candidate, r.Content) &&
 				bytes.Equal(current.Job.DevicePolicy, projection) && reflect.DeepEqual(current.Job.DevicePolicyChange, deviceChange) &&
-				reflect.DeepEqual(current.Job.DevicePolicyBatch, deviceBatch) {
+				reflect.DeepEqual(current.Job.DevicePolicyBatch, deviceBatch) && reflect.DeepEqual(current.Job.OpenWrtMesh, mesh) &&
+				len(rows[1].Kvs) == 0 {
 				return s.GetPolicyPreparation(ctx, r, id)
 			}
-			return empty, ErrPreparationBusy
+			if len(rows[1].Kvs) == 0 {
+				return empty, ErrPreparationBusy
+			}
 		}
 	}
 	inputs, pins, err := s.readCompilationScope(ctx, r, keys, r.ExpectedRevision)
@@ -148,7 +151,7 @@ func (s *Store) startPolicyPreparation(ctx context.Context, r controller.AtomicC
 	if !supported || scope.TenantID != r.TenantID {
 		return empty, controller.RejectCompilation(compiler.CompileDiagnostic{Code: "unsupported-capability", Details: "resource has no native policy preparation backend"})
 	}
-	admission, issuerPins, err := s.admitPolicyPreparation(ctx, scope, policyPreparationPlatform(inputs), deviceChange != nil || deviceBatch != nil)
+	admission, issuerPins, err := s.admitPolicyPreparation(ctx, scope, policyPreparationPlatform(inputs), deviceChange != nil || deviceBatch != nil || mesh != nil)
 	if err != nil {
 		return empty, err
 	}
@@ -159,8 +162,8 @@ func (s *Store) startPolicyPreparation(ctx context.Context, r controller.AtomicC
 	job := domain.PolicyPreparationJob{JobID: jobID, Scope: scope, ResourceID: r.ResourceID, ActorID: r.ActorID,
 		OperationID: operationID, BaseRevision: r.ExpectedRevision, ExpiresAt: now.Add(2 * time.Minute).UTC().Format(time.RFC3339),
 		InputsSHA256: digestBytes(inputRaw), Baseline: inputs, Candidate: r.Content, DevicePolicy: projection, DevicePolicyChange: deviceChange,
-		DevicePolicyBatch: deviceBatch, Admission: admission}
-	if len(job.DevicePolicy) == 0 {
+		DevicePolicyBatch: deviceBatch, OpenWrtMesh: mesh, Admission: admission}
+	if len(job.DevicePolicy) == 0 && mesh == nil {
 		refs, err := compiler.OpenWrtDNSPreparationReferences(inputs, r.Content)
 		if err != nil {
 			return empty, controller.RejectCompilation(err)
@@ -201,17 +204,18 @@ func (s *Store) startPolicyPreparation(ctx context.Context, r controller.AtomicC
 		return empty, controller.ErrInvalidRequest
 	}
 	pins = append(pins, s.authConditions(keys, r.AuthorizationFence)...)
-	pins = append(pins, deviceConditions...)
+	pins = append(pins, proofConditions...)
 	pins = append(pins, issuerPins...)
 	pins = append(pins, recordCondition(slotKey, slot), clientv3.Compare(clientv3.Version(jobKey), "=", 0))
 	_, head, err := s.pinPreparationHead(ctx, keys, r, nil)
 	if err != nil {
 		return empty, err
 	}
-	result, err := s.txn(ctx).If(uniqueDevicePolicyGuards(append(pins, head))...).Then(
-		clientv3.OpPut(jobKey, string(value)), clientv3.OpPut(slotKey, jobID),
-		clientv3.OpPut(preparationCandidateKey(keys, r.ActorID, r.Content), jobID),
-	).Commit()
+	writes := []clientv3.Op{clientv3.OpPut(jobKey, string(value)), clientv3.OpPut(slotKey, jobID)}
+	if mesh == nil {
+		writes = append(writes, clientv3.OpPut(preparationCandidateKey(keys, r.ActorID, r.Content), jobID))
+	}
+	result, err := s.txn(ctx).If(uniqueDevicePolicyGuards(append(pins, head))...).Then(writes...).Commit()
 	if err != nil {
 		return empty, fmt.Errorf("%w: %v", controller.ErrOutcomeUnknown, err)
 	}

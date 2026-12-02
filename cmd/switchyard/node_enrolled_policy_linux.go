@@ -42,6 +42,21 @@ func enrolledPolicyExecutor(platform domain.NodeEnrollmentPlatform, scope domain
 		return nil, nil, errEnrolledPolicyConfig
 	}
 	return func(ctx context.Context, job domain.PolicyPreparationJob, resolved domain.ResolvedPolicy) ([]byte, string) {
+		if job.OpenWrtMesh != nil {
+			if options.OpenWrtManagement == nil {
+				return nil, "unsupported-capability"
+			}
+			facts, err := agent.PrepareOpenWrtMeshTerminal(ctx, job, resolved, *options.OpenWrtManagement)
+			if err != nil || facts.Model.Lease != *lease {
+				fmt.Fprintln(os.Stderr, "node OpenWrt terminal preflight failed:", err)
+				return nil, "native-preflight-failed"
+			}
+			raw, err := json.Marshal(facts)
+			if err != nil {
+				return nil, "native-preflight-failed"
+			}
+			return raw, ""
+		}
 		projection, err := compiler.DecodeDevicePolicyPreparation(job)
 		if err != nil || projection.Scope != scope || projection.OpenWrt == nil || projection.OpenWrt.Model.Lease != *lease {
 			return nil, "unsupported-capability"

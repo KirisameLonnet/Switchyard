@@ -172,6 +172,28 @@ func observedTopologyPathWithProof(ctx context.Context, q inventoryCatalogQuery,
 	}
 	plan, err := compiler.PlanObservedTopologyPath(authority.ID, now, request, nodes)
 	if err != nil {
+		if exit.Source.Kind == domain.InventoryOpenWrtNetifd {
+			approach, found := compiler.OpenWrtMeshIngress(authority.ID, now, request, nodes)
+			if pending := pendingOpenWrtTerminal(request, approach, egress); found && pending != nil {
+				if proof != nil {
+					*proof = compiler.MeshRouteInput{AuthorityID: authority.ID, ObservedAt: now, Request: request,
+						EgressID: egress.EgressID, EgressRevision: egress.Revision, BaseRevision: proof.BaseRevision, PendingOpenWrt: pending}
+				}
+				response := &v1.ObservedTopologyPath{State: "preparable", Reason: "terminal-preparation-required",
+					VerifiedUntil: approach.VerifiedUntil.UTC().Format(time.RFC3339Nano)}
+				for _, hop := range approach.Hops {
+					response.Forward = append(response.Forward, &v1.ObservedTopologyPathHop{
+						FromNodeId: hop.From.NodeID, FromNamespaceId: hop.From.NamespaceID,
+						ToNodeId: hop.To.NodeID, ToNamespaceId: hop.To.NamespaceID, LinkId: hop.LinkID})
+				}
+				for _, hop := range slices.Backward(approach.Hops) {
+					response.Reply = append(response.Reply, &v1.ObservedTopologyPathHop{
+						FromNodeId: hop.To.NodeID, FromNamespaceId: hop.To.NamespaceID,
+						ToNodeId: hop.From.NodeID, ToNamespaceId: hop.From.NamespaceID, LinkId: hop.LinkID})
+				}
+				return response, nil
+			}
+		}
 		var path *compiler.TopologyPathError
 		if errors.As(err, &path) && path.Direction == "forward" {
 			return unavailable("forward-path-unverified")
@@ -219,6 +241,35 @@ func observedTopologyPathWithProof(ctx context.Context, q inventoryCatalogQuery,
 		Forward: topologyPathHops(plan.Witness.Trace.Forward, plan.ForwardScopes), Reply: topologyPathHops(plan.Witness.Trace.Return, plan.ReturnScopes)}, nil
 }
 
+func pendingOpenWrtTerminal(request compiler.ObservedTopologyRequest, approach compiler.OpenWrtMeshApproach,
+	egress domain.EgressRegistration,
+) *domain.OpenWrtMeshPreparation {
+	packet := request.Class
+	if approach.IngressNetwork == "" || approach.PeerDigest == "" {
+		return nil
+	}
+	family := "ipv6"
+	if packet.Source.First.Is4() {
+		family = "ipv4"
+	}
+	for _, path := range egress.Evidence.Paths {
+		if path.Family == family {
+			gateway, err := netip.ParseAddr(path.Gateway)
+			if err != nil {
+				return nil
+			}
+			p := domain.OpenWrtMeshPreparation{SubjectID: request.SubjectID, EgressID: egress.EgressID, IngressNetwork: approach.IngressNetwork,
+				EgressNetwork: egress.Evidence.NativeName, PeerDigest: approach.PeerDigest, Source: packet.Source.First,
+				Destination: packet.Destination.First, Gateway: gateway, Table: path.RoutingTable,
+				Protocol: uint8(packet.Protocols[0]), Port: packet.Ports.First, MaxPacketBytes: approach.MaxPacketBytes}
+			if p.Valid() {
+				return &p
+			}
+		}
+	}
+	return nil
+}
+
 func topologyPathError(err error) error {
 	switch {
 	case errors.Is(err, controller.ErrForbidden):
@@ -229,6 +280,8 @@ func topologyPathError(err error) error {
 		return kerrors.Conflict("PREPARATION_CHANGED", "The policy or its preparation changed. Reload and try again")
 	case errors.Is(err, controller.ErrInvalidRequest):
 		return kerrors.BadRequest("INVALID_PATH_REQUEST", "A registered device, exit and exact packet selection are required")
+	case errors.Is(err, etcd.ErrPreparationBusy):
+		return kerrors.New(http.StatusTooManyRequests, "TOPOLOGY_PREPARATION_BUSY", "A different native check is already in progress")
 	case errors.Is(err, controller.ErrPlanRejected):
 		return kerrors.New(http.StatusPreconditionFailed, "TOPOLOGY_PREPARATION_UNAVAILABLE", "The selected route does not have matching native preparation").
 			WithMetadata(kerrors.FromError(planerror.Rejected(err)).Metadata)

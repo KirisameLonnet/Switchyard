@@ -47,7 +47,7 @@ func validStagedOpenWrtPolicies(tenant string, policy domain.Policy, pins []Mesh
 		}
 		seen[plan.Model.NodeID] = true
 		program, err := CompileOpenWrtPolicyProgram(tenant, policy, plan.Model)
-		if err != nil || !reflect.DeepEqual(program, plan.Preparation.Candidate.Program) {
+		if err != nil || !matchesOpenWrtMeshProgram(program, plan.Preparation.Candidate.Program) {
 			return false
 		}
 		scope := plan.scope()
@@ -73,6 +73,13 @@ func validStagedOpenWrtPolicies(tenant string, policy domain.Policy, pins []Mesh
 		}
 	}
 	return true
+}
+
+func matchesOpenWrtMeshProgram(want, prepared domain.OpenWrtPolicyProgram) bool {
+	if len(want.Routing.Routes) == 1 && len(prepared.Routing.Routes) == 1 && prepared.Routing.Routes[0].RuleID == "mesh-terminal" {
+		want.Routing.Routes[0].RuleID = prepared.Routing.Routes[0].RuleID
+	}
+	return reflect.DeepEqual(want, prepared)
 }
 
 func matchesStagedOpenWrtRoute(p domain.OpenWrtPolicyPreparation, i int, pin MeshPathPin, forward, reply int) bool {

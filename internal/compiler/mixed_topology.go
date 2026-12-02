@@ -28,17 +28,18 @@ type MeshNativeReports struct {
 }
 
 type MeshRouteInput struct {
-	AuthorityID          string                      `json:"authorityId"`
-	ObservedAt           time.Time                   `json:"observedAt"`
-	EgressID             string                      `json:"egressId"`
-	EgressRevision       uint64                      `json:"egressRevision,string,omitempty"`
-	OriginIngressPointID string                      `json:"originIngressPointId,omitempty"`
-	BaseRevision         uint64                      `json:"baseRevision,string"`
-	Request              ObservedTopologyRequest     `json:"request"`
-	Reports              []MeshNativeReports         `json:"reports"`
-	OpenWrt              *OpenWrtPolicyCapabilities  `json:"-"`
-	PreparedPF           *OPNsensePolicyCapabilities `json:"-"`
-	ProposedPFOrigin     bool                        `json:"-"`
+	AuthorityID          string                         `json:"authorityId"`
+	ObservedAt           time.Time                      `json:"observedAt"`
+	EgressID             string                         `json:"egressId"`
+	EgressRevision       uint64                         `json:"egressRevision,string,omitempty"`
+	OriginIngressPointID string                         `json:"originIngressPointId,omitempty"`
+	BaseRevision         uint64                         `json:"baseRevision,string"`
+	Request              ObservedTopologyRequest        `json:"request"`
+	Reports              []MeshNativeReports            `json:"reports"`
+	OpenWrt              *OpenWrtPolicyCapabilities     `json:"-"`
+	PendingOpenWrt       *domain.OpenWrtMeshPreparation `json:"-"`
+	PreparedPF           *OPNsensePolicyCapabilities    `json:"-"`
+	ProposedPFOrigin     bool                           `json:"-"`
 }
 
 func IsStagedRouteCompiler(version string) bool {

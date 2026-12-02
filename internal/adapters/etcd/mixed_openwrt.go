@@ -13,6 +13,48 @@ import (
 	"switchyard/internal/domain"
 )
 
+func (s *Store) StartOpenWrtMeshPreparation(ctx context.Context, policy controller.AtomicCommit, operation string, path compiler.MeshRouteInput, authorize DevicePolicyAuthorizer) (PolicyPreparationView, error) {
+	var empty PolicyPreparationView
+	if path.PendingOpenWrt == nil || !path.PendingOpenWrt.Valid() || path.Request.TenantID != policy.TenantID ||
+		path.Request.Exit.Scope.TenantID != policy.TenantID || path.EgressID != path.PendingOpenWrt.EgressID || authorize == nil {
+		return empty, controller.ErrInvalidRequest
+	}
+	const commit = controller.CommitIntentOperation
+	const read = controller.IntentReadOperation
+	scope := path.Request.Exit.Scope
+	target := policy
+	target.ResourceID, target.ExpectedRevision = domain.EnrolledPolicyTargetResourceID(scope), 0
+	if err := useDevicePolicyGrant(ctx, authorize.AuthorizeCommit, target, target.ResourceID, commit); err != nil {
+		return empty, err
+	}
+	if err := useDevicePolicyGrant(ctx, authorize.AuthorizeIntentRead, target, target.ResourceID, read); err != nil {
+		return empty, err
+	}
+	keys := keysFor(s.root, policy, 0, "")
+	_, guards, err := s.readCompilationScope(ctx, policy, keys, policy.ExpectedRevision)
+	if err != nil {
+		return empty, err
+	}
+	_, revision, err := s.pinPreparationHead(ctx, keys, policy, nil)
+	if err != nil {
+		return empty, err
+	}
+	guards = append(guards, revision)
+	ownerPins, owned, err := s.pinDevicePolicyTargetOwner(ctx, target, scope)
+	if err != nil {
+		return empty, err
+	}
+	if !owned {
+		return empty, ErrDevicePolicyTargetOccupied
+	}
+	guards = append(guards, ownerPins...)
+	target.Content, err = compiler.OpenWrtMeshIntent(policy.TenantID, *path.PendingOpenWrt)
+	if err != nil {
+		return empty, controller.ErrInvalidRequest
+	}
+	return s.startPolicyPreparation(ctx, target, operation, nil, nil, nil, path.PendingOpenWrt, guards)
+}
+
 func hasOpenWrtTerminal(path compiler.MeshRouteInput) bool {
 	for _, report := range path.Reports {
 		if report.Signer.Scope != path.Request.Exit.Scope {

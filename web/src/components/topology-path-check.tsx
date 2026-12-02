@@ -70,7 +70,7 @@ export function TopologyPathCheck({ tenantId, resources, initialNode }: { tenant
   }, [tenantId, nodeId]);
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
-    if (finding?.state !== 'observed' && finding?.state !== 'proposed') return;
+    if (finding?.state !== 'observed' && finding?.state !== 'proposed' && finding?.state !== 'preparable') return;
     const remaining = Date.parse(finding.verifiedUntil ?? '') - Date.now();
     if (!Number.isFinite(remaining) || remaining <= 0) {
       setExpired(true);
@@ -101,7 +101,7 @@ export function TopologyPathCheck({ tenantId, resources, initialNode }: { tenant
       if (!data?.state) throw new Error('Missing path state');
       if (!abort.signal.aborted) {
         setFinding(data);
-        if (data.state === 'observed' || data.state === 'proposed') setCheckedFlow(query);
+        if (data.state === 'observed' || data.state === 'proposed' || data.state === 'preparable') setCheckedFlow(query);
       }
     } catch (error) { if (!abort.signal.aborted) report(error); }
     finally { if (!abort.signal.aborted) setBusy(false); }
@@ -112,10 +112,11 @@ export function TopologyPathCheck({ tenantId, resources, initialNode }: { tenant
     return order.length ? order.map(id => resources.find(item => item.resourceId === id)?.alias || id).join(' → ') : '仅本节点';
   }
 
+  const needsPreparation = finding?.state === 'preparable';
   const editablePolicies = resources.filter(item => item.kind === 'policy' && item.revision !== undefined &&
-    (finding?.state !== 'proposed' || item.availability === 'unpublished') &&
+    (!needsPreparation && finding?.state !== 'proposed' || item.availability === 'unpublished') &&
     (item.availability === 'ready' || item.availability === 'unpublished') && item.operations.includes('commit-intent'));
-  const hasPath = finding?.state === 'observed' || finding?.state === 'proposed';
+  const hasPath = needsPreparation || finding?.state === 'observed' || finding?.state === 'proposed';
 
   return <section className="sy-surface sy-install-detail">
     <h2>核对设备出口路径</h2>
@@ -143,9 +144,11 @@ export function TopologyPathCheck({ tenantId, resources, initialNode }: { tenant
     {finding?.state === 'unavailable' && <InlineStateBanner status="unknown" title={reasons[finding.reason ?? ''] || '暂时无法核对路径'} />}
     {hasPath && expired && <InlineStateBanner status="stale" title="路由回报已过期，请重新核对" />}
     {hasPath && !expired && <div className="sy-binding-flow">
-      <InlineStateBanner status={finding.state === 'proposed' ? 'pending' : 'confirmed'}
-        title={finding.state === 'proposed' ? '已核对拟用路径' : '已核对当前路由'}
-        actions={checkedFlow && editablePolicies.length > 0 ? <Button onClick={() => setPreparing(true)}>为策略准备路径</Button> : undefined} />
+      <InlineStateBanner status={finding.state === 'observed' ? 'confirmed' : 'pending'}
+        title={needsPreparation ? '已确认隧道链路，待核对节点配置' : finding.state === 'proposed' ? '已核对拟用路径' : '已核对当前路由'}
+        actions={checkedFlow && editablePolicies.length > 0 ? <Button onClick={() => setPreparing(true)}>为策略准备路径</Button> : undefined}>
+        {needsPreparation && '下一步会核对出口设备的路由配置。'}
+      </InlineStateBanner>
       <dl className="sy-detail-list">
         <div><dt>去程</dt><dd>{path(finding.forward)}</dd></div>
         <div><dt>回程</dt><dd>{path(finding.reply)}</dd></div>
@@ -153,12 +156,14 @@ export function TopologyPathCheck({ tenantId, resources, initialNode }: { tenant
       </dl>
     </div>}
     {preparing && checkedFlow && <TopologyPathPreparation flow={checkedFlow} expired={expired} policies={editablePolicies}
-      forward={path(finding?.forward)} reply={path(finding?.reply)} onClose={() => setPreparing(false)} />}
+      forward={path(finding?.forward)} reply={path(finding?.reply)} onClose={() => setPreparing(false)}
+      onRecheck={() => void check()} />}
   </section>;
 }
 
-function TopologyPathPreparation({ flow, expired, policies, forward, reply, onClose }: {
-  flow: PathQuery; expired: boolean; policies: ConsoleResource[]; forward: string; reply: string; onClose: () => void;
+function TopologyPathPreparation({ flow, expired, policies, forward, reply, onClose, onRecheck }: {
+  flow: PathQuery; expired: boolean; policies: ConsoleResource[]; forward: string; reply: string;
+  onClose: () => void; onRecheck: () => void;
 }) {
   const [policyId, setPolicyId] = useState<string>();
   const [review, setReview] = useState(false);
@@ -166,6 +171,7 @@ function TopologyPathPreparation({ flow, expired, policies, forward, reply, onCl
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<unknown>();
   const request = useRef<AbortController>();
+  const operation = useRef<string>();
   const policy = policies.find(item => item.resourceId === policyId);
 
   useEffect(() => () => request.current?.abort(), []);
@@ -174,33 +180,60 @@ function TopologyPathPreparation({ flow, expired, policies, forward, reply, onCl
     if (!policy?.revision || expired || busy) return;
     const abort = new AbortController();
     request.current = abort;
+    operation.current ??= crypto.randomUUID();
+    const body = { path: flow, resourceId: policy.resourceId, expectedRevision: policy.revision, operationId: operation.current };
     setBusy(true); setProblem(undefined);
     try {
-      const { data, response } = await api.POST('/v1/topology-path:prepare', { body: {
-        path: flow, resourceId: policy.resourceId, expectedRevision: policy.revision,
-      }, signal: abort.signal });
-      if (!response.ok) throw new ControlError(response.status);
-      if (!data?.inputGeneration || data.path?.state !== 'observed' && data.path?.state !== 'proposed') throw new Error('Missing path preparation');
-      if (!abort.signal.aborted) setReady(data.inputGeneration);
+      while (!abort.signal.aborted) {
+        const { data, response } = await api.POST('/v1/topology-path:prepare', { body, signal: abort.signal });
+        if (!response.ok) throw new ControlError(response.status);
+        if (data?.path?.state !== 'preparing') {
+          if (!data?.inputGeneration || data.path?.state !== 'observed' && data.path?.state !== 'proposed') throw new Error('Missing path preparation');
+          if (!abort.signal.aborted) setReady(data.inputGeneration);
+          return;
+        }
+        const remaining = Date.parse(data.path.verifiedUntil ?? '') - Date.now();
+        if (!Number.isFinite(remaining) || remaining <= 0) throw new ControlError(504);
+        await new Promise(resolve => setTimeout(resolve, Math.min(remaining, 2000)));
+      }
     } catch (error) {
       if (!abort.signal.aborted) {
         if (error instanceof ControlError && error.status === 401) location.replace('/login');
-        else setProblem(error);
+        else {
+          if (error instanceof ControlError) operation.current = undefined;
+          setProblem(error);
+        }
       }
     } finally { if (!abort.signal.aborted) setBusy(false); }
   }
 
-  return <Drawer rootClassName="sy-drawer" title="为策略准备路径" width={620} open onClose={busy ? undefined : onClose}
-    closable={!busy} maskClosable={!busy} keyboard={!busy} footer={<div className="sy-binding-footer"><Space>
-      <Button disabled={busy} onClick={() => review && !ready ? setReview(false) : onClose()}>{review && !ready ? '返回修改' : ready ? '关闭' : '取消'}</Button>
-      {ready && policy ? <Button type="primary" href={'/policies?' + new URLSearchParams({ tenantId: flow.tenantId!, resourceId: policy.resourceId, preparedPath: ready })}>打开策略预览</Button> :
-        <Button type="primary" disabled={!policy || expired} loading={busy} onClick={() => review ? void prepare() : setReview(true)}>{review ? '准备预览' : '下一步'}</Button>}
+  const status = problem instanceof ControlError ? problem.status : undefined;
+  const stale = !ready && !busy && (expired || status === 409);
+  const timeout = status === 504;
+
+  return <Drawer rootClassName="sy-drawer" title="为策略准备路径" width={620} open onClose={onClose}
+    footer={<div className="sy-binding-footer"><Space>
+      {stale ? <Button type="primary" onClick={onRecheck}>返回重新核对路径</Button> : <>
+        <Button onClick={() => {
+          if (!review || ready || busy) onClose();
+          else { setReview(false); setProblem(undefined); operation.current = undefined; }
+        }}>{review && !ready && !busy ? '返回修改' : ready ? '关闭' : '取消'}</Button>
+        {ready && policy ? <Button key="preview" type="primary" href={'/policies?' + new URLSearchParams({ tenantId: flow.tenantId!, resourceId: policy.resourceId, preparedPath: ready })}>打开策略预览</Button> :
+          <Button key="prepare" type="primary" disabled={!policy} loading={busy} onClick={() => review ? void prepare() : setReview(true)}>
+            {review ? timeout ? '重试核对' : problem !== undefined ? '重新核对' : '准备预览' : '下一步'}
+          </Button>}
+      </>}
     </Space></div>}>
     <div className="sy-binding-flow">
       {!ready && <Steps size="small" current={review ? 1 : 0} items={[{ title: '选择策略' }, { title: '确认路径' }]} />}
-      {!ready && expired && <InlineStateBanner status="stale" title="路由回报已过期，请重新核对路径" />}
-      {problem !== undefined && <InlineStateBanner status="unknown" title={problem instanceof ControlError && problem.status === 412 ?
-        '这条路径还没有可用的节点部署配置' : controlMessage(problem)} />}
+      {busy && <InlineStateBanner status="in_progress" title="正在向设备核对路由配置…">
+        仅执行只读检查，不会改动设备配置。
+      </InlineStateBanner>}
+      {stale && <InlineStateBanner status="stale" title="路径回报或策略已更新，请重新核对" />}
+      {!stale && problem !== undefined && <InlineStateBanner status="unknown"
+        title={timeout ? '等待设备回复超时' : status === 412 ? '设备未通过路径核对' : controlMessage(problem)}>
+        {timeout ? '未对设备做任何修改，请检查节点连接后重试。' : status === 412 ? '请核对出口设备的连接和回程路由，再重试。' : undefined}
+      </InlineStateBanner>}
       {ready ? <InlineStateBanner status="confirmed" title="路径已准备，可以预览策略" /> : review ?
         <dl className="sy-detail-list">
           <div><dt>策略</dt><dd>{policy?.alias || policy?.resourceId}</dd></div>

@@ -2385,8 +2385,9 @@ export interface components {
         };
         "switchyard.v1.ObservedTopologyPath": {
             /**
-             * @description observed, proposed, or unavailable. A proposed path is checked against
-             *      native preparation evidence. Both path results are read-only.
+             * @description observed, proposed, preparable, preparing, or unavailable. A proposed
+             *      path has native preparation evidence. A preparable path has verified
+             *      links but still requires a read-only native check at the exit.
              */
             state?: string;
             reason?: string;
@@ -2447,6 +2448,8 @@ export interface components {
             path: components["schemas"]["switchyard.v1.GetObservedTopologyPathRequest"];
             resourceId: string;
             expectedRevision: string;
+            /** @description A caller-generated UUID reused while waiting for the same native check. */
+            operationId?: string;
         };
         "switchyard.v1.PreviewAction": {
             kind?: string;

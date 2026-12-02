@@ -36,8 +36,9 @@ message ObservedTopologyPathHop {
 }
 
 message ObservedTopologyPath {
-  // observed, proposed, or unavailable. A proposed path is checked against
-  // native preparation evidence. Both path results are read-only.
+  // observed, proposed, preparable, preparing, or unavailable. A proposed
+  // path has native preparation evidence. A preparable path has verified
+  // links but still requires a read-only native check at the exit.
   string state = 1;
   string reason = 2;
   string verified_until = 3;
@@ -49,6 +50,8 @@ message PrepareObservedTopologyPathRequest {
   GetObservedTopologyPathRequest path = 1 [(google.api.field_behavior) = REQUIRED];
   string resource_id = 2 [(google.api.field_behavior) = REQUIRED];
   optional uint64 expected_revision = 3 [(google.api.field_behavior) = REQUIRED];
+  // A caller-generated UUID reused while waiting for the same native check.
+  optional string operation_id = 4;
 }
 
 message ObservedTopologyPathPreparation {

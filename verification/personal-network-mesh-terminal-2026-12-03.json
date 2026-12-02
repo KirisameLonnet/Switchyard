@@ -1,0 +1,48 @@
+{
+  "verifiedAt": "2026-12-02T22:39:16Z",
+  "taskId": "icsm-1186",
+  "environment": {
+    "lab": "personal-network",
+    "qemuGuests": 22,
+    "controllerAndOpenWrtBinarySha256": "fce417c8133ae29924a65848b7e41ab789ab21e144ab615feb2db72000bd5130",
+    "browser": "真实 Chromium、Ory 会话与既有 Switchyard 控制面"
+  },
+  "path": {
+    "device": "公司设备 1",
+    "destination": "203.0.113.10:80/TCP",
+    "namedEgress": "宿舍 WAN",
+    "forward": ["OPNsense", "Linux", "OpenWrt"],
+    "reply": ["OpenWrt", "Linux", "OPNsense"],
+    "meshMTU": 1280,
+    "legacyInventoryReportersStopped": ["company-router", "dorm-router"]
+  },
+  "nativePreparation": {
+    "initialOpenWrtFailure": "出口模板上限 1500 字节，隧道入口实际 MTU 1380 字节。",
+    "finalOpenWrtResult": "prepared",
+    "finalOpenWrtResultSigned": true,
+    "finalOpenWrtForward": "swy_mesh → wan，表 10001",
+    "finalOpenWrtReply": "wan → swy_mesh，表 254",
+    "signedInventorySequence": 145
+  },
+  "browserPreparation": {
+    "routeCheck": "preparable",
+    "waitState": "preparing",
+    "finalPath": "proposed",
+    "inputGeneration": "1",
+    "confirmedPolicyPreview": true,
+    "draftRuleSavedByAuthenticatedBrowserRequest": true,
+    "previewStatus": 200,
+    "planHashReturned": true,
+    "submitted": false
+  },
+  "recordSha256": {
+    "browserPath": "cfcab89ff6d20a280563c8b527657828bb68d5fba7a9ce130e55382b7a6ed4bd",
+    "nodePreparationJobs": "3f51cf6a0de106cf2da7d9664d8e00562085fe75f2f39f28d49bfc9e59dd73f9",
+    "signedInventory": "c2d852902b7e8e58a2d074f2885968f05ba454cced5c9042914c4061ea901ee6",
+    "policyPreview": "2439f43e67ca82bef28f8b6aa1dd7743009b0a9246a1cf3587a6ae8eaa659898",
+    "policyPreviewScreenshot": "68953f37362729a77de6dacc804f497c5dbefe127ebbeb5d3094e12f7e2f185f",
+    "preparationWaitingScreenshot": "9d26ba2d73dabca57ec6d28123a78938733cfe7fe66ae1ea5c30bb01714ea5c9",
+    "preparationReadyScreenshot": "9436c8c7719f8d30f82e0e13ca416d9e7ff036bedf47a0a6a5a46113f6a56b92"
+  },
+  "scope": "证明既有链路上的正返路径、真实 OpenWrt 终端预检、编译输入保存及浏览器生成计划。跨平台发布、分阶段安装、断链保护和发布后的流量单独验收。"
+}

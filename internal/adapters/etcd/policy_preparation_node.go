@@ -139,7 +139,11 @@ func (s *Store) reportPolicyPreparation(ctx context.Context, proof domain.Signed
 	if !job.LiveAt(time.Now()) {
 		return domain.ErrPolicyPreparation
 	}
-	if report.FailureCode == "" {
+	if report.FailureCode == "" && job.OpenWrtMesh != nil {
+		if !compiler.ValidateOpenWrtMeshPreparation(job, report.Capabilities) {
+			return domain.ErrPolicyPreparation
+		}
+	} else if report.FailureCode == "" {
 		prepared, err := compilationInputsFromPreparation(job, proof)
 		if err != nil {
 			return err
@@ -187,6 +191,9 @@ func mustEncodeCompilationInputs(inputs domain.CompilationInputs) string {
 
 func compilationInputsFromPreparation(job domain.PolicyPreparationJob, proof domain.SignedPolicyPreparationResult) (domain.CompilationInputs, error) {
 	var empty domain.CompilationInputs
+	if job.OpenWrtMesh != nil {
+		return empty, domain.ErrPolicyPreparation
+	}
 	if len(job.DevicePolicy) != 0 && proof.Result.FailureCode == "" {
 		projection, err := compiler.DecodeDevicePolicyPreparation(job)
 		if err != nil {

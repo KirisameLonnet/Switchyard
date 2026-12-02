@@ -200,8 +200,9 @@ func (x *ObservedTopologyPathHop) GetLinkId() string {
 
 type ObservedTopologyPath struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// observed, proposed, or unavailable. A proposed path is checked against
-	// native preparation evidence. Both path results are read-only.
+	// observed, proposed, preparable, preparing, or unavailable. A proposed
+	// path has native preparation evidence. A preparable path has verified
+	// links but still requires a read-only native check at the exit.
 	State         string                     `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
 	Reason        string                     `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
 	VerifiedUntil string                     `protobuf:"bytes,3,opt,name=verified_until,json=verifiedUntil,proto3" json:"verified_until,omitempty"`
@@ -281,8 +282,10 @@ type PrepareObservedTopologyPathRequest struct {
 	Path             *GetObservedTopologyPathRequest `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
 	ResourceId       string                          `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
 	ExpectedRevision *uint64                         `protobuf:"varint,3,opt,name=expected_revision,json=expectedRevision,proto3,oneof" json:"expected_revision,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// A caller-generated UUID reused while waiting for the same native check.
+	OperationId   *string `protobuf:"bytes,4,opt,name=operation_id,json=operationId,proto3,oneof" json:"operation_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PrepareObservedTopologyPathRequest) Reset() {
@@ -334,6 +337,13 @@ func (x *PrepareObservedTopologyPathRequest) GetExpectedRevision() uint64 {
 		return *x.ExpectedRevision
 	}
 	return 0
+}
+
+func (x *PrepareObservedTopologyPathRequest) GetOperationId() string {
+	if x != nil && x.OperationId != nil {
+		return *x.OperationId
+	}
+	return ""
 }
 
 type ObservedTopologyPathPreparation struct {
@@ -421,13 +431,15 @@ const file_switchyard_v1_topology_paths_proto_rawDesc = "" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12%\n" +
 	"\x0everified_until\x18\x03 \x01(\tR\rverifiedUntil\x12@\n" +
 	"\aforward\x18\x04 \x03(\v2&.switchyard.v1.ObservedTopologyPathHopR\aforward\x12<\n" +
-	"\x05reply\x18\x05 \x03(\v2&.switchyard.v1.ObservedTopologyPathHopR\x05reply\"\xe2\x01\n" +
+	"\x05reply\x18\x05 \x03(\v2&.switchyard.v1.ObservedTopologyPathHopR\x05reply\"\x9b\x02\n" +
 	"\"PrepareObservedTopologyPathRequest\x12G\n" +
 	"\x04path\x18\x01 \x01(\v2-.switchyard.v1.GetObservedTopologyPathRequestB\x04\xe2A\x01\x02R\x04path\x12%\n" +
 	"\vresource_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\n" +
 	"resourceId\x126\n" +
-	"\x11expected_revision\x18\x03 \x01(\x04B\x04\xe2A\x01\x02H\x00R\x10expectedRevision\x88\x01\x01B\x14\n" +
-	"\x12_expected_revision\"\x85\x01\n" +
+	"\x11expected_revision\x18\x03 \x01(\x04B\x04\xe2A\x01\x02H\x00R\x10expectedRevision\x88\x01\x01\x12&\n" +
+	"\foperation_id\x18\x04 \x01(\tH\x01R\voperationId\x88\x01\x01B\x14\n" +
+	"\x12_expected_revisionB\x0f\n" +
+	"\r_operation_id\"\x85\x01\n" +
 	"\x1fObservedTopologyPathPreparation\x127\n" +
 	"\x04path\x18\x01 \x01(\v2#.switchyard.v1.ObservedTopologyPathR\x04path\x12)\n" +
 	"\x10input_generation\x18\x02 \x01(\x04R\x0finputGeneration2\xc9\x02\n" +

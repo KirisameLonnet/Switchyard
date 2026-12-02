@@ -33,6 +33,30 @@ func TestObservedTopologyRequiresNativeForwardAndReturn(t *testing.T) {
 	}
 }
 
+func TestOpenWrtTerminalApproachDoesNotRequireInstalledExit(t *testing.T) {
+	stamp, request, nodes, incomplete := observedThreeNodeFixture(t, true)
+	request.Class.Protocols = []uint16{6}
+	request.Class.Ports = &domain.PortRange{First: 80, Last: 80}
+	exit := nodes[2].Catalog.Observations[0].LastObservation.Observation
+	exit.Source.Kind = domain.InventoryOpenWrtNetifd
+	exit.Snapshot.Forwarding = nil
+	nodes[2] = confirmTopologyFixture(t, stamp, nodes[2], exit)
+	approach, ok := OpenWrtMeshIngress("authority", stamp, request, nodes)
+	if !ok || len(approach.Hops) != 2 || approach.Hops[0].To.NodeID != "b" ||
+		approach.Hops[1].To.NodeID != "c" || approach.PeerDigest != strings.Repeat("d", 64) ||
+		approach.IngressNetwork == "" || approach.MaxPacketBytes < request.PacketLength || !approach.VerifiedUntil.After(stamp) {
+		t.Fatalf("missing verified approach for OpenWrt preflight: %+v", approach)
+	}
+	if _, err := PlanObservedTopologyPath("authority", stamp, request, nodes); err == nil {
+		t.Fatal("verified links replaced the missing native exit")
+	}
+	for _, invalidTransit := range incomplete {
+		if _, ok := OpenWrtMeshIngress("authority", stamp, request, []WireGuardTopologyNode{nodes[0], invalidTransit, nodes[2]}); ok {
+			t.Fatal("preflight accepted a path without matching transit evidence")
+		}
+	}
+}
+
 func TestProposedOPNsenseOriginIsReadOnly(t *testing.T) {
 	stamp, request, nodes, _ := observedThreeNodeFixture(t, true)
 	o := nodes[0].Catalog.Observations[0].LastObservation.Observation

@@ -4097,8 +4097,9 @@ components:
                 state:
                     type: string
                     description: |-
-                        observed, proposed, or unavailable. A proposed path is checked against
-                         native preparation evidence. Both path results are read-only.
+                        observed, proposed, preparable, preparing, or unavailable. A proposed
+                         path has native preparation evidence. A preparable path has verified
+                         links but still requires a read-only native check at the exit.
                 reason:
                     type: string
                 verifiedUntil:
@@ -4222,6 +4223,9 @@ components:
                     type: string
                 expectedRevision:
                     type: string
+                operationId:
+                    type: string
+                    description: A caller-generated UUID reused while waiting for the same native check.
         switchyard.v1.PreviewAction:
             type: object
             properties:

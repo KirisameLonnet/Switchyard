@@ -9,7 +9,9 @@ import (
 	"strconv"
 	"time"
 
+	kerrors "github.com/go-kratos/kratos/v2/errors"
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
+	"github.com/google/uuid"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	v1 "switchyard/api/switchyard/v1"
@@ -63,6 +65,24 @@ func attachTopologyPathPreparation(server *khttp.Server, origin string, auth inv
 		if err != nil {
 			return topologyPathError(err)
 		}
+		if path.State == "preparable" {
+			operation := input.GetOperationId()
+			if operation == "" {
+				operation = uuid.NewString()
+			}
+			job, err := catalogs.store.StartOpenWrtMeshPreparation(ctx, request, operation, proof, catalogs.authorizer)
+			if err != nil {
+				return topologyPathError(err)
+			}
+			if job.State == "expired" {
+				return kerrors.New(http.StatusGatewayTimeout, "TOPOLOGY_PREPARATION_EXPIRED", "The exit node did not report in time")
+			}
+			if job.State == "failed" {
+				return topologyPathError(controller.ErrPlanRejected)
+			}
+			path.State, path.Reason, path.VerifiedUntil = "preparing", "terminal-preparation-pending", job.ExpiresAt
+			return ctx.Result(http.StatusOK, &v1.ObservedTopologyPathPreparation{Path: path})
+		}
 		if path.State != "observed" && path.State != "proposed" {
 			return topologyPathError(controller.ErrPlanRejected)
 		}
@@ -100,12 +120,18 @@ func readTopologyPreparationBody(response http.ResponseWriter, req *http.Request
 	var fields map[string]json.RawMessage
 	var revision string
 	var input v1.PrepareObservedTopologyPathRequest
-	if err != nil || len(raw) > limit || json.Unmarshal(raw, &fields) != nil || len(fields) != 3 ||
+	if err != nil || len(raw) > limit || json.Unmarshal(raw, &fields) != nil || len(fields) < 3 || len(fields) > 4 ||
 		json.Unmarshal(fields["expectedRevision"], &revision) != nil || protojson.Unmarshal(raw, &input) != nil ||
 		strconv.FormatUint(input.GetExpectedRevision(), 10) != revision || input.ExpectedRevision == nil ||
 		input.Path == nil || input.Path.Protocol == nil || input.Path.PacketLength == nil || input.ResourceId == "" ||
 		len(input.ResourceId) > 256 || len(fields["resourceId"]) == 0 || len(fields["path"]) == 0 {
 		return invalid()
+	}
+	if len(fields) == 4 {
+		id, err := uuid.Parse(input.GetOperationId())
+		if len(fields["operationId"]) == 0 || err != nil || id == uuid.Nil || id.String() != input.GetOperationId() {
+			return invalid()
+		}
 	}
 	path := input.Path
 	values := url.Values{"tenantId": {path.TenantId}, "subjectId": {path.SubjectId}, "egressId": {path.EgressId},
