@@ -1,0 +1,36 @@
+{
+  "verifiedAt": "2026-12-02T21:32:45Z",
+  "source": "612256b",
+  "taskId": "icsm-1186",
+  "environment": {
+    "lab": "personal-network",
+    "runningQemuGuests": 22,
+    "browser": "Chromium with the running Ory and Switchyard control plane",
+    "enrollment": "从控制台下载并运行实际安装脚本，核对各节点通过签名采集进入 ready"
+  },
+  "nodes": [
+    { "guest": "opnsense", "role": "公司路由器", "state": "ready", "observedInterfaces": 9, "lanClients": 5, "wireGuardClients": 2 },
+    { "guest": "relay-a", "role": "代理中转 A", "state": "ready", "observedInterfaces": 10 },
+    { "guest": "openwrt", "role": "宿舍路由器", "state": "ready", "observedInterfaces": 12, "lanClients": 5, "wireGuardClients": 3 }
+  ],
+  "wireGuardUnderlay": {
+    "link": "relay-a/swy_mesh ↔ openwrt/swy_mesh",
+    "bothPeersHandshook": true,
+    "openWrtToRelayTunnelPing": { "sent": 2, "received": 2 },
+    "businessPolicyInstalledForThisLink": false
+  },
+  "remediation": [
+    "OPNsense 接入通过已知旧版摘要更新原生动作，由接入安装的节点进程持有恢复锁。",
+    "Linux 中转使用精简节点安装包，OpenWrt 下载公共安装包后核对固定摘要，建立节点身份时继续校验控制器证书。",
+    "取消两条未完成的接入记录，清理中转节点上对应的未注册身份文件。",
+    "10 台局域网设备通过正常 DHCP 请求取得租约，控制台按三台新接入节点的签名清单核对设备数量。"
+  ],
+  "recordSha256": {
+    "browserEnrollment": "a5cbd493213e7d85a6f9244b6f33dc2b5a9a7b0720e0ae360fc0d6226574bdf0",
+    "signedInventoryThroughConsole": "610184e75d04a357154b79178e39e8e2972e2de759685cbe8d6b75eca617da43"
+  },
+  "limitations": [
+    "既有公司策略 company-policy 仍占用原生 PF 规则组。新接入身份及中转链路尚未完成空策略首次发布。",
+    "本次流量证据覆盖 B 到 C 的 WireGuard 底层连通。实际业务报文、三节点分阶段回执和断链保护仍需联合验收。"
+  ]
+}
