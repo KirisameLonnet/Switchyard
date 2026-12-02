@@ -1,0 +1,106 @@
+{
+  "date": "2026-12-02",
+  "environment": "隔离 GNS3 8447 调试控制台、真实 Chromium、Ory、etcd 与已通过浏览器首次接入的 ImmortalWrt 网关。复用网关、LAN 客户端和 Internet 路由器三台虚拟机。升级当前节点软件时保留既有接入证书；首次核对前没有手工或自动设备策略模板。",
+  "nativePreconditions": "环境准备预置空白 fw4 挂接、原先命名的原生路由表及标记租约、独立管理接口、实际 LAN DHCP 与 BIRD 路由。没有预置业务策略、策略编译输入或安装结果。",
+  "target": {
+    "state": "registered",
+    "registrationId": "c2bea4c012076925bd9b263a0d34dc9860a3e8553b1a999968e3c3fbbd34194a",
+    "scope": "single-direct-ipv4-lan",
+    "manualProfile": false,
+    "derivedProfile": true
+  },
+  "egressId": "egress-target-c7b764d2ecaa4e13407fe3bca7a9ee1316633d8810151d32b4e4b2e6b60130d6",
+  "policy": {
+    "resourceId": "policy-package-43c9ef67420989ed7a8e152cbe5b7d6b94cec8e84fa877addaf2be4fdb1cffb6",
+    "revision": "1",
+    "successorRevision": "2"
+  },
+  "first": {
+    "workId": "work-a8d8ea6ab8b2b0edac7dafea17382732ddc609f76c8af118a94181062e1d3290",
+    "revision": "1",
+    "resourceId": "device-deployment-c9710920506adb0eb7256f5c764d7e51c17e34f4db0cccf986bee58ed3ad3874",
+    "installation": "ROUTED_INSTALLATION_PHASE_CONFIRMED"
+  },
+  "successor": {
+    "workId": "work-ee56e4a6aea6bb9c1c8cc01dfa6630bc5328672b1b5f1de947ba73d6e37d78dc",
+    "revision": "2",
+    "resourceId": "device-deployment-c9710920506adb0eb7256f5c764d7e51c17e34f4db0cccf986bee58ed3ad3874",
+    "node": {
+      "nodeId": "node-4a59118920c2d3db9e9bcde5c598a4078ce5d9c9cf5695c6865ab3f512b23aa2",
+      "namespaceId": "root",
+      "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+      "confirmedRevision": "2",
+      "observedDigest": "696285c801cb55d6465fd7cb083d22329f99841f50c45961a9ab04508e043507",
+      "conflictReason": "",
+      "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+      "nativeObservedAt": "2026-12-02T12:06:07.054412735Z"
+    },
+    "beforeTraffic": {
+      "destination": "198.51.100.1",
+      "exitCode": 1
+    },
+    "afterTraffic": {
+      "destination": "198.51.100.1",
+      "exitCode": 0,
+      "server": {
+        "source": "192.0.2.2",
+        "service": "domestic",
+        "allowed": true
+      }
+    }
+  },
+  "unbind": {
+    "workId": "work-38be380fccc36124647d4fdd2b994cd41c025287e0e4795a6d93f1a129ebe99e",
+    "revision": "3",
+    "resourceId": "device-deployment-c9710920506adb0eb7256f5c764d7e51c17e34f4db0cccf986bee58ed3ad3874",
+    "node": {
+      "nodeId": "node-4a59118920c2d3db9e9bcde5c598a4078ce5d9c9cf5695c6865ab3f512b23aa2",
+      "namespaceId": "root",
+      "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+      "confirmedRevision": "3",
+      "observedDigest": "5698044fdf7554fb612b2eb5aecb8de0e9a4332b5530ffcbda750819274ed268",
+      "conflictReason": "",
+      "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+      "nativeObservedAt": "2026-12-02T12:07:21.450811738Z"
+    },
+    "afterTraffic": {
+      "destination": "198.51.100.1",
+      "exitCode": 0,
+      "server": {
+        "source": "192.0.2.2",
+        "service": "domestic",
+        "allowed": true
+      }
+    }
+  },
+  "nativeAfterUnbind": {
+    "classifier": "empty",
+    "forwarding": "neutral registration",
+    "birdSourceDigestMatches": true,
+    "birdOriginalDefaultRoutePresent": true,
+    "unrelatedNativeRulePresent": true
+  },
+  "screenshots": [
+    {
+      "path": "web/design-review/implementation/enrolled-openwrt-target-real-api.png",
+      "description": "核对节点完成",
+      "sha256": "68b51a0081427c361384ef91015c15d50d105c80e0993dce8643df67ea87327e"
+    },
+    {
+      "path": "web/design-review/implementation/enrolled-openwrt-preview-real-api.png",
+      "description": "首次绑定预览",
+      "sha256": "ff75208f7e29fb9e570879c188bf09da2fe41708f00fb51b21cf2b8a78183c2f"
+    },
+    {
+      "path": "web/design-review/implementation/enrolled-openwrt-successor-real-api.png",
+      "description": "第二次下发并核对",
+      "sha256": "86b39d1f321489060fefad134ffaddf126b990abed2dce77ead7afba7f981cb4"
+    },
+    {
+      "path": "web/design-review/implementation/enrolled-openwrt-withdrawn-real-api.png",
+      "description": "解绑并核对",
+      "sha256": "6adf1c613c2b66a8ca08a62275783942571f48aab8219cfed4d4a6a1a31c997d"
+    }
+  ],
+  "limits": "自动模板验证覆盖 OpenWrt 一个 IPv4 LAN。真实 HTTP 验证使用独立 Internet 虚拟机的 198.51.100.1，站点观察 WAN 源地址 192.0.2.2。初次下发之后旧受限站点的 QEMU 已停止，首次调用的原测试地址仅核对实际安装，不作为可达性结果。"
+}

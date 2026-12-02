@@ -31,7 +31,19 @@ func (s *Store) pinOpenWrtRoutedPublication(ctx context.Context, request control
 			return nil, controller.ErrPlanRejected
 		}
 		p := domain.InitialBlockPermit{TenantID: tenant, NodeID: r.NativePlan.Model.NodeID, NamespaceID: r.NativePlan.Model.NamespaceID, LeaseID: r.NativePlan.Model.Lease.LeaseID, ReleaseResourceID: resource, PreviousRevision: expectedRevision}
-		_, conditions, err := s.pinOpenWrtPolicyBase(ctx, p, r.NativePlan.Preparation)
+		reader := s
+		if scope := p.RecoveryScope(); expectedRevision != 0 {
+			if _, static := s.writer.head.routedSigner(scope); !static {
+				reader, err = s.enrolledNativePolicyStore(ctx, scope, resource, "", domain.NodeEnrollmentOpenWrt, false)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		_, conditions, err := reader.pinOpenWrtPolicyBase(ctx, p, r.NativePlan.Preparation)
+		if err == nil && reader.enrollment != nil {
+			conditions = append(conditions, reader.enrollment.guards...)
+		}
 		if err != nil || r.NativePlan.Model.DNS == nil {
 			return conditions, err
 		}
