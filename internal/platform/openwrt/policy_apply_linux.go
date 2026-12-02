@@ -5,6 +5,7 @@ package openwrt
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"reflect"
 
@@ -24,8 +25,13 @@ func ActivatePolicy(ctx context.Context, p PolicyPreparation, authorize func() e
 		return empty, err
 	}
 	fresh, err := PreparePolicy(ctx, p.Candidate)
-	if err != nil || !reflect.DeepEqual(fresh, p) {
-		return empty, errors.Join(ErrChanged, err)
+	if err != nil {
+		return empty, fmt.Errorf("policy activation preflight: %w", errors.Join(ErrChanged, err))
+	}
+	if !reflect.DeepEqual(fresh, p) {
+		return empty, fmt.Errorf("policy activation preflight: %w (routing=%t, forward=%t, classifier=%t, fw4=%t)", ErrChanged,
+			fresh.RoutingDigest == p.RoutingDigest, fresh.Expected == p.Expected, fresh.ClassifierDigest == p.ClassifierDigest,
+			fresh.CandidateFW4Digest == p.CandidateFW4Digest)
 	}
 	dir, err := openFW4FragmentDirectory()
 	if err != nil {
@@ -47,7 +53,7 @@ func ActivatePolicy(ctx context.Context, p PolicyPreparation, authorize func() e
 	}
 	result, err := ObservePolicyTransition(ctx, p)
 	if err != nil {
-		return empty, err
+		return empty, fmt.Errorf("policy activation readback: %w", err)
 	}
 	if err := authorize(); err != nil {
 		return empty, err
@@ -144,8 +150,11 @@ func ObservePolicyTransition(ctx context.Context, p PolicyPreparation) (FW4Route
 	if err != nil {
 		return empty, err
 	}
-	if err := observePreparedPolicyRouting(ctx, p); err != nil || result.ForwardJumpDigest != p.Expected.JumpDigest || result.ClassifierJumpDigest != p.ClassifierJumpDigest {
-		return empty, errors.Join(ErrChanged, err)
+	if err := observePreparedPolicyRouting(ctx, p); err != nil {
+		return empty, err
+	}
+	if result.ForwardJumpDigest != p.Expected.JumpDigest || result.ClassifierJumpDigest != p.ClassifierJumpDigest {
+		return empty, fmt.Errorf("installed fw4 hooks: %w", ErrChanged)
 	}
 	if _, err := ObserveOpenWrtPolicyDNS(ctx, p); err != nil {
 		return empty, err
@@ -155,9 +164,14 @@ func ObservePolicyTransition(ctx context.Context, p PolicyPreparation) (FW4Route
 
 func observePreparedPolicyRouting(ctx context.Context, p PolicyPreparation) error {
 	native, digest, err := observePolicyPaths(ctx, p.Candidate)
-	if err != nil || digest != p.RoutingDigest || native.Native.NetworkConfigDigest != p.Expected.NetworkDigest ||
-		native.Native.FirewallConfigDigest != p.Expected.FirewallDigest {
-		return errors.Join(ErrChanged, err)
+	if err != nil {
+		return fmt.Errorf("installed routing evidence: %w", errors.Join(ErrChanged, err))
+	}
+	if digest != p.RoutingDigest {
+		return fmt.Errorf("installed forward and return routes: %w", ErrChanged)
+	}
+	if native.Native.NetworkConfigDigest != p.Expected.NetworkDigest || native.Native.FirewallConfigDigest != p.Expected.FirewallDigest {
+		return fmt.Errorf("installed UCI declarations: %w", ErrChanged)
 	}
 	return nil
 }

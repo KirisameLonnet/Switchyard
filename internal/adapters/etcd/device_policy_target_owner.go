@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"math"
+	"slices"
 	"strings"
 
 	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
 
+	"switchyard/internal/auth/authorizer"
 	"switchyard/internal/compiler"
 	"switchyard/internal/controller"
 	"switchyard/internal/domain"
@@ -130,14 +132,29 @@ func (s *Store) pinUnusedDevicePolicyTarget(ctx context.Context, r controller.At
 }
 
 func (s *Store) pinDevicePolicyTargetOwner(ctx context.Context, r controller.AtomicCommit, scope domain.NodeRecoveryScope) ([]clientv3.Cmp, bool, error) {
+	return s.pinSealedDevicePolicyTarget(ctx, r, scope, true)
+}
+
+func (s *Store) pinSealedDevicePolicyTarget(ctx context.Context, r controller.AtomicCommit, scope domain.NodeRecoveryScope, checkMeshOwner bool) ([]clientv3.Cmp, bool, error) {
 	keys := keysFor(s.root, r, 0, "")
 	nodeKey, sealKey := devicePolicyTargetNodeKey(s.root, scope), devicePolicyTargetSealKey(keys)
-	rows, err := s.readAuthorizedWorkRanges(ctx, r, keys, nil, []clientv3.Op{clientv3.OpGet(nodeKey), clientv3.OpGet(sealKey)})
+	reads := []clientv3.Op{clientv3.OpGet(nodeKey), clientv3.OpGet(sealKey)}
+	meshKey := meshRoutingOwnerKey(s.root, scope.NodeID, scope.NamespaceID)
+	if checkMeshOwner {
+		reads = append(reads, clientv3.OpGet(meshKey))
+	}
+	rows, err := s.readAuthorizedWorkRanges(ctx, r, keys, nil, reads)
 	if err != nil {
 		return nil, false, err
 	}
 	node, seal := oneWorkListRow(rows[0]), oneWorkListRow(rows[1])
 	pins := []clientv3.Cmp{recordCondition(nodeKey, node), recordCondition(sealKey, seal)}
+	if checkMeshOwner {
+		if owner := oneWorkListRow(rows[2]); owner != nil {
+			return nil, false, nil
+		}
+		pins = append(pins, recordCondition(meshKey, nil))
+	}
 	if node == nil && seal == nil {
 		return pins, true, nil
 	}
@@ -163,10 +180,56 @@ func (s *Store) pinDevicePolicyTargetOwner(ctx context.Context, r controller.Ato
 	return append(pins, recordCondition(historical, input)), true, nil
 }
 
-// A read-only registration reserves the native target. Any later compiler
-// artifact mentioning it must belong to that same resource. Other native
-// publication paths still use their usual node-specific installation checks.
-func (s *Store) guardDevicePolicyTargetsInRelease(ctx context.Context, request controller.AtomicCommit, inputs domain.CompilationInputs, artifact []byte) ([]clientv3.Cmp, error) {
+// An enrolled node's unused seal can be assigned to a verified mesh plan.
+// Both the independent workspace and the mixed plan compare the mesh
+// owner key during publication, so only one of them can claim the node.
+func (s *Store) pinMeshNativeTarget(ctx context.Context, request controller.AtomicCommit, scope domain.NodeRecoveryScope) ([]clientv3.Cmp, error) {
+	target := request
+	target.ResourceID, target.ExpectedRevision = domain.EnrolledPolicyTargetResourceID(scope), 0
+	auth, err := authorizer.New(s)
+	if err != nil {
+		return nil, controller.ErrAuthorizationUnknown
+	}
+	if err := useDevicePolicyGrant(ctx, auth.AuthorizeCommit, target, target.ResourceID, controller.CommitIntentOperation); err != nil {
+		return nil, err
+	}
+	if err := useDevicePolicyGrant(ctx, auth.AuthorizeIntentRead, target, target.ResourceID, controller.IntentReadOperation); err != nil {
+		return nil, err
+	}
+	pins, owned, err := s.pinSealedDevicePolicyTarget(ctx, target, scope, false)
+	if err != nil {
+		return nil, err
+	}
+	if !owned {
+		return nil, ErrDevicePolicyTargetOccupied
+	}
+	keys := keysFor(s.root, target, 0, "")
+	empty := []string{keys.current, keys.identity, devicePolicyWorkspaceKey(s.root, scope), devicePolicyOwnerKey(keys)}
+	reads := make([]clientv3.Op, 0, len(empty)+1)
+	for _, key := range empty {
+		reads = append(reads, clientv3.OpGet(key))
+	}
+	sealKey := devicePolicyTargetSealKey(keys)
+	reads = append(reads, clientv3.OpGet(sealKey))
+	rows, err := s.readAuthorizedWorkRanges(ctx, target, keys, pins, reads)
+	if err != nil {
+		return nil, err
+	}
+	if _, valid := decodeDevicePolicyTargetOwner(oneWorkListRow(rows[len(empty)]), scope); !valid {
+		return nil, ErrDevicePolicyTargetOccupied
+	}
+	for i, key := range empty {
+		if oneWorkListRow(rows[i]) != nil {
+			return nil, ErrDevicePolicyTargetOccupied
+		}
+		pins = append(pins, recordCondition(key, nil))
+	}
+	return pins, nil
+}
+
+// A sealed target can be used by its resource or an authorized v3 mixed
+// publication claiming that same untouched native workspace.
+func (s *Store) guardDevicePolicyTargetsInRelease(ctx context.Context, request controller.AtomicCommit, inputs domain.CompilationInputs, artifact []byte, meshNative []domain.NodeRecoveryScope) ([]clientv3.Cmp, error) {
 	if scope, known := compiler.PolicyPreparationScope(inputs); known {
 		guards, matches, err := s.pinDevicePolicyTargetOwner(ctx, request, scope)
 		if err == nil && !matches {
@@ -212,7 +275,8 @@ func (s *Store) guardDevicePolicyTargetsInRelease(ctx context.Context, request c
 			if _, verified := decodeDevicePolicyTargetOwner(row, owner.Scope); !verified {
 				return nil, controller.ErrOutcomeUnknown
 			}
-			if owner.ResourceID != request.ResourceID && scopes[owner.Scope] {
+			if owner.ResourceID != request.ResourceID && scopes[owner.Scope] &&
+				!slices.Contains(meshNative, owner.Scope) {
 				return nil, ErrDevicePolicyTargetOccupied
 			}
 		}

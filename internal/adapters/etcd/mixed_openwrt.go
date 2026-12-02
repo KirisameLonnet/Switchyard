@@ -3,6 +3,7 @@ package etcd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"time"
 
@@ -12,6 +13,8 @@ import (
 	"switchyard/internal/controller"
 	"switchyard/internal/domain"
 )
+
+var ErrMeshOpenWrtPreparationRequired = errors.New("current native OpenWrt mesh preparation required")
 
 func (s *Store) StartOpenWrtMeshPreparation(ctx context.Context, policy controller.AtomicCommit, operation string, path compiler.MeshRouteInput, authorize DevicePolicyAuthorizer) (PolicyPreparationView, error) {
 	var empty PolicyPreparationView

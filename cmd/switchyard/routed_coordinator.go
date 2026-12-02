@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -40,12 +41,42 @@ func validateBindingCoordinator(scopes []etcd.RoutedResourceScope) error {
 	return nil
 }
 
-func startRoutedCoordinator(ctx context.Context, store *etcd.Store, scopes []etcd.RoutedResourceScope) *sync.WaitGroup {
+func startRoutedCoordinator(ctx context.Context, store *etcd.Store, scopes []etcd.RoutedResourceScope, discoverMesh bool) *sync.WaitGroup {
 	var workers sync.WaitGroup
 	for _, scope := range scopes {
 		workers.Go(func() { coordinateRoutedResource(ctx, store, scope) })
 	}
+	if discoverMesh {
+		workers.Go(func() { coordinatePublishedMesh(ctx, store, scopes) })
+	}
 	return &workers
+}
+
+func coordinatePublishedMesh(ctx context.Context, store *etcd.Store, configured []etcd.RoutedResourceScope) {
+	for ctx.Err() == nil {
+		delay := 10 * time.Second
+		read, stop := context.WithTimeout(ctx, 10*time.Second)
+		scopes, err := store.ListMeshRoutedResources(read)
+		stop()
+		if err != nil {
+			observability.Event("coordinator", "retry")
+		}
+		for _, scope := range scopes {
+			if ctx.Err() != nil || slices.Contains(configured, scope) {
+				continue
+			}
+			iteration, cancel := context.WithTimeout(ctx, 10*time.Second)
+			observation, err := store.ReconcileRoutedResource(iteration, scope)
+			cancel()
+			if observation.Unfinished > 0 {
+				delay = 2 * time.Second
+			}
+			if err != nil || observation.Blocked > 0 {
+				observability.Event("coordinator", "blocked")
+			}
+		}
+		waitRoutedRetry(ctx, delay)
+	}
 }
 
 func coordinateRoutedResource(ctx context.Context, store *etcd.Store, scope etcd.RoutedResourceScope) {

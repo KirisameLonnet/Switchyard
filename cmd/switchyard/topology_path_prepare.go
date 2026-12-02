@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"mime"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	v1 "switchyard/api/switchyard/v1"
+	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/compiler"
 	"switchyard/internal/controller"
 	"switchyard/internal/domain"
@@ -65,7 +67,17 @@ func attachTopologyPathPreparation(server *khttp.Server, origin string, auth inv
 		if err != nil {
 			return topologyPathError(err)
 		}
-		if path.State == "preparable" {
+		switch path.State {
+		case "observed", "proposed":
+			generation, err := catalogs.store.PrepareMeshCompilationInputs(ctx, request, proof)
+			if err == nil {
+				return ctx.Result(http.StatusOK, &v1.ObservedTopologyPathPreparation{Path: path, InputGeneration: generation})
+			}
+			if !errors.Is(err, etcd.ErrMeshOpenWrtPreparationRequired) || proof.PendingOpenWrt == nil {
+				return topologyPathError(err)
+			}
+			fallthrough
+		case "preparable":
 			operation := input.GetOperationId()
 			if operation == "" {
 				operation = uuid.NewString()
@@ -82,15 +94,9 @@ func attachTopologyPathPreparation(server *khttp.Server, origin string, auth inv
 			}
 			path.State, path.Reason, path.VerifiedUntil = "preparing", "terminal-preparation-pending", job.ExpiresAt
 			return ctx.Result(http.StatusOK, &v1.ObservedTopologyPathPreparation{Path: path})
-		}
-		if path.State != "observed" && path.State != "proposed" {
+		default:
 			return topologyPathError(controller.ErrPlanRejected)
 		}
-		generation, err := catalogs.store.PrepareMeshCompilationInputs(ctx, request, proof)
-		if err != nil {
-			return topologyPathError(err)
-		}
-		return ctx.Result(http.StatusOK, &v1.ObservedTopologyPathPreparation{Path: path, InputGeneration: generation})
 	})
 	guard, err := browserwrite.NewRestricted(origin, admission.guard(write))
 	if err != nil {

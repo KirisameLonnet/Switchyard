@@ -35,6 +35,26 @@
     "planHashReturned": true,
     "submitted": false
   },
+  "browserPublication": {
+    "verifiedAt": "2026-12-02T22:55:19Z",
+    "confirmedInBrowser": true,
+    "submitStatus": 200,
+    "revision": "1",
+    "scheduledWithoutStaticScopeConfiguration": true,
+    "controllerAndOpenWrtActivationBinarySha256": "3f1c29e37ef0a7b1c6796dd7fc1bab46b98a2eb836f425a5bdd16baf2f00e277",
+    "confirmedStageCount": 10,
+    "totalStageCount": 12,
+    "activationStatus": {
+      "openwrt": "已激活，签名回读新鲜",
+      "linux": "等待公司入口保护",
+      "opnsense": "等待中转激活"
+    },
+    "openWrtFirstFailedPermit": "进入原生预检后有效窗口约 4 秒，之后设备自动回退。",
+    "openWrtSuccessfulActivationAt": "2026-12-02T22:54:38.607070548Z",
+    "opnsenseProtectionDeadline": "2026-12-02T22:48:02Z",
+    "opnsenseProtectionReadback": "恢复至原配置，原保护回报已过期。尚无同一 Work 的新保护回报。",
+    "endToEndTrafficVerified": false
+  },
   "recordSha256": {
     "browserPath": "cfcab89ff6d20a280563c8b527657828bb68d5fba7a9ce130e55382b7a6ed4bd",
     "nodePreparationJobs": "3f51cf6a0de106cf2da7d9664d8e00562085fe75f2f39f28d49bfc9e59dd73f9",
@@ -42,7 +62,11 @@
     "policyPreview": "2439f43e67ca82bef28f8b6aa1dd7743009b0a9246a1cf3587a6ae8eaa659898",
     "policyPreviewScreenshot": "68953f37362729a77de6dacc804f497c5dbefe127ebbeb5d3094e12f7e2f185f",
     "preparationWaitingScreenshot": "9d26ba2d73dabca57ec6d28123a78938733cfe7fe66ae1ea5c30bb01714ea5c9",
-    "preparationReadyScreenshot": "9436c8c7719f8d30f82e0e13ca416d9e7ff036bedf47a0a6a5a46113f6a56b92"
+    "preparationReadyScreenshot": "9436c8c7719f8d30f82e0e13ca416d9e7ff036bedf47a0a6a5a46113f6a56b92",
+    "browserPublication": "48a798c6df10971924c06d7b9572b786e86c91c22b05c6f0fdc35ecefe4ef96a",
+    "installBeforeAutomaticDiscovery": "b61a353c54b8120cacedd8a06119f5ec3b159ed858da492db4986b335c3d0967",
+    "installAfterOpenWrtActivation": "f4c6640ec20a3f958b45edc239e8b55bc2680a18b46ac287450d4a822ae60aca",
+    "partialInstallationScreenshot": "57c8429d6687b7110bc1f786c96123ebfb717bc7f31e8d05da7af6f65aea66d5"
   },
-  "scope": "证明既有链路上的正返路径、真实 OpenWrt 终端预检、编译输入保存及浏览器生成计划。跨平台发布、分阶段安装、断链保护和发布后的流量单独验收。"
+  "scope": "证明既有链路上的正返路径、真实 OpenWrt 终端预检及浏览器发布。安装记录核实 10 个阶段完成，包括 OpenWrt 终端激活。Linux 和 OPNsense 激活、断链保护及发布后的流量待验收。"
 }

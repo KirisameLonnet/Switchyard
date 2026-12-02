@@ -149,6 +149,13 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 	if horizon := deps.expiresAt; !horizon.IsZero() && horizon.Before(now.Add(lifetime)) {
 		lifetime = horizon.Sub(now)
 	}
+	// A scheduled OpenWrt activation rechecks native state and reloads fw4.
+	// Wait for the next signed observations if the current readiness window
+	// would run out in that operation. Manual permits keep their caller's TTL.
+	if stage == domain.ActivateIngress && assignment.Platform == string(compiler.RoutePlatformOpenWrt) &&
+		operationID == scheduledRouteStageID(assignment, target, permit.AttemptFence) && lifetime < 18*time.Second {
+		return empty, ErrRoutedDependency
+	}
 	permit.IssuedAt, permit.ExpiresAt = now.UTC().Format(time.RFC3339Nano), now.Add(lifetime).UTC().Format(time.RFC3339Nano)
 	if _, _, err := compiler.VerifyStagedRoutePermit(base.record.Projection, permit, time.Now()); err != nil || !deps.fresh() {
 		return empty, domain.ErrRouteStagePermit

@@ -562,7 +562,7 @@ func runServe(args []string) error {
 		return err
 	}
 	defer probe.close()
-	coordinator := startRoutedCoordinator(ctx, store, c.RoutedCoordinator)
+	coordinator := startRoutedCoordinator(ctx, store, c.RoutedCoordinator, mode == componentAll)
 	bindingCoordinator := startBindingCoordinator(ctx, store, c.BindingCoordinator)
 	projector := startAuditProjection(ctx, store, auditProjection)
 
@@ -686,15 +686,11 @@ func readServeComponentConfig(path string, component serveComponent) (serveConfi
 			return serveConfig{}, errors.New("compiler config incomplete")
 		}
 		return c, nil
-	case componentCoordinator:
-		if len(c.RoutedCoordinator)+len(c.BindingCoordinator) == 0 {
-			return serveConfig{}, errors.New("coordinator requires configured resource scopes")
-		}
+	case componentCoordinator, componentAll:
 	case componentAPI:
 		if c.Compiler == nil || len(c.RoutedCoordinator)+len(c.BindingCoordinator) != 0 {
 			return serveConfig{}, errors.New("API component requires a compiler endpoint and separate coordinator scopes")
 		}
-	case componentAll:
 	default:
 		return serveConfig{}, errors.New("unknown serve component")
 	}

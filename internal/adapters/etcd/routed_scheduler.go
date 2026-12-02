@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -33,6 +34,49 @@ type RoutedScheduleObservation struct {
 }
 
 var ErrRoutedSchedule = errors.New("published routed work could not be reconciled")
+
+// ListMeshRoutedResources discovers publications from native reservations
+// written in the same transaction as Work. Prepared or abandoned drafts have
+// no reservation and therefore never reach the coordinator.
+func (s *Store) ListMeshRoutedResources(ctx context.Context) ([]RoutedResourceScope, error) {
+	prefix := s.root + "/mesh-routing-owner/"
+	reply, err := s.txn(ctx).Then(catalogRangeRead(prefix)).Commit()
+	if err != nil || reply == nil || len(reply.Responses) != 1 {
+		return nil, ErrRoutedSchedule
+	}
+	var total int
+	owners, err := catalogRangeRows(reply.Responses[0].GetResponseRange(), &total)
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[RoutedResourceScope]bool)
+	var scopes []RoutedResourceScope
+	for key, row := range owners {
+		suffix, inside := strings.CutPrefix(key, prefix)
+		nodeKey, namespaceKey, separated := strings.Cut(suffix, "/")
+		node, nodeOK := canonicalCatalogComponent(nodeKey)
+		namespace, namespaceOK := canonicalCatalogComponent(namespaceKey)
+		tenantKey, resourceKey, ownerOK := strings.Cut(string(row.Value), ".")
+		tenant, tenantOK := canonicalCatalogComponent(tenantKey)
+		resource, resourceOK := canonicalCatalogComponent(resourceKey)
+		scope := RoutedResourceScope{TenantID: tenant, ResourceID: resource}
+		if !inside || !separated || !nodeOK || !namespaceOK || !sandboxNodeID(node) || !sandboxNodeID(namespace) ||
+			!ownerOK || !tenantOK || !resourceOK || !scope.Valid() || !immutableKV(row) || !durableAuthRecord(row, 1024) {
+			return nil, ErrRoutedSchedule
+		}
+		if !seen[scope] {
+			seen[scope] = true
+			scopes = append(scopes, scope)
+		}
+	}
+	slices.SortFunc(scopes, func(a, b RoutedResourceScope) int {
+		if tenant := strings.Compare(a.TenantID, b.TenantID); tenant != 0 {
+			return tenant
+		}
+		return strings.Compare(a.ResourceID, b.ResourceID)
+	})
+	return scopes, nil
+}
 
 type routedDeploymentTarget struct {
 	work            workRecord

@@ -193,15 +193,22 @@ type MeshEgressScope struct {
 // MeshEgressScopes exposes authorized claims for the one-transaction resource
 // reservation alongside Work publication. Preview can inspect the same set.
 func MeshEgressScopes(raw []byte, tenant, hash string) ([]MeshEgressScope, error) {
+	result, _, err := MeshReservationScopes(raw, tenant, hash)
+	return result, err
+}
+
+// MeshReservationScopes lists Linux pools and enrolled native targets that a
+// verified mixed plan must reserve in the Work publication transaction.
+func MeshReservationScopes(raw []byte, tenant, hash string) ([]MeshEgressScope, []domain.NodeRecoveryScope, error) {
 	var header struct {
 		SchemaVersion string `json:"schemaVersion"`
 	}
 	if json.Unmarshal(raw, &header) != nil || header.SchemaVersion != MixedRoutePlanSchemaV3 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	verified, err := verifyMixedRouteArtifactV2(raw, tenant, hash)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var result []MeshEgressScope
 	for _, plan := range verified.Linux {
@@ -209,7 +216,24 @@ func MeshEgressScopes(raw []byte, tenant, hash string) ([]MeshEgressScope, error
 			result = append(result, MeshEgressScope{Scope: plan.scope(), Slots: plan.MeshEgress})
 		}
 	}
-	return result, nil
+	var native []domain.NodeRecoveryScope
+	add := func(node, namespace string) {
+		scope := domain.NodeRecoveryScope{TenantID: tenant, NodeID: node, NamespaceID: namespace}
+		if domain.EnrolledPolicyTargetResourceID(scope) != "" {
+			native = append(native, scope)
+		}
+	}
+	for _, plan := range verified.OPNsense {
+		if len(plan.PreparedPaths) != 0 && plan.Native.Policy != nil {
+			add(plan.Native.NodeID, plan.Native.NamespaceID)
+		}
+	}
+	for _, plan := range verified.OpenWrt {
+		if plan.EnrolledExecutionVerified {
+			add(plan.Model.NodeID, plan.Model.NamespaceID)
+		}
+	}
+	return result, native, nil
 }
 
 func freeMeshSlot(pool domain.LinuxMeshPool, egresses []hostEgressCapability) (domain.LinuxMeshSlot, error) {

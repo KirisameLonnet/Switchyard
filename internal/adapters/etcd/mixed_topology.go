@@ -3,6 +3,7 @@ package etcd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"reflect"
 	"slices"
@@ -137,6 +138,9 @@ func (s *Store) PrepareMeshCompilationInputs(ctx context.Context, req controller
 	if hasOpenWrtTerminal(path) {
 		terminal, pins, err := s.loadMeshOpenWrtPreparation(ctx, req, path.Request.Exit.Scope)
 		if err != nil {
+			if errors.Is(err, controller.ErrPlanRejected) {
+				return 0, ErrMeshOpenWrtPreparationRequired
+			}
 			return 0, err
 		}
 		path.OpenWrt = &terminal
@@ -239,21 +243,36 @@ func meshPreparationUnavailable() error {
 	})
 }
 
-// meshSlotReservations prepares all namespace claims as part of the same
-// transaction as the staged Work. Preview uses the checks without the writes.
-func (s *Store) meshSlotReservations(ctx context.Context, request controller.AtomicCommit, artifact []byte, hash string) ([]clientv3.Cmp, []clientv3.Op, error) {
-	scopes, err := compiler.MeshEgressScopes(artifact, request.TenantID, hash)
+func meshRoutingOwnerKey(root, node, namespace string) string {
+	return root + "/mesh-routing-owner/" + component(node) + "/" + component(namespace)
+}
+
+// releaseTargetReservations prepares all native ownership checks and writes
+// for the staged Work. Preview uses the checks without the writes.
+func (s *Store) releaseTargetReservations(ctx context.Context, request controller.AtomicCommit, inputs domain.CompilationInputs, artifact []byte, hash string) ([]clientv3.Cmp, []clientv3.Op, error) {
+	pools, native, err := compiler.MeshReservationScopes(artifact, request.TenantID, hash)
 	if err != nil {
 		return nil, nil, controller.ErrPlanConflict
 	}
+	checks, err := s.guardDevicePolicyTargetsInRelease(ctx, request, inputs, artifact, native)
+	if err != nil {
+		return nil, nil, err
+	}
+	scopes := slices.Clone(native)
+	for _, pool := range pools {
+		scope := domain.NodeRecoveryScope{TenantID: request.TenantID, NodeID: pool.Scope.NodeID, NamespaceID: pool.Scope.NamespaceID}
+		if !slices.Contains(scopes, scope) {
+			scopes = append(scopes, scope)
+		}
+	}
 	if len(scopes) == 0 {
-		return nil, nil, nil
+		return checks, nil, nil
 	}
 	owner := component(request.TenantID) + "." + component(request.ResourceID)
 	keys := make([]string, 0, len(scopes))
 	reads := make([]clientv3.Op, 0, len(scopes))
 	for _, scope := range scopes {
-		key := s.root + "/mesh-routing-owner/" + component(scope.Scope.NodeID) + "/" + component(scope.Scope.NamespaceID)
+		key := meshRoutingOwnerKey(s.root, scope.NodeID, scope.NamespaceID)
 		keys = append(keys, key)
 		reads = append(reads, clientv3.OpGet(key))
 	}
@@ -265,15 +284,22 @@ func (s *Store) meshSlotReservations(ctx context.Context, request controller.Ato
 	if err != nil {
 		return nil, nil, err
 	}
-	var checks []clientv3.Cmp
 	var writes []clientv3.Op
 	for i, key := range keys {
+		scope := scopes[i]
 		row := rows[i]
 		if row != nil && (!immutableKV(row) || !durableAuthRecord(row, 1024) || string(row.Value) != owner) {
 			return nil, nil, controller.RejectCompilation(compiler.CompileDiagnostic{
-				Code: "ownership-conflict", Field: "capabilities.meshPools", NodeID: scopes[i].Scope.NodeID,
-				Details: "the namespace routing pool belongs to a different staged policy",
+				Code: "ownership-conflict", Field: "capabilities.mesh", NodeID: scope.NodeID,
+				Details: "the native routing scope belongs to a different staged policy",
 			})
+		}
+		if slices.Contains(native, scope) {
+			pins, err := s.pinMeshNativeTarget(ctx, request, scope)
+			if err != nil {
+				return nil, nil, err
+			}
+			checks = append(checks, pins...)
 		}
 		checks = append(checks, recordCondition(key, row))
 		if row == nil {

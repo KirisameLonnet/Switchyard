@@ -346,7 +346,7 @@ func (s *Store) PreviewCompilation(ctx context.Context, request controller.Atomi
 	if len(artifact) > maxReleaseArtifact && s.releaseObjects == nil {
 		return "", controller.RejectCompilation(compiler.CompileDiagnostic{Code: "unsupported-capability", Field: "storage.releaseObjects", Details: "large publication storage is unavailable"})
 	}
-	slotGuards, _, err := s.meshSlotReservations(ctx, request, artifact, hash)
+	slotGuards, _, err := s.releaseTargetReservations(ctx, request, inputs, artifact, hash)
 	if err != nil {
 		return "", err
 	}
@@ -424,17 +424,12 @@ func (s *Store) prepareRelease(ctx context.Context, request controller.AtomicCom
 	if hash != request.PlanHash {
 		return result, controller.ErrPlanConflict
 	}
-	slotGuards, slotWrites, err := s.meshSlotReservations(ctx, request, artifact, hash)
+	slotGuards, slotWrites, err := s.releaseTargetReservations(ctx, request, inputs, artifact, hash)
 	if err != nil {
 		return result, err
 	}
 	result.conditions = append(result.conditions, slotGuards...)
 	result.inputWrites = append(result.inputWrites, slotWrites...)
-	owner, err := s.guardDevicePolicyTargetsInRelease(ctx, request, inputs, artifact)
-	if err != nil {
-		return result, err
-	}
-	result.conditions = append(result.conditions, owner...)
 	predecessor, err := s.pinNativePolicyPublication(ctx, request, inputs.Generation, artifact, hash)
 	if err != nil {
 		return result, err

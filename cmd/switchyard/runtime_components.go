@@ -128,7 +128,7 @@ func serveCoordinatorWorker(c serveConfig) error {
 		return err
 	}
 	defer probe.close()
-	coordinator := startRoutedCoordinator(ctx, store, c.RoutedCoordinator)
+	coordinator := startRoutedCoordinator(ctx, store, c.RoutedCoordinator, true)
 	bindingCoordinator := startBindingCoordinator(ctx, store, c.BindingCoordinator)
 	select {
 	case <-ctx.Done():

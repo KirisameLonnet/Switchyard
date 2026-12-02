@@ -160,9 +160,9 @@ func openWrtRouteStageFollowConfig(scope domain.NodeRecoveryScope,
 	managementPath func(context.Context) (openwrt.ManagementPath, error),
 ) nodeStageFollowConfig {
 	result := nodeStageFollowConfig{scope: scope, platform: string(compiler.RoutePlatformOpenWrt)}
-	for _, stage := range []domain.NativeStage{domain.PrepareEgress, domain.PrepareReturn, domain.ProtectIngress} {
-		result.handlers = append(result.handlers, nodeStageHandler{stage, agent.PrepareOpenWrtRouteStage, agent.RefreshOpenWrtRouteStage})
-	}
+	// The coordinator issues activation only while the signed preparations
+	// are current. Pick up that permit before spending its time on another
+	// round of readiness measurements.
 	result.handlers = append(result.handlers, nodeStageHandler{stage: domain.ActivateIngress,
 		prepare: func(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,
 			authorize func(context.Context) ([]byte, error),
@@ -183,5 +183,8 @@ func openWrtRouteStageFollowConfig(scope domain.NodeRecoveryScope,
 			return agent.RefreshOpenWrtRouteActivation(ctx, management, permit, key, authorize)
 		},
 	})
+	for _, stage := range []domain.NativeStage{domain.PrepareEgress, domain.PrepareReturn, domain.ProtectIngress} {
+		result.handlers = append(result.handlers, nodeStageHandler{stage, agent.PrepareOpenWrtRouteStage, agent.RefreshOpenWrtRouteStage})
+	}
 	return result
 }
