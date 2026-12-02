@@ -50,6 +50,11 @@ func TestOpenWrtPolicyPublicationBindsNativeWitnessAndIndividualSources(t *testi
 	if _, err := VerifyOpenWrtPolicyRelease(raw, "tenant", hash); err != nil {
 		t.Fatal(err)
 	}
+	traffic := PublishedTrafficQuery{NodeID: "node", NamespaceID: "root", RoleID: "client", IngressPointID: "lan",
+		SubjectID: "client", Interface: "eth2", Flow: domain.Flow{Source: address("10.64.10.11"), Destination: address("203.0.113.20"), Protocol: new(uint8(6)), DestinationPort: new(uint16(443))}}
+	if view, err := InspectPublishedTraffic(raw, "tenant", "policy", hash, traffic); err != nil || view.Explanation.Disposition != domain.ActionRoute || view.EgressInterface != "tun0" {
+		t.Fatalf("unexpected OpenWrt explanation: %+v, %v", view, err)
+	}
 	scope := domain.NodeRecoveryScope{TenantID: "tenant", NodeID: "node", NamespaceID: "root"}
 	projected, err := ProjectOpenWrtPolicyArtifact(raw, scope, hash)
 	if err != nil {
@@ -93,6 +98,9 @@ func TestOpenWrtPolicyPublicationBindsNativeWitnessAndIndividualSources(t *testi
 		raw, planHash, err := CompileArtifact("tenant", OpenWrtPolicyReleaseCompiler, dnsSnapshots)
 		if err != nil || planHash == hash {
 			t.Fatalf("compile exact DNS intent: %v", err)
+		}
+		if view, err := InspectPublishedTraffic(raw, "tenant", "policy", planHash, traffic); err != nil || view.Unavailable != "dns-membership-unobserved" {
+			t.Fatalf("DNS diagnosis claimed unobserved membership: %+v, %v", view, err)
 		}
 		artifact, err := ProjectOpenWrtPolicyArtifact(raw, scope, planHash)
 		if err != nil {

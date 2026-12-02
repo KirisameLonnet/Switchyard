@@ -21,6 +21,7 @@ const _ = http.SupportPackageIsVersion1
 
 const OperationWorkServiceGetCommitWork = "/switchyard.v1.WorkService/GetCommitWork"
 const OperationWorkServiceGetCommitWorkArtifact = "/switchyard.v1.WorkService/GetCommitWorkArtifact"
+const OperationWorkServiceInspectWorkTraffic = "/switchyard.v1.WorkService/InspectWorkTraffic"
 const OperationWorkServiceListCommitWork = "/switchyard.v1.WorkService/ListCommitWork"
 
 type WorkServiceHTTPServer interface {
@@ -29,6 +30,9 @@ type WorkServiceHTTPServer interface {
 	GetCommitWork(context.Context, *GetCommitWorkRequest) (*GetCommitWorkResponse, error)
 	// GetCommitWorkArtifact Download requires its own grant on the exact tenant and resource.
 	GetCommitWorkArtifact(context.Context, *GetCommitWorkRequest) (*GetCommitWorkArtifactResponse, error)
+	// InspectWorkTraffic Explain exact published traffic and include the installation evidence for
+	// that version. A request without a destination lists its compiled sources.
+	InspectWorkTraffic(context.Context, *InspectWorkTrafficRequest) (*InspectWorkTrafficResponse, error)
 	// ListCommitWork List requires its own grant on the exact tenant and resource.
 	ListCommitWork(context.Context, *ListCommitWorkRequest) (*ListCommitWorkResponse, error)
 }
@@ -38,6 +42,7 @@ func RegisterWorkServiceHTTPServer(s *http.Server, srv WorkServiceHTTPServer) {
 	r.GET("/v1/commit-work", _WorkService_GetCommitWork0_HTTP_Handler(srv))
 	r.GET("/v1/commit-work/artifact", _WorkService_GetCommitWorkArtifact0_HTTP_Handler(srv))
 	r.GET("/v1/commit-works", _WorkService_ListCommitWork0_HTTP_Handler(srv))
+	r.GET("/v1/commit-work/traffic", _WorkService_InspectWorkTraffic0_HTTP_Handler(srv))
 }
 
 func _WorkService_GetCommitWork0_HTTP_Handler(srv WorkServiceHTTPServer) func(ctx http.Context) error {
@@ -97,12 +102,34 @@ func _WorkService_ListCommitWork0_HTTP_Handler(srv WorkServiceHTTPServer) func(c
 	}
 }
 
+func _WorkService_InspectWorkTraffic0_HTTP_Handler(srv WorkServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in InspectWorkTrafficRequest
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationWorkServiceInspectWorkTraffic)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.InspectWorkTraffic(ctx, req.(*InspectWorkTrafficRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*InspectWorkTrafficResponse)
+		return ctx.Result(200, reply)
+	}
+}
+
 type WorkServiceHTTPClient interface {
 	// GetCommitWork Actor identity is authenticated by the server, not supplied in the
 	// request. Tenant and resource are authorized before any work is returned.
 	GetCommitWork(ctx context.Context, req *GetCommitWorkRequest, opts ...http.CallOption) (rsp *GetCommitWorkResponse, err error)
 	// GetCommitWorkArtifact Download requires its own grant on the exact tenant and resource.
 	GetCommitWorkArtifact(ctx context.Context, req *GetCommitWorkRequest, opts ...http.CallOption) (rsp *GetCommitWorkArtifactResponse, err error)
+	// InspectWorkTraffic Explain exact published traffic and include the installation evidence for
+	// that version. A request without a destination lists its compiled sources.
+	InspectWorkTraffic(ctx context.Context, req *InspectWorkTrafficRequest, opts ...http.CallOption) (rsp *InspectWorkTrafficResponse, err error)
 	// ListCommitWork List requires its own grant on the exact tenant and resource.
 	ListCommitWork(ctx context.Context, req *ListCommitWorkRequest, opts ...http.CallOption) (rsp *ListCommitWorkResponse, err error)
 }
@@ -136,6 +163,21 @@ func (c *WorkServiceHTTPClientImpl) GetCommitWorkArtifact(ctx context.Context, i
 	pattern := "/v1/commit-work/artifact"
 	path := binding.EncodeURL(pattern, in, true)
 	opts = append(opts, http.Operation(OperationWorkServiceGetCommitWorkArtifact))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "GET", path, nil, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// InspectWorkTraffic Explain exact published traffic and include the installation evidence for
+// that version. A request without a destination lists its compiled sources.
+func (c *WorkServiceHTTPClientImpl) InspectWorkTraffic(ctx context.Context, in *InspectWorkTrafficRequest, opts ...http.CallOption) (*InspectWorkTrafficResponse, error) {
+	var out InspectWorkTrafficResponse
+	pattern := "/v1/commit-work/traffic"
+	path := binding.EncodeURL(pattern, in, true)
+	opts = append(opts, http.Operation(OperationWorkServiceInspectWorkTraffic))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "GET", path, nil, &out, opts...)
 	if err != nil {

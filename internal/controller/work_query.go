@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
 )
 
@@ -30,6 +31,7 @@ type WorkRecord struct {
 	Installation                 *domain.RoutedWorkStatus
 	RoleBindingInstallation      *domain.RoleBindingWorkStatus
 	Artifact                     *WorkArtifact
+	Traffic                      *compiler.PublishedTraffic
 }
 type WorkArtifact struct{ Content []byte }
 
@@ -37,6 +39,7 @@ type AtomicWorkRead struct {
 	TenantID, ResourceID, WorkID string
 	AuthorizationFence           domain.AuthFencePreconditions
 	ReadArtifact                 bool
+	Traffic                      *compiler.PublishedTrafficQuery
 }
 
 // WorkReadAuthorizer independently authorizes this actor's read operation on
@@ -78,10 +81,20 @@ func NewWorkQueryService(store WorkReadStore, authorizer WorkReadAuthorizer) (*W
 // once after a conclusively changed fence. It does not itself authenticate,
 // establish storage integrity or provide a production authority.
 func (s *WorkQueryService) Get(ctx context.Context, request WorkQueryRequest) (WorkRecord, error) {
+	return s.get(ctx, request, nil)
+}
+
+// GetTraffic has the same resource scope as Get. The store projects only
+// the requested node's published decision and never returns artifact bytes.
+func (s *WorkQueryService) GetTraffic(ctx context.Context, request WorkQueryRequest, traffic compiler.PublishedTrafficQuery) (WorkRecord, error) {
+	return s.get(ctx, request, &traffic)
+}
+
+func (s *WorkQueryService) get(ctx context.Context, request WorkQueryRequest, traffic *compiler.PublishedTrafficQuery) (WorkRecord, error) {
 	if s == nil || isNilCommitDependency(s.store) || isNilCommitDependency(s.authorizer) {
 		return WorkRecord{}, ErrServiceNotConfigured
 	}
-	return s.read(ctx, request, WorkReadOperation, s.authorizer.AuthorizeWorkRead)
+	return s.read(ctx, request, WorkReadOperation, s.authorizer.AuthorizeWorkRead, traffic)
 }
 
 func (s *WorkQueryService) GetArtifact(ctx context.Context, request WorkQueryRequest) (WorkRecord, error) {
@@ -92,11 +105,12 @@ func (s *WorkQueryService) GetArtifact(ctx context.Context, request WorkQueryReq
 	if !ok || isNilCommitDependency(authorizer) {
 		return WorkRecord{}, ErrServiceNotConfigured
 	}
-	return s.read(ctx, request, WorkArtifactReadOperation, authorizer.AuthorizeWorkArtifactRead)
+	return s.read(ctx, request, WorkArtifactReadOperation, authorizer.AuthorizeWorkArtifactRead, nil)
 }
 
 func (s *WorkQueryService) read(ctx context.Context, request WorkQueryRequest, operation string,
 	authorize func(context.Context, string, string, string) (CommitAuthorization, error),
+	traffic *compiler.PublishedTrafficQuery,
 ) (WorkRecord, error) {
 	if ctx == nil {
 		return WorkRecord{}, ErrInvalidRequest
@@ -117,7 +131,7 @@ func (s *WorkQueryService) read(ctx context.Context, request WorkQueryRequest, o
 		}
 		readArtifact := operation == WorkArtifactReadOperation
 		record, found, err := s.store.LookupWork(ctx, AtomicWorkRead{TenantID: request.TenantID, ResourceID: request.ResourceID,
-			WorkID: request.WorkID, AuthorizationFence: fence, ReadArtifact: readArtifact})
+			WorkID: request.WorkID, AuthorizationFence: fence, ReadArtifact: readArtifact, Traffic: traffic})
 		if canceled := ctx.Err(); canceled != nil {
 			return WorkRecord{}, canceled
 		}
@@ -141,6 +155,9 @@ func (s *WorkQueryService) read(ctx context.Context, request WorkQueryRequest, o
 			return WorkRecord{}, ErrOutcomeUnknown
 		}
 		if record.RoleBindingInstallation != nil && (record.Installation != nil || !domain.IsRoleBindingResourceID(record.ResourceID)) {
+			return WorkRecord{}, ErrOutcomeUnknown
+		}
+		if (traffic == nil) != (record.Traffic == nil) {
 			return WorkRecord{}, ErrOutcomeUnknown
 		}
 		if readArtifact {

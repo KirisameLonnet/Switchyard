@@ -73,6 +73,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commit-work/traffic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Explain exact published traffic and include the installation evidence for
+         *      that version. A request without a destination lists its compiled sources.
+         */
+        get: operations["WorkService_InspectWorkTraffic"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commit-works": {
         parameters: {
             query?: never;
@@ -1807,6 +1827,23 @@ export interface components {
             observedName?: string;
             registeredClient?: boolean;
         };
+        "switchyard.v1.InspectWorkTrafficResponse": {
+            revision?: string;
+            sources?: components["schemas"]["switchyard.v1.WorkTrafficSource"][];
+            evidence?: string;
+            evidenceReason?: string;
+            observedAt?: string;
+            disposition?: string;
+            reason?: string;
+            ruleId?: string;
+            defaultAction?: boolean;
+            egressId?: string;
+            egressInterface?: string;
+            planHash?: string;
+            nativeRules?: string[];
+            inputDigests?: string[];
+            egressGateway?: string;
+        };
         "switchyard.v1.InventoryCatalogItem": {
             id?: string;
             node?: components["schemas"]["switchyard.v1.InventoryNode"];
@@ -2986,6 +3023,11 @@ export interface components {
             archived?: boolean;
             expectedDraftSha256?: string;
         };
+        "switchyard.v1.WorkTrafficSource": {
+            subjectId?: string;
+            ingressInterface?: string;
+            prefix?: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -3102,6 +3144,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["switchyard.v1.GetCommitWorkArtifactResponse"];
+                };
+            };
+        };
+    };
+    WorkService_InspectWorkTraffic: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                resourceId?: string;
+                workId?: string;
+                nodeId?: string;
+                namespaceId?: string;
+                /** @description When opened from a device, these fields narrow the returned sources. */
+                roleId?: string;
+                ingressPointId?: string;
+                subjectId?: string;
+                ingressInterface?: string;
+                source?: string;
+                destination?: string;
+                /** @description Decimal values. Strings preserve the presence of zero on both transports. */
+                ipProtocol?: string;
+                destinationPort?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.InspectWorkTrafficResponse"];
                 };
             };
         };

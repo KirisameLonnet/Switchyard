@@ -1,0 +1,63 @@
+{
+  "date": "2026-12-02",
+  "scope": "真实 Chromium、Ory 和 etcd，复用现有三节点 Linux 网络命名空间测试流程，无需额外 QEMU。",
+  "command": "sh internal/integration/linux/test_mesh_console.sh",
+  "workId": "work-158e582e4efde77519269f3c93b2219cf903ed9c080f208918261501ef07eefc",
+  "revision": "1",
+  "browserInput": {
+    "source": "192.0.2.42",
+    "destination": "203.0.113.80",
+    "protocol": "TCP",
+    "destinationPort": 8080
+  },
+  "diagnostic": {
+    "revision": "1",
+    "sources": [
+      {
+        "subjectId": "role-858283cd142f702277568d2416f4834dd329274bd81c414637f907bb36d84ea9",
+        "ingressInterface": "lanx",
+        "prefix": "192.0.2.42/32"
+      },
+      {
+        "subjectId": "role-feb37bf797a0dc69a135617f07e4b4b8b61b54c272267e3288616dcbafae5e1c",
+        "ingressInterface": "lany",
+        "prefix": "192.0.2.58/32"
+      }
+    ],
+    "evidence": "verified",
+    "evidenceReason": "",
+    "observedAt": "2026-12-02T14:18:38.319567357Z",
+    "disposition": "route",
+    "reason": "routed",
+    "ruleId": "a099aa1d-ef60-44ed-9bfd-42e2e3bb6a9e",
+    "defaultAction": false,
+    "egressId": "registered-c2e84f75acbc8438fc804329a7fd2913c8097fe2078657328fa6a97ea93f2ff5",
+    "egressInterface": "wgab",
+    "planHash": "bb70cd0570d8f663cd95b77b5e5ce20ce938ebae558f4b956fe640f83dc30407",
+    "nativeRules": [
+      "prerouting owned_mesh/classify #1",
+      "forward owned_mesh/protect #1"
+    ],
+    "inputDigests": [
+      "intent f2aca1297bec389cab57fa1e5aa681ff52f268ebc2231e3304332dc74acbe606",
+      "inventory 19a4bcc12546852e261b8b7bdf2bc079c650221ad2966cb74f6a4c7aa0088560",
+      "capabilities 613154d57aeef96aa043a30567797575a1d0ebbeedcfa504309767f6540b0692",
+      "sources 401fa7bda0c74a9f043c74d6ec835fe412466a5d15a3a117020f19a1ad76f7a4"
+    ],
+    "egressGateway": ""
+  },
+  "observedHTTP": [
+    "x -> 203.0.113.80: B",
+    "y -> 203.0.113.90: C",
+    "x -> 203.0.113.90: blocked",
+    "y -> 203.0.113.80: blocked",
+    "y -> 203.0.113.90: blocked",
+    "y -> 203.0.113.80: blocked",
+    "x -> 203.0.113.80: B"
+  ],
+  "screenshot": {
+    "path": "web/design-review/implementation/traffic-diagnostic-real-api.png",
+    "sha256": "8685e372d8d15609c698f8987900a9e9b45ac47747bc08befc4422644bd30510"
+  },
+  "limits": "实际浏览器验证安装记录入口。OpenWrt 和 OPNsense 已验证其发布制品的解释计算；设备列表入口及其他诊断状态仍需随全站验收核对。"
+}

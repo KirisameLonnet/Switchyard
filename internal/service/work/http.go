@@ -24,6 +24,7 @@ func RegisterHTTP(server *khttp.Server, service *Service) error {
 	registerWorkRead(server, "/v1/commit-work", v1.OperationWorkServiceGetCommitWork, parseGetWork, service.get)
 	registerWorkRead(server, "/v1/commit-work/artifact", v1.OperationWorkServiceGetCommitWorkArtifact, parseGetWork, service.getArtifact)
 	registerWorkRead(server, "/v1/commit-works", v1.OperationWorkServiceListCommitWork, parseListWork, service.list)
+	registerWorkRead(server, "/v1/commit-work/traffic", v1.OperationWorkServiceInspectWorkTraffic, parseWorkTraffic, service.inspectTraffic)
 	return nil
 }
 

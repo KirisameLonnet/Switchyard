@@ -1,4 +1,4 @@
-import { Collapse, Descriptions, Table, Typography } from 'antd';
+import { Button, Collapse, Descriptions, Table, Typography } from 'antd';
 import { InfoCircleOutlined } from '@ant-design/icons';
 import type { ConsoleResource } from '../api/console-directory';
 import type { InstallationStage, VerifiedWork } from '../api/control';
@@ -20,8 +20,9 @@ function Diagnostic({ row, work }: { row: InstallationRow; work: VerifiedWork })
     {commands && <Collapse className="sy-binding-details" size="small" items={[{ key: 'commands', label: '排查命令', children: <div className="sy-cmd-inline"><div className="sy-cmd-inline__head"><span>仅查看设备当前规则，不会修改配置</span><Typography.Paragraph className="sy-cmd-inline__copy" copyable={{ text: commands }}>复制</Typography.Paragraph></div><pre>{commands}</pre></div> }]} />}
   </div>;
 }
-export function WorkRecord({ work, verified, stale, resourceId = '', configurationOnly, resources }: {
+export function WorkRecord({ work, verified, stale, resourceId = '', configurationOnly, resources, onInspectTraffic }: {
   work: VerifiedWork; verified: boolean; stale?: boolean; resourceId?: string; configurationOnly?: boolean; resources: ConsoleResource[];
+  onInspectTraffic?: (nodeId: string, namespaceId: string, nodeName: string) => void;
 }) {
   const view = workPresentation(work, resourceId, stale);
   const nodeNames = new Map(resources.filter(resource => resource.kind === 'node' && resource.alias).map(resource => [resource.resourceId, resource.alias]));
@@ -40,6 +41,9 @@ export function WorkRecord({ work, verified, stale, resourceId = '', configurati
           title: '设备核对', key: 'nativeHealth', width: 130, render: (_: unknown, row: InstallationRow) =>
             row.nativeHealth === 'fresh' ? (stale ? '上次核对一致' : '规则一致') : row.nativeHealth === 'stale' ? '核对已过期' :
               row.nativeHealth === 'unknown' ? '暂无法核对' : '暂未核对',
+        }] : []),
+        ...(onInspectTraffic ? [{ key: 'traffic', width: 132, render: (_: unknown, row: InstallationRow) =>
+          <Button type="link" onClick={() => onInspectTraffic(row.nodeId, row.namespaceId, nodeName(row.nodeId))}>排查此版本去向</Button>,
         }] : []),
       ]} />}
     {!!work.installation?.stages?.length && <section className="sy-work-stages">

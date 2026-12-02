@@ -10,6 +10,7 @@ import { attachedDeviceInterface, deviceBindingConfig, devicePolicy as client, d
   type DevicePolicyState as State, type ReviewedDevicePolicy } from '../api/device-policy';
 import { HashChip, InlineStateBanner, PlanHashFooter, type PlanState } from './clear-track';
 import { WorkRecord } from './work-record';
+import { TrafficDiagnosticDrawer } from './traffic-diagnostic';
 
 type Schema = components['schemas'];
 type TargetVerification = Schema['switchyard.v1.DevicePolicyTargetRegistration'];
@@ -23,6 +24,7 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
   const [policyId, setPolicyId] = useState<string>();
   const [released, setReleased] = useState<Installation>();
   const [work, setWork] = useState<VerifiedWork>();
+  const [inspectTraffic, setInspectTraffic] = useState(false);
   const [managed, setManaged] = useState(true);
   const [iface, setIface] = useState<ObservedInterface>();
   const [review, setReview] = useState<Reviewed>();
@@ -231,7 +233,12 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
           verified={!!work} resourceId={installation.resourceId} resources={resources} />
         <Button type="link" href={'/installations?' + new URLSearchParams({ tenantId: subject.tenantId, resourceId: installation.resourceId,
           workId: installation.workId, revision: installation.revision, ...(installation.planHash && { planHash: installation.planHash }) })}>查看安装记录</Button>
+        {!released && state?.binding?.managed && state.namespaceId && work && <Button type="link" onClick={() => setInspectTraffic(true)}>排查去向</Button>}
       </section>}
     </div>
+    {inspectTraffic && state?.namespaceId && installation?.resourceId && work && <TrafficDiagnosticDrawer context={{
+      tenantId: subject.tenantId, nodeId: subject.nodeId, namespaceId: state.namespaceId, roleId: subject.subjectId, ingressPointId: subject.ingressPointId,
+      resourceId: installation.resourceId, workId: work.workId, revision: work.revision, deviceName: title, nodeName,
+    }} resources={resources} onClose={() => setInspectTraffic(false)} onAccessLost={onAccessLost} />}
   </Drawer>;
 }

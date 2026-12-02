@@ -22,6 +22,7 @@ const (
 	WorkService_GetCommitWork_FullMethodName         = "/switchyard.v1.WorkService/GetCommitWork"
 	WorkService_GetCommitWorkArtifact_FullMethodName = "/switchyard.v1.WorkService/GetCommitWorkArtifact"
 	WorkService_ListCommitWork_FullMethodName        = "/switchyard.v1.WorkService/ListCommitWork"
+	WorkService_InspectWorkTraffic_FullMethodName    = "/switchyard.v1.WorkService/InspectWorkTraffic"
 )
 
 // WorkServiceClient is the client API for WorkService service.
@@ -38,6 +39,9 @@ type WorkServiceClient interface {
 	GetCommitWorkArtifact(ctx context.Context, in *GetCommitWorkRequest, opts ...grpc.CallOption) (*GetCommitWorkArtifactResponse, error)
 	// List requires its own grant on the exact tenant and resource.
 	ListCommitWork(ctx context.Context, in *ListCommitWorkRequest, opts ...grpc.CallOption) (*ListCommitWorkResponse, error)
+	// Explain exact published traffic and include the installation evidence for
+	// that version. A request without a destination lists its compiled sources.
+	InspectWorkTraffic(ctx context.Context, in *InspectWorkTrafficRequest, opts ...grpc.CallOption) (*InspectWorkTrafficResponse, error)
 }
 
 type workServiceClient struct {
@@ -78,6 +82,16 @@ func (c *workServiceClient) ListCommitWork(ctx context.Context, in *ListCommitWo
 	return out, nil
 }
 
+func (c *workServiceClient) InspectWorkTraffic(ctx context.Context, in *InspectWorkTrafficRequest, opts ...grpc.CallOption) (*InspectWorkTrafficResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(InspectWorkTrafficResponse)
+	err := c.cc.Invoke(ctx, WorkService_InspectWorkTraffic_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // WorkServiceServer is the server API for WorkService service.
 // All implementations must embed UnimplementedWorkServiceServer
 // for forward compatibility.
@@ -92,6 +106,9 @@ type WorkServiceServer interface {
 	GetCommitWorkArtifact(context.Context, *GetCommitWorkRequest) (*GetCommitWorkArtifactResponse, error)
 	// List requires its own grant on the exact tenant and resource.
 	ListCommitWork(context.Context, *ListCommitWorkRequest) (*ListCommitWorkResponse, error)
+	// Explain exact published traffic and include the installation evidence for
+	// that version. A request without a destination lists its compiled sources.
+	InspectWorkTraffic(context.Context, *InspectWorkTrafficRequest) (*InspectWorkTrafficResponse, error)
 	mustEmbedUnimplementedWorkServiceServer()
 }
 
@@ -110,6 +127,9 @@ func (UnimplementedWorkServiceServer) GetCommitWorkArtifact(context.Context, *Ge
 }
 func (UnimplementedWorkServiceServer) ListCommitWork(context.Context, *ListCommitWorkRequest) (*ListCommitWorkResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListCommitWork not implemented")
+}
+func (UnimplementedWorkServiceServer) InspectWorkTraffic(context.Context, *InspectWorkTrafficRequest) (*InspectWorkTrafficResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method InspectWorkTraffic not implemented")
 }
 func (UnimplementedWorkServiceServer) mustEmbedUnimplementedWorkServiceServer() {}
 func (UnimplementedWorkServiceServer) testEmbeddedByValue()                     {}
@@ -186,6 +206,24 @@ func _WorkService_ListCommitWork_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _WorkService_InspectWorkTraffic_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(InspectWorkTrafficRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(WorkServiceServer).InspectWorkTraffic(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: WorkService_InspectWorkTraffic_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(WorkServiceServer).InspectWorkTraffic(ctx, req.(*InspectWorkTrafficRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // WorkService_ServiceDesc is the grpc.ServiceDesc for WorkService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -204,6 +242,10 @@ var WorkService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListCommitWork",
 			Handler:    _WorkService_ListCommitWork_Handler,
+		},
+		{
+			MethodName: "InspectWorkTraffic",
+			Handler:    _WorkService_InspectWorkTraffic_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

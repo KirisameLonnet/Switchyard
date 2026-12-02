@@ -12,12 +12,14 @@ import { ResourceSelect } from '../components/resource-select';
 import { InlineStateBanner } from '../components/clear-track';
 import { AuditDetail } from '../components/audit-detail';
 import { WorkRecord } from '../components/work-record';
+import { TrafficDiagnosticDrawer, type TrafficContext } from '../components/traffic-diagnostic';
 
 export default function InstallationsPage() {
   const directory = useConsoleDirectory();
   const [resourceId, setResourceId] = useState('');
   const [work, setWork] = useState<VerifiedWork>();
   const [auditOpen, setAuditOpen] = useState(false);
+  const [traffic, setTraffic] = useState<TrafficContext>();
   const [stale, setStale] = useState(false);
   const [history, setHistory] = useState<WorkHistoryPage>();
   const [beforeRevision, setBeforeRevision] = useState<string>();
@@ -106,14 +108,14 @@ export default function InstallationsPage() {
   function begin() {
     request.current?.abort();
     const controller = new AbortController(); request.current = controller;
-    setProblem(undefined); setWork(undefined); setStale(false); setAuditOpen(false); setBusy(true);
+    setProblem(undefined); setWork(undefined); setStale(false); setAuditOpen(false); setTraffic(undefined); setBusy(true);
     return controller;
   }
   function failed(error: unknown, controller: AbortController) {
     if (controller.signal.aborted) return;
     setProblem(error);
     if (error instanceof ControlError && [401, 403, 404].includes(error.status)) {
-      setHistory(undefined); setWork(undefined);
+      setHistory(undefined); setWork(undefined); setTraffic(undefined);
       if (error.status === 401) location.replace('/login');
     }
   }
@@ -203,7 +205,15 @@ export default function InstallationsPage() {
       {!busy && selected && !selected.operations.includes('operation.list-commit-work') && !work && problem === undefined &&
         <Empty className="sy-install-empty" image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前权限仅支持按编号查看记录" />}
     </div>
-    {work && <section className="sy-surface sy-install-detail" aria-label="安装详情"><div className="sy-install-detail-heading"><h2>版本 {work.revision}</h2><Space>{selected?.operations.includes('audit.get-event') && <Button onClick={() => setAuditOpen(true)}>查看关联审计</Button>}<Button disabled={busy} onClick={() => void openWork(work, true)}>刷新状态</Button></Space></div><WorkRecord work={work} resourceId={resourceId} resources={directory.resources} configurationOnly={selected?.kind === 'object-library' || selected?.kind === 'egress-target'} verified stale={stale} /></section>}
-    {auditOpen && work && <AuditDetail scope={{ tenantId: directory.tenantId, resourceId }} work={work} eventId={work.workId} onClose={() => setAuditOpen(false)} onAccessLost={error => { request.current?.abort(); setAuditOpen(false); setWork(undefined); setHistory(undefined); setProblem(error); if (error instanceof ControlError && error.status === 401) location.replace('/login'); }} />}
+    {work && <section className="sy-surface sy-install-detail" aria-label="安装详情"><div className="sy-install-detail-heading"><h2>版本 {work.revision}</h2><Space>{selected?.operations.includes('audit.get-event') && <Button onClick={() => setAuditOpen(true)}>查看关联审计</Button>}<Button disabled={busy} onClick={() => void openWork(work, true)}>刷新状态</Button></Space></div>
+      <WorkRecord work={work} resourceId={resourceId} resources={directory.resources} configurationOnly={selected?.kind === 'object-library' || selected?.kind === 'egress-target'} verified stale={stale}
+        onInspectTraffic={work.planHash && !stale ? (nodeId, namespaceId, nodeName) => setTraffic({ tenantId: directory.tenantId, resourceId,
+          workId: work.workId, revision: work.revision, nodeId, namespaceId, nodeName }) : undefined} />
+    </section>}
+    {auditOpen && work && <AuditDetail scope={{ tenantId: directory.tenantId, resourceId }} work={work} eventId={work.workId} onClose={() => setAuditOpen(false)} onAccessLost={error => { request.current?.abort(); setAuditOpen(false); setTraffic(undefined); setWork(undefined); setHistory(undefined); setProblem(error); if (error instanceof ControlError && error.status === 401) location.replace('/login'); }} />}
+    {traffic && <TrafficDiagnosticDrawer context={traffic} resources={directory.resources} onClose={() => setTraffic(undefined)} onAccessLost={error => {
+      request.current?.abort(); setTraffic(undefined); setWork(undefined); setHistory(undefined); setProblem(error);
+      if (error.status === 401) location.replace('/login');
+    }} />}
   </ConsoleLayout>;
 }

@@ -262,6 +262,23 @@ async function main() {
         await page.reload({ waitUntil: 'domcontentloaded' });
         await page.getByRole('heading', { name: '安装记录' }).waitFor();
         await page.screenshot({ path: path.join(state, 'mesh-installation.png'), fullPage: true });
+        const recorded = page.locator(`tr[data-row-key='${JSON.stringify(['a', 'mesh'])}']`);
+        await recorded.getByRole('button', { name: '排查此版本去向' }).click();
+        const diagnostic = page.getByRole('dialog', { name: '排查去向', exact: true });
+        await selectField(page, diagnostic.getByRole('combobox', { name: '设备地址' }), '192.0.2.42 · lanx');
+        await diagnostic.getByRole('textbox', { name: '目的 IP' }).fill('203.0.113.80');
+        await diagnostic.getByRole('spinbutton', { name: '目的端口' }).fill('8080');
+        const checked = page.waitForResponse(r => new URL(r.url()).pathname === '/v1/commit-work/traffic' && new URL(r.url()).searchParams.has('destination'));
+        await diagnostic.getByRole('button', { name: '查询去向' }).click();
+        const response = await checked;
+        const diagnosis = await response.json();
+        assert.equal(response.status(), 200, JSON.stringify(diagnosis));
+        assert.equal(diagnosis.evidence, 'verified', JSON.stringify(diagnosis));
+        assert.equal(diagnosis.disposition, 'route');
+        assert.equal(diagnosis.egressId, inventory.exits.b);
+        await diagnostic.getByText('当前设备规则一致 · 经「B 出口」转发', { exact: true }).waitFor();
+        await page.screenshot({ path: path.join(state, 'traffic-diagnostic.png'), animations: 'disabled' });
+        fs.writeFileSync(path.join(state, 'traffic-diagnostic.json'), JSON.stringify(diagnosis, null, 2));
         return;
       }
       await setTimeout(1000);

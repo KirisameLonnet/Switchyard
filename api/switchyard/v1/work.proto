@@ -25,6 +25,54 @@ service WorkService {
   rpc ListCommitWork(ListCommitWorkRequest) returns (ListCommitWorkResponse) {
     option (google.api.http) = { get: "/v1/commit-works" };
   }
+
+  // Explain exact published traffic and include the installation evidence for
+  // that version. A request without a destination lists its compiled sources.
+  rpc InspectWorkTraffic(InspectWorkTrafficRequest) returns (InspectWorkTrafficResponse) {
+    option (google.api.http) = { get: "/v1/commit-work/traffic" };
+  }
+}
+
+message InspectWorkTrafficRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string resource_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string work_id = 3 [(google.api.field_behavior) = REQUIRED];
+  string node_id = 4 [(google.api.field_behavior) = REQUIRED];
+  string namespace_id = 5 [(google.api.field_behavior) = REQUIRED];
+  // When opened from a device, these fields narrow the returned sources.
+  string role_id = 6;
+  string ingress_point_id = 7;
+  string subject_id = 8;
+  string ingress_interface = 9;
+  string source = 10;
+  string destination = 11;
+  // Decimal values. Strings preserve the presence of zero on both transports.
+  string ip_protocol = 12;
+  string destination_port = 13;
+}
+
+message WorkTrafficSource {
+  string subject_id = 1;
+  string ingress_interface = 2;
+  string prefix = 3;
+}
+
+message InspectWorkTrafficResponse {
+  uint64 revision = 1;
+  repeated WorkTrafficSource sources = 2;
+  string evidence = 3;
+  string evidence_reason = 4;
+  string observed_at = 5;
+  string disposition = 6;
+  string reason = 7;
+  string rule_id = 8;
+  bool default_action = 9;
+  string egress_id = 10;
+  string egress_interface = 11;
+  string plan_hash = 12;
+  repeated string native_rules = 13;
+  repeated string input_digests = 14;
+  string egress_gateway = 15;
 }
 
 // RoutedReceiptService accepts verified native installation observations from

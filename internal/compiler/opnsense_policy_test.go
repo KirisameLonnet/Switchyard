@@ -109,6 +109,17 @@ func TestOPNsensePolicyPublicationBindsNativePreparationAndScopedProjection(t *t
 	if err != nil || VerifyOPNsenseNodeArtifact(node, "tenant", "node", "root", hash) != nil {
 		t.Fatal("scoped artifact did not verify", err)
 	}
+	query := PublishedTrafficQuery{NodeID: "node", NamespaceID: "root", RoleID: "global", IngressPointID: "wireguard",
+		SubjectID: "global", Interface: "wg1", Flow: domain.Flow{Source: netip.MustParseAddr("10.66.20.11"),
+			Destination: netip.MustParseAddr("203.0.113.20"), Protocol: new(uint8(17)), DestinationPort: new(uint16(443))}}
+	if view, err := InspectPublishedTraffic(raw, "tenant", "policy", hash, query); err != nil || len(view.Sources) != 1 ||
+		view.Explanation.Disposition != domain.ActionRoute || view.EgressID != "proxy" || view.Explanation.NativePFRule == nil {
+		t.Fatalf("unexpected PF explanation: %+v, %v", view, err)
+	}
+	query.SubjectID, query.Interface, query.Flow.Source = "domestic", "vtnet2", netip.MustParseAddr("10.64.20.11")
+	if view, err := InspectPublishedTraffic(raw, "tenant", "policy", hash, query); err != nil || view.Unavailable != "source-not-managed" {
+		t.Fatalf("selected role exposed a different device: %+v, %v", view, err)
+	}
 	if _, err := ProjectOPNsenseRouteArtifact(raw, "tenant", "other", "root", hash); err == nil {
 		t.Fatal("another node could project the release")
 	}

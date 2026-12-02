@@ -46,6 +46,9 @@ func (s *Store) LookupWork(ctx context.Context, request controller.AtomicWorkRea
 	if !validWorkID(request.WorkID) {
 		return empty, false, controller.ErrInvalidRequest
 	}
+	if request.Traffic != nil && request.ReadArtifact {
+		return empty, false, controller.ErrInvalidRequest
+	}
 	f := request.AuthorizationFence
 	if f.TenantID != request.TenantID || f.FenceRevision == 0 || f.EpochRevision == 0 || f.FenceRevision > math.MaxInt64 || f.EpochRevision > math.MaxInt64 {
 		return empty, false, controller.ErrAuthorizationChanged
@@ -176,6 +179,13 @@ func (s *Store) LookupWork(ctx context.Context, request controller.AtomicWorkRea
 	}
 	if err != nil {
 		return empty, false, err
+	}
+	if request.Traffic != nil {
+		traffic, err := compiler.InspectPublishedTraffic(raw, work.TenantID, work.ResourceID, work.PlanHash, *request.Traffic)
+		if err != nil {
+			return empty, false, controller.ErrOutcomeUnknown
+		}
+		result.Traffic = &traffic
 	}
 	if ctx.Err() != nil {
 		return empty, false, ctx.Err()

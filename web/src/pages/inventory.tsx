@@ -18,6 +18,8 @@ import { DNSDiagnostic } from '../components/dns-diagnostic';
 import { RoleAliasEditor } from '../components/role-alias-editor';
 import { DevicePolicyWorkbench } from '../components/device-policy-workbench';
 import { DevicePolicyBatch } from '../components/device-policy-batch';
+import { deviceSubject, openDevicePolicy } from '../api/device-policy';
+import { TrafficDiagnosticDrawer, type TrafficContext } from '../components/traffic-diagnostic';
 import { CursorPager, FloatingBatchBar, HashChip, InlineStateBanner, PathRibbon, StatusBadge } from '../components/clear-track';
 import { bindingStatus, getBindings, roleSubject, subjectKey, type BindingSummary } from '../api/role-binding';
 
@@ -64,6 +66,7 @@ export default function InventoryPage() {
   const [workbench, setWorkbench] = useState<CatalogItem[]>();
   const [deviceBatch, setDeviceBatch] = useState<NonNullable<CatalogItem['subject']>[]>();
   const [devicePolicy, setDevicePolicy] = useState<CatalogItem['subject']>();
+  const [traffic, setTraffic] = useState<TrafficContext>();
   const [renaming, setRenaming] = useState<CatalogItem['subject']>();
   const [roleNode, setRoleNode] = useState('');
   const [roleSearch, setRoleSearch] = useState(() => new URLSearchParams(location.search).get('search')?.slice(0, 256) ?? '');
@@ -112,7 +115,7 @@ export default function InventoryPage() {
     clearTimeout(roleSearchTimer.current);
     sequence.current++;
     request.current?.abort();
-    setBindings([]); setSelectedRoles([]); setWorkbench(undefined); setDevicePolicy(undefined); setDeviceBatch(undefined); setRenaming(undefined);
+    setBindings([]); setSelectedRoles([]); setWorkbench(undefined); setDevicePolicy(undefined); setDeviceBatch(undefined); setRenaming(undefined); setTraffic(undefined);
     setResult(undefined); setSelected(undefined); setConsent(undefined); setProblem(undefined); setNotice(undefined); setBusy(undefined); setEnrolling(false); setNativeNode(undefined); setRetiring(undefined);
   }
 
@@ -176,6 +179,33 @@ export default function InventoryPage() {
     else setWorkbench([row]);
   }
 
+  async function openRoleTraffic(row: CatalogItem, summary?: BindingSummary) {
+    if (!row.subject) return;
+    const { controller, current } = nextRequest();
+    setProblem(undefined); setBusy('load');
+    try {
+      const subject = deviceSubject(row.subject);
+      const identity = { tenantId: subject.tenantId, nodeId: subject.nodeId, roleId: subject.subjectId, ingressPointId: subject.ingressPointId,
+        deviceName: row.subject.alias || row.subject.observedName || row.subject.observedAddresses?.[0] || '接入设备',
+        nodeName: directory.resources.find(resource => resource.resourceId === subject.nodeId)?.alias || '未命名节点' };
+      if (summary?.devicePolicy?.managed) {
+        const policy = await openDevicePolicy(subject, controller.signal);
+        const install = policy.installation;
+        if (current !== sequence.current) return;
+        if (policy.binding?.managed && policy.namespaceId && install?.resourceId && install.workId && install.revision) {
+          setTraffic({ ...identity, namespaceId: policy.namespaceId, resourceId: install.resourceId, workId: install.workId, revision: install.revision });
+          return;
+        }
+      } else if (summary?.current?.binding.managed && summary?.work?.bindingInstallation?.namespaceId) {
+        setTraffic({ ...identity, namespaceId: summary.work.bindingInstallation.namespaceId, resourceId: summary.current.resourceId,
+          workId: summary.work.workId, revision: summary.work.revision });
+        return;
+      }
+      setNotice('当前设备还没有可查询的策略版本。');
+    } catch (error) { if (current === sequence.current) roleEditorAccessLost(error); }
+    finally { if (current === sequence.current) setBusy(undefined); }
+  }
+
   function closeRoleEditor() {
     setDevicePolicy(undefined);
     setDeviceBatch(undefined);
@@ -187,6 +217,7 @@ export default function InventoryPage() {
     if (error instanceof ControlError && error.status === 401) { clear(); location.replace('/login'); return; }
     setDevicePolicy(undefined);
     setWorkbench(undefined);
+    setTraffic(undefined);
     setProblem(error);
   }
 
@@ -287,12 +318,17 @@ export default function InventoryPage() {
         policy={policy ? { alias: directory.resources.find(resource => resource.resourceId === policy.resourceId)?.alias || policy.resourceId, version: '版本 ' + policy.revision } : null} policyUnknown={!summary?.current} install={bindingStatus(summary)} />;
     } },
     { title: '', key: 'workbench', width: 178, render: (_, row) => {
-      const binding = bindings.find(item => subjectKey(item.subject) === subjectKey(roleSubject(row)))?.current;
+      const summary = bindings.find(item => subjectKey(item.subject) === subjectKey(roleSubject(row)));
+      const binding = summary?.current;
       const canRename = directory.resources.some(resource => resource.resourceId === row.subject?.nodeId && resource.operations.includes('inventory.rename-subject'));
+      const canInspect = summary?.devicePolicy?.managed || binding?.binding.managed && !!summary?.work;
+      const items = [...(canInspect ? [{ key: 'traffic', label: '排查去向' }] : []), ...(canRename ? [{ key: 'rename', label: '修改名称' }] : [])];
       return <Space>
         <Button size="small" disabled={!!busy} onClick={() => openRole(row)}>{row.subject?.registeredClient ?
           '设置上网策略' : binding?.binding.managed ? '管理绑定' : '绑定策略'}</Button>
-        {canRename && <Dropdown trigger={['click']} menu={{ items: [{ key: 'rename', label: '修改名称' }], onClick: () => setRenaming(row.subject) }}>
+        {items.length > 0 && <Dropdown trigger={['click']} menu={{ items, onClick: ({ key }) => {
+          if (key === 'traffic') void openRoleTraffic(row, summary); else setRenaming(row.subject);
+        } }}>
           <Button size="small" type="text" disabled={!!busy}>更多</Button>
         </Dropdown>}
       </Space>;
@@ -390,7 +426,7 @@ export default function InventoryPage() {
     {enrolling && <NodeEnrollment key={directory.tenantId} tenantId={directory.tenantId}
       onClose={refresh => { setEnrolling(false); if (refresh) void search({ tenantId: directory.tenantId }); }}
       onAccessLost={error => { clear(); setProblem(error); if (error.status === 401) location.replace('/login'); }} />}
-    {roles && !workbench && !devicePolicy && !deviceBatch && !renaming && <FloatingBatchBar count={selectedRoles.length} onClear={() => setSelectedRoles([])}><Button type="primary" disabled={!!busy} onClick={openBatch}>{batchUsesNewPolicy ? '设置上网策略' : '绑定策略'}</Button></FloatingBatchBar>}
+    {roles && !workbench && !devicePolicy && !deviceBatch && !renaming && !traffic && <FloatingBatchBar count={selectedRoles.length} onClear={() => setSelectedRoles([])}><Button type="primary" disabled={!!busy} onClick={openBatch}>{batchUsesNewPolicy ? '设置上网策略' : '绑定策略'}</Button></FloatingBatchBar>}
     {renaming && <RoleAliasEditor subject={renaming} onAccessLost={error => {
       clear(); setProblem(error); if (error.status === 401) location.replace('/login');
     }} onClose={reload => {
@@ -400,6 +436,7 @@ export default function InventoryPage() {
     {workbench && <BindingWorkbench roles={workbench} resources={directory.resources} onClose={closeRoleEditor} onAccessLost={roleEditorAccessLost} />}
     {deviceBatch && <DevicePolicyBatch items={deviceBatch} resources={directory.resources} onClose={closeRoleEditor} />}
     {devicePolicy && <DevicePolicyWorkbench item={devicePolicy} preferredPolicyId={initial.applyPolicyId || undefined} resources={directory.resources} onClose={closeRoleEditor} onAccessLost={roleEditorAccessLost} />}
+    {traffic && <TrafficDiagnosticDrawer context={traffic} resources={directory.resources} onClose={() => setTraffic(undefined)} onAccessLost={roleEditorAccessLost} />}
     <Drawer rootClassName="sy-drawer" title="接口详情" width={620} open={!!selected} onClose={() => setSelected(undefined)} extra={selected && <Button type="primary" disabled={!!busy || !canConfirm(selected)} onClick={() => review(selected)}>确认此接口</Button>}>
       {selected && <div className="sy-binding-flow">
         <div className="sy-binding-identity">

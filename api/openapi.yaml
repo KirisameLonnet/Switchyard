@@ -173,6 +173,76 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.GetCommitWorkArtifactResponse'
+    /v1/commit-work/traffic:
+        get:
+            tags:
+                - WorkService
+            description: |-
+                Explain exact published traffic and include the installation evidence for
+                 that version. A request without a destination lists its compiled sources.
+            operationId: WorkService_InspectWorkTraffic
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: resourceId
+                  in: query
+                  schema:
+                    type: string
+                - name: workId
+                  in: query
+                  schema:
+                    type: string
+                - name: nodeId
+                  in: query
+                  schema:
+                    type: string
+                - name: namespaceId
+                  in: query
+                  schema:
+                    type: string
+                - name: roleId
+                  in: query
+                  description: When opened from a device, these fields narrow the returned sources.
+                  schema:
+                    type: string
+                - name: ingressPointId
+                  in: query
+                  schema:
+                    type: string
+                - name: subjectId
+                  in: query
+                  schema:
+                    type: string
+                - name: ingressInterface
+                  in: query
+                  schema:
+                    type: string
+                - name: source
+                  in: query
+                  schema:
+                    type: string
+                - name: destination
+                  in: query
+                  schema:
+                    type: string
+                - name: ipProtocol
+                  in: query
+                  description: Decimal values. Strings preserve the presence of zero on both transports.
+                  schema:
+                    type: string
+                - name: destinationPort
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.InspectWorkTrafficResponse'
     /v1/commit-works:
         get:
             tags:
@@ -2943,6 +3013,45 @@ components:
                 registeredClient:
                     type: boolean
             description: IngressSubject is scoped to an ingress point, not a global device identity.
+        switchyard.v1.InspectWorkTrafficResponse:
+            type: object
+            properties:
+                revision:
+                    type: string
+                sources:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.WorkTrafficSource'
+                evidence:
+                    type: string
+                evidenceReason:
+                    type: string
+                observedAt:
+                    type: string
+                disposition:
+                    type: string
+                reason:
+                    type: string
+                ruleId:
+                    type: string
+                defaultAction:
+                    type: boolean
+                egressId:
+                    type: string
+                egressInterface:
+                    type: string
+                planHash:
+                    type: string
+                nativeRules:
+                    type: array
+                    items:
+                        type: string
+                inputDigests:
+                    type: array
+                    items:
+                        type: string
+                egressGateway:
+                    type: string
         switchyard.v1.InventoryCatalogItem:
             type: object
             properties:
@@ -5449,6 +5558,15 @@ components:
                 archived:
                     type: boolean
                 expectedDraftSha256:
+                    type: string
+        switchyard.v1.WorkTrafficSource:
+            type: object
+            properties:
+                subjectId:
+                    type: string
+                ingressInterface:
+                    type: string
+                prefix:
                     type: string
 tags:
     - name: AuditService

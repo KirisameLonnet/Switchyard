@@ -81,7 +81,7 @@ docker exec -i --user 10000 "$(cat "$state/container")" sh -ec '
 touch "$state/native-inputs-ready"
 wait "$browser" || browser_status=$?
 browser=''
-for artifact in mesh-node-enrolled.png X-prepared.png Y-prepared.png mesh-policy-preview.png mesh-installation.png mesh-failed.png work.json work-progress.json; do
+for artifact in mesh-node-enrolled.png X-prepared.png Y-prepared.png mesh-policy-preview.png mesh-installation.png mesh-failed.png work.json work-progress.json traffic-diagnostic.json traffic-diagnostic.png; do
   if [ -f "$state/$artifact" ]; then cp "$state/$artifact" "$results/$artifact"; fi
 done
 for node in a b c; do
