@@ -365,22 +365,22 @@ function Connector({ state }: { state: LinkState }) {
 export function PathRibbon({ node, accessPoint, policy, install, compact = false, size = 'sm', policyUnknown = false }: {
   node: { alias: string }; accessPoint: { alias: string };
   policy: { alias: string; version: string } | null;
-  install: { status: SyStatus; label?: string; count?: { failed: number; total: number } };
+  install?: { status: SyStatus; label?: string; count?: { failed: number; total: number } };
   compact?: boolean;
   size?: 'sm' | 'md';
   policyUnknown?: boolean;
 }) {
-  const l2: LinkState = !policy ? 'gap' : install.status === 'in_progress' ? 'flow' : 'solid';
+  const l2: LinkState = install?.status === 'in_progress' ? 'flow' : 'solid';
+  const stateLabel = install && (install.label ?? STATUS_META[install.status].label);
   return (
     <div className="sy-ribbon" data-compact={compact} data-size={size}
-         aria-label={`接入路径：${[node.alias, accessPoint.alias].filter(Boolean).join(' · ')}${policy ? ` → ${policy.alias} ${policy.version}` : ''} → ${install.label ?? STATUS_META[install.status].label}`}>
+         aria-label={`接入路径：${[node.alias, accessPoint.alias].filter(Boolean).join(' · ')}${policy ? ` → ${policy.alias} ${policy.version}` : ''}${stateLabel ? ` → ${stateLabel}` : ''}`}>
       <span className="sy-ribbon__seg sy-ribbon__seg--origin">
         <span className="sy-ribbon__node">{node.alias}</span>
         {accessPoint.alias && <><span className="sy-ribbon__sep">·</span><span>{accessPoint.alias}</span></>}
       </span>
-      <Connector state={policy ? 'solid' : 'gap'} />
-      {policy && <><span className="sy-ribbon__seg sy-ribbon__seg--policy">{!compact && <span>{policy.alias}</span>}<span>{policy.version}</span></span><Connector state={l2} /></>}
-      <StatusBadge status={install.status} label={install.label} count={install.count} size="sm" />
+      {policy && <><Connector state="solid" /><span className="sy-ribbon__seg sy-ribbon__seg--policy">{!compact && <span>{policy.alias}</span>}<span>{policy.version}</span></span></>}
+      {install && <><Connector state={policy ? l2 : 'gap'} /><StatusBadge status={install.status} label={install.label} count={install.count} size="sm" /></>}
     </div>
   );
 }

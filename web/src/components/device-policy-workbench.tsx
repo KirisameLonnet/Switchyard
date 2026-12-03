@@ -4,6 +4,7 @@ import { ArrowRightOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import { ControlError, controlMessage, getIntent, getWork, requireSuccess, submitIntent, type VerifiedWork } from '../api/control';
 import type { ConsoleResource } from '../api/console-directory';
 import { readInventoryRows, type CatalogItem, type ObservedInterface } from '../api/inventory';
+import { nodeLabel } from '../api/resource-label';
 import type { components } from '../api/schema.gen';
 import { attachedDeviceInterface, deviceBindingConfig, devicePolicy as client, deviceSubject, openDevicePolicy,
   previewMeshDeviceWithdrawal, publishedExitName, submitDevicePolicy, waitForDevicePolicyPreview, type DevicePolicyConfig as Config, type DevicePolicyInstallation as Installation,
@@ -41,7 +42,7 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
   const availablePolicies = resources.filter(resource => resource.kind === 'policy' && resource.revision && resource.revision !== '0' &&
     resource.availability === 'ready' && !resource.resourceId.startsWith('device-deployment-'));
   const title = item.alias || item.observedName || item.observedAddresses?.[0] || '接入设备';
-  const nodeName = resources.find(resource => resource.resourceId === subject.nodeId)?.alias || subject.nodeId;
+  const nodeName = nodeLabel(resources, subject.nodeId);
 
   function fail(error: unknown) {
     if (error instanceof ControlError && [401, 403, 404].includes(error.status)) onAccessLost(error);
@@ -192,8 +193,7 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
   const publishedPaths = mesh?.paths?.paths ?? [];
   const policyName = mesh?.name || '跨站路径策略';
   const otherDevices = mesh?.otherDevices ?? 0;
-  const routeNames = (nodes: string[]) => nodes.map(node => resources.find(resource => resource.kind === 'node' &&
-    resource.resourceId === node)?.alias || '转发节点').join(' → ');
+  const routeNames = (nodes: string[]) => nodes.map(node => nodeLabel(resources, node)).join(' → ');
   const meshPolicyURL = mesh?.resourceId ? '/policies?' + new URLSearchParams({ tenantId: subject.tenantId, resourceId: mesh.resourceId }) : undefined;
   const meshPathURL = mesh?.canPrepare && mesh.resourceId ? '/nodes?' + new URLSearchParams({ tenantId: subject.tenantId,
     view: 'links', nodeId: subject.nodeId, subjectId: subject.subjectId, policyId: mesh.resourceId,
@@ -260,7 +260,7 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
       onSubmit={() => void submit()} onBack={resetReview} onCancel={onClose} onRetrySameKey={() => void submit()} onAbandon={onClose} />;
   return <Drawer rootClassName="sy-drawer" open width={720} title="设置上网策略" footer={footer}
     onClose={locked ? undefined : onClose} closable={!locked} maskClosable={!locked} keyboard={!locked}>
-    <div className="sy-binding-flow">
+    <div className="sy-binding-flow sy-device-policy-flow">
       <div className="sy-binding-identity"><div><strong>{title}</strong><span>{nodeName} · {item.observedAddresses?.[0]?.split('/')[0] || subject.ingressPointId}</span></div></div>
       {!released && !state?.meshManaged && <Steps size="small" current={review ? 1 : 0} items={[{ title: '配置' }, { title: '确认变更' }]} />}
       {planState === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">
@@ -342,7 +342,7 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
       {(!withdraw || released) && !!installation?.workId && !!installation.resourceId && !!installation.revision && <section>
         <h3>{released ? '安装进度' : '最近一次下发'}</h3>
         <WorkRecord work={work ?? { workId: installation.workId, revision: installation.revision, planHash: installation.planHash }}
-          verified={!!work} resourceId={installation.resourceId} resources={resources} />
+          verified={!!work} resourceId={installation.resourceId} resources={resources} compact />
         <Button type="link" href={'/installations?' + new URLSearchParams({ tenantId: subject.tenantId, resourceId: installation.resourceId,
           workId: installation.workId, revision: installation.revision, ...(installation.planHash && { planHash: installation.planHash }) })}>查看安装记录</Button>
         {!released && (state?.binding?.managed || publishedPaths.length > 0) && state?.namespaceId && work && <Button type="link" onClick={() => setInspectTraffic(true)}>排查去向</Button>}

@@ -1,5 +1,9 @@
 import type { ConsoleResource } from './console-directory';
 
+export function nodeLabel(resources: ConsoleResource[], nodeId: string) {
+  return resources.find(resource => resource.resourceId === nodeId)?.alias || nodeId;
+}
+
 export function resourceGroup(resource: ConsoleResource) {
   if (resource.kind === 'role-binding') return '角色绑定';
   if (resource.kind === 'device-deployment') return '设备安装';

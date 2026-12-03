@@ -6,6 +6,7 @@ import { useConsoleDirectory } from '../api/console-directory';
 import { ControlError, logout } from '../api/control';
 import { confirmInterface, confirmationRequest, inventoryMessage, listInventory, readInventoryRows } from '../api/inventory';
 import type { CatalogItem, CatalogKind, CatalogPage, ConfirmationRequest, InventoryQuery, ObservedInterface } from '../api/inventory';
+import { nodeLabel } from '../api/resource-label';
 import { ConsoleLayout } from '../components/console-layout';
 import { BindingWorkbench } from '../components/binding-workbench';
 import { DiscoveredClients } from '../components/discovered-clients';
@@ -193,7 +194,7 @@ export default function InventoryPage() {
       const subject = deviceSubject(row.subject);
       const identity = { tenantId: subject.tenantId, nodeId: subject.nodeId, roleId: subject.subjectId, ingressPointId: subject.ingressPointId,
         deviceName: row.subject.alias || row.subject.observedName || row.subject.observedAddresses?.[0] || '接入设备',
-        nodeName: directory.resources.find(resource => resource.resourceId === subject.nodeId)?.alias || '未命名节点' };
+        nodeName: nodeLabel(directory.resources, subject.nodeId) };
       if (summary?.devicePolicy?.managed) {
         const policy = await openDevicePolicy(subject, controller.signal);
         const install = policy.installation;
@@ -309,23 +310,21 @@ export default function InventoryPage() {
     { title: '接入路径', key: 'path', render: (_, row) => {
       const summary = bindings.find(binding => subjectKey(binding.subject) === subjectKey(roleSubject(row)));
       const policy = summary?.current?.binding.policy;
+      const name = nodeLabel(directory.resources, row.subject?.nodeId ?? '');
       if (row.subject?.registeredClient) {
-        const node = directory.resources.find(resource => resource.resourceId === row.subject?.nodeId);
-        const name = node?.alias || row.subject.nodeId || '';
         const point = row.subject.ingressPointId;
         const ingress = point === 'wireguard' ? 'WireGuard' : point === 'node' ? '' : point || '';
         const chosen = summary?.devicePolicy;
-        if (!chosen) return <span>{[name, ingress].filter(Boolean).join(' · ')}</span>;
-        const alias = directory.resources.find(resource => resource.resourceId === chosen.policyResourceId)?.alias;
-        const exits = [...new Set(chosen.meshPaths?.paths?.map(path => publishedExitName(path.egressId, directory.resources)))];
+        const alias = chosen?.managed && directory.resources.find(resource => resource.resourceId === chosen.policyResourceId)?.alias;
+        const exits = [...new Set(chosen?.meshPaths?.paths?.map(path => publishedExitName(path.egressId, directory.resources)))];
         return <div className="sy-device-path">
           <PathRibbon node={{ alias: name }} accessPoint={{ alias: ingress }}
-            policy={chosen.managed ? { alias: alias || '已设置策略', version: '版本 ' + chosen.policyRevision } : null}
-            install={bindingStatus(summary)} />
+            policy={chosen?.managed ? { alias: alias || '已设置策略', version: '版本 ' + chosen.policyRevision } : null}
+            install={chosen ? bindingStatus(summary) : undefined} />
           {exits.length > 0 && <span className="sy-device-path__exits">{exits.join(' · ')}</span>}
         </div>;
       }
-      return <PathRibbon node={{ alias: row.subject?.nodeId ?? '' }} accessPoint={{ alias: row.subject?.ingressPointId ?? '' }}
+      return <PathRibbon node={{ alias: name }} accessPoint={{ alias: row.subject?.ingressPointId ?? '' }}
         policy={policy ? { alias: directory.resources.find(resource => resource.resourceId === policy.resourceId)?.alias || policy.resourceId, version: '版本 ' + policy.revision } : null} policyUnknown={!summary?.current} install={bindingStatus(summary)} />;
     } },
     { title: '', key: 'workbench', width: 178, render: (_, row) => {
@@ -367,8 +366,7 @@ export default function InventoryPage() {
     {!directory.loading && !directory.problem && <DiscoveredClients key={directory.tenantId} tenantId={directory.tenantId} nodes={directory.resources} />}
   </ConsoleLayout>;
   const scopeNode = result?.query.nodeId;
-  const scopeName = directory.resources.find(resource => resource.kind === 'node' && resource.resourceId === scopeNode)?.alias;
-  return <ConsoleLayout directory={directory} page={roles ? 'subjects' : 'nodes'} context={[directory.tenantId, ...(scopeNode ? [scopeName || '未命名节点'] : [])]}
+  return <ConsoleLayout directory={directory} page={roles ? 'subjects' : 'nodes'} context={[directory.tenantId, ...(scopeNode ? [nodeLabel(directory.resources, scopeNode)] : [])]}
     busy={!!busy || !!workbench || !!devicePolicy || !!deviceBatch} loggingOut={busy === 'logout'} onLogout={exitSession}>
     <h1>{roles ? '接入角色' : '节点与接口'}</h1>
     {roleTabs}

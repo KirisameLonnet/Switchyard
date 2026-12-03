@@ -77,7 +77,7 @@
 .sy-tenant-pill:hover { border-color: var(--sy-iris-300); box-shadow: var(--sy-shadow-1); }
 .sy-tenant-pill__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--sy-grad-signal); }
 .sy-tenant-pill__id { color: var(--sy-text-3); }
-.sy-scope { font-size: 13px; }
+.sy-scope { min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
 .sy-jump {
   all: unset; display: inline-flex; align-items: center; gap: 8px; height: 30px; width: 280px; padding: 0 8px 0 10px; cursor: pointer;
   border-radius: var(--sy-radius-md); background: rgba(16,24,40,.04); color: var(--sy-text-3); font-size: 13px;
@@ -328,6 +328,7 @@ tr:hover .sy-ribbon__link[data-state='solid'] .sy-ribbon__line { stroke: var(--s
 
 /* 绑定配置和确认分屏；协议信息只在折叠详情内展示。 */
 .sy-binding-flow { display: grid; gap: 24px; }
+.sy-device-policy-flow { grid-template-columns: minmax(0, 1fr); }
 .sy-binding-identity { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .sy-binding-identity > div { display: grid; gap: 4px; min-width: 0; }
 .sy-binding-identity strong { font-size: 15px; }
@@ -409,6 +410,20 @@ tr:hover .sy-ribbon__link[data-state='solid'] .sy-ribbon__line { stroke: var(--s
 .sy-device-path { display: grid; gap: 4px; }
 .sy-device-path__exits { color: var(--sy-text-2); font-size: 12.5px; }
 .sy-truth-container { padding: 0 0 20px; overflow-x: auto; }
+.sy-work-record .ant-table-cell { overflow-wrap: anywhere; }
+.sy-work-record[data-compact] .sy-table :is(.ant-table-thead > tr > th, .ant-table-tbody > tr > td) {
+  padding-inline: 10px !important;
+}
+.sy-work-record[data-compact] .ant-table-cell .sy-status {
+  min-height: 22px; height: auto; max-width: 100%; padding-block: 3px; line-height: 1.2; white-space: normal;
+}
+@media (min-width: 1024px) {
+  .sy-work-record[data-compact] .sy-truth[data-mode='network'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr) minmax(24px, .5fr)) minmax(0, 1fr);
+  }
+  .sy-work-record[data-compact] .sy-truth__station { min-width: 0; overflow-wrap: anywhere; }
+  .sy-work-record[data-compact] .sy-truth__link { padding-inline: 8px; }
+}
 .sy-native-detail { display: grid; gap: 14px; padding: 16px 20px; background: #FAFBFD; }
 .sy-policy-confirm-flow { gap: 20px; }
 .sy-policy-confirm-main { display: grid; gap: 12px; }
