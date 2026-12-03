@@ -109,7 +109,7 @@ func inspectReturnSnapshot(ctx context.Context, program domain.LinuxRoutedProgra
 			family = "ipv6"
 		}
 		relevant, ok := returnRulesForClass(rpdb.Rules, family, selection.Destination, selection.LastDestination(), selection.Source, selection.LastSource())
-		if !ok || !returnRulesIndependentOfTransport(relevant, family) {
+		if !ok || !returnRulesIndependentOfTransport(relevant, family, egress.Name) {
 			return returnProgramState{}, ErrReturnPath
 		}
 		gateway, via := proof.GatewayForRoute(i)

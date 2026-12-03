@@ -18,6 +18,31 @@ import (
 	"switchyard/internal/inventory"
 )
 
+func TestRouteProofPreservesDisjointIngressLookup(t *testing.T) {
+	lease := Lease{Ingress: "wg2", Mark: 0x100, Mask: 0xf00, Table: 50100, LookupPriority: 10100, TerminalPriority: 10101}
+	foreign := inventory.LinuxRuleObservation{Family: "ipv4", Priority: new(uint32(120)), Selector: "ingress",
+		IngressInterface: "tun2", Action: "lookup", Table: new(uint32(102))}
+	lookup := inventory.LinuxRuleObservation{Family: "ipv4", Priority: &lease.LookupPriority, Selector: "mark",
+		MarkValue: &lease.Mark, MarkMask: &lease.Mask, Action: "lookup", Table: &lease.Table}
+	terminal := inventory.LinuxRuleObservation{Family: "ipv4", Priority: &lease.TerminalPriority, Selector: "mark",
+		MarkValue: &lease.Mark, MarkMask: &lease.Mask, Action: "unreachable"}
+	if !checkRules([]inventory.LinuxRuleObservation{foreign, lookup, terminal}, lease, "ipv4") ||
+		!returnRulesIndependentOfTransport([]inventory.LinuxRuleObservation{foreign, lookup, terminal}, "ipv4", "swy_mesh") {
+		t.Fatal("a lookup on another ingress blocked the route proof")
+	}
+	if returnRulesIndependentOfTransport([]inventory.LinuxRuleObservation{foreign}, "ipv4", "tun2") {
+		t.Fatal("an overlapping return lookup was ignored")
+	}
+	foreign.IngressInterface = lease.Ingress
+	if checkRules([]inventory.LinuxRuleObservation{foreign, lookup, terminal}, lease, "ipv4") {
+		t.Fatal("an overlapping forward lookup was ignored")
+	}
+	foreign.IngressInterface, foreign.Table = "tun2", &lease.Table
+	if checkRules([]inventory.LinuxRuleObservation{foreign, lookup, terminal}, lease, "ipv4") {
+		t.Fatal("a foreign lookup into the leased table was ignored")
+	}
+}
+
 func TestInspectEgressProgramIsolated(t *testing.T) {
 	parent := os.Getenv("SWITCHYARD_EGRESS_PARENT_NS")
 	mode := os.Getenv("SWITCHYARD_EGRESS_CASE")

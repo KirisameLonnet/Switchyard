@@ -3,6 +3,7 @@
 package openwrt
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -24,6 +25,10 @@ func ActivatePolicy(ctx context.Context, p PolicyPreparation, authorize func() e
 	if err := authorize(); err != nil {
 		return empty, err
 	}
+	fragment, _ := compiler.RenderOpenWrtPolicy(p.Candidate.Program)
+	if unchangedOpenWrtPolicy(p, fragment) {
+		return confirmUnchangedOpenWrtPolicy(ctx, p, authorize)
+	}
 	fresh, err := PreparePolicy(ctx, p.Candidate)
 	if err != nil {
 		return empty, fmt.Errorf("policy activation preflight: %w", errors.Join(ErrChanged, err))
@@ -41,7 +46,6 @@ func ActivatePolicy(ctx context.Context, p PolicyPreparation, authorize func() e
 	if err := authorize(); err != nil {
 		return empty, err
 	}
-	fragment, _ := compiler.RenderOpenWrtPolicy(p.Candidate.Program)
 	if err := swapFW4Fragment(int(dir.Fd()), fw4DefinitionsFilename("swy_"+p.Candidate.Program.Lease.LeaseID), p.OriginalDefinitions, fragment); err != nil {
 		return empty, err
 	}
@@ -54,6 +58,25 @@ func ActivatePolicy(ctx context.Context, p PolicyPreparation, authorize func() e
 	result, err := ObservePolicyTransition(ctx, p)
 	if err != nil {
 		return empty, fmt.Errorf("policy activation readback: %w", err)
+	}
+	if err := authorize(); err != nil {
+		return empty, err
+	}
+	return result, nil
+}
+
+func unchangedOpenWrtPolicy(p PolicyPreparation, fragment []byte) bool {
+	return p.Candidate.PreviousDNS == nil && p.Candidate.Program.DNS == nil && bytes.Equal(p.OriginalDefinitions, fragment)
+}
+
+func confirmUnchangedOpenWrtPolicy(ctx context.Context, p PolicyPreparation, authorize func() error) (FW4RoutedInstallationObservation, error) {
+	var empty FW4RoutedInstallationObservation
+	result, err := ObservePolicyTransition(ctx, p)
+	if err != nil {
+		return empty, err
+	}
+	if result.ForwardDigest != p.PriorForwardDigest || result.ClassifierDigest != p.PriorClassifierDigest {
+		return empty, ErrFW4RoutedReadback
 	}
 	if err := authorize(); err != nil {
 		return empty, err
@@ -114,6 +137,10 @@ func RestorePolicy(ctx context.Context, p PolicyPreparation) error {
 	if !before && !candidate {
 		return ErrFW4FragmentConflict
 	}
+	fragment, _ := compiler.RenderOpenWrtPolicy(p.Candidate.Program)
+	if before && state.result.DefinitionsDigest == p.Expected.DefinitionsDigest && unchangedOpenWrtPolicy(p, fragment) {
+		return nil
+	}
 	switch state.result.DefinitionsDigest {
 	case p.Expected.DefinitionsDigest:
 	case p.CandidateDefinitionsDigest:
@@ -122,7 +149,6 @@ func RestorePolicy(ctx context.Context, p PolicyPreparation) error {
 			return err
 		}
 		defer dir.Close()
-		fragment, _ := compiler.RenderOpenWrtPolicy(p.Candidate.Program)
 		if err := swapFW4Fragment(int(dir.Fd()), fw4DefinitionsFilename("swy_"+p.Candidate.Program.Lease.LeaseID), fragment, p.OriginalDefinitions); err != nil {
 			return err
 		}

@@ -64,6 +64,15 @@ func collectLinuxForwardingWithOwner(ctx context.Context, probes []LinuxForwardi
 			if err != nil || iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
 				continue
 			}
+			family := "ipv4"
+			if probe.Source.Is6() {
+				family = "ipv6"
+			}
+			if slices.ContainsFunc(before.rules, func(rule inventory.LinuxRuleObservation) bool {
+				return rule.Family == family && rule.IsIngressLookup() && rule.IngressInterface == iface.Name
+			}) {
+				continue
+			}
 			if !linuxForwardingEnabled(probe, iface.Name) {
 				continue
 			}
@@ -81,14 +90,14 @@ func collectLinuxForwardingWithOwner(ctx context.Context, probes []LinuxForwardi
 				Native string
 				Probe  LinuxForwardingProbe
 				Route  inventory.LocalRoute
-			}{before, probe, found.Route})
+			}{before.digest, probe, found.Route})
 			hash := sha256.Sum256(facts)
 			result = append(result, nativeForwardingSample{source: index, outgoing: uint32(out.Index),
 				sample: domain.InventoryForwardingSample{Source: probe.Source, Destination: probe.Destination, Table: found.Route.Table,
 					Prefix: found.Route.Destination, Gateway: found.Route.Gateway, NativeSHA256: hex.EncodeToString(hash[:]), Model: domain.InventoryForwardingLinuxModel}})
 		}
 		after, err := linuxForwardingBoundary(ctx, owner)
-		if err != nil || before != after {
+		if err != nil || before.digest != after.digest {
 			return errNativeForwarding
 		}
 		return nil
@@ -99,40 +108,45 @@ func collectLinuxForwardingWithOwner(ctx context.Context, probes []LinuxForwardi
 	return result
 }
 
-// This initial collector recognizes a transparent Linux forwarding namespace
-// only. Native packet filters, legacy tables, XDP, traffic control selectors
-// and custom RPDB rules require a separately proven packet-processing model.
-func linuxForwardingBoundary(ctx context.Context, owner *LinuxMeshForwarding) (string, error) {
+type linuxForwardingSnapshot struct {
+	digest string
+	rules  []inventory.LinuxRuleObservation
+}
+
+// The collector accepts only known transparent packet processing. An ingress
+// lookup outside the mesh pool is compatible with probes on other interfaces.
+func linuxForwardingBoundary(ctx context.Context, owner *LinuxMeshForwarding) (linuxForwardingSnapshot, error) {
+	var snapshot linuxForwardingSnapshot
 	for _, file := range []string{"/proc/net/ip_tables_names", "/proc/net/ip6_tables_names"} {
 		raw, err := os.ReadFile(file)
 		if err != nil && !errors.Is(err, os.ErrNotExist) || len(bytes.TrimSpace(raw)) != 0 {
-			return "", errNativeForwarding
+			return snapshot, errNativeForwarding
 		}
 	}
 	ruleset, err := linuxForwardingRuleset(ctx, owner)
 	if err != nil {
-		return "", err
+		return snapshot, err
 	}
 	qdisc, err := runForwardProbe(ctx, "tc", "-j", "qdisc", "show")
 	var schedulers []struct {
 		Kind string `json:"kind"`
 	}
 	if err != nil || json.Unmarshal(qdisc, &schedulers) != nil || schedulers == nil {
-		return "", errNativeForwarding
+		return snapshot, errNativeForwarding
 	}
 	for _, scheduler := range schedulers {
 		if !slices.Contains([]string{"noqueue", "mq", "fq", "fq_codel", "pfifo_fast"}, scheduler.Kind) {
-			return "", errNativeForwarding
+			return snapshot, errNativeForwarding
 		}
 	}
 	links, err := runForwardProbe(ctx, "ip", "-j", "-d", "link", "show")
 	var devices []map[string]json.RawMessage
 	if err != nil || json.Unmarshal(links, &devices) != nil || len(devices) == 0 {
-		return "", errNativeForwarding
+		return snapshot, errNativeForwarding
 	}
 	for _, device := range devices {
 		if device["xdp"] != nil || device["master"] != nil {
-			return "", errNativeForwarding
+			return snapshot, errNativeForwarding
 		}
 	}
 	hash := sha256.New()
@@ -142,17 +156,19 @@ func linuxForwardingBoundary(ctx context.Context, owner *LinuxMeshForwarding) (s
 	for _, family := range []string{"-4", "-6"} {
 		raw, err := runForwardProbe(ctx, "ip", "-j", family, "rule", "show")
 		if err != nil || owner == nil && !defaultNativeRPDB(raw, family == "-4") {
-			return "", errNativeForwarding
+			return snapshot, errNativeForwarding
 		}
 		_, _ = hash.Write(raw)
 	}
 	if owner != nil {
 		rules, err := inventory.ObserveLocalRules(ctx)
 		if err != nil || !ownedMeshRPDB(rules.Rules, owner.Pool) {
-			return "", errNativeForwarding
+			return snapshot, errNativeForwarding
 		}
+		snapshot.rules = rules.Rules
 	}
-	return hex.EncodeToString(hash.Sum(nil)), nil
+	snapshot.digest = hex.EncodeToString(hash.Sum(nil))
+	return snapshot, nil
 }
 
 func linuxForwardingRuleset(ctx context.Context, owner *LinuxMeshForwarding) ([]byte, error) {
@@ -199,6 +215,11 @@ func ownedMeshRPDB(rules []inventory.LinuxRuleObservation, pool domain.LinuxMesh
 		if rule.Selector == "any" && rule.Action == "lookup" && rule.Table != nil &&
 			(priority == 0 && *rule.Table == 255 && (rule.Priority == nil || !rule.Unsupported) ||
 				!rule.Unsupported && (priority == 32766 && *rule.Table == 254 || priority == 32767 && *rule.Table == 253 && rule.Family == "ipv4")) {
+			continue
+		}
+		if rule.IsIngressLookup() && priority != 0 && priority != 32766 && priority != 32767 &&
+			(priority < pool.PriorityFirst || priority-pool.PriorityFirst >= 2*pool.Slots) &&
+			(*rule.Table < pool.TableFirst || *rule.Table-pool.TableFirst >= pool.Slots) {
 			continue
 		}
 		if rule.Priority == nil || rule.Unsupported || rule.Protocol == nil || *rule.Protocol != domain.LinuxMeshRouteProtocol ||

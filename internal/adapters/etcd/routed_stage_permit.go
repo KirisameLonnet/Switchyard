@@ -182,7 +182,8 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 	scheduledActivation := stage == domain.ActivateIngress &&
 		operationID == scheduledRouteStageID(assignment, target, permit.AttemptFence)
 	pfActivation := scheduledActivation && supportsRearmingPFProtection(artifact)
-	lifetime = routeStageExecutionWindow(now, lifetime, deps, pfActivation)
+	boundedActivation := scheduledActivation && (pfActivation || !deps.protectionEnds.IsZero())
+	lifetime = routeStageExecutionWindow(now, lifetime, deps, boundedActivation)
 	// Both native firewall reloads need time to pick up the permit, write
 	// the rules, and report signed readback.
 	if scheduledActivation && (pfActivation || assignment.Platform == string(compiler.RoutePlatformOpenWrt)) && lifetime < 18*time.Second {
@@ -213,9 +214,9 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 	return permit, nil
 }
 
-func routeStageExecutionWindow(now time.Time, lifetime time.Duration, dependencies routedDependencyChecks, scheduledPF bool) time.Duration {
+func routeStageExecutionWindow(now time.Time, lifetime time.Duration, dependencies routedDependencyChecks, boundedActivation bool) time.Duration {
 	horizon := dependencies.expiresAt
-	if scheduledPF {
+	if boundedActivation {
 		// Each claim and the final receipt recheck current signed samples.
 		// Renewing a sample does not extend the native rollback deadline.
 		horizon = dependencies.protectionEnds

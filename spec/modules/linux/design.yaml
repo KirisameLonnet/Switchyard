@@ -75,6 +75,8 @@ designDescriptions:
 
           多出口候选的原生预检采用整批两份稳定路由快照，逐类别查询首尾地址的正向与回程，专用表须为 netifd 静态默认路由且具有精确终止规则。UCI 声明按租约去重读取，不为每个客户端反复扫描整机。原生安装以受控原子片段交换和 fw4 reload 同时发布分类与保护，逐条回读规则与冻结声明一致；回退只恢复该批仍持有的文件和活动语义，外部修改保留并报告。正式发布使用 switchyard.openwrt-policy-capabilities.v2 与 switchyard.openwrt-policy-plan.v2；规范 JSON 固定原生模型、整批预检、输入清单及实际策略 IR，四阶段 PlanHash 绑定同一正反向整批证明与激活制品。节点只领取自身只读投影，使用 openwrt-fw4-policy 许可、持久安装日志和既有本地恢复守护进程；每次授权以 initial-block-policy/<revision>/<operation> 保留独立不可变尝试，过期后以新的操作号重新授权同一 Work，不改写旧许可或历史。只在完整候选、本地日志、原生回读与新活动许可均一致时，显式重试可以补齐已写入但未确认的结果，不再次下发或覆盖外部修改。首次由中性租约进入，后继核对同资源、同租约的前序签名和本地结果。switchyard.openwrt-policy-installation.v2 复用专用 mTLS 路由回执入口，整批正反向证明摘要同时约束 routingSha256 与 replySha256，签名确认后推进 Work 节点状态。完整实现仍须通过真实原生安装及流量链路验收；本机草稿编译或原生预检不证明已安装客户端策略。
 
+          新发布沿用完全相同的 fw4 片段且无 DNS 绑定切换时，节点核对原有 UCI 声明、活动分类和转发链、正返路径及当前许可后直接签名确认，保留原文件并避免重载防火墙。
+
           OpenWrt 路由出口的只读检查使用 node-openwrt-inspect --routed-lease FILE。输入固定 forward 阻断租约、独立 egressNetwork、native 的根网络命名空间 device/inode、入口及出口设备、mark/mask、专用表、lookup/terminal 顺序和一至两个不同地址族的探测流。每个地址族的 ipv4/ipv6 明确三条已提交 UCI 命名节 lookup、terminal、route。仅接受精确 mark/mask 的 lookup，终止规则为同 mark/mask 的 unreachable 或 prohibit，路由为显式网关的静态默认路由。各节类型、作用域、数值和顺序须吻合。暂存配置、匿名节、未知字段、独立原生设备失配和缺损规则均拒绝。UCI 查询使用原生 ubus，netifd 设备和 fw4 挂接分别核对。内核 RTNL 稳定观察覆盖原生 RPDB、静态路由、接口/地址及下一跳变动。在固定专用表的带标记 FIB 查找中核对选定出口、地址族及网关，先序竞争或终止规则缺失关闭结果。输出 pathSha256 绑定精确请求、源节、fw4 观察和本机路径结论。该命令用于运维诊断，正式路由 Work、反向路径、分类器安装及链路故障验收仍按 1063 交付。
 
           node-openwrt-prepare --routed-plan FILE 接收 lease、pathSha256 与 sources。sources 是排序且互不重叠的受管源前缀，探测流必须在其中，每个支持的地址族当前只接受一组精确源/目的地址及已核对的网关。原生安装前置需要另有 swy_<lease>_pre 的命名 include，从其专用片段在 mangle_prerouting 首规则跳到 swy_<lease>_cls。预检核对 UCI 节、fw4 生成位置、当前内核的 prerouting hook 与优先级、首条跳转和独立 forward 挂接，读取上一步完全相同的路由租约和路径。两条候选用户链以同一个 definitions include 渲染。分类只设置已授权 mask 位并保留其他位，转发保护核对同一源/目的、mark、实际出口和下一跳，再返回原生防火墙。其余受管源在 forward 中丢弃。nftables check 验证候选，并在结束后重核原生路由与挂接，输出候选片段和规则集摘要。此命令只预检，尚未授权安装或给出远端可达保证。
@@ -108,6 +110,8 @@ designDescriptions:
           独立验证。回包、路由器自身发起流量和转发流量不能共用未经区分的分类规则。
 
           节点的只读 route-inspect 核对可信命名空间以及受租用的入口、出口、mark/mask、table 和选表与终止优先级。按每个配置的地址族提供一个具体报文，用真实内核查询比较选表、出口、协议 BIRD、默认前缀和下一跳。两次原生查询之间规则或路径读取不一致时报告漂移。此观察范围由报文样本限定，路由计划发布仍需完整编译、角色与全路径证明。
+
+          Linux 混合发布可与既有的纯入口接口查表规则共存。由内核规则属性确认正向精确接口匹配，且该规则不占用租约优先级或路由表时，节点继续核对从其他接口进入的报文。去程、回程分别使用实际入口验证，转发观测仍将该原生规则纳入前后摘要。与受管报文相交、排他资源冲突、取反或未知选择器均不作为独立规则排除。节点不修改既有规则。
       - name: state
         description: >
           变更先建立未被引用的新集合/路由表并检查 BIRD 配置，再检查 nft 候选，准备完成后切换分类引用。nft 事务只保证同一 nft 批次的原子性；RPDB、路由表、BIRD reload 与

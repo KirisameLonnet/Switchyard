@@ -208,7 +208,7 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 			ingress.IfIndex == egress.IfIndex || ingress.MTU < int(selection.MaxPacketBytes) || egress.MTU < int(selection.MaxPacketBytes) {
 			return empty, ErrScope
 		}
-		lease := Lease{Mark: selection.Mark, Mask: selection.Mask, Table: selection.Table,
+		lease := Lease{Ingress: selection.Ingress, Mark: selection.Mark, Mask: selection.Mask, Table: selection.Table,
 			LookupPriority: selection.LookupPriority, TerminalPriority: selection.TerminalPriority}
 		family := "ipv4"
 		if selection.Source.Is6() {
@@ -217,7 +217,8 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 		if !checkRules(rules.Rules, lease, family) {
 			return empty, ErrGuard
 		}
-		if withReturn && selection.Transport != nil && !returnRulesIndependentOfTransport(rules.Rules, family) {
+		bounded := routeHasBounds(selection)
+		if withReturn && (selection.Transport != nil || bounded) && !returnRulesIndependentOfTransport(rules.Rules, family, egress.Name) {
 			return empty, ErrReturnPath
 		}
 		packet := Packet{Source: selection.Source, Destination: selection.Destination, Gateway: selection.Gateway}
@@ -256,7 +257,6 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 			}
 			pair.Return = &back
 		}
-		bounded := routeHasBounds(selection)
 		if bounded || !withReturn {
 			packet.Source, packet.Destination = selection.LastSource(), selection.LastDestination()
 			rangeErr := ErrPathRange
@@ -306,9 +306,12 @@ func queryDirectReturn(ctx context.Context, remote, origin netip.Addr,
 		back.Route.Destination.Bits() > 0 && back.Route.Destination.Contains(origin)
 }
 
-func returnRulesIndependentOfTransport(rules []inventory.LinuxRuleObservation, family string) bool {
+func returnRulesIndependentOfTransport(rules []inventory.LinuxRuleObservation, family, ingress string) bool {
 	for _, rule := range rules {
 		if rule.Family != family {
+			continue
+		}
+		if rule.ExcludesIngress(ingress) {
 			continue
 		}
 		if rule.Selector == "any" && rule.Action == "lookup" && rule.Table != nil && *rule.Table == unix.RT_TABLE_LOCAL &&

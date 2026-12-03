@@ -344,6 +344,9 @@ func checkRules(rules []inventory.LinuxRuleObservation, lease Lease, family stri
 			}
 			haveTerminal = true
 		default:
+			if rule.ExcludesIngress(lease.Ingress) && *rule.Table != lease.Table {
+				continue
+			}
 			if rule.Selector != "mark" || rule.MarkValue == nil || rule.MarkMask == nil ||
 				(lease.Mark^*rule.MarkValue)&lease.Mask&*rule.MarkMask == 0 {
 				return false

@@ -6,6 +6,9 @@ import (
 	"math"
 	"net/netip"
 	"sort"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jsimonetti/rtnetlink"
 	"github.com/mdlayher/netlink"
@@ -40,6 +43,7 @@ const (
 type LinuxRuleObservation struct {
 	SourcePrefix        netip.Prefix `json:",omitzero"`
 	DestinationPrefix   netip.Prefix `json:",omitzero"`
+	IngressInterface    string       `json:",omitempty"`
 	Family              string
 	Priority            *uint32
 	Selector            string
@@ -49,6 +53,16 @@ type LinuxRuleObservation struct {
 	Protocol            *uint8
 	Unsupported         bool
 	Diagnostics         []string
+}
+
+// IsIngressLookup recognizes an exact positive input-interface selector.
+func (r LinuxRuleObservation) IsIngressLookup() bool {
+	return !r.Unsupported && r.Selector == "ingress" && r.IngressInterface != "" &&
+		r.Priority != nil && r.Action == "lookup" && r.Table != nil
+}
+
+func (r LinuxRuleObservation) ExcludesIngress(name string) bool {
+	return name != "" && r.IsIngressLookup() && r.IngressInterface != name
 }
 
 // DecodeLinuxRuleMessages consumes fib_rule_hdr bodies, not netlink headers.
@@ -86,7 +100,7 @@ func decodeLinuxRule(data []byte) (LinuxRuleObservation, error) {
 	for _, a := range attrs {
 		typ := a.Type & ^(netlink.Nested | netlink.NetByteOrder)
 		switch typ {
-		case unix.FRA_PRIORITY, unix.FRA_FWMARK, unix.FRA_FWMASK, unix.FRA_TABLE, unix.FRA_SUPPRESS_PREFIXLEN, unix.FRA_PROTOCOL, unix.FRA_SRC, unix.FRA_DST:
+		case unix.FRA_PRIORITY, unix.FRA_FWMARK, unix.FRA_FWMASK, unix.FRA_TABLE, unix.FRA_SUPPRESS_PREFIXLEN, unix.FRA_PROTOCOL, unix.FRA_SRC, unix.FRA_DST, unix.FRA_IIFNAME:
 			byType[typ] = append(byType[typ], a)
 		default:
 			diagnostics["unsupported-attribute"] = true
@@ -110,7 +124,7 @@ func decodeLinuxRule(data []byte) (LinuxRuleObservation, error) {
 			diagnostics["unsupported-"+label] = true
 			return nil
 		}
-		if len(a.Data) != size {
+		if size >= 0 && len(a.Data) != size {
 			diagnostics["invalid-"+label] = true
 			return nil
 		}
@@ -129,6 +143,7 @@ func decodeLinuxRule(data []byte) (LinuxRuleObservation, error) {
 	}
 	source := read(unix.FRA_SRC, "source", data[2] != 0, size)
 	destination := read(unix.FRA_DST, "destination", data[1] != 0, size)
+	ingress := read(unix.FRA_IIFNAME, "ingress", false, -1)
 	if data[5] != 0 || data[6] != 0 {
 		diagnostics["unsupported-reserved"] = true
 	}
@@ -202,6 +217,17 @@ func decodeLinuxRule(data []byte) (LinuxRuleObservation, error) {
 			result.Selector = "composite"
 		}
 	}
+	if ingress != nil {
+		raw := ingress.Data
+		if n := len(raw); n < 2 || n > unix.IFNAMSIZ || raw[n-1] != 0 || !validRuleIngress(string(raw[:n-1])) {
+			diagnostics["invalid-ingress"] = true
+		} else if result.Selector != "any" {
+			diagnostics["combined-ingress-selector"] = true
+		} else {
+			result.IngressInterface = string(raw[:len(raw)-1])
+			result.Selector = "ingress"
+		}
+	}
 	// RT_TABLE_COMPAT is the kernel header placeholder for an extended table
 	// of at least 256. Other disagreements remain unknown.
 	var tableID uint32
@@ -252,4 +278,10 @@ func decodeLinuxRule(data []byte) (LinuxRuleObservation, error) {
 	sort.Strings(result.Diagnostics)
 	result.Unsupported = len(result.Diagnostics) != 0
 	return result, nil
+}
+
+func validRuleIngress(name string) bool {
+	return name != "." && name != ".." && utf8.ValidString(name) && !strings.ContainsFunc(name, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r) || r == '/' || r == ':' || r == '+'
+	})
 }

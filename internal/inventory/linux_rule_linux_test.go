@@ -115,6 +115,33 @@ func TestLinuxRuleSupportedAndOrder(t *testing.T) {
 		t.Fatal("rule order changed")
 	}
 }
+
+func TestLinuxRuleExactIngressLookup(t *testing.T) {
+	priority := ruleAttr(unix.FRA_PRIORITY, 120)
+	ingress := netlink.Attribute{Type: unix.FRA_IIFNAME, Data: []byte("tun2\x00")}
+	rule := ruleBody(t, unix.AF_INET, unix.FR_ACT_TO_TBL, 102, priority, ingress)
+	inverted := bytes.Clone(rule)
+	binary.NativeEndian.PutUint32(inverted[8:12], 2) // FIB_RULE_INVERT
+	unterminated := netlink.Attribute{Type: unix.FRA_IIFNAME, Data: []byte("tun2")}
+	rules, err := DecodeLinuxRuleMessages(localRuleOrder(), [][]byte{
+		rule, inverted,
+		ruleBody(t, unix.AF_INET, unix.FR_ACT_TO_TBL, 102, priority, unterminated),
+		ruleBody(t, unix.AF_INET, unix.FR_ACT_TO_TBL, 102, priority, ingress, ingress),
+		ruleBody(t, unix.AF_INET, unix.FR_ACT_TO_TBL, 102, priority, ingress, ruleAttr(unix.FRA_FWMARK, 16), ruleAttr(unix.FRA_FWMASK, 255)),
+	})
+	if err != nil || len(rules) != 5 {
+		t.Fatalf("decode failed: %v", err)
+	}
+	if !rules[0].IsIngressLookup() || !rules[0].ExcludesIngress("wg2") ||
+		rules[0].ExcludesIngress("tun2") || rules[0].ExcludesIngress("") {
+		t.Fatalf("wrong ingress scope: %+v", rules[0])
+	}
+	for _, r := range rules[1:] {
+		if !r.Unsupported || r.ExcludesIngress("wg2") {
+			t.Fatalf("ambiguous ingress rule was treated as disjoint: %+v", r)
+		}
+	}
+}
 func TestLinuxRuleUnknownSemantics(t *testing.T) {
 	p := ruleAttr(unix.FRA_PRIORITY, 100)
 	mark := ruleAttr(unix.FRA_FWMARK, 16)

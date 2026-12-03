@@ -117,7 +117,12 @@ func followNodeRouteStagePass(ctx context.Context, receiver v1.RoutedReceiptServ
 ) error {
 	for _, handler := range config.handlers {
 		timeout := 7 * time.Second
-		if handler.stage == domain.ActivateIngress {
+		switch {
+		case handler.stage == domain.ProtectIngress && config.platform == "opnsense":
+			// PF protection saves the model, reloads the filter, drains old
+			// states and reads it back under the same permit.
+			timeout = 35 * time.Second
+		case handler.stage == domain.ActivateIngress:
 			timeout = 24 * time.Second
 		}
 		phase, cancel := context.WithTimeout(ctx, timeout)

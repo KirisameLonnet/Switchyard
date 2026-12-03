@@ -35,7 +35,7 @@ func inspectTransitReturn(ctx context.Context, table uint32, path domain.LinuxTr
 		return empty, ErrScope
 	}
 	family := string(path.State.Family)
-	if !transitForwardingEnabled(family, from.Name) || !returnRulesIndependentOfTransport(rules, family) {
+	if !transitForwardingEnabled(family, from.Name) || !returnRulesIndependentOfTransport(rules, family, from.Name) {
 		return empty, ErrReturnPath
 	}
 	fib, err := inventory.QueryLocalFIB(ctx, inventory.LocalFIBQuery{Source: packet.Source, Destination: packet.Destination,

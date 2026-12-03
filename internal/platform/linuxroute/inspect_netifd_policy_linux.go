@@ -109,7 +109,7 @@ func inspectNetifdPolicySnapshot(ctx context.Context, program domain.LinuxRouted
 			return empty, ErrNetifdPath
 		}
 		relevant, known := returnRulesForClass(rules.Rules, family, route.Destination, route.LastDestination(), route.Source, route.Source)
-		if !known || !returnRulesIndependentOfTransport(relevant, family) {
+		if !known || !returnRulesIndependentOfTransport(relevant, family, out.Name) {
 			return empty, ErrReturnPath
 		}
 		reply, ok := queryDirectReturn(ctx, route.Destination, route.Source, in, out, unix.RT_TABLE_MAIN)

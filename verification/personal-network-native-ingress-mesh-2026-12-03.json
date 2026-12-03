@@ -1,0 +1,214 @@
+{
+  "taskId": "icsm-1188",
+  "verifiedAt": "2026-12-03T03:11:13.827Z",
+  "result": "partial",
+  "scope": "常驻 GNS3 同一策略的后继版本。保留已有 tun2 入口查表，同时在不同入口验证公司 LAN 的多跳和公司 WireGuard 的宿舍家宽。",
+  "environment": {
+    "qemuGuests": 22,
+    "console": "真实 Chromium、两副本控制器和 Ory 会话",
+    "sourceBase": "69f86c6 加本次修订",
+    "controllerSha256": "6e289ff5ffdda2d8050a70e4e4d202746d65ee238f161d9c6d956c366343e29c",
+    "relayAgentSha256": "b59eedf95dfd2a4d0b2e962411370581ef6ca52d20232ab77e8691567c83b479",
+    "opnsenseAgentSha256": "42477222727c3564c0dac5961070ad32827877bf00528665b53c38891e7fe8ee",
+    "openWrtAgentSha256": "750252dad4a2dde4aec5dc011ad290a7c1f66ba893712beb7e95dc92043bcefe"
+  },
+  "originalRule": {
+    "priority": 120,
+    "src": "all",
+    "iif": "tun2",
+    "table": "102"
+  },
+  "inventory": {
+    "observedAt": "2026-12-03T02:49:34.408619073Z",
+    "snapshotHash": "85de9303a883d2b8b2f45d6e48abab3bda40f056f39861119a14cff6d59d67c1",
+    "samples": [
+      {
+        "source": "10.64.20.11",
+        "destination": "203.0.113.10",
+        "table": 254,
+        "model": "linux-fib-untranslated.v1"
+      },
+      {
+        "source": "203.0.113.10",
+        "destination": "10.64.20.11",
+        "table": 254,
+        "model": "linux-fib-untranslated.v1"
+      }
+    ]
+  },
+  "browser": {
+    "preparation": [
+      {
+        "http": 200,
+        "state": "preparing",
+        "reason": "terminal-preparation-pending",
+        "generation": "0"
+      },
+      {
+        "http": 200,
+        "state": "preparing",
+        "reason": "ingress-preparation-pending",
+        "generation": "0"
+      },
+      {
+        "http": 200,
+        "state": "proposed",
+        "reason": "",
+        "generation": "14"
+      }
+    ],
+    "previewHttp": 200,
+    "submission": {
+      "http": 200,
+      "revision": "8",
+      "workId": "work-4f1af8805ab2c98cb4fca10778e23f396743d680326ef895d366a8f3dd32e40a"
+    },
+    "installationHref": "/installations?tenantId=tenant-a&resourceId=policy-package-f3cbbf9bfacf6077b36027a54828bcb6b6a06e8a6eb6b46e5e489b1a5a538d31&workId=work-4f1af8805ab2c98cb4fca10778e23f396743d680326ef895d366a8f3dd32e40a&revision=8&planHash=52f25c60f408f65a76afddfa37d5facc842be9866f2c4f9fea0bb645697e4fe5"
+  },
+  "interruption": {
+    "failure": "旧 OPNsense 跟随器的七秒窗口终止原生过滤器重载；该时段公司 LAN 探测超时，其余两个实测设备仍使用各自出口。",
+    "firstTraffic": [
+      {
+        "client": "lan-pf-1",
+        "destination": "203.0.113.10",
+        "http": null,
+        "source": null,
+        "expectedSource": "192.0.2.2"
+      },
+      {
+        "client": "wg-pf-1",
+        "destination": "203.0.113.90",
+        "http": "200",
+        "source": "198.18.1.30",
+        "expectedSource": "198.18.1.30"
+      },
+      {
+        "client": "lan-pf-3",
+        "destination": "203.0.113.10",
+        "http": "200",
+        "source": "198.51.100.2",
+        "expectedSource": "198.51.100.2"
+      }
+    ],
+    "resubmitted": false
+  },
+  "installation": {
+    "phase": "ROUTED_INSTALLATION_PHASE_PARTIAL",
+    "nodes": [
+      {
+        "node": "relay-a",
+        "revision": "7",
+        "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED"
+      },
+      {
+        "node": "openwrt",
+        "revision": "8",
+        "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED"
+      },
+      {
+        "node": "opnsense",
+        "revision": "7",
+        "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED"
+      }
+    ],
+    "activation": [
+      {
+        "node": "openwrt",
+        "state": "confirmed",
+        "observedAt": "2026-12-03T03:09:44.410678939Z"
+      },
+      {
+        "node": "relay-a",
+        "state": "unknown",
+        "observedAt": ""
+      },
+      {
+        "node": "opnsense",
+        "state": "waiting",
+        "observedAt": ""
+      }
+    ],
+    "activePermits": {
+      "opnsense": [
+        {
+          "stage": "activate-ingress",
+          "revision": 7,
+          "expires": "2026-12-03T02:11:08.476795086Z"
+        },
+        {
+          "stage": "protect-ingress",
+          "revision": 8,
+          "expires": "2026-12-03T03:09:47.380772256Z",
+          "ready": "2026-12-03T03:08:33.343857203Z",
+          "observation": "2026-12-03T03:09:45.114295475Z"
+        }
+      ],
+      "relay-a": [
+        {
+          "stage": "protect-ingress",
+          "revision": 8,
+          "expires": "2026-12-03T02:51:28.2157438Z",
+          "ready": "2026-12-03T02:49:59.728077631Z",
+          "observation": "2026-12-03T03:10:28.412183857Z"
+        },
+        {
+          "stage": "activate-ingress",
+          "revision": 8,
+          "expires": "2026-12-03T03:09:47Z"
+        }
+      ],
+      "openwrt": [
+        {
+          "stage": "protect-ingress",
+          "revision": 8,
+          "expires": "2026-12-03T02:51:28.617107989Z",
+          "ready": "2026-12-03T02:50:12.65887649Z",
+          "observation": "2026-12-03T03:10:30.089521061Z"
+        },
+        {
+          "stage": "activate-ingress",
+          "revision": 8,
+          "expires": "2026-12-03T03:09:47Z",
+          "ready": "2026-12-03T03:09:44.410678939Z"
+        }
+      ]
+    }
+  },
+  "traffic": [
+    {
+      "client": "lan-pf-1",
+      "destination": "203.0.113.10",
+      "http": null,
+      "source": null,
+      "expectedSource": "192.0.2.2"
+    },
+    {
+      "client": "wg-pf-1",
+      "destination": "203.0.113.90",
+      "http": "200",
+      "source": "198.18.1.30",
+      "expectedSource": "198.18.1.30"
+    },
+    {
+      "client": "lan-pf-3",
+      "destination": "203.0.113.10",
+      "http": "200",
+      "source": "198.51.100.2",
+      "expectedSource": "198.51.100.2"
+    }
+  ],
+  "screenshots": [
+    {
+      "name": "1188-native-ingress-preview-real-api.png",
+      "sha256": "7f723bbd0497194a27adcf1627083425d4ea48aae3bb0edf2c02d1be81b79fe8"
+    },
+    {
+      "name": "1188-native-ingress-scheduled-installation-real-api.png",
+      "sha256": "1fcbc19958806dfbdb25f1b486a82044f5df63cfa4cc4b6e0e53167fb45c3547"
+    }
+  ],
+  "limitations": [
+    "覆盖三台 IPv4 客户端，继承既有已安装策略和原生传输。不能作为从空业务策略的组合验收。",
+    "浏览器沿用已部署的前端构建；Linux 中转实测先于保留系统默认优先级的额外判定。"
+  ]
+}
