@@ -2439,5 +2439,61 @@
       "qemuAfter": 22,
       "standingConsoleHTTP": "200"
     }
+  },
+  "crossSiteDNSFollowup": {
+    "candidateCommit": "c52dffc313fc4c6f75b3ebcc5141fbabb92ab79e",
+    "latestCrossBuildSha256": {
+      "switchyard-freebsd-amd64": "0b190ab802ed8fa2b8a12bb9413a21b7ae408abbfe254b9f1771129bd1533b0f",
+      "switchyard-linux-amd64": "924bd7d66b04a910b893e48079777249938a8099367ecdb0607154bf9b61c371"
+    },
+    "result": "failed",
+    "initialBusinessDataKeyCount": 0,
+    "installedNodeSha256": {
+      "opnsense": "0b190ab802ed8fa2b8a12bb9413a21b7ae408abbfe254b9f1771129bd1533b0f",
+      "openwrt": "924bd7d66b04a910b893e48079777249938a8099367ecdb0607154bf9b61c371"
+    },
+    "makeCheckExit": 0,
+    "makeCheckLog": "/var/tmp/swy1188-dns-check.a6mogV/make-check.log",
+    "repairRounds": [
+      {
+        "condition": "PF fixture wrote the resolver declaration before the private enrollment directory existed",
+        "result": "Created owner-only directory and native dnsmasq syntax check passed. OpenWrt IPv6 neighbor passed."
+      },
+      {
+        "condition": "WireGuard IPv6 AllowedIPs were missing from the actual PF interfaces after native reload",
+        "result": "Re-applied the configured fixture AllowedIPs; company client ping to PF over IPv6 passed."
+      }
+    ],
+    "packets": {
+      "openwrtLANIPv6": "ping passed",
+      "opnsenseWireGuardIPv6": "ping passed after AllowedIPs repair",
+      "dnsBeforePublish": "NXDOMAIN from UDP 53 at 10.66.20.1 for both address families"
+    },
+    "failure": {
+      "stage": "register from current signed observation company-router",
+      "http": 400,
+      "reason": "INVALID_REQUEST",
+      "condition": "The Chromium fixture filled the optional native display name as the required registration alias. WireGuard discovery returned an empty nativeName. PF LAN registration had already returned HTTP 200.",
+      "where": "internal/service/inventory/client_registration_http.go:68; internal/domain/inventory_client.go:22"
+    },
+    "notRun": [
+      "signed PF and OpenWrt preparation with DNS",
+      "signed direct dual-stack release",
+      "dual-stack DNS traffic after publication"
+    ],
+    "logs": {
+      "browser": "/var/tmp/swy1188-dns.lNgeeu/browser-devices.json",
+      "controller": "/var/tmp/swy1188-dns.lNgeeu/controller.log",
+      "initialUnderlay": "/var/tmp/swy1188-dns.lNgeeu/dual-underlay-before-directory-repair.json",
+      "wireguardProbe": "/var/tmp/swy1188-dns.lNgeeu/pf-v6-neighbor-after-repair.json",
+      "nodeDigest": "/var/tmp/swy1188-dns.lNgeeu/latest-cross-build.sha256",
+      "cleanup": "/var/tmp/swy1188-dns.lNgeeu/cleanup.json"
+    },
+    "cleanup": {
+      "projectId": "11255685-cdb2-4cf7-b08d-d2ad3d394c11",
+      "projectRemoved": true,
+      "qemuAfter": 22,
+      "standingConsoleHTTP": "200"
+    }
   }
 }
