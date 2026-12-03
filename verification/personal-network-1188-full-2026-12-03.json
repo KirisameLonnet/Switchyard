@@ -2495,5 +2495,138 @@
       "qemuAfter": 22,
       "standingConsoleHTTP": "200"
     }
+  },
+  "backendRehearsal": {
+    "firstCandidate": {
+      "candidateCommit": "0cf4d7c69e47240e802e17d8ff226baf17273969",
+      "latestCrossBuildSha256": {
+        "switchyard-freebsd-amd64": "d86e3aaa63ef4d23efc6ad8949aa1a1cb918e6884784a810998e3d048ae98dc2",
+        "switchyard-linux-amd64": "3d71bf8e2e2bc5e98285f550f8536cdd15d5de51f7c114f87332d0c98cbb5bce"
+      },
+      "result": "failed",
+      "initialBusinessDataKeyCount": 0,
+      "installedNodeSha256": {
+        "opnsense": "d86e3aaa63ef4d23efc6ad8949aa1a1cb918e6884784a810998e3d048ae98dc2",
+        "openwrt": "3d71bf8e2e2bc5e98285f550f8536cdd15d5de51f7c114f87332d0c98cbb5bce",
+        "relay-a": "3d71bf8e2e2bc5e98285f550f8536cdd15d5de51f7c114f87332d0c98cbb5bce"
+      },
+      "webBuildSha256": "a7030d0e18f650e6a1d3e7bfa4c17ab5558e386cc31f1f256bd7ce10016ace23",
+      "scenarios": {
+        "enrollment": {
+          "result": "passed",
+          "platforms": [
+            "OPNsense",
+            "OpenWrt",
+            "Linux"
+          ],
+          "log": "/var/tmp/swy1188-final-run.3FkSid/browser-progress.json"
+        },
+        "devices": {
+          "result": "passed",
+          "lan": 10,
+          "wireGuard": 5,
+          "log": "/var/tmp/swy1188-final-run.3FkSid/browser-devices.json"
+        },
+        "localPolicy": {
+          "result": "failed",
+          "condition": "原生预检 state=failed。LAN 源投影携带仅在 wg1 上有效的 DNS 声明，不符合原生准备验证。",
+          "file": "internal/compiler/device_policy_preparation.go:235",
+          "failure": {
+            "stage": "local device policy company-router 10.64.20.12 bind",
+            "reason": "locator.waitFor: Timeout 35000ms exceeded.",
+            "visible": "设置上网策略\nlan-pf-2\ncompany-router · 10.64.20.12\n1配置\n2确认变更\n设备未通过变更预检，请检查接口和出口状态。\n策略包\n验收阻断策略\n接入接口\nvtnet2 · 已确认\n取消\n预览变更 →"
+          },
+          "log": "/var/tmp/swy1188-final-run.3FkSid/browser-local-policies.json"
+        },
+        "crossSite": {
+          "result": "failed",
+          "condition": "脚本没有先打开该设备的策略工作台，从而未取得该角色的读权限。target:verify 返回 HTTP 403。",
+          "failure": {
+            "stage": "signed company-router target verification",
+            "reason": "/v1/device-policy/target:verify 403 {\"code\":403,\"reason\":\"PERMISSION_DENIED\",\"message\":\"Access is denied\",\"metadata\":{}}"
+          },
+          "log": "/var/tmp/swy1188-final-run.3FkSid/browser-home-dns.json"
+        },
+        "dns": {
+          "result": "not-run",
+          "condition": "跨站准备前失败。另确认测试查询的 UDP 53 到达原有 Unbound 并返回 NXDOMAIN，而配置的上游实测返回正确 A 记录。第二轮给测试 Dnsmasq 使用单独端口。",
+          "log": "/var/tmp/swy1188-final-run.3FkSid/dual-dns-diagnostic.json"
+        },
+        "nativeImport": {
+          "result": "failed",
+          "condition": "OpenWrt 原生目标验证 rejected/unsupported，早于导入和重启。",
+          "failure": {
+            "stage": "verify signed local target dorm-router",
+            "reason": "{\"registrationId\":\"7d00f77822d30d9476a28beb06ea48631a819113b33614ffb409b06f4f350f15\",\"state\":\"rejected\",\"failureCode\":\"unsupported\",\"expiresAt\":\"2026-12-03T14:34:19.555797232Z\"}"
+          },
+          "log": "/var/tmp/swy1188-final-run.3FkSid/browser-import.json",
+          "routeDiagnostics": "/var/tmp/swy1188-final-run.3FkSid/openwrt-terminal-diagnostics.json"
+        },
+        "multihop": {
+          "result": "failed",
+          "condition": "B 侧 HTTP 实包到达 witness 过滤链，但 Alpine BusyBox 没带 httpd，8080 没有监听。",
+          "log": "/var/tmp/swy1188-final-run.3FkSid/mesh-witness-diagnostic.json"
+        },
+        "rebootRecovery": {
+          "result": "not-run",
+          "condition": "原生预检及导入未完成。"
+        },
+        "accounts": {
+          "result": "partial",
+          "condition": "建账户、精确授权、本人改密、管理员重置及撤权提交成功。撤去所有租户授权后，目录返回 404，脚本误要求 200，停启用后续未执行。",
+          "accessChecks": [
+            {
+              "step": "company-in-scope",
+              "node": "company-router",
+              "http": 200
+            },
+            {
+              "step": "dorm-out-of-scope",
+              "node": "dorm-router",
+              "http": 403,
+              "reason": "PERMISSION_DENIED"
+            },
+            {
+              "step": "own-password-login",
+              "node": "company-router",
+              "http": 200
+            },
+            {
+              "step": "old-session-after-admin-reset",
+              "node": "company-router",
+              "http": 503,
+              "reason": "AUTHENTICATION_UNAVAILABLE"
+            },
+            {
+              "step": "administrator-reset-login",
+              "node": "company-router",
+              "http": 200
+            },
+            {
+              "step": "old-session-after-renewed-login",
+              "node": "company-router",
+              "http": 503,
+              "reason": "AUTHENTICATION_UNAVAILABLE"
+            },
+            {
+              "step": "renewed-session-after-revocation",
+              "http": 404
+            }
+          ],
+          "log": "/var/tmp/swy1188-final-run.3FkSid/browser-account-cycle.json"
+        }
+      },
+      "repair1": {
+        "condition": "Linux GNS3 磁盘无空间。Alpine 根 tmpfs 171 MiB 在下载和同时写入两份节点包时不足。",
+        "repair": "仅将临时 Alpine guest 的根 tmpfs 上限调至 288 MiB，用同一浏览器发出的首次安装脚本续接。",
+        "log": "/var/tmp/swy1188-final-run.3FkSid/linux-enrollment-diagnostic.json"
+      },
+      "cleanup": {
+        "projectId": "e957af1a-68f2-423d-b2e9-50762f7c7c8f",
+        "projectRemoved": true,
+        "qemuAfter": 22,
+        "standingConsoleHTTP": "200"
+      }
+    }
   }
 }

@@ -231,6 +231,12 @@ func selectOPNsenseDevicePreparation(deployment DevicePolicyDeployment, policy d
 			model.Sources = append(model.Sources, domain.OPNsensePolicySource{SubjectID: row.SubjectID, InterfaceKey: key, Device: row.Interface, Source: source})
 		}
 	}
+	// The signed template retains the resolver. A local publication on a
+	// different interface has no DNS rules or resolver transition to install.
+	if resolver := model.DNSResolver; resolver != nil && old.Program.DNS == nil &&
+		!slices.ContainsFunc(model.Sources, func(source domain.OPNsensePolicySource) bool { return source.Device == resolver.IngressDevice }) {
+		model.DNSResolver = nil
+	}
 	program, err := CompileOPNsensePolicyProgram(model.TenantID, policy, model)
 	if err != nil {
 		return nil, err

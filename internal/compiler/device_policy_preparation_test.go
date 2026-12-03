@@ -19,6 +19,10 @@ func TestDevicePolicyPreparationProjectsAuthorizedOPNsenseSourcesAndKeepsPredece
 	}
 	model, policy := opnsensePolicyFixture()
 	model.Scope = *deployment.Manifest().Destinations
+	model.DNSResolver = &domain.OPNsenseDNSResolver{
+		Scope:         domain.DNSResolverScope{Node: devicePolicyTestNode, IngressPointID: "node", ResolverID: "company-dns", Generation: 1},
+		IngressDevice: "vtnet2", IdleTimeoutSeconds: 60,
+	}
 	template := checkedPFDeviceInputs(t, model, policy)
 	selected, err := BuildDevicePolicyPreparation(deployment, template)
 	if err != nil {
@@ -30,6 +34,9 @@ func TestDevicePolicyPreparationProjectsAuthorizedOPNsenseSourcesAndKeepsPredece
 		pf.Model.Sources[0].InterfaceKey != "opt3" || pf.Model.Sources[0].Device != "wg1" ||
 		len(pf.Model.Egresses) != 1 || pf.Model.Egresses[0].ID != "proxy" {
 		t.Fatal("projected policy did not select the exact registered client and egress")
+	}
+	if pf.Model.DNSResolver != nil || !reflect.DeepEqual(pf.Prior.Program.Model.DNSResolver, model.DNSResolver) {
+		t.Fatal("local policy on another interface should omit the unused resolver and keep it in the signed template")
 	}
 	projected, err := AnalyzeIntentSnapshot("tenant", selected.Intent)
 	if err != nil {
@@ -67,7 +74,8 @@ func TestDevicePolicyPreparationProjectsAuthorizedOPNsenseSourcesAndKeepsPredece
 		t.Fatal(err)
 	}
 	if len(extended.OPNsense.Model.Sources) != 2 || len(extended.OPNsense.Model.Egresses) != 2 ||
-		len(extended.OPNsense.Prior.Program.Model.Sources) != 1 || extended.BaselineDigest == extended.TemplateDigest {
+		len(extended.OPNsense.Prior.Program.Model.Sources) != 1 || extended.BaselineDigest == extended.TemplateDigest ||
+		!reflect.DeepEqual(extended.OPNsense.Model.DNSResolver, model.DNSResolver) {
 		t.Fatal("expanded template overwrote the actual active predecessor")
 	}
 	second.NativeInterfaceKey = "opt7"
