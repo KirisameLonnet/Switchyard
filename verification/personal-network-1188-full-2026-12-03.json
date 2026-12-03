@@ -3132,6 +3132,166 @@
         "qemuAfter": 22,
         "standingConsoleHTTP": "200"
       }
+    },
+    "targetedRerun": {
+      "candidateCommit": "c0b89a00a8da45711c3b2b19101b74541e25f369",
+      "latestCrossBuildSha256": {
+        "switchyard-freebsd-amd64": "119dc540b1cbbd8d8b56ac50483e3caa95718d32fc82746d1b3c3cd018a44eea",
+        "switchyard-linux-amd64": "ab1bd8be50b55177bd22bd5c1e79beb2838f699bad58df47c31f9d6524ec8494"
+      },
+      "environment": "/var/tmp/swy1188-targeted-run.zyfcXl",
+      "recordedAt": "2026-12-03T15:49:53+00:00",
+      "result": "failed",
+      "webBuildSHA256": "535a70a6ac91937cd138fe834a1a9c6699079a3a755e318df4a95c99d9183382",
+      "candidateMakeCheck": {
+        "exitCode": 0,
+        "log": "/var/tmp/swy1188-targeted-repair1/make-check.log"
+      },
+      "initialBusinessDataKeyCount": 0,
+      "installedNodeSHA256": {
+        "opnsense": "119dc540b1cbbd8d8b56ac50483e3caa95718d32fc82746d1b3c3cd018a44eea",
+        "openwrt": "ab1bd8be50b55177bd22bd5c1e79beb2838f699bad58df47c31f9d6524ec8494",
+        "relay-a": "ab1bd8be50b55177bd22bd5c1e79beb2838f699bad58df47c31f9d6524ec8494"
+      },
+      "budget": {
+        "allowed": 2,
+        "used": 2,
+        "attempts": [
+          {
+            "repair": "Handle Unbound 1.24.2 port omission, correct Dnsmasq port and wait for OpenWrt IPv6 readiness",
+            "commit": "c0b89a00a8da45711c3b2b19101b74541e25f369"
+          },
+          {
+            "repair": "Update tunnel preflight's stale workspace prefix and resume in the same environment",
+            "logs": [
+              "/var/tmp/swy1188-targeted-run.zyfcXl/tunnel-preflight-stale-prefix.log",
+              "/var/tmp/swy1188-targeted-run.zyfcXl/tunnel-preflight.json"
+            ]
+          }
+        ]
+      },
+      "etcd": {
+        "start": {
+          "capacityKiB": 1048576,
+          "availableKiB": 798516
+        },
+        "before-mesh": {
+          "capacityKiB": 1048576,
+          "availableKiB": 798260
+        },
+        "after-mesh": {
+          "capacityKiB": 1048576,
+          "availableKiB": 798112
+        },
+        "end": {
+          "capacityKiB": 1048576,
+          "availableKiB": 797796
+        }
+      },
+      "scenarios": {
+        "crossSiteHome": {
+          "result": "failed",
+          "failure": {
+            "stage": "signed dorm-router target verification",
+            "reason": "dorm-router {\"registrationId\":\"9789eea8325543c48879a70a613146111ed01077edd05cc1155b41775b1a9bf9\",\"state\":\"rejected\",\"failureCode\":\"unsupported\",\"expiresAt\":\"2026-12-03T15:48:45.192053538Z\"}"
+          },
+          "diagnosis": "OpenWrt ip-full's interface-filtered IPv6 neighbor JSON omits dev. The enrolled-target reader already pins eth2 but passes the output to a generic parser that drops records without dev. The signed registration returned unsupported before a Work was created. Both policy route tables and the IPv6 forward/reply samples were valid.",
+          "parserReplay": {
+            "nativeRows": 2,
+            "productionParserRows": 0,
+            "sameRowsWithExplicitInterface": 2
+          },
+          "source": [
+            "internal/platform/openwrt/enrollment_reservations_linux.go:26",
+            "internal/inventory/native_clients.go:228",
+            "cmd/switchyard/node_enrolled_policy_auto_linux.go:115"
+          ],
+          "logs": [
+            "/var/tmp/swy1188-targeted-run.zyfcXl/browser-home.json",
+            "/var/tmp/swy1188-targeted-run.zyfcXl/home.log",
+            "/var/tmp/swy1188-targeted-run.zyfcXl/openwrt-target-probes.json",
+            "/var/tmp/swy1188-targeted-run.zyfcXl/ndp-parser-readonly-proof.json",
+            "/var/tmp/swy1188-targeted-run.zyfcXl/tunnel-preflight.json"
+          ]
+        },
+        "multihop": {
+          "result": "failed",
+          "diagnosis": "The A OpenRC log collector captured all four waiting-stage events. The serial shell prefixed MESH_LOGGING with its prompt, and the pre-publish script's exact whole-line check misclassified the collector as inactive. No Work was published. The previous activation UNKNOWN could not be reproduced or cleared in this attempt.",
+          "agentPreflight": {
+            "label": "profile-start",
+            "capturedAt": "2026-12-03T15:46:02.459Z",
+            "loggingConfigured": false,
+            "nodeCommandExit": 0,
+            "events": [
+              {
+                "stage": "prepare-egress",
+                "state": "awaiting-permit"
+              },
+              {
+                "stage": "prepare-return",
+                "state": "awaiting-permit"
+              },
+              {
+                "stage": "protect-ingress",
+                "state": "awaiting-permit"
+              },
+              {
+                "stage": "activate-ingress",
+                "state": "awaiting-permit"
+              }
+            ],
+            "errors": [],
+            "checkpoints": {},
+            "guestTime": "2026-12-03T15:46:01Z",
+            "localPublicKeyAvailable": true
+          },
+          "logs": [
+            "/var/tmp/swy1188-targeted-run.zyfcXl/mesh.log",
+            "/var/tmp/swy1188-targeted-run.zyfcXl/mesh-final/a-stage-timeline.ndjson",
+            "/var/tmp/swy1188-targeted-run.zyfcXl/residential.serial",
+            "/var/tmp/swy1188-targeted-run.zyfcXl/etcd-shm-after-mesh.txt"
+          ]
+        },
+        "nativeImport": {
+          "result": "failed",
+          "failure": {
+            "stage": "login",
+            "reason": "locator.fill: Timeout 18000ms exceeded."
+          },
+          "diagnosis": "Chromium timed out locating the login input before any native import operation. The isolated controller simultaneously logged etcd Txn deadlines without an ENOSPC message. The stored logs do not establish whether a login-page failure or timeout alone caused the missing input.",
+          "logs": [
+            "/var/tmp/swy1188-targeted-run.zyfcXl/import.log",
+            "/var/tmp/swy1188-targeted-run.zyfcXl/browser-import.json",
+            "/var/tmp/swy1188-targeted-run.zyfcXl/controller.log"
+          ]
+        },
+        "gatewayDNS": {
+          "result": "partial",
+          "wirePackets": [
+            "DNS_RESULT 10.66.20.1:53 udp preflight.route.example.net TypeA 203.0.113.90",
+            "DNS_RESULT 10.66.20.1:53 udp preflight.route.example.net TypeAAAA 2001:db8:90::90",
+            "DNS_RESULT 10.66.20.1:53 tcp preflight-tcp.route.example.net TypeA 203.0.113.90",
+            "DNS_RESULT 10.66.20.1:53 tcp preflight-tcp.route.example.net TypeAAAA 2001:db8:90::90"
+          ],
+          "unboundPrecondition": "UDP and TCP 53 each returned both A and AAAA for the test WireGuard client",
+          "managedPFAliasChange": "not run",
+          "rejectionAfterRemovingForwarding": "not run",
+          "reason": "The signed OpenWrt target was rejected before the shared cross-site/DNS rule could publish.",
+          "logs": [
+            "/var/tmp/swy1188-targeted-run.zyfcXl/unbound-port53-fixture.json",
+            "/var/tmp/swy1188-targeted-run.zyfcXl/dual-underlay.json",
+            "/var/tmp/swy1188-targeted-run.zyfcXl/browser-home.json"
+          ]
+        }
+      },
+      "cleanup": {
+        "projectId": "a7d6a8fa-4be7-4055-b7bd-d46bcd363374",
+        "projectRemoved": true,
+        "qemuAfter": 22,
+        "standingConsoleHTTP": "200"
+      },
+      "agyReview": false,
+      "icsm1188": "blocked"
     }
   }
 }
