@@ -175,9 +175,9 @@ func (r RouteStageReceipt) signable() ([]byte, error) {
 		return nil, ErrRouteStageReceipt
 	}
 	if r.FailureCode != "" || r.FailureSummary != "" {
-		summary := OpenWrtActivationFailureSummary(r.FailureCode)
-		if r.Permit.Target.Platform != "openwrt" || r.Permit.Target.Stage != ActivateIngress ||
-			summary == "" || r.FailureSummary != summary || r.ObservationDigest != "" || r.JournalDigest != "" ||
+		if r.Permit.Target.Stage != ActivateIngress ||
+			!ValidActivationFailureSummary(r.Permit.Target.Platform, r.FailureCode, r.FailureSummary) ||
+			r.ObservationDigest != "" || r.JournalDigest != "" ||
 			at.Before(routeStageTime(r.Permit.IssuedAt)) || at.After(routeStageTime(r.Permit.ExpiresAt).Add(RouteStagePermitLifetime)) {
 			return nil, ErrRouteStageReceipt
 		}

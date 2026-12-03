@@ -253,7 +253,7 @@ func preparePolicy(ctx context.Context, program domain.OPNsensePolicyProgram, re
 		return empty, errors.Join(ErrPolicy, err)
 	}
 	latest, err := observeActiveRuleSet(ctx)
-	if err != nil || latest != active {
+	if err != nil || !latest.sameRules(active) {
 		return empty, errors.Join(ErrPolicy, err)
 	}
 	recheck, err := observePolicyPaths(ctx, program)
@@ -425,12 +425,12 @@ func policyActiveRules(ctx context.Context, program domain.OPNsensePolicyProgram
 	}
 	for id := range policyRowIDs(alternatives...) {
 		if !owned[id] && strings.Contains(active.expanded, `label "`+id+`"`) {
-			return "", fmt.Errorf("%w: retired owned PF rule remains active", ErrPolicy)
+			return "", errors.Join(fmt.Errorf("%w: retired owned PF rule remains active", ErrPolicy), active.mismatch())
 		}
 	}
 	actual, err := canonicalPolicyRules(active.root, owned)
 	if err != nil || !reflect.DeepEqual(expected, actual) {
-		return "", fmt.Errorf("%w: active owned rules differ from the program", ErrPolicy)
+		return "", errors.Join(fmt.Errorf("%w: active owned rules differ from the program", ErrPolicy), active.mismatch())
 	}
 	raw, _ := json.Marshal(actual)
 	return hashObservation(string(raw)), nil
@@ -443,8 +443,11 @@ func ObservePolicy(ctx context.Context, p domain.OPNsensePolicyPreparation) (str
 		return "", ErrPolicy
 	}
 	current, err := policyModel(ctx, nil, policyModelRequest{Operation: "read", Program: p.Program})
-	if err != nil || current.GroupDigest != p.CandidateGroupDigest || current.ExternalDigest != p.ExternalModelDigest {
+	if err != nil {
 		return "", errors.Join(ErrPolicy, err)
+	}
+	if current.GroupDigest != p.CandidateGroupDigest || current.ExternalDigest != p.ExternalModelDigest {
+		return "", errors.Join(ErrPolicy, ErrScopedConfig)
 	}
 	paths, err := observePolicyPaths(ctx, p.Program)
 	if err != nil || paths != p.PathDigest {
@@ -721,7 +724,7 @@ func verifyPolicyUnmanaged(ctx context.Context, p domain.OPNsensePolicyPreparati
 	}
 	fingerprint, err := policyUnmanagedFingerprint(ctx, active.root, p.Program, protected, p.OriginalRows)
 	if err != nil || fingerprint != p.NativeUnmanagedDigest {
-		return fmt.Errorf("%w: unowned active PF rules changed", ErrPolicy)
+		return errors.Join(fmt.Errorf("%w: unowned active PF rules changed", ErrPolicy), active.mismatch(), err)
 	}
 	return nil
 }

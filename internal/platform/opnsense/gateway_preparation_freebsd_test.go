@@ -64,7 +64,7 @@ func TestNativeGatewayPreparation(t *testing.T) {
 		t.Fatalf("invalid candidate syntax was accepted: %v", err)
 	}
 	checkActive, err := observeActiveRuleSet(ctx)
-	if err != nil || checkActive != active {
+	if err != nil || !checkActive.sameRules(active) {
 		t.Fatal("active rules changed during gateway preflight")
 	}
 	checkConfig, err := os.ReadFile("/conf/config.xml")

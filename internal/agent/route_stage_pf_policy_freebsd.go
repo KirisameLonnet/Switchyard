@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"log"
 	"reflect"
 	"slices"
 	"time"
@@ -545,9 +546,24 @@ func PendingOPNsenseActivation(scope domain.NodeRecoveryScope, key ed25519.Priva
 }
 
 func activatePreparedPF(ctx context.Context, journal *nodeJournal, management opnsense.ManagementPath, permit domain.RouteStagePermit,
-	key ed25519.PrivateKey, artifact compiler.StagedRouteNodeArtifact, verify func() error,
-) (domain.SignedRouteStageReceipt, error) {
+	key ed25519.PrivateKey, artifact compiler.StagedRouteNodeArtifact, started time.Time, verify func() error,
+) (_ domain.SignedRouteStageReceipt, resultErr error) {
 	var empty domain.SignedRouteStageReceipt
+	var readbackStarted, readbackFinished time.Time
+	defer func() {
+		state := "confirmed"
+		if resultErr != nil {
+			state = "failed"
+		}
+		if readbackFinished.IsZero() {
+			log.Printf("pf_activation_timing operation=%s started_at=%s elapsed_ms=%d readback=not-run result=%s",
+				permit.OperationID, started.UTC().Format(time.RFC3339Nano), time.Since(started).Milliseconds(), state)
+			return
+		}
+		log.Printf("pf_activation_timing operation=%s started_at=%s readback_finished_at=%s elapsed_to_readback_ms=%d readback_ms=%d result=%s",
+			permit.OperationID, started.UTC().Format(time.RFC3339Nano), readbackFinished.UTC().Format(time.RFC3339Nano),
+			readbackFinished.Sub(started).Milliseconds(), readbackFinished.Sub(readbackStarted).Milliseconds(), state)
+	}()
 	record, err := readOPNsensePolicy(journal)
 	if err != nil || record.Stage == nil || !validStagedPFPolicyPermit(permit, domain.ActivateIngress) ||
 		record.Stage.Protection.Assignment != permit.Assignment || !reflect.DeepEqual(record.Preparation, *artifact.OPNsense.Native.Policy) {
@@ -556,7 +572,9 @@ func activatePreparedPF(ctx context.Context, journal *nodeJournal, management op
 	p := record.Preparation
 	devices := opnsenseStagedPolicyDevices(p)
 	readback := func(ctx context.Context) (string, error) {
+		readbackStarted = time.Now()
 		digest, err := opnsense.ObservePolicy(ctx, p)
+		readbackFinished = time.Now()
 		if err != nil {
 			return "", err
 		}

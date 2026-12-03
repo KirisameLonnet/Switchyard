@@ -268,6 +268,17 @@ func query(ctx context.Context, path string, args ...string) (string, error) {
 }
 
 func queryInput(ctx context.Context, input io.Reader, path string, args ...string) (string, error) {
+	return queryCommand(ctx, input, nil, path, args...)
+}
+
+type commandPrefix []byte
+
+func (p *commandPrefix) Write(data []byte) (int, error) {
+	*p = append(*p, data[:min(1024-len(*p), len(data))]...)
+	return len(data), nil
+}
+
+func queryCommand(ctx context.Context, input io.Reader, stderr io.Writer, path string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	command := exec.CommandContext(ctx, path, args...)
@@ -276,12 +287,13 @@ func queryInput(ctx context.Context, input io.Reader, path string, args ...strin
 	command.Env = []string{"LC_ALL=C", "PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin"}
 	var output commandOutput
 	command.Stdout = &output
+	command.Stderr = stderr
 	// Unbound sends its version metadata to stderr.
 	if path == "/usr/local/sbin/unbound" {
 		command.Stderr = &output
 	}
 	if err := command.Run(); err != nil {
-		return "", err
+		return "", errors.Join(err, ctx.Err())
 	}
 	return output.buffer.String(), nil
 }

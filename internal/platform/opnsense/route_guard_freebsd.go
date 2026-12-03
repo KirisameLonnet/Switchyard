@@ -105,7 +105,7 @@ func ObserveRouteGuardTransition(ctx context.Context, rules []domain.OPNsenseRul
 	if err != nil || !reflect.DeepEqual(models, again) {
 		return empty, ErrGatewayMutation
 	}
-	if current, err := observeActiveRuleSet(ctx); err != nil || current != active {
+	if current, err := observeActiveRuleSet(ctx); err != nil || !current.sameRules(active) {
 		return empty, ErrGatewayMutation
 	}
 	raw, err := json.Marshal(models)

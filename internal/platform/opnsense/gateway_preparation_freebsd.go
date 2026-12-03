@@ -73,7 +73,7 @@ func PrepareGatewayBatch(ctx context.Context, rules []domain.OPNsenseRuleEvidenc
 		return empty, ErrGatewayPreparation
 	}
 	checkActive, err := observeActiveRuleSet(ctx)
-	if err != nil || checkActive != active {
+	if err != nil || !checkActive.sameRules(active) {
 		return empty, ErrScopedRule
 	}
 	return GatewayPreparation{ActiveRulesDigest: activeDigest, OriginalDigest: hashObservation(string(original)),

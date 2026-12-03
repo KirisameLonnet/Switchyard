@@ -222,8 +222,8 @@ func routedWorkResponse(status *domain.RoutedWorkStatus) (*v1.RoutedInstallation
 		progress := &v1.RoutedStageProgress{NodeId: stage.NodeID, NamespaceId: stage.NamespaceID,
 			Stage: string(stage.Stage), State: stage.State, ObservedAt: stage.ObservedAt}
 		if stage.FailureCode != "" || stage.FailureSummary != "" || stage.FailureAt != "" {
-			expected := domain.OpenWrtActivationFailureSummary(stage.FailureCode)
-			if stage.Stage != domain.ActivateIngress || stage.State == "confirmed" || expected == "" || stage.FailureSummary != expected {
+			if stage.Stage != domain.ActivateIngress || stage.State == "confirmed" ||
+				!domain.ValidActivationFailureSummary("", stage.FailureCode, stage.FailureSummary) {
 				return nil, false
 			}
 			if at, err := time.Parse(time.RFC3339Nano, stage.FailureAt); err != nil || at.UTC().Format(time.RFC3339Nano) != stage.FailureAt {

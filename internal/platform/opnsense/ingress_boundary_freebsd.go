@@ -94,7 +94,7 @@ func verifyIngressBoundary(ctx context.Context, ingresses []IngressIdentity, rul
 		return ErrIngressBoundary
 	}
 	current, err := observeActiveRuleSet(ctx)
-	if err != nil || current != active {
+	if err != nil || !current.sameRules(active) {
 		return ErrIngressBoundary
 	}
 	return nil

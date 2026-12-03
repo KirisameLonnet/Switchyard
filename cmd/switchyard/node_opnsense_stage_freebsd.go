@@ -66,7 +66,9 @@ func opnsenseRouteStageFollowConfig(scope domain.NodeRecoveryScope, management *
 		opnsenseProtectionStageHandler(management),
 	}}
 	if management != nil {
-		result.handlers = append(result.handlers, opnsenseActivationStageHandler(*management))
+		// The coordinator checks readiness before issuing activation. Pick up
+		// an issued permit before running the next round of observations.
+		result.handlers = append([]nodeStageHandler{opnsenseActivationStageHandler(*management)}, result.handlers...)
 		result.recoverReceipt = func(ctx context.Context, receiver v1.RoutedReceiptServiceClient, key ed25519.PrivateKey) (domain.RouteStagePermit, error) {
 			return prepareOPNsenseReceiptRecovery(ctx, receiver, scope, key)
 		}
@@ -127,7 +129,12 @@ func opnsenseActivationStageHandler(management opnsense.ManagementPath) nodeStag
 		prepare: func(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,
 			authorize func(context.Context) ([]byte, error),
 		) (domain.SignedRouteStageReceipt, error) {
-			return agent.ActivateOPNsenseRouteIngress(ctx, management, permit, key, authorize)
+			proof, err := agent.ActivateOPNsenseRouteIngress(ctx, management, permit, key, authorize)
+			if err == nil || errors.Is(ctx.Err(), context.Canceled) {
+				return proof, err
+			}
+			failure, signErr := agent.SignOPNsenseActivationFailure(permit, key, err)
+			return failure, errors.Join(err, signErr)
 		},
 		observe: func(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,
 			authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
