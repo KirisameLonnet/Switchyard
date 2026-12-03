@@ -212,7 +212,7 @@
     "浏览器沿用已部署的前端构建；Linux 中转实测先于保留系统默认优先级的额外判定。"
   ],
   "followUp": {
-    "verifiedAt": "2026-12-03T03:18:29.307Z",
+    "verifiedAt": "2026-12-03T03:19:50.330Z",
     "result": "partial",
     "openWrtAgentSha256": "501fe9caa050905db986bc43326bceef4c3c14abc43024d72bea89326e246ec6",
     "browser": {
@@ -226,17 +226,17 @@
       "installationHref": "/installations?tenantId=tenant-a&resourceId=policy-package-f3cbbf9bfacf6077b36027a54828bcb6b6a06e8a6eb6b46e5e489b1a5a538d31&workId=work-ad89493b7fc7f5135ec4016c5399af31eb6434431f7f381a4857e32d434c8906&revision=9&planHash=54612e85bb0359c295cadeeb5b773f4e5ae046d022e400a8da39cf8e6883956d"
     },
     "installation": {
-      "phase": "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION",
+      "phase": "ROUTED_INSTALLATION_PHASE_PARTIAL",
       "nodes": [
         {
           "node": "relay-a",
-          "revision": "7",
-          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED"
+          "revision": "9",
+          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH"
         },
         {
           "node": "openwrt",
-          "revision": "8",
-          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED"
+          "revision": "9",
+          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH"
         },
         {
           "node": "opnsense",
@@ -266,29 +266,36 @@
         {
           "node": "openwrt",
           "stage": "activate-ingress",
-          "state": "unknown",
-          "observedAt": ""
+          "state": "confirmed",
+          "observedAt": "2026-12-03T03:19:08.373279016Z"
         },
         {
           "node": "relay-a",
           "stage": "activate-ingress",
-          "state": "waiting",
-          "observedAt": ""
+          "state": "confirmed",
+          "observedAt": "2026-12-03T03:19:12.708479604Z"
         },
         {
           "node": "opnsense",
           "stage": "activate-ingress",
-          "state": "waiting",
+          "state": "unknown",
           "observedAt": ""
         }
-      ]
+      ],
+      "opnsenseLocal": {
+        "phase": "verified",
+        "revision": 9,
+        "observedAt": "2026-12-03T03:19:37.310592326Z",
+        "operationId": "stage-auto-3264f4c1c2b973b97c863547163c3a796b208d0134e1676c80b5fa6887465dde",
+        "deadline": "2026-12-03T03:19:38Z"
+      }
     },
     "traffic": [
       {
         "client": "lan-pf-1",
         "destination": "203.0.113.10",
-        "http": null,
-        "source": null,
+        "http": "200",
+        "source": "192.0.2.2",
         "expectedSource": "192.0.2.2"
       },
       {
@@ -313,7 +320,7 @@
       },
       {
         "name": "1188-native-ingress-successor-installation-real-api.png",
-        "sha256": "b786b1209610dcafe4ea4155f13d330ec2a37cb05e2c117849e4fe13f085f29e"
+        "sha256": "7d934f5f0dd56adf077d8118d852ebe86d490f015b46cd54765cf5f370b1b822"
       }
     ]
   }
