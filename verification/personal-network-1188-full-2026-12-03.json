@@ -203,7 +203,6 @@
   "remaining": [
     "排除本轮设备策略入口 HTTP 503，保留一条已签名的本地绑定，验证其与跨站策略同时生效",
     "验证公司 LAN 和 WireGuard 经宿舍家宽上网，保留另一台设备的本地策略",
-    "验证两组多跳出口和断链恢复",
     "补齐经授权的 PF 解析器声明与 IPv6 终端租约，并验证同轮双栈 DNS 实包",
     "完成原生规则复制导入、流量和恢复，并补齐同轮治理",
     "在最终同轮验收中用同一跨站策略连续发布两个版本，再解绑其中一台设备。逐次核对签名确认、出口与 HTTP 实测",
@@ -2138,5 +2137,245 @@
       "standingConsoleHTTP": "200",
       "resumedControllersRemoved": true
     }
+  },
+  "multihopFollowup": {
+    "candidateCommit": "92f3ff7fb91046ac44c612de242d21aca36da0d7",
+    "recordedAt": "2026-12-03T13:52:12.881812+00:00",
+    "scope": "Isolated Linux kernel namespaces with existing real WireGuard and C TUN. Browser-operated current candidate, separate from final three-platform GNS3 acceptance.",
+    "emptyControlPlane": {
+      "businessPolicies": 0,
+      "inputGenerationsBeforeBrowser": 0,
+      "preparationGenerations": [
+        1,
+        2
+      ]
+    },
+    "installedLinuxSha256": "ab9375458555552e843ac92ca77c71188001c994de3f838bf49b12bb3d583548",
+    "workId": "work-ee3420512889d21d6f5355b2e98a9d014ac11462e8cf59510a49c8cf4249445a",
+    "paths": {
+      "X": {
+        "state": "observed",
+        "reason": "",
+        "verifiedUntil": "2026-12-03T13:51:39.05536548Z",
+        "forward": [
+          {
+            "fromNodeId": "a",
+            "fromNamespaceId": "mesh",
+            "toNodeId": "b",
+            "toNamespaceId": "mesh",
+            "linkId": "wireguard-59e978d1c28a70424111a23aca0a799c64421648c597b2187703de0ca5fb1900"
+          }
+        ],
+        "reply": [
+          {
+            "fromNodeId": "b",
+            "fromNamespaceId": "mesh",
+            "toNodeId": "a",
+            "toNamespaceId": "mesh",
+            "linkId": "wireguard-59e978d1c28a70424111a23aca0a799c64421648c597b2187703de0ca5fb1900"
+          }
+        ]
+      },
+      "Y": {
+        "state": "observed",
+        "reason": "",
+        "verifiedUntil": "2026-12-03T13:51:39.05536548Z",
+        "forward": [
+          {
+            "fromNodeId": "a",
+            "fromNamespaceId": "mesh",
+            "toNodeId": "b",
+            "toNamespaceId": "mesh",
+            "linkId": "wireguard-59e978d1c28a70424111a23aca0a799c64421648c597b2187703de0ca5fb1900"
+          },
+          {
+            "fromNodeId": "b",
+            "fromNamespaceId": "mesh",
+            "toNodeId": "node-58630df44445e07c8a2d5f831578d412595f8f7c227376ec40b655c1a5e8c0c2",
+            "toNamespaceId": "root",
+            "linkId": "wireguard-dedb5c16808dbb11759518bdf9a6e33292a954345cd8a627ad9f92e230148b90"
+          }
+        ],
+        "reply": [
+          {
+            "fromNodeId": "node-58630df44445e07c8a2d5f831578d412595f8f7c227376ec40b655c1a5e8c0c2",
+            "fromNamespaceId": "root",
+            "toNodeId": "b",
+            "toNamespaceId": "mesh",
+            "linkId": "wireguard-dedb5c16808dbb11759518bdf9a6e33292a954345cd8a627ad9f92e230148b90"
+          },
+          {
+            "fromNodeId": "b",
+            "fromNamespaceId": "mesh",
+            "toNodeId": "a",
+            "toNamespaceId": "mesh",
+            "linkId": "wireguard-59e978d1c28a70424111a23aca0a799c64421648c597b2187703de0ca5fb1900"
+          }
+        ]
+      }
+    },
+    "routedInstallation": {
+      "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+      "desiredRevision": "1",
+      "nodes": [
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "confirmedRevision": "1",
+          "observedDigest": "4a156c243057fafc71a5c1bb32186a293a7b4f958354f05ae4a42232367def6d",
+          "conflictReason": "",
+          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+          "nativeObservedAt": "2026-12-03T13:50:45.54042199Z"
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "confirmedRevision": "1",
+          "observedDigest": "9f053f20d45afa762e77d31565fefda22e31193fe472c2ebd1e170769ba92364",
+          "conflictReason": "",
+          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+          "nativeObservedAt": "2026-12-03T13:50:45.602161366Z"
+        },
+        {
+          "nodeId": "node-58630df44445e07c8a2d5f831578d412595f8f7c227376ec40b655c1a5e8c0c2",
+          "namespaceId": "root",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "confirmedRevision": "1",
+          "observedDigest": "35816bb2e0a9a6545ce50924c188f4679f2393073caee7d25f70447fd68cfede",
+          "conflictReason": "",
+          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+          "nativeObservedAt": "2026-12-03T13:50:41.433115819Z"
+        }
+      ],
+      "stages": [
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "stage": "prepare-egress",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:14.381554253Z"
+        },
+        {
+          "nodeId": "node-58630df44445e07c8a2d5f831578d412595f8f7c227376ec40b655c1a5e8c0c2",
+          "namespaceId": "root",
+          "stage": "protect-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:11.011246013Z"
+        },
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "stage": "protect-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:15.065650396Z"
+        },
+        {
+          "nodeId": "node-58630df44445e07c8a2d5f831578d412595f8f7c227376ec40b655c1a5e8c0c2",
+          "namespaceId": "root",
+          "stage": "prepare-egress",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:10.331108185Z"
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "stage": "prepare-egress",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:14.469851096Z"
+        },
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:14.648105659Z"
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "stage": "protect-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:14.936162316Z"
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:19.290083349Z"
+        },
+        {
+          "nodeId": "node-58630df44445e07c8a2d5f831578d412595f8f7c227376ec40b655c1a5e8c0c2",
+          "namespaceId": "root",
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:22.849033058Z"
+        },
+        {
+          "nodeId": "node-58630df44445e07c8a2d5f831578d412595f8f7c227376ec40b655c1a5e8c0c2",
+          "namespaceId": "root",
+          "stage": "activate-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:33.002014471Z"
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "stage": "activate-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:37.470666357Z"
+        },
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "stage": "activate-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:42.209522069Z"
+        }
+      ]
+    },
+    "ports": {
+      "B": "wan",
+      "C": "tun0"
+    },
+    "packetChecks": [
+      "x -> 203.0.113.80: B",
+      "y -> 203.0.113.90: C",
+      "x -> 203.0.113.90: blocked",
+      "y -> 203.0.113.80: blocked",
+      "B-C transport down",
+      "y -> 203.0.113.90: blocked",
+      "y -> 203.0.113.80: blocked",
+      "x -> 203.0.113.80: B",
+      "B-C restored: y -> 203.0.113.90: C",
+      "x -> 203.0.113.80: B"
+    ],
+    "linkFault": "B-C WireGuard transport link bc down and up. The WireGuard interface and Switchyard policy routes were left configured during recovery.",
+    "runExitCode": 0,
+    "passed": true,
+    "artifactDirectory": "/var/tmp/swy1188-multihop.l7Ku5Y/evidence",
+    "savedProofSha256": {
+      "a-routes.json": "eea12ed819746cfda64fe72b2b776d4d5f5169dbb4174bc34eb6b1488d48622e",
+      "b-routes.json": "6ed3cfd5d458ff970c2b42b26f1d37f17dbf4c02533a35ce5452d13ddb26bf26",
+      "c-routes.json": "d12eda931c796aaecd1da72eafb49cfee7d44c4c13836caeab7fe9bce39a9695",
+      "work.json": "e86e93c3436e0dc3e0d934a2c4c4ff7704512495bf6d0daf122cf43cccc102ef",
+      "work-progress.json": "5ab62f6ddc37b05452df8f7f994b9deabbc5567e315f9137863411696fdc2a05",
+      "packets.log": "2b57e6fe129e68f2e8669c60bf3c50b83f13f9ee2cbb9caecd2c1e1763fa2599",
+      "traffic-diagnostic.json": "58c58ef3eec70cba2f0f0e7e0adf240ac449970a70eef84076ebfd554ae10f4a"
+    },
+    "environmentCorrections": [
+      {
+        "condition": "The isolated underlay had no wg executable",
+        "action": "Use the WireGuard tool already used by the isolated Linux fixture",
+        "log": "/var/tmp/swy1188-multihop.BHWeeY/evidence/underlay-trace.log"
+      },
+      {
+        "condition": "Traffic did not recover within the probe window after administratively cycling the WireGuard interface",
+        "action": "Disconnect and restore the existing B-C transport link beneath the WireGuard tunnel",
+        "log": "/var/tmp/swy1188-multihop.7y57nX/evidence/packets.log"
+      }
+    ]
   }
 }
