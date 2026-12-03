@@ -68,7 +68,7 @@ export type Installation = {
 };
 export type VerifiedWork = WorkSummary & { configurationRevision?: string; installation?: Installation; bindingInstallation?: BindingInstallation };
 export type Candidate = { encoded: string; digest: string };
-type CompilationFailure = { code: string; field?: string; nodeId?: string; missingSuffixes?: string };
+type CompilationFailure = { code: string; field?: string; nodeId?: string; missingSuffixes?: string; nativeSummary?: string };
 const resolverForwardingMissing = 'resolver-forwarding-missing';
 const maxIntentBytes = 512 * 1024;
 const workID = /^work-[a-f0-9]{64}$/;
@@ -111,11 +111,13 @@ export class ControlError extends Error {
 
 function compilationFailure(value: unknown): CompilationFailure | undefined {
   if (!record(value) || value.reason !== 'PLAN_REJECTED' || !record(value.metadata)) return undefined;
-  const { compileCode, compileField, compileNodeId, missingSuffixes } = value.metadata;
+  const { compileCode, compileField, compileNodeId, missingSuffixes, nativeCode, nativeSummary } = value.metadata;
   if (typeof compileCode !== 'string' || !compileMessages.has(compileCode)) return undefined;
   const location = (entry: unknown) =>
     typeof entry === 'string' && /^[a-zA-Z0-9_.-]{1,160}$/.test(entry) ? entry : undefined;
   return { code: compileCode, field: location(compileField), nodeId: location(compileNodeId),
+    nativeSummary: compileCode === 'native-preparation-required' && /^openwrt-terminal-[a-z-]+$/.test(location(nativeCode) ?? '') &&
+      typeof nativeSummary === 'string' && nativeSummary.length <= 160 ? nativeSummary : undefined,
     missingSuffixes: compileCode === resolverForwardingMissing ? forwardingSuffixes(missingSuffixes) : undefined };
 }
 
@@ -144,6 +146,7 @@ export function controlMessage(error: unknown): string {
         const diagnostic = error.compilation;
         const message = diagnostic && compileMessages.get(diagnostic.code);
         if (!diagnostic || !message) return '候选策略无法使用当前编译依据生成计划。';
+        if (diagnostic.nativeSummary) return diagnostic.nativeSummary;
         if (diagnostic.code === resolverForwardingMissing && diagnostic.missingSuffixes) return `${message}未核实的域名后缀包括 ${diagnostic.missingSuffixes}。`;
         if (diagnostic.code === 'stale-input' && diagnostic.field === 'serviceGroup') return '无法核对所选服务组，请重新选择版本。';
         if (diagnostic.code === 'stale-input' && diagnostic.field === 'libraryGroup') return '无法核对所选对象分组，请重新选择版本。';

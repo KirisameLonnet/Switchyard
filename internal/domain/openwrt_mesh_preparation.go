@@ -8,6 +8,42 @@ import (
 const PolicyPreparationOpenWrtForwarding = "openwrt-forwarding-zone-unavailable"
 const PolicyPreparationOpenWrtSourceOccupied = "ownership-conflict"
 
+const (
+	OpenWrtTerminalCheckpoint = "openwrt-terminal-checkpoint"
+	OpenWrtTerminalInterface  = "openwrt-terminal-interface"
+	OpenWrtTerminalPeer       = "openwrt-terminal-peer"
+	OpenWrtTerminalReturn     = "openwrt-terminal-return-route"
+	OpenWrtTerminalProjection = "openwrt-terminal-projection"
+	OpenWrtTerminalLease      = "openwrt-terminal-egress-lease"
+	OpenWrtTerminalFirewall   = "openwrt-terminal-firewall"
+	OpenWrtTerminalManagement = "openwrt-terminal-management"
+)
+
+// OpenWrtTerminalFailureSummary intentionally excludes command output,
+// interface names and other native data from the signed user diagnostic.
+func OpenWrtTerminalFailureSummary(code string) string {
+	switch code {
+	case OpenWrtTerminalCheckpoint:
+		return "出口节点的已安装规则与上次签名确认不一致，请核对当前配置。"
+	case OpenWrtTerminalInterface:
+		return "出口节点无法核实已选隧道和出口接口均在线，请检查接口状态。"
+	case OpenWrtTerminalPeer:
+		return "出口节点无法核实负责回程的 WireGuard 对端，请检查连接和允许地址。"
+	case OpenWrtTerminalReturn:
+		return "出口节点查不到经指定隧道的回程路由，请检查路由表。"
+	case OpenWrtTerminalProjection:
+		return "出口节点无法将这条路径与已登记的规则合成，请核对当前策略。"
+	case OpenWrtTerminalLease:
+		return "出口节点的实际出口与已确认的接口或路由表不一致，请重新核对出口。"
+	case OpenWrtTerminalFirewall:
+		return "出口节点的防火墙未通过预检，请检查现有规则及 Switchyard 管理的规则。"
+	case OpenWrtTerminalManagement:
+		return "无法确认出口节点的管理连接在变更后仍可用，请检查管理路径。"
+	default:
+		return ""
+	}
+}
+
 // OpenWrtMeshPreparation is the exact terminal that an already observed
 // upstream path requires. The OpenWrt node rechecks it using netifd and fw4.
 type OpenWrtMeshPreparation struct {

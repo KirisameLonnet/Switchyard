@@ -92,12 +92,13 @@ func (job PolicyPreparationJob) DevicePolicyDeployment() (DevicePolicyDeployment
 }
 
 type PolicyPreparationResult struct {
-	JobID        string            `json:"jobId"`
-	Scope        NodeRecoveryScope `json:"scope"`
-	ResourceID   string            `json:"resourceId"`
-	JobSHA256    string            `json:"jobSha256"`
-	Capabilities []byte            `json:"capabilities,omitempty"`
-	FailureCode  string            `json:"failureCode,omitempty"`
+	JobID          string            `json:"jobId"`
+	Scope          NodeRecoveryScope `json:"scope"`
+	ResourceID     string            `json:"resourceId"`
+	JobSHA256      string            `json:"jobSha256"`
+	Capabilities   []byte            `json:"capabilities,omitempty"`
+	FailureCode    string            `json:"failureCode,omitempty"`
+	FailureSummary string            `json:"failureSummary,omitempty"`
 }
 
 type SignedPolicyPreparationResult struct {
@@ -158,6 +159,12 @@ func (r PolicyPreparationResult) matches(job PolicyPreparationJob) bool {
 	if r.JobSHA256 != hex.EncodeToString(sum[:]) {
 		return false
 	}
+	if summary := OpenWrtTerminalFailureSummary(r.FailureCode); summary != "" {
+		return job.OpenWrtMesh != nil && len(r.Capabilities) == 0 && r.FailureSummary == summary
+	}
+	if r.FailureSummary != "" {
+		return false
+	}
 	switch r.FailureCode {
 	case "":
 		return len(r.Capabilities) > 0 && len(r.Capabilities) <= PolicyPreparationCapabilityLimit
@@ -208,7 +215,8 @@ func SignPolicyPreparationResult(job PolicyPreparationJob, capabilities []byte, 
 	raw, _ := json.Marshal(job)
 	sum := sha256.Sum256(raw)
 	result := PolicyPreparationResult{JobID: job.JobID, Scope: job.Scope, ResourceID: job.ResourceID,
-		JobSHA256: hex.EncodeToString(sum[:]), Capabilities: capabilities, FailureCode: failureCode}
+		JobSHA256: hex.EncodeToString(sum[:]), Capabilities: capabilities, FailureCode: failureCode,
+		FailureSummary: OpenWrtTerminalFailureSummary(failureCode)}
 	if !result.matches(job) {
 		return proof, ErrPolicyPreparation
 	}

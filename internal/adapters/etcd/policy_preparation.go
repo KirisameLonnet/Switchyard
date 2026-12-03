@@ -29,6 +29,7 @@ type preparedPolicyJob struct {
 
 type PolicyPreparationView struct {
 	JobID, State, NodeID, ExpiresAt, FailureCode string
+	FailureSummary                               string
 }
 
 func policyPreparationPrefix(keys commitKeys) string { return keys.current + "-policy-preparation/" }
@@ -297,6 +298,7 @@ func (s *Store) GetPolicyPreparation(ctx context.Context, r controller.AtomicCom
 		view.State = "ready"
 		if proof.Result.FailureCode != "" {
 			view.State, view.FailureCode = "failed", proof.Result.FailureCode
+			view.FailureSummary = proof.Result.FailureSummary
 		}
 	}
 	return view, nil
