@@ -1,0 +1,234 @@
+{
+  "task": "icsm-1188",
+  "basis": "4925ebb",
+  "topology": "One standing company/dorm GNS3 topology, 22 existing QEMU guests, a temporary independent Ory/PostgreSQL/etcd control plane.",
+  "frontend": {
+    "entry": "umi.71114140.js",
+    "sha256": "71029334834ab1e79d4d9a352e6c0095f03a6d0e4042754d6a08aae8d162633a"
+  },
+  "initial": {
+    "tenantDataKeys": 0,
+    "registeredNodes": 0
+  },
+  "enrollment": {
+    "startedAt": "2026-12-03T06:39:11.991Z",
+    "finishedAt": "2026-12-03T06:41:40.856Z",
+    "nodes": [
+      {
+        "node": "relay-a",
+        "platform": "Linux",
+        "ready": true,
+        "interfaces": 10
+      },
+      {
+        "node": "opnsense",
+        "platform": "OPNsense",
+        "ready": true,
+        "interfaces": 9
+      },
+      {
+        "node": "openwrt",
+        "platform": "OpenWrt",
+        "ready": true,
+        "interfaces": 12
+      }
+    ],
+    "retry": "The first batch began multiple pending enrollments together, and OpenWrt received HTTP 403. Creating and installing the remaining enrollments one at a time in the same controller succeeded. The FreeBSD scratch mount used FreeBSD-compatible options."
+  },
+  "clients": [
+    {
+      "node": "opnsense",
+      "counts": {
+        "lan": 5,
+        "wireguard": 2
+      },
+      "before": 7,
+      "registered": 7,
+      "interfaces": [
+        "vtnet2",
+        "wg1"
+      ]
+    },
+    {
+      "node": "openwrt",
+      "counts": {
+        "lan": 5,
+        "wireguard": 3
+      },
+      "before": 8,
+      "registered": 8,
+      "interfaces": [
+        "lan",
+        "wg_clients"
+      ]
+    }
+  ],
+  "nativeInspection": [
+    {
+      "node": "opnsense",
+      "format": "opnsense-filter.v1",
+      "rowCount": 6,
+      "copyable": 1
+    },
+    {
+      "node": "openwrt",
+      "format": "bird-static.v1",
+      "rowCount": 4,
+      "copyable": 4
+    },
+    {
+      "node": "openwrt",
+      "format": "uci-network.v1",
+      "rowCount": 9,
+      "copyable": 1
+    }
+  ],
+  "accountGovernance": {
+    "finishedAt": "2026-12-03T06:47:28.849Z",
+    "operations": {
+      "created": true,
+      "granted": true,
+      "ownPasswordChanged": true,
+      "administratorReset": true,
+      "revoked": true,
+      "disabledAndSessionRejected": true,
+      "enabledAndLoggedIn": true,
+      "completedWithTemporaryAccountDisabled": true
+    },
+    "accessChecks": [
+      {
+        "step": "granted",
+        "node": "opnsense",
+        "http": 200
+      },
+      {
+        "step": "outsideGrant",
+        "node": "openwrt",
+        "http": 403
+      },
+      {
+        "step": "afterOwnPasswordChange",
+        "node": "opnsense",
+        "http": 200
+      },
+      {
+        "step": "previousSessionAfterReset",
+        "node": "opnsense",
+        "http": 503
+      },
+      {
+        "step": "afterRenewedAdministratorReset",
+        "node": "opnsense",
+        "http": 200
+      },
+      {
+        "step": "afterAdministratorReset",
+        "node": "opnsense",
+        "http": 200
+      },
+      {
+        "step": "previousSessionAfterSuccessfulResetLogin",
+        "node": "opnsense",
+        "http": 503
+      },
+      {
+        "step": "afterRevocation",
+        "node": "opnsense",
+        "http": 403
+      }
+    ],
+    "disabledSessionHTTP": 401
+  },
+  "nativePreparation": {
+    "openwrtWANPathObserved": false,
+    "readOnlyChecks": [
+      {
+        "node": "opnsense",
+        "scope": "read-only native preparation",
+        "openHTTP": 200,
+        "preparationAvailable": false,
+        "targetVerificationAvailable": true,
+        "verificationHTTP": 200,
+        "result": "rejected",
+        "failureCode": "unsupported"
+      },
+      {
+        "node": "openwrt",
+        "scope": "read-only native preparation",
+        "openHTTP": 200,
+        "preparationAvailable": false,
+        "targetVerificationAvailable": true,
+        "verificationHTTP": 200,
+        "result": "rejected",
+        "failureCode": "occupied"
+      }
+    ],
+    "diagnostics": [
+      {
+        "node": "opnsense",
+        "errors": [
+          "2026/12/03 06:49:40 INFO automatic OPNsense policy preparation unavailable reason=\"read native policy reservations: OPNsense native inventory configuration or running state is unavailable\""
+        ]
+      }
+    ]
+  },
+  "screenshots": [
+    {
+      "name": "relay-a-onboard.png",
+      "sha256": "5e07863248629bd3d884fb063255eec3916ccc5eead63bf2bc73fd928f2cb428"
+    },
+    {
+      "name": "opnsense-onboard.png",
+      "sha256": "b5960eb1a598a7fdee019bead28fbdecb16d8d0905bf09ae3b137123f6947241"
+    },
+    {
+      "name": "openwrt-onboard.png",
+      "sha256": "f33e72049fb7d30e77f719a71a2be6eb94e013dbc2c5a814d545bc9926bb7f21"
+    },
+    {
+      "name": "opnsense-discovered.png",
+      "sha256": "102262700a22ea287b72b16a41d59e1073c8b47f4a644d8c38ea418bfda33a77"
+    },
+    {
+      "name": "opnsense-register-1.png",
+      "sha256": "7ee4d4bc69895355343714f191dff4baf05e0a41209ade8275334ccef7e485dd"
+    },
+    {
+      "name": "opnsense-registered.png",
+      "sha256": "feea2d790e22206258e09da6f05461343b6b59186a6f3d57c50639368e074eb0"
+    },
+    {
+      "name": "openwrt-discovered.png",
+      "sha256": "b30a637d58a94f0f01c6b4ce61558af0deb179b50f289958400d244349bb57c0"
+    },
+    {
+      "name": "openwrt-register-1.png",
+      "sha256": "4f960760463463ceb202fa59d76bc2d2d53245ffa45f8ab0c44605450afc59f7"
+    },
+    {
+      "name": "openwrt-registered.png",
+      "sha256": "3f16fc5f5cbff57d0fb5848797e5d0eccb5ea6d6623da310b91dd3d5e2977c2f"
+    },
+    {
+      "name": "opnsense-filter.v1.png",
+      "sha256": "5f9ce02bbe5077b0c85698fe42f6d8d890012c8530fe27eda4e81c63d3affb68"
+    },
+    {
+      "name": "bird-static.v1.png",
+      "sha256": "5961575ebc7bda7b09d32211099a67ba92343f8f3e25efc1b8110536ca5aff95"
+    },
+    {
+      "name": "uci-network.v1.png",
+      "sha256": "e42e47fc83758773cec2a84875150b955ae29d9d7976788e250b0c99ea19d95b"
+    },
+    {
+      "name": "governance-complete.png",
+      "sha256": "a17b0f79d9d3a94bcecb46ba08a46e428279c1f6db8a85f136d3977369df636b"
+    }
+  ],
+  "limitations": [
+    "Only the temporary control plane started empty. The already-running routers kept their standing policies, native journals, and recovery watchers. The test installers used private temporary state directories and ran temporary inventory agents.",
+    "Native import coverage stops at loading the original rules. No transformed rule, first cross-site policy, or DNS policy was installed from this controller.",
+    "An authenticated session created before an administrator password reset returned 503 instead of a precise authentication rejection, even after a successful new-password login. It did not receive the protected response. A disabled account returned 401 and a revoked resource grant returned 403."
+  ]
+}
