@@ -8,11 +8,52 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"strings"
 	"time"
 )
 
 const PolicyPreparationPayloadLimit = 512 << 10
 const PolicyPreparationCapabilityLimit = 192 << 10
+const PolicyPreparationResolverForwarding = "resolver-forwarding-missing"
+const resolverForwardingDiagnosticLimit = 2048
+
+// ResolverForwardingFailure carries the requested suffixes that native Unbound
+// did not prove. The signed failure code carries a bounded display sample.
+type ResolverForwardingFailure []string
+
+func (f ResolverForwardingFailure) Error() string {
+	return PolicyPreparationResolverForwarding + ": " + strings.Join(f, ", ")
+}
+
+func (f ResolverForwardingFailure) Code() string {
+	var code strings.Builder
+	code.WriteString(PolicyPreparationResolverForwarding)
+	separator := ":"
+	for _, suffix := range f {
+		if code.Len()+len(separator)+len(suffix) > resolverForwardingDiagnosticLimit {
+			break
+		}
+		code.WriteString(separator)
+		code.WriteString(suffix)
+		separator = ","
+	}
+	return code.String()
+}
+
+func ResolverForwardingMissingSuffixes(code string) (string, bool) {
+	suffixes, ok := strings.CutPrefix(code, PolicyPreparationResolverForwarding+":")
+	if !ok || len(code) > resolverForwardingDiagnosticLimit {
+		return "", false
+	}
+	for suffix := range strings.SplitSeq(suffixes, ",") {
+		if len(suffix) == 0 || len(suffix) > 253 || strings.ContainsFunc(suffix, func(r rune) bool {
+			return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '.' || r == '-')
+		}) {
+			return "", false
+		}
+	}
+	return suffixes, true
+}
 
 type PolicyPreparationJob struct {
 	JobID                      string                        `json:"jobId"`
@@ -127,8 +168,33 @@ func (r PolicyPreparationResult) matches(job PolicyPreparationJob) bool {
 	case PolicyPreparationOpenWrtSourceOccupied:
 		return job.OpenWrtMesh != nil && job.OpenWrtMesh.LocalSources != 0 && !job.OpenWrtMesh.RetireTerminal && len(r.Capabilities) == 0
 	default:
-		return false
+		suffixes, valid := ResolverForwardingMissingSuffixes(r.FailureCode)
+		return valid && len(r.Capabilities) == 0 && matchesResolverForwardingFailure(job, suffixes)
 	}
+}
+
+func matchesResolverForwardingFailure(job PolicyPreparationJob, suffixes string) bool {
+	groups := append([]DNSDomainGroup(nil), job.OPNsenseDNSGroups...)
+	if mesh := job.OPNsenseMesh; mesh != nil {
+		if mesh.DNS != nil {
+			groups = append(groups, mesh.DNS.Group)
+		}
+		if prior := mesh.Prior.Program.DNS; prior != nil {
+			groups = append(groups, prior.Groups...)
+		}
+	}
+	for suffix := range strings.SplitSeq(suffixes, ",") {
+		matches := false
+		for _, group := range groups {
+			for _, pattern := range group.Include {
+				matches = matches || pattern.Kind == DNSSuffix && pattern.Name == suffix
+			}
+		}
+		if !matches {
+			return false
+		}
+	}
+	return true
 }
 
 func SignPolicyPreparationResult(job PolicyPreparationJob, capabilities []byte, failureCode string, key ed25519.PrivateKey) (SignedPolicyPreparationResult, error) {

@@ -15267,3 +15267,123 @@ tasks:
     description: 独立后续设计，不纳入 icsm-1188 的依赖或验收。复现：公司接入的 10.64.20.13/32 先发布跨站策略，OPNsense 与 OpenWrt 已签名，家宽 HTTP 200。随后同 OPNsense 的 10.64.20.12/32 复核返回 registered，但 /v1/device-policy:open 仍返回 preparationAvailable=false，未创建独立 Work。登记层已按源区分，重叠返回 409 且只显示请求人的源。原生独立 PF 与 mesh 使用不同的许可、前序和回执，需在同一个经签名的节点部署续代中合成，保留独立策略和跨站策略的公开修订、现有链路及已授权源的行为。定位：internal/adapters/etcd/node_opnsense_permit.go:222、internal/adapters/etcd/routed_stage_assignment.go:155、internal/domain/routed_stage_predecessor.go:22。证据：verification/personal-network-1188-full-2026-12-03.json 的 crossSiteThenLocalSourceOwnershipFix。
     source:
       - icsm-1202
+  - id: icsm-1227
+    title: Survey mature/COTS alternatives before building 定位空白环境 OPNsense 设备策略入口 503
+    status: ready
+    source:
+      - icsm-1217
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 定位空白环境 OPNsense 设备策略入口 503
+    subject: icsm-1217
+    scope:
+      - icsm-1217
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1220
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1217
+    originKey: reuse:task:icsm-1217:survey~2
+  - id: icsm-1228
+    title: Survey mature/COTS alternatives before building 让已接入 OPNsense 发布经授权的 DNS 解析器能力
+    status: ready
+    source:
+      - icsm-1218
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 让已接入 OPNsense 发布经授权的 DNS 解析器能力
+    subject: icsm-1218
+    scope:
+      - icsm-1218
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1222
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1218
+    originKey: reuse:task:icsm-1218:survey~2
+  - id: icsm-1229
+    title: Survey mature/COTS alternatives before building 为自动接入 OpenWrt 声明跨站 IPv6 终端租约
+    status: ready
+    source:
+      - icsm-1219
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 为自动接入 OpenWrt 声明跨站 IPv6 终端租约
+    subject: icsm-1219
+    scope:
+      - icsm-1219
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1224
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1219
+    originKey: reuse:task:icsm-1219:survey~2
+  - id: icsm-1230
+    title: Research mature COTS for icsm-1211
+    status: ready
+    source:
+      - icsm-1211
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1211, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1211
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1211
+    originKey: issue:icsm-7:icsm-1211~2
+  - id: icsm-1231
+    title: Research mature COTS for icsm-1212
+    status: ready
+    source:
+      - icsm-1212
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1212, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1212
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1212
+    originKey: issue:icsm-7:icsm-1212~2
+  - id: icsm-1232
+    title: Research mature COTS for icsm-1213
+    status: ready
+    source:
+      - icsm-1213
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1213, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1213
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1213
+    originKey: issue:icsm-7:icsm-1213~2

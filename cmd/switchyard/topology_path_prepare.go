@@ -227,6 +227,10 @@ func writeTopologyNativePreparation(ctx khttp.Context, path *v1.ObservedTopology
 		if job.FailureCode == domain.PolicyPreparationOpenWrtForwarding {
 			return planerror.Rejected(controller.RejectCompilation(compiler.CompileDiagnostic{Code: domain.PolicyPreparationOpenWrtForwarding}))
 		}
+		if suffixes, missing := domain.ResolverForwardingMissingSuffixes(job.FailureCode); missing {
+			return kerrors.New(http.StatusPreconditionFailed, "PLAN_REJECTED", "Check the native Unbound forwarding configuration").
+				WithMetadata(map[string]string{"compileCode": domain.PolicyPreparationResolverForwarding, "missingSuffixes": suffixes})
+		}
 		return topologyPathError(controller.RejectCompilation(compiler.CompileDiagnostic{Code: "native-preparation-required",
 			Field: "capabilities.nativePreparation", NodeID: job.NodeID, Details: job.FailureCode}))
 	}

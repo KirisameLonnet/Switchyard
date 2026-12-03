@@ -160,7 +160,7 @@ func encodeEnrolledOPNsenseMeshPreparation(facts domain.OPNsensePolicyPreparatio
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "node OPNsense mesh preflight failed:", err)
-		return nil, "native-preflight-failed"
+		return nil, opnsensePolicyPreparationFailure(err)
 	}
 	raw, err := json.Marshal(compiler.OPNsensePolicyCapabilities{SchemaVersion: compiler.OPNsensePolicyCapabilitiesSchema,
 		Preparation: facts, EnrolledExecutionVerified: true})
@@ -168,6 +168,14 @@ func encodeEnrolledOPNsenseMeshPreparation(facts domain.OPNsensePolicyPreparatio
 		return nil, "native-preflight-failed"
 	}
 	return raw, ""
+}
+
+func opnsensePolicyPreparationFailure(err error) string {
+	var missing domain.ResolverForwardingFailure
+	if errors.As(err, &missing) {
+		return missing.Code()
+	}
+	return "native-preflight-failed"
 }
 
 func pollEnrolledPolicyInstallation(ctx context.Context, client v1.RoutedReceiptServiceClient, scope domain.NodeRecoveryScope,

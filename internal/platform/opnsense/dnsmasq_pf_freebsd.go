@@ -7,8 +7,11 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/netip"
 	"os"
 	"slices"
 	"strconv"
@@ -39,6 +42,59 @@ func PrepareDnsmasqPFPlan(ctx context.Context, plan DnsmasqPFPlan) (DnsmasqPFPre
 func validateDnsmasqPFFragment(ctx context.Context, plan DnsmasqPFPlan) error {
 	if _, err := queryInput(ctx, bytes.NewReader(plan.fragment), dnsmasqPFBinary, "--test", "--conf-file=/dev/stdin"); err != nil {
 		return fmt.Errorf("%w: installed dnsmasq rejected the scoped fragment", ErrDnsmasqPF)
+	}
+	return verifyDnsmasqPFUnbound(ctx, plan)
+}
+
+func verifyDnsmasqPFUnbound(ctx context.Context, plan DnsmasqPFPlan) error {
+	var suffixes []string
+	// The candidate fragment contains only the new selectors, even when
+	// the transition still inspects the old aliases for safe withdrawal.
+	for _, item := range dnsmasqPFSettings(plan.fragment) {
+		selector, _, _ := strings.Cut(strings.TrimPrefix(item.value, "/"), "/")
+		suffixes = append(suffixes, selector)
+	}
+	if len(suffixes) == 0 {
+		return nil
+	}
+	unavailable := domain.ResolverForwardingFailure(suffixes)
+	config, _, err := readDnsmasqPFFile(dnsmasqPFConfig, dnsmasqPFMaxConfig)
+	if err != nil {
+		return errors.Join(unavailable, err)
+	}
+	port := uint64(53)
+	for _, item := range dnsmasqPFSettings(config) {
+		if item.key == "port" {
+			port, _ = strconv.ParseUint(item.value, 10, 16)
+		}
+	}
+	ingress, err := net.InterfaceByName(plan.binding.IngressDevice)
+	if err != nil {
+		return errors.Join(unavailable, err)
+	}
+	addresses, err := ingress.Addrs()
+	if err != nil {
+		return errors.Join(unavailable, err)
+	}
+	var listeners []netip.Addr
+	for _, address := range addresses {
+		if prefix, err := netip.ParsePrefix(address.String()); err == nil && prefix.Addr().IsGlobalUnicast() {
+			listeners = append(listeners, prefix.Addr().Unmap())
+		}
+	}
+	const control = "/usr/local/sbin/unbound-control"
+	const unboundConfig = "/var/unbound/unbound.conf"
+	server := []string{"-c", unboundConfig, "-s", "127.0.0.1@953"}
+	ingressPort, err := query(ctx, control, append(server, "get_option", "port")...)
+	if err != nil || strings.TrimSpace(ingressPort) != "53" {
+		return errors.Join(unavailable, errors.New("native Unbound on port 53 could not be verified"), err)
+	}
+	forwards, err := query(ctx, control, append(server, "list_forwards")...)
+	if err != nil {
+		return errors.Join(unavailable, err)
+	}
+	if missing := unboundForwardingFailure(forwards, suffixes, listeners, uint16(port)); len(missing) != 0 {
+		return missing
 	}
 	return nil
 }

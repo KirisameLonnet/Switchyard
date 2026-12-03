@@ -68,7 +68,8 @@ export type Installation = {
 };
 export type VerifiedWork = WorkSummary & { configurationRevision?: string; installation?: Installation; bindingInstallation?: BindingInstallation };
 export type Candidate = { encoded: string; digest: string };
-type CompilationFailure = { code: string; field?: string; nodeId?: string };
+type CompilationFailure = { code: string; field?: string; nodeId?: string; missingSuffixes?: string };
+const resolverForwardingMissing = 'resolver-forwarding-missing';
 const maxIntentBytes = 512 * 1024;
 const workID = /^work-[a-f0-9]{64}$/;
 const digest = /^[a-f0-9]{64}$/;
@@ -87,6 +88,7 @@ const compileMessages = new Map([
   ['mesh-native-target-in-use', '出口节点已由其他策略管理'],
   ['mesh-device-withdrawal-unavailable', '暂时无法单独撤下这台设备。'],
   ['openwrt-forwarding-zone-unavailable', '节点防火墙未放行此隧道的转发流量'],
+  [resolverForwardingMissing, '请在 OPNsense 的 Unbound 中将托管域名转发到接入接口的 Dnsmasq。'],
   ['device-source-unverified', '无法核对设备当前的接入接口或地址，请检查设备连接后重新预览。'],
   ['unknown-egress', '出口状态无法确认。'],
   ['compile-limit-exceeded', '策略的流量分类超出编译上限。'],
@@ -109,11 +111,17 @@ export class ControlError extends Error {
 
 function compilationFailure(value: unknown): CompilationFailure | undefined {
   if (!record(value) || value.reason !== 'PLAN_REJECTED' || !record(value.metadata)) return undefined;
-  const { compileCode, compileField, compileNodeId } = value.metadata;
+  const { compileCode, compileField, compileNodeId, missingSuffixes } = value.metadata;
   if (typeof compileCode !== 'string' || !compileMessages.has(compileCode)) return undefined;
   const location = (entry: unknown) =>
     typeof entry === 'string' && /^[a-zA-Z0-9_.-]{1,160}$/.test(entry) ? entry : undefined;
-  return { code: compileCode, field: location(compileField), nodeId: location(compileNodeId) };
+  return { code: compileCode, field: location(compileField), nodeId: location(compileNodeId),
+    missingSuffixes: compileCode === resolverForwardingMissing ? forwardingSuffixes(missingSuffixes) : undefined };
+}
+
+function forwardingSuffixes(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length <= 2048 && /^[a-z0-9.-]+(,[a-z0-9.-]+)*$/.test(value)
+    ? value.split(',').join('、') : undefined;
 }
 
 export function requireSuccess(response: Response, body?: unknown): void {
@@ -136,6 +144,7 @@ export function controlMessage(error: unknown): string {
         const diagnostic = error.compilation;
         const message = diagnostic && compileMessages.get(diagnostic.code);
         if (!diagnostic || !message) return '候选策略无法使用当前编译依据生成计划。';
+        if (diagnostic.code === resolverForwardingMissing && diagnostic.missingSuffixes) return `${message}未核实的域名后缀包括 ${diagnostic.missingSuffixes}。`;
         if (diagnostic.code === 'stale-input' && diagnostic.field === 'serviceGroup') return '无法核对所选服务组，请重新选择版本。';
         if (diagnostic.code === 'stale-input' && diagnostic.field === 'libraryGroup') return '无法核对所选对象分组，请重新选择版本。';
         if (diagnostic.code === 'stale-input' && diagnostic.field === 'roleGroup') return '所选设备已不可用，请重新选择分组成员。';
@@ -278,8 +287,12 @@ export async function preparePolicy(current: CurrentIntent, candidate: Candidate
   if (state?.state === 'ready') return;
   if (state?.state === 'expired') throw new ControlError(409);
   if (state?.state === 'failed') {
-    const code = state.failureCode === 'native-preflight-failed' ? 'native-preflight-failed' : state.failureCode || 'unsupported-capability';
-    throw new ControlError(412, { code });
+    const failure = state.failureCode || 'unsupported-capability';
+    const prefix = resolverForwardingMissing + ':';
+    if (failure.startsWith(prefix)) {
+      throw new ControlError(412, { code: resolverForwardingMissing, missingSuffixes: forwardingSuffixes(failure.slice(prefix.length)) });
+    }
+    throw new ControlError(412, { code: failure });
   }
   throw new ControlError(504);
 }
