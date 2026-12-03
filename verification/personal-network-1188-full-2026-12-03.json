@@ -3102,6 +3102,36 @@
           "failedScript": "/var/tmp/swy1188-final-run.O0aAZm/browser-import.cjs:105"
         }
       }
+    },
+    "targetedFirstPreflight": {
+      "candidate": "c0dce9fddbc59e16addb0233706a38705090c3a6",
+      "result": "stopped before business rehearsal",
+      "repairBudgetCharged": 1,
+      "etcd": {
+        "allocatedKiB": 1048576,
+        "availableKiB": 798524,
+        "log": "/var/tmp/swy1188-targeted-run.WZOfK0/etcd-shm-start.txt"
+      },
+      "nativeDNS": {
+        "product": "OPNsense's Unbound 1.24.2 reports live target addresses without ports. The first implementation interpreted the absent port as 53. The generated native declaration explicitly contained 5353.",
+        "fixture": "The copied Dnsmasq configuration still listened on port 53. The positive fixture must listen on 5353 and use port 53 only at the client-facing Unbound.",
+        "logs": [
+          "/var/tmp/swy1188-targeted-run.WZOfK0/unbound-forward-preflight-diagnosis.json",
+          "/var/tmp/swy1188-targeted-run.WZOfK0/unbound-native-provenance.json"
+        ]
+      },
+      "openWrt": "The LAN IPv6 address was not ready at the immediate ping after network reload. The unchanged fixture answered both packets when checked after address configuration converged.",
+      "logs": [
+        "/var/tmp/swy1188-targeted-run.WZOfK0/dual-underlay.log",
+        "/var/tmp/swy1188-targeted-run.WZOfK0/dual-underlay.json",
+        "/var/tmp/swy1188-targeted-run.WZOfK0/wrt-ipv6-client-dad.json"
+      ],
+      "cleanup": {
+        "projectId": "d7bb43b5-919d-4b90-bfdb-bfa0354db76a",
+        "projectRemoved": true,
+        "qemuAfter": 22,
+        "standingConsoleHTTP": "200"
+      }
     }
   }
 }

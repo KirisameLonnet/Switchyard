@@ -189,6 +189,9 @@ func matchesResolverForwardingFailure(job PolicyPreparationJob, suffixes string)
 			for _, pattern := range group.Include {
 				matches = matches || pattern.Kind == DNSSuffix && pattern.Name == suffix
 			}
+			for _, pattern := range group.Exclude {
+				matches = matches || pattern.Kind == DNSSuffix && pattern.Name == suffix
+			}
 		}
 		if !matches {
 			return false

@@ -25,6 +25,9 @@ import (
 
 const dnsmasqPFBinary = "/usr/local/sbin/dnsmasq"
 const dnsmasqPFPID = "/var/run/dnsmasq.pid"
+const unboundPFConfig = "/var/unbound/unbound.conf"
+const unboundPFForwards = "/var/unbound/etc/dot.conf"
+const unboundPFPID = "/var/run/unbound.pid"
 
 type DnsmasqPFPreparation = domain.OPNsenseDNSBaseline
 
@@ -83,8 +86,16 @@ func verifyDnsmasqPFUnbound(ctx context.Context, plan DnsmasqPFPlan) error {
 		}
 	}
 	const control = "/usr/local/sbin/unbound-control"
-	const unboundConfig = "/var/unbound/unbound.conf"
-	server := []string{"-c", unboundConfig, "-s", "127.0.0.1@953"}
+	config, configAt, err := readDnsmasqPFFile(unboundPFConfig, dnsmasqPFMaxConfig)
+	if err != nil || !bytes.Contains(config, []byte("\ninclude: /var/unbound/etc/*.conf\n")) {
+		return errors.Join(unavailable, errors.New("native Unbound configuration could not be read"), err)
+	}
+	declared, declaredAt, declaredErr := readDnsmasqPFFile(unboundPFForwards, dnsmasqPFMaxConfig)
+	pid, pidAt, pidErr := readDnsmasqPFFile(unboundPFPID, 32)
+	if pidErr != nil || declaredErr != nil || pidAt.Before(configAt) || pidAt.Before(declaredAt) {
+		return errors.Join(unavailable, errors.New("native Unbound forwarding file is not part of the running configuration"), pidErr, declaredErr)
+	}
+	server := []string{"-c", unboundPFConfig, "-s", "127.0.0.1@953"}
 	ingressPort, err := query(ctx, control, append(server, "get_option", "port")...)
 	if err != nil || strings.TrimSpace(ingressPort) != "53" {
 		return errors.Join(unavailable, errors.New("native Unbound on port 53 could not be verified"), err)
@@ -93,7 +104,13 @@ func verifyDnsmasqPFUnbound(ctx context.Context, plan DnsmasqPFPlan) error {
 	if err != nil {
 		return errors.Join(unavailable, err)
 	}
-	if missing := unboundForwardingFailure(forwards, suffixes, listeners, uint16(port)); len(missing) != 0 {
+	currentPID, currentStart, err := readDnsmasqPFFile(unboundPFPID, 32)
+	currentDeclaration, currentAt, declarationErr := readDnsmasqPFFile(unboundPFForwards, dnsmasqPFMaxConfig)
+	if err != nil || declarationErr != nil || !currentStart.Equal(pidAt) || !bytes.Equal(pid, currentPID) ||
+		!currentAt.Equal(declaredAt) || !bytes.Equal(declared, currentDeclaration) {
+		return errors.Join(unavailable, errors.New("native Unbound forwarding changed during preflight"), err, declarationErr)
+	}
+	if missing := unboundForwardingFailure(forwards, declared, suffixes, listeners, uint16(port)); len(missing) != 0 {
 		return missing
 	}
 	return nil
@@ -341,7 +358,8 @@ func readDnsmasqPFFile(path string, limit int) ([]byte, time.Time, error) {
 func dnsmasqPFNativeFileOwner(path string, uid uint32) bool {
 	// These two files are written by fixed native service accounts on the
 	// pinned image. The resolver declarations and includes remain root-only.
-	return uid == 0 || path == "/conf/config.xml" && uid == 789 || path == dnsmasqPFPID && uid == 65534
+	return uid == 0 || path == "/conf/config.xml" && uid == 789 || path == dnsmasqPFPID && uid == 65534 ||
+		(path == unboundPFConfig || path == unboundPFForwards) && uid == 59
 }
 
 func runningDnsmasqPF(ctx context.Context) (string, time.Time, error) {
