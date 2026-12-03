@@ -163,6 +163,20 @@ func refreshRouteStage(ctx context.Context, journalPath string, stage domain.Nat
 	authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
 	observe func(context.Context, *nodeJournal, compiler.StagedRouteNodeArtifact) (string, error),
 ) (domain.SignedRouteStageObservation, error) {
+	if observe == nil {
+		return domain.SignedRouteStageObservation{}, domain.ErrRouteStageObservation
+	}
+	return refreshRouteStageAt(ctx, journalPath, stage, permit, key, authorize,
+		func(ctx context.Context, journal *nodeJournal, artifact compiler.StagedRouteNodeArtifact) (string, time.Time, error) {
+			digest, err := observe(ctx, journal, artifact)
+			return digest, time.Now().UTC(), err
+		})
+}
+
+func refreshRouteStageAt(ctx context.Context, journalPath string, stage domain.NativeStage, permit domain.RouteStagePermit, key ed25519.PrivateKey,
+	authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
+	observe func(context.Context, *nodeJournal, compiler.StagedRouteNodeArtifact) (string, time.Time, error),
+) (domain.SignedRouteStageObservation, error) {
 	var empty domain.SignedRouteStageObservation
 	format, supported := readOnlyStageFormat(stage)
 	if ctx == nil || authorize == nil || observe == nil || len(key) != ed25519.PrivateKeySize ||
@@ -182,9 +196,9 @@ func refreshRouteStage(ctx context.Context, journalPath string, stage domain.Nat
 		return empty, domain.ErrRouteStageObservation
 	}
 	at, _ := time.Parse(time.RFC3339Nano, previous.Measurement.ObservedAt)
-	observed, measuredAt, err := measureAuthorizedStage(ctx, permit, at, func(ctx context.Context) ([]byte, error) {
+	observed, measuredAt, err := measureAuthorizedStageAt(ctx, permit, at, func(ctx context.Context) ([]byte, error) {
 		return authorize(ctx, previous.Proof)
-	}, func(ctx context.Context, artifact compiler.StagedRouteNodeArtifact) (string, error) {
+	}, func(ctx context.Context, artifact compiler.StagedRouteNodeArtifact) (string, time.Time, error) {
 		return observe(ctx, journal, artifact)
 	})
 	if err != nil {
@@ -217,6 +231,17 @@ func measureAuthorizedStage(ctx context.Context, permit domain.RouteStagePermit,
 	authorize func(context.Context) ([]byte, error),
 	observe func(context.Context, compiler.StagedRouteNodeArtifact) (string, error),
 ) (string, time.Time, error) {
+	return measureAuthorizedStageAt(ctx, permit, verifiedAt, authorize,
+		func(ctx context.Context, artifact compiler.StagedRouteNodeArtifact) (string, time.Time, error) {
+			digest, err := observe(ctx, artifact)
+			return digest, time.Now().UTC(), err
+		})
+}
+
+func measureAuthorizedStageAt(ctx context.Context, permit domain.RouteStagePermit, verifiedAt time.Time,
+	authorize func(context.Context) ([]byte, error),
+	observe func(context.Context, compiler.StagedRouteNodeArtifact) (string, time.Time, error),
+) (string, time.Time, error) {
 	claimed, err := authorize(ctx)
 	if err != nil {
 		return "", time.Time{}, err
@@ -225,11 +250,10 @@ func measureAuthorizedStage(ctx context.Context, permit domain.RouteStagePermit,
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	observed, err := observe(ctx, artifact)
+	observed, at, err := observe(ctx, artifact)
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	at := time.Now().UTC()
 	current, err := authorize(ctx)
 	if err != nil {
 		return "", time.Time{}, err

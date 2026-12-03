@@ -178,6 +178,9 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 		return empty, ErrRoutedDependency
 	}
 	fence := routedDependencyChecks{expiresAt: horizon}
+	if target.Scope == assignment.Scope {
+		fence.localExpiresAt = horizon
+	}
 	fence.conditions = append(fence.conditions, recordCondition(key, ready), recordCondition(observationKey, observation))
 	if len(inputs) >= 3 {
 		fence.conditions = append(fence.conditions, recordCondition(inputs[2], nil))
@@ -212,6 +215,9 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 func (s *Store) RecordRouteStageReceipt(ctx context.Context, signed domain.SignedRouteStageReceipt) error {
 	if s == nil || s.writer == nil || ctx == nil {
 		return domain.ErrRouteStageReceipt
+	}
+	if signed.Receipt.FailureCode != "" {
+		return s.recordRouteStageFailure(ctx, signed)
 	}
 	p := signed.Receipt.Permit
 	head := s.writer.head

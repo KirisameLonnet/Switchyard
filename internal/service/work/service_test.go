@@ -20,8 +20,31 @@ import (
 	"google.golang.org/protobuf/proto"
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/controller"
+	"switchyard/internal/domain"
 	"switchyard/internal/service/inventory"
 )
+
+func TestRoutedStageResponseKeepsSignedFailureSeparateFromConfirmation(t *testing.T) {
+	code := domain.OpenWrtActivationReauthorization
+	failure := domain.RoutedStageStatus{
+		NodeID: "wrt-node", NamespaceID: "root", Stage: domain.ActivateIngress, State: "unknown",
+		FailureCode: code, FailureSummary: domain.OpenWrtActivationFailureSummary(code), FailureAt: "2026-12-04T03:15:12Z",
+	}
+	status := &domain.RoutedWorkStatus{Phase: domain.RoutedInstallUnknown, DesiredRevision: 1, Stages: []domain.RoutedStageStatus{failure}}
+	response, ok := routedWorkResponse(status)
+	if !ok || len(response.Stages) != 1 {
+		t.Fatal("authorized stage failure was not projected")
+	}
+	stage := response.Stages[0]
+	if stage.GetFailureCode() != code || stage.GetFailureSummary() != failure.FailureSummary ||
+		stage.GetFailureAt() != failure.FailureAt || stage.GetObservedAt() != "" {
+		t.Fatalf("wrong stage failure projection: %v", stage)
+	}
+	status.Stages[0].FailureSummary = "arbitrary native stderr"
+	if _, ok := routedWorkResponse(status); ok {
+		t.Fatal("unrecognized summary was exposed")
+	}
+}
 
 const testWorkID = "work-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 

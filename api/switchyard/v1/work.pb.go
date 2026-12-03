@@ -3667,9 +3667,13 @@ type RoutedStageProgress struct {
 	Stage       string                 `protobuf:"bytes,3,opt,name=stage,proto3" json:"stage,omitempty"`
 	State       string                 `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
 	// Time of the recorded confirmation, independent of present health.
-	ObservedAt    string `protobuf:"bytes,5,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ObservedAt string `protobuf:"bytes,5,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"`
+	// A signed failure for this installation stage, independent of confirmation.
+	FailureCode    *string `protobuf:"bytes,6,opt,name=failure_code,json=failureCode,proto3,oneof" json:"failure_code,omitempty"`
+	FailureSummary *string `protobuf:"bytes,7,opt,name=failure_summary,json=failureSummary,proto3,oneof" json:"failure_summary,omitempty"`
+	FailureAt      *string `protobuf:"bytes,8,opt,name=failure_at,json=failureAt,proto3,oneof" json:"failure_at,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *RoutedStageProgress) Reset() {
@@ -3733,6 +3737,27 @@ func (x *RoutedStageProgress) GetState() string {
 func (x *RoutedStageProgress) GetObservedAt() string {
 	if x != nil {
 		return x.ObservedAt
+	}
+	return ""
+}
+
+func (x *RoutedStageProgress) GetFailureCode() string {
+	if x != nil && x.FailureCode != nil {
+		return *x.FailureCode
+	}
+	return ""
+}
+
+func (x *RoutedStageProgress) GetFailureSummary() string {
+	if x != nil && x.FailureSummary != nil {
+		return *x.FailureSummary
+	}
+	return ""
+}
+
+func (x *RoutedStageProgress) GetFailureAt() string {
+	if x != nil && x.FailureAt != nil {
+		return *x.FailureAt
 	}
 	return ""
 }
@@ -4054,14 +4079,21 @@ const file_switchyard_v1_work_proto_rawDesc = "" +
 	"\x05phase\x18\x01 \x01(\x0e2&.switchyard.v1.RoutedInstallationPhaseR\x05phase\x12)\n" +
 	"\x10desired_revision\x18\x02 \x01(\x04R\x0fdesiredRevision\x12;\n" +
 	"\x05nodes\x18\x03 \x03(\v2%.switchyard.v1.RoutedNodeInstallationR\x05nodes\x12:\n" +
-	"\x06stages\x18\x04 \x03(\v2\".switchyard.v1.RoutedStageProgressR\x06stages\"\x9e\x01\n" +
+	"\x06stages\x18\x04 \x03(\v2\".switchyard.v1.RoutedStageProgressR\x06stages\"\xcc\x02\n" +
 	"\x13RoutedStageProgress\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12!\n" +
 	"\fnamespace_id\x18\x02 \x01(\tR\vnamespaceId\x12\x14\n" +
 	"\x05stage\x18\x03 \x01(\tR\x05stage\x12\x14\n" +
 	"\x05state\x18\x04 \x01(\tR\x05state\x12\x1f\n" +
 	"\vobserved_at\x18\x05 \x01(\tR\n" +
-	"observedAt\"\x8e\x03\n" +
+	"observedAt\x12&\n" +
+	"\ffailure_code\x18\x06 \x01(\tH\x00R\vfailureCode\x88\x01\x01\x12,\n" +
+	"\x0ffailure_summary\x18\a \x01(\tH\x01R\x0efailureSummary\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"failure_at\x18\b \x01(\tH\x02R\tfailureAt\x88\x01\x01B\x0f\n" +
+	"\r_failure_codeB\x12\n" +
+	"\x10_failure_summaryB\r\n" +
+	"\v_failure_at\"\x8e\x03\n" +
 	"\x16RoutedNodeInstallation\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12!\n" +
 	"\fnamespace_id\x18\x02 \x01(\tR\vnamespaceId\x12<\n" +
@@ -4303,6 +4335,7 @@ func file_switchyard_v1_work_proto_init() {
 	if File_switchyard_v1_work_proto != nil {
 		return
 	}
+	file_switchyard_v1_work_proto_msgTypes[67].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

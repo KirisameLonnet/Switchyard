@@ -1,0 +1,141 @@
+{
+  "task": "icsm-1188",
+  "scope": "隔离 etcd 上限与单条真实跨站发布诊断。未运行完整验收。",
+  "baseCommit": "e0f2ef7c9b96c71a82816a4b249116a68c39f61b",
+  "publication503": {
+    "historicalFailure": {
+      "response": "503 OUTCOME_UNKNOWN",
+      "failedRound": "/var/tmp/swy1188-night-run.rkfm42",
+      "hasActivePublication": false,
+      "workCount": 0,
+      "controllerLog": "/var/tmp/swy1188-night-run.rkfm42/controller.log",
+      "rawEtcdLimitErrorAtSubmission": false
+    },
+    "isolatedLimits": {
+      "etcd": "3.6.17",
+      "outerConditions": 2,
+      "lastSuccessfulInnerConditions": 126,
+      "firstRejectedInnerConditions": 127,
+      "excessiveSerializedBytes": 1576208,
+      "errorTypes": [
+        "etcdserver: too many operations in txn request",
+        "etcdserver: request is too large"
+      ],
+      "log": "/var/tmp/swy1188-publication-503.ipYNvU/txn-limits.log"
+    },
+    "liveReproduction": {
+      "registeredLAN": 10,
+      "registeredWireGuard": 5,
+      "existingCompanyPolicyRevision": "4",
+      "existingDormPolicyRevision": "1",
+      "forwardHops": 1,
+      "returnHops": 1,
+      "outerConditions": 2,
+      "innerConditions": 79,
+      "writes": 11,
+      "serializedBytes": 102506,
+      "outerPassed": true,
+      "innerPassed": true,
+      "publishedRevision": "1",
+      "workId": "work-90ecff837e5c4d71a2c0c3ba6192dd8ce1f2da716362906ca78d449889f82404",
+      "controllerLog": "/var/tmp/swy1188-night-run.oBlUtX/controller.log",
+      "conclusion": "同规模真实发布成功，排除该实验中触发事务规模上限。历史 503 的具体底层错误未重现。"
+    }
+  },
+  "openWrtActivation": {
+    "firstDeniedClaim": {
+      "issuedAt": "2026-12-03T19:34:39.923861861Z",
+      "expiresAt": "2026-12-03T19:35:03.923861861Z",
+      "observedRejectionTime": "2026-12-03T19:34:57+00:00",
+      "localProtectionSampleAt": "2026-12-03T19:34:27.026072193Z",
+      "cause": "routed prerequisite is not currently confirmed"
+    },
+    "secondDeniedClaim": {
+      "operationId": "stage-auto-0bbe56a9970a771e05a6c0e90d89585958198c4f786416a082b45df94e4fc87f",
+      "permitIssuedAt": "2026-12-03T19:37:51.551925829Z",
+      "permitExpiresAt": "2026-12-03T19:38:15.551925829Z",
+      "observedRejectionTime": "2026-12-03T19:38:03Z",
+      "localProtectionSampleAt": "2026-12-03T19:37:26.417071637Z",
+      "protectionSampleAgeSeconds": 36.583,
+      "readinessLimitSeconds": 30
+    },
+    "beforeFixStageEvidence": {
+      "confirmedAt": "2026-12-03T19:40:32.396107832Z",
+      "notes": "旧诊断构建最终偶然拿到 OpenWrt 激活签名。这个签名早于新代码安装。"
+    },
+    "afterFixReadinessEvidence": {
+      "buildSha256": "fc3db7e2c4cd3a725da5860bc3d2410bea8cf187359211cfb1bd37561283543a",
+      "installedAtLocalTime": "2026-12-04T03:44:43+08:00",
+      "samples": {
+        "openwrt-prepare-egress": {
+          "observationObservedAt": "2026-12-03T19:46:01.819491195Z",
+          "observationRevision": 1285,
+          "receiptObservedAt": "2026-12-03T19:00:57.582531754Z",
+          "revision": 273
+        },
+        "openwrt-prepare-return": {
+          "observationObservedAt": "2026-12-03T19:46:01.819491195Z",
+          "observationRevision": 1286,
+          "receiptObservedAt": "2026-12-03T19:01:03.774532572Z",
+          "revision": 276
+        },
+        "openwrt-protect-ingress": {
+          "observationObservedAt": "2026-12-03T19:46:01.819491195Z",
+          "observationRevision": 1287,
+          "receiptObservedAt": "2026-12-03T19:01:09.224882103Z",
+          "revision": 278
+        }
+      },
+      "result": "三项独立签报使用同一真实原生检查的原始时间戳。"
+    },
+    "lastWork": {
+      "phase": "ROUTED_INSTALLATION_PHASE_PARTIAL",
+      "stages": [
+        {
+          "nodeId": "node-005f07b1074bce28761f4f93534f3e1ddfe3b828fc9c1128c377fc288a4e4e5e",
+          "namespaceId": "root",
+          "stage": "activate-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T19:40:32.396107832Z"
+        },
+        {
+          "nodeId": "node-0d3c8445cd0925fda513af81f5da98de470133f331b901b9d07e861e604e5e64",
+          "namespaceId": "root",
+          "stage": "activate-ingress",
+          "state": "waiting",
+          "observedAt": ""
+        }
+      ],
+      "scope": "本轮未证明公司入口签名确认或家宽 HTTP 实包。"
+    },
+    "logs": [
+      "/var/tmp/swy1188-night-run.oBlUtX/controller-claim-replica-8443.log",
+      "/var/tmp/swy1188-night-run.oBlUtX/controller-claim-replica-8444.log",
+      "/var/tmp/swy1188-night-run.oBlUtX/stage-watch-history.ndjson",
+      "/var/tmp/swy1188-night-run.oBlUtX/openwrt-reauthorization-full.log.json",
+      "/var/tmp/swy1188-night-run.oBlUtX/openwrt-pure-predecessor.log",
+      "/var/tmp/swy1188-night-run.oBlUtX/activation-work-current.json"
+    ]
+  },
+  "scriptCorrections": {
+    "bird": "先核对工作台已选中的已发布策略，只有选项不符时再操作下拉。",
+    "account": "重新启用后以 /v1/console/tenants 的已认证空目录和各受保护接口拒绝作为依据。",
+    "publication": "仅用 UI 原请求重试一次明确的 OUTCOME_UNKNOWN，比较两个请求摘要；短暂 WORK_UNAVAILABLE 只重试读取。"
+  },
+  "scopeCorrection": "一次手工串口只读核对遗漏隔离路径而读取到常驻节点。该输出不用于证据。重新绑定隔离路径后核对了磁盘和运行进程的构建摘要。",
+  "tests": {
+    "focused": "/var/tmp/swy1188-activation-local-freshness-tests.log",
+    "makeCheck": "/var/tmp/swy1188-readiness-final-make-check.log"
+  },
+  "cleanup": {
+    "projectId": "e174cd27-425c-44d9-9558-f8b0d3f10400",
+    "projectRemoved": true,
+    "qemuAfter": 22,
+    "standingConsoleHTTP": "200"
+  },
+  "thirdRoundScripts": {
+    "browser-home.cjs": "cddf1140bee9bfb4ca0a831f8a39e46703c987cd35e080c12d97074f740d06b0",
+    "browser-import.cjs": "2ad497795c16646f38397240ebd7a52540b04c5afb93ee99ab69502257a7aaaf",
+    "swy1188-final-accounts.cjs": "154689c0ca7080b35f4d94cdcb160223ec9367f916e8afdc91e5fd93a73ac043"
+  }
+}

@@ -24,6 +24,33 @@ type openWrtPolicyStage struct {
 	Proof  *domain.SignedRouteStageReceipt `json:"proof,omitempty"`
 }
 
+var (
+	errOpenWrtActivationClaim   = errors.New("OpenWrt activation authorization")
+	errOpenWrtActivationRecheck = errors.New("OpenWrt activation reauthorization")
+)
+
+func SignOpenWrtActivationFailure(permit domain.RouteStagePermit, key ed25519.PrivateKey, cause error) (domain.SignedRouteStageReceipt, error) {
+	code := domain.OpenWrtActivationNative
+	switch {
+	case errors.Is(cause, errOpenWrtActivationRecheck):
+		code = domain.OpenWrtActivationReauthorization
+	case errors.Is(cause, errOpenWrtActivationClaim):
+		code = domain.OpenWrtActivationAuthorization
+	case errors.Is(cause, context.DeadlineExceeded), errors.Is(cause, ErrOpenWrtDeadline):
+		code = domain.OpenWrtActivationDeadline
+	case errors.Is(cause, openwrt.ErrManagementPath):
+		code = domain.OpenWrtActivationManagement
+	case errors.Is(cause, ErrJournal), errors.Is(cause, ErrOpenWrtWatch),
+		errors.Is(cause, domain.ErrOpenWrtRoutedReceipt), errors.Is(cause, ErrOpenWrtOperation),
+		errors.Is(cause, domain.ErrRouteStagePermit):
+		code = domain.OpenWrtActivationCheckpoint
+	}
+	return domain.SignRouteStageReceipt(domain.RouteStageReceipt{
+		SchemaVersion: domain.RouteStageReceiptVersion, Permit: permit, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano),
+		FailureCode: code, FailureSummary: domain.OpenWrtActivationFailureSummary(code),
+	}, key)
+}
+
 func openWrtStagePolicyPermit(permit domain.RouteStagePermit, plan compiler.OpenWrtPolicyCapabilities) domain.InitialBlockPermit {
 	expires, _ := time.Parse(time.RFC3339Nano, permit.ExpiresAt)
 	a, scope := permit.Assignment, permit.Target.Scope
@@ -101,13 +128,39 @@ func PrepareOpenWrtRouteStage(ctx context.Context, permit domain.RouteStagePermi
 	return prepareReadOnlyRouteStage(ctx, openWrtFW4JournalDir, permit.Target.Stage, permit, key, authorize, observeOpenWrtStage)
 }
 
-func RefreshOpenWrtRouteStage(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,
+// OpenWrtReadinessSample is scoped to one polling pass. The three read-only
+// stages may share one native measurement of the same signed projection, but
+// each stage independently claims its artifact and signs the original time.
+type OpenWrtReadinessSample struct {
+	assignment domain.RouteStageAssignment
+	digest     string
+	at         time.Time
+}
+
+func (sample OpenWrtReadinessSample) reusable(assignment domain.RouteStageAssignment, now time.Time) bool {
+	return sample.assignment == assignment && sample.digest != "" && !now.Before(sample.at) && now.Sub(sample.at) < 8*time.Second
+}
+
+func (sample *OpenWrtReadinessSample) Refresh(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,
 	authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
 ) (domain.SignedRouteStageObservation, error) {
 	if !validOpenWrtStagePermit(permit, permit.Target.Stage) || permit.Target.Stage == domain.ActivateIngress {
 		return domain.SignedRouteStageObservation{}, domain.ErrRouteStageObservation
 	}
-	return refreshReadOnlyRouteStage(ctx, openWrtFW4JournalDir, permit.Target.Stage, permit, key, authorize, observeOpenWrtStage)
+	next := *sample
+	observation, err := refreshRouteStageAt(ctx, openWrtFW4JournalDir, permit.Target.Stage, permit, key, authorize,
+		func(ctx context.Context, _ *nodeJournal, artifact compiler.StagedRouteNodeArtifact) (string, time.Time, error) {
+			if next.reusable(permit.Assignment, time.Now()) {
+				return next.digest, next.at, nil
+			}
+			digest, err := observeOpenWrtStage(ctx, artifact)
+			next = OpenWrtReadinessSample{assignment: permit.Assignment, digest: digest, at: time.Now().UTC()}
+			return next.digest, next.at, err
+		})
+	if err == nil {
+		*sample = next
+	}
+	return observation, err
 }
 
 func ActivateOpenWrtRouteIngress(ctx context.Context, management openwrt.ManagementPath, permit domain.RouteStagePermit, key ed25519.PrivateKey,
@@ -154,7 +207,7 @@ func ActivateOpenWrtRouteIngress(ctx context.Context, management openwrt.Managem
 	}
 	claimed, err := authorize(ctx)
 	if err != nil {
-		return empty, err
+		return empty, errors.Join(errOpenWrtActivationClaim, err)
 	}
 	artifact, _, err := compiler.VerifyStagedRoutePermit(claimed, permit, time.Now())
 	if err != nil || artifact.OpenWrt == nil {
@@ -194,7 +247,7 @@ func ActivateOpenWrtRouteIngress(ctx context.Context, management openwrt.Managem
 	verify := func(ctx context.Context) (OpenWrtPolicyAssignment, error) {
 		current, err := authorize(ctx)
 		if err != nil || !bytes.Equal(claimed, current) || !permit.ValidAt(time.Now()) {
-			return OpenWrtPolicyAssignment{}, errors.Join(domain.ErrRouteStagePermit, err)
+			return OpenWrtPolicyAssignment{}, errors.Join(errOpenWrtActivationRecheck, domain.ErrRouteStagePermit, err)
 		}
 		return assignment, nil
 	}

@@ -2957,6 +2957,10 @@ export interface components {
             state?: string;
             /** @description Time of the recorded confirmation, independent of present health. */
             observedAt?: string;
+            /** @description A signed failure for this installation stage, independent of confirmation. */
+            failureCode?: string;
+            failureSummary?: string;
+            failureAt?: string;
         };
         "switchyard.v1.SaveDnsDomainGroupRequest": {
             tenantId: string;

@@ -83,7 +83,7 @@ func (s *Store) meshNamedEgressGuards(ctx context.Context, path compiler.MeshRou
 	archive := key + "-archived"
 	result, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(archive)).Commit()
 	if err != nil {
-		return nil, controller.ErrOutcomeUnknown
+		return nil, publicationStorageFailure("read publication egress registration", err)
 	}
 	rows, err := transactionReads(result.Responses, 2)
 	if err != nil || rows[0] == nil || rows[1] != nil {
@@ -417,7 +417,7 @@ func (s *Store) releaseTargetReservations(ctx context.Context, request controlle
 	}
 	response, err := s.txn(ctx).Then(reads...).Commit()
 	if err != nil {
-		return nil, nil, controller.ErrOutcomeUnknown
+		return nil, nil, publicationStorageFailure("read publication routing ownership", err)
 	}
 	rows, err := transactionReads(response.Responses, len(keys))
 	if err != nil {
@@ -465,7 +465,7 @@ func (s *Store) meshRoleGuards(ctx context.Context, path compiler.MeshRouteInput
 	key, reservation := ingressSubjectKeys(s.root, request.TenantID, request.SubjectID)
 	result, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(reservation)).Commit()
 	if err != nil {
-		return nil, controller.ErrOutcomeUnknown
+		return nil, publicationStorageFailure("read publication ingress registration", err)
 	}
 	rows, err := transactionReads(result.Responses, 2)
 	if err != nil {

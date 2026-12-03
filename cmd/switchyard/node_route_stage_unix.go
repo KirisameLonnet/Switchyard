@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"time"
 
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/agent"
@@ -66,19 +67,25 @@ func reportNodeRouteStageReceipt(ctx context.Context, receiver v1.RoutedReceiptS
 	if err != nil {
 		return err
 	}
-	proof, err := prepare(func(ctx context.Context) ([]byte, error) {
+	proof, prepareErr := prepare(func(ctx context.Context) ([]byte, error) {
 		reply, err := receiver.ClaimRouteStage(ctx, &v1.ClaimRouteStageRequest{Permit: permitRaw})
 		if err != nil {
 			return nil, err
 		}
 		return reply.Artifact, nil
 	})
-	if err != nil {
-		return err
+	if prepareErr != nil && proof.Receipt.FailureCode == "" {
+		return prepareErr
 	}
 	raw, err := json.Marshal(proof)
 	if err != nil {
-		return err
+		return errors.Join(prepareErr, err)
+	}
+	if proof.Receipt.FailureCode != "" {
+		report, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer cancel()
+		_, err := receiver.RecordRouteStageReceipt(report, &v1.RecordRouteStageReceiptRequest{SignedReceipt: raw})
+		return errors.Join(prepareErr, err)
 	}
 	if _, err := receiver.RecordRouteStageReceipt(ctx, &v1.RecordRouteStageReceiptRequest{SignedReceipt: raw}); err != nil {
 		return err

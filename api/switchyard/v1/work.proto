@@ -464,6 +464,10 @@ message RoutedStageProgress {
   string state = 4;
   // Time of the recorded confirmation, independent of present health.
   string observed_at = 5;
+  // A signed failure for this installation stage, independent of confirmation.
+  optional string failure_code = 6;
+  optional string failure_summary = 7;
+  optional string failure_at = 8;
 }
 
 message RoutedNodeInstallation {

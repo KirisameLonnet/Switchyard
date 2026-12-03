@@ -201,6 +201,9 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 		lifetime = min(requestedTTL, 36*time.Second, deps.protectionEnds.Sub(now))
 		minimumActivation = 27 * time.Second
 	}
+	if openWrtActivation {
+		lifetime = openWrtActivationWindow(now, lifetime, deps.localExpiresAt)
+	}
 	// Both native firewall reloads need time to pick up the permit, write
 	// the rules, and report signed readback.
 	if (pfActivation || openWrtActivation) && lifetime < minimumActivation {
@@ -241,6 +244,15 @@ func routeStageExecutionWindow(now time.Time, lifetime time.Duration, dependenci
 	}
 	if !horizon.IsZero() {
 		lifetime = min(lifetime, horizon.Sub(now))
+	}
+	return lifetime
+}
+
+func openWrtActivationWindow(now time.Time, lifetime time.Duration, localExpiresAt time.Time) time.Duration {
+	// The same OpenWrt worker refreshes its local preparations and activates
+	// the firewall. Those observations cannot renew while it is activating.
+	if !localExpiresAt.IsZero() {
+		return min(lifetime, localExpiresAt.Sub(now))
 	}
 	return lifetime
 }

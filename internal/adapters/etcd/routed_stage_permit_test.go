@@ -52,3 +52,18 @@ func TestScheduledPFExecutionWindowRespectsNativeProtection(t *testing.T) {
 		})
 	}
 }
+
+func TestOpenWrtActivationWindowCannotOutlastItsLocalProtectionSample(t *testing.T) {
+	issued := time.Date(2026, 12, 3, 19, 34, 39, 924_000_000, time.UTC)
+	protectObserved := time.Date(2026, 12, 3, 19, 34, 27, 26_000_000, time.UTC)
+	local := routedDependencyChecks{localExpiresAt: protectObserved.Add(routeStageReadinessLifetime)}
+	local.add(routedDependencyChecks{localExpiresAt: issued.Add(27 * time.Second)})
+	got := openWrtActivationWindow(issued, 24*time.Second, local.localExpiresAt)
+	if got != 17*time.Second+102*time.Millisecond || got >= 18*time.Second {
+		t.Fatalf("the stale local protection must delay activation: %s", got)
+	}
+	got = openWrtActivationWindow(issued, 24*time.Second, issued.Add(28*time.Second))
+	if got != 24*time.Second {
+		t.Fatalf("fresh paired preparations should admit the full activation window: %s", got)
+	}
+}
