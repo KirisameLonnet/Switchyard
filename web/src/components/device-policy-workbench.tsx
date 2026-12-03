@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Collapse, Drawer, Form, Segmented, Select, Steps } from 'antd';
+import { Button, Collapse, Drawer, Form, Segmented, Select, Space, Steps } from 'antd';
 import { ArrowRightOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import { ControlError, controlMessage, getIntent, getWork, requireSuccess, submitIntent, type VerifiedWork } from '../api/control';
 import type { ConsoleResource } from '../api/console-directory';
@@ -251,10 +251,12 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
       onBack={() => { setWithdrawalReview(undefined); resetReview(); }} onCancel={closeWithdrawal}
       onRetrySameKey={() => void submitWithdrawal()} onAbandon={onClose} /> :
     state?.meshManaged ? <div className="sy-binding-footer">
-    {mesh?.canWithdraw && <Button onClick={() => setWithdraw(true)}>撤下此设备策略</Button>}
-    <Button onClick={onClose}>关闭</Button>
-    {meshPathURL && <Button type="primary" href={meshPathURL}>配置跨站路径</Button>}
-  </div> :
+      {mesh?.canWithdraw && <Button onClick={() => setWithdraw(true)}>撤下此设备策略</Button>}
+      <Space size={8}>
+        <Button onClick={onClose}>关闭</Button>
+        {meshPathURL && <Button type="primary" href={meshPathURL}>配置跨站路径</Button>}
+      </Space>
+    </div> :
     <PlanHashFooter state={planState} stage={review ? 'confirm' : 'configure'} previewDisabled={locked || !canPreview}
       previewLoading={busy === 'preview'} submitLabel="确认并下发" onPreview={() => { setReview(undefined); void prepare(); }}
       onSubmit={() => void submit()} onBack={resetReview} onCancel={onClose} onRetrySameKey={() => void submit()} onAbandon={onClose} />;

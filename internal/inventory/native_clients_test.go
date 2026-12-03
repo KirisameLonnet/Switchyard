@@ -87,7 +87,7 @@ func TestLinuxNDPProjectsDualStackClientsWithoutStaticOrLinkLocalEntries(t *test
 		{"dst":"2001:db8::12","dev":"lan0","state":["INCOMPLETE"]},
 		{"dst":"2001:db8::13","dev":"lan0","lladdr":"02:00:00:00:00:01","state":["REACHABLE"],"proxy":true},
 		{"dst":"fe80::10","dev":"lan0","lladdr":"02:00:00:00:00:01","state":["STALE"]}
-	]`))
+	]`), "")
 	if err != nil || len(neighbors) != 2 {
 		t.Fatalf("IPv6 neighbor evidence: %v, %v", neighbors, err)
 	}
@@ -98,5 +98,38 @@ func TestLinuxNDPProjectsDualStackClientsWithoutStaticOrLinkLocalEntries(t *test
 		!slices.Equal(rows[0].Client.Sources, []string{"neighbor-v4", "neighbor-v6"}) ||
 		!slices.Equal(rows[1].Client.Addresses, []string{"2001:db8::10/128"}) {
 		t.Fatalf("dual-stack evidence was lost or leaked across ingress: %v, %v", rows, err)
+	}
+}
+
+func TestLinuxNDPProjectsInterfaceFilteredOpenWrtNeighbors(t *testing.T) {
+	// ip -6 -j neigh show dev eth2 omits dev on this OpenWrt image.
+	raw := []byte(`[
+		{"dst":"fd26:3bf4:c004:0:e93:feff:fe81:0","lladdr":"0c:93:fe:81:00:00","state":["STALE"]},
+		{"dst":"fd00:64:10::15","lladdr":"0c:93:fe:81:00:00","state":["STALE"]}
+	]`)
+	rows, err := ParseLinuxClientNDP(raw, "eth2")
+	if err != nil || len(rows) != 2 || rows[0].Interface != "eth2" || rows[1].Interface != "eth2" ||
+		rows[0].Address != "fd26:3bf4:c004:0:e93:feff:fe81:0" || rows[1].Address != "fd00:64:10::15" {
+		t.Fatalf("scoped OpenWrt neighbor output: %v, %v", rows, err)
+	}
+	rows, err = ParseLinuxClientNDP(raw, "")
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("accepted neighbors without an interface scope: %v, %v", rows, err)
+	}
+}
+
+func TestLinuxNDPInterfaceFilterPreservesNeighborValidation(t *testing.T) {
+	rows, err := ParseLinuxClientNDP([]byte(`[
+		{"dst":"192.0.2.10","lladdr":"02:00:00:00:00:01","state":["STALE"]},
+		{"dst":"fe80::10","lladdr":"02:00:00:00:00:01","state":["STALE"]},
+		{"dst":"2001:db8::10","lladdr":"bad-mac","state":["STALE"]},
+		{"dst":"2001:db8::11","lladdr":"02:00:00:00:00:01","state":["FAILED"]},
+		{"dst":"2001:db8::12","lladdr":"02:00:00:00:00:01","state":["STALE"],"proxy":true},
+		{"dst":"2001:db8::13","dev":"","lladdr":"02:00:00:00:00:01","state":["STALE"]},
+		{"dst":"2001:db8::14","dev":null,"lladdr":"02:00:00:00:00:01","state":["STALE"]},
+		{"dst":"2001:db8::15","dev":"eth3","lladdr":"02:00:00:00:00:01","state":["STALE"]}
+	]`), "eth2")
+	if err != nil || len(rows) != 1 || rows[0].Interface != "eth3" {
+		t.Fatalf("scoped parsing accepted malformed rows or changed an explicit interface: %v, %v", rows, err)
 	}
 }

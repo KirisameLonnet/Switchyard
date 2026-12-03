@@ -28,7 +28,7 @@ func ReadEnrollmentIPv6Neighbors(ctx context.Context, device string) ([]inventor
 	if err != nil {
 		return nil, err
 	}
-	return inventory.ParseLinuxClientNDP(raw)
+	return inventory.ParseLinuxClientNDP(raw, device)
 }
 
 // ReadEnrollmentReservations recognizes the native Switchyard namespaces for

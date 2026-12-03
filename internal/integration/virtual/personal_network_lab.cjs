@@ -222,11 +222,16 @@ async function operate(nodes, project, resume) {
     c.ready = true;
     console.log('READY', node.name);
   }
-  // KVM boots in bounded batches without overloading this workstation.
   const all = Object.values(nodes);
-  for (let i = 0; i < all.length; i += 5) {
-    const results=await Promise.allSettled(all.slice(i,i+5).map(boot));
-    for(let j=0;j<results.length;j++)if(results[j].status==='rejected')console.error('CONSOLE',all[i+j].name,results[j].reason.message);
+  const staggeredBoot = process.env.SWITCHYARD_PERSONAL_SEQUENTIAL_BOOT === '1';
+  const batchSize = staggeredBoot ? 1 : 5;
+  for (let i = 0; i < all.length; i += batchSize) {
+    const batch = all.slice(i, i + batchSize);
+    const results = await Promise.allSettled(batch.map(boot));
+    for (let j = 0; j < results.length; j++) {
+      if (results[j].status === 'rejected') console.error('CONSOLE', batch[j].name, results[j].reason.message);
+    }
+    if (staggeredBoot && batch[0].node_type === 'qemu') await delay(1200);
   }
   const ready=all.filter(n=>n.node_type==='qemu').every(n=>sessions.get(n.name)?.ready);
   const final = JSON.parse(fs.readFileSync(state)); final.phase = ready?'consoles-ready':'partially-ready'; write('topology.json', JSON.stringify(final, null, 2));

@@ -276,6 +276,13 @@ if [ "$mode" = serve-recovery-quorum ] || [ "$mode" = serve-routed-authority ] |
 fi
 ory_shm=''
 if [ "${SWITCHYARD_MESH_CONSOLE:-0}" = 1 ]; then ory_shm=--shm-size=256m; fi
+if [ "$mode" = serve-inventory-console ] && [ "${SWITCHYARD_PERSONAL_EMPTY_START:-0}" = 1 ]; then
+  ory_memory=2147483648
+  ory_cpus=6
+  ory_nano_cpus=6000000000
+  ory_pids=256
+  ory_shm=--shm-size=1536m
+fi
 ory=$(docker create --pull=never --network "container:$pg" -e SWITCHYARD_SPLIT_SERVE="${SWITCHYARD_SPLIT_SERVE:-0}" --memory="$ory_memory" --cpus="$ory_cpus" --pids-limit="$ory_pids" ${ory_shm:+"$ory_shm"} --tmpfs /home/ory:rw,nosuid,nodev,size=8m --tmpfs /var/lib/sqlite:rw,nosuid,nodev,size=8m "$oryimage" serve --sqa-opt-out -c /tmp/kratos.yaml)
 case "$ory" in *[!0-9a-f]*|'') ory=''; echo 'invalid Kratos container id' >&2; exit 1;; esac
 state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{if .Mounts}}{{len .Mounts}}{{else}}0{{end}}|{{if index .HostConfig "Binds"}}{{len (index .HostConfig "Binds")}}{{else}}0{{end}}|{{if index .HostConfig "Mounts"}}{{len (index .HostConfig "Mounts")}}{{else}}0{{end}}|{{if index .HostConfig "PortBindings"}}{{len (index .HostConfig "PortBindings")}}{{else}}0{{end}}|{{.HostConfig.Memory}}|{{.HostConfig.NanoCpus}}|{{.HostConfig.PidsLimit}}' "$ory")

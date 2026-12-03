@@ -23,7 +23,7 @@ func nativeIPv6ClientNeighbors(ctx context.Context) ([]inventory.ClientEvidence,
 	if err != nil {
 		return nil, false
 	}
-	rows, err := inventory.ParseLinuxClientNDP(raw)
+	rows, err := inventory.ParseLinuxClientNDP(raw, "")
 	return rows, err == nil
 }
 

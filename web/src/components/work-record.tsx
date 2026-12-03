@@ -8,12 +8,21 @@ import { workPresentation, type InstallationRow } from './work-status';
 const stageLabel: Record<InstallationStage['stage'], string> = {
   'prepare-egress': '准备出口', 'prepare-return': '准备回程', 'protect-ingress': '保护入口', 'activate-ingress': '启用入口',
 };
+const stageOrder: Record<InstallationStage['stage'], number> = {
+  'prepare-egress': 0, 'prepare-return': 1, 'protect-ingress': 2, 'activate-ingress': 3,
+};
 const stageStatus = {
   waiting: { status: 'pending', label: '待执行' },
   running: { status: 'in_progress', label: '正在执行' },
   unknown: { status: 'unknown', label: '执行结果待核对' },
   confirmed: { status: 'confirmed', label: '已确认' },
 } as const;
+
+function confirmationTime(stage: InstallationStage): number {
+  const time = Date.parse(stage.observedAt ?? '');
+  return Number.isFinite(time) ? time : Infinity;
+}
+
 function Diagnostic({ row, work }: { row: InstallationRow; work: VerifiedWork }) {
   const commands = row.conflictReason?.startsWith('nftables-') ? 'nft -j list ruleset\nip -j -4 rule show\nip -j -6 rule show' : row.conflictReason === 'opnsense-owned-gateway-changed' ? "pfctl -a '*' -sr\npfctl -s Tables" : undefined;
   return <div className="sy-native-detail">
@@ -28,6 +37,13 @@ export function WorkRecord({ work, verified, stale, resourceId = '', configurati
 }) {
   const view = workPresentation(work, resourceId, stale);
   const nodeName = (id: string) => nodeLabel(resources, id);
+  const stages = [...(work.installation?.stages ?? [])].sort((a, b) => {
+    const aTime = confirmationTime(a);
+    const bTime = confirmationTime(b);
+    if (aTime !== bTime) return aTime - bTime;
+    return stageOrder[a.stage] - stageOrder[b.stage] || nodeName(a.nodeId).localeCompare(nodeName(b.nodeId), 'zh-CN') ||
+      a.namespaceId.localeCompare(b.namespaceId);
+  });
   return <section aria-label="提交记录" className="sy-work-record" data-compact={compact || undefined}>
     {stale && <InlineStateBanner status="stale" title="刷新失败，显示上次查询结果" />}
     <div className="sy-work-heading"><StatusBadge status={view.status} label={`${view.label}${stale ? '（上次查询）' : ''}`} />{!verified && <StatusBadge status="unknown" label="记录待核对" />}</div>
@@ -49,15 +65,18 @@ export function WorkRecord({ work, verified, stale, resourceId = '', configurati
           <Button type="link" onClick={() => onInspectTraffic(row.nodeId, row.namespaceId, nodeName(row.nodeId))}>排查此版本去向</Button>,
         }] : []),
       ]} />}
-    {!!work.installation?.stages?.length && <section className="sy-work-stages">
+    {stages.length > 0 && <section className="sy-work-stages">
       <h3>分阶段安装</h3>
       <Table<InstallationStage> className="sy-table" size="small" pagination={false} scroll={{ x: compact ? 480 : 600 }} tableLayout={compact ? 'fixed' : undefined}
-        rowKey={row => JSON.stringify([row.nodeId, row.namespaceId, row.stage])} dataSource={work.installation.stages}
+        rowKey={row => JSON.stringify([row.nodeId, row.namespaceId, row.stage])} dataSource={stages}
         columns={[
           { title: '步骤', render: (_, row) => stageLabel[row.stage] },
           { title: '节点', render: (_, row) => nodeName(row.nodeId) },
           { title: '进度', render: (_, row) => <StatusBadge {...stageStatus[row.state]} /> },
-          { title: '确认时间', render: (_, row) => row.observedAt ? new Date(row.observedAt).toLocaleTimeString('zh-CN') : '—' },
+          { title: '确认时间', render: (_, row) => {
+            const time = confirmationTime(row);
+            return <span className="sy-work-stage-time">{Number.isFinite(time) ? new Date(time).toLocaleTimeString('zh-CN') : '—'}</span>;
+          } },
         ]} />
     </section>}
     <Collapse className="sy-binding-details" size="small" items={[{ key: 'technical', label: '技术详情', children: <>
