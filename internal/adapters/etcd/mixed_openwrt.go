@@ -40,6 +40,7 @@ func (s *Store) StartOpenWrtMeshPreparation(ctx context.Context, policy controll
 		guards = pins
 		if projected.OpenWrt != nil {
 			terminal.Predecessor, terminal.Prior = &proof, &projected.OpenWrt.Preparation
+			terminal.PreservePriorRoutes = true
 		}
 	}
 	target.Content, err = compiler.OpenWrtMeshIntent(policy.TenantID, terminal)
@@ -80,6 +81,10 @@ func (s *Store) meshPreparationGuards(ctx context.Context, policy controller.Ato
 }
 
 func hasOpenWrtTerminal(path compiler.MeshRouteInput) bool {
+	return observedOpenWrtTerminalDigest(path, "")
+}
+
+func observedOpenWrtTerminalDigest(path compiler.MeshRouteInput, digest string) bool {
 	for _, report := range path.Reports {
 		if report.Signer.Scope != path.Request.Exit.Scope {
 			continue
@@ -88,7 +93,8 @@ func hasOpenWrtTerminal(path compiler.MeshRouteInput) bool {
 			if view.LastObservation != nil && view.LastObservation.Observation.Source.Kind == domain.InventoryOpenWrtNetifd &&
 				slices.ContainsFunc(view.LastObservation.Observation.Snapshot.Forwarding, func(sample domain.InventoryForwardingSample) bool {
 					return sample.OutgoingID == path.Request.Exit.InterfaceID && sample.Source == path.Request.Class.Source.First &&
-						sample.Destination == path.Request.Class.Destination.First && sample.Model == domain.InventoryForwardingOpenWrtTerminalModel
+						sample.Destination == path.Request.Class.Destination.First && sample.Model == domain.InventoryForwardingOpenWrtTerminalModel &&
+						(digest == "" || sample.NativeSHA256 == digest)
 				}) {
 				return true
 			}
@@ -107,7 +113,9 @@ func (s *Store) loadMeshOpenWrtPreparation(ctx context.Context, req controller.A
 	var policy compiler.OpenWrtPolicyCapabilities
 	if json.Unmarshal(capabilities, &policy) != nil || !policy.EnrolledExecutionVerified ||
 		policy.Model.NodeID != scope.NodeID || policy.Model.NamespaceID != scope.NamespaceID || policy.Model.OwnerTenant != scope.TenantID ||
-		len(policy.Preparation.Candidate.Paths) != 1 || !policy.Preparation.Candidate.Paths[0].VerifyFW4Forwarding {
+		len(policy.Preparation.Candidate.Paths) == 0 || slices.ContainsFunc(policy.Preparation.Candidate.Paths, func(path domain.OpenWrtPolicyRouteLease) bool {
+		return !path.VerifyFW4Forwarding
+	}) {
 		return empty, nil, preparationRequired()
 	}
 	return policy, pins, nil

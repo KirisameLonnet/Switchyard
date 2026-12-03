@@ -7,6 +7,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"reflect"
 	"strconv"
 	"time"
 
@@ -64,7 +65,8 @@ func attachTopologyPathPreparation(server *khttp.Server, origin string, auth inv
 			return topologyPathError(err)
 		}
 		proof := compiler.MeshRouteInput{BaseRevision: input.GetExpectedRevision(), Request: compiler.ObservedTopologyRequest{Previous: previous}}
-		path, err := observedTopologyPathWithProof(ctx, catalogs, actor, input.Path, packet, &fence, &proof)
+		var graph []compiler.WireGuardTopologyNode
+		path, err := observedTopologyPathWithProof(ctx, catalogs, actor, input.Path, packet, &fence, &proof, &graph)
 		if err != nil {
 			return topologyPathError(err)
 		}
@@ -74,28 +76,42 @@ func attachTopologyPathPreparation(server *khttp.Server, origin string, auth inv
 		}
 		switch path.State {
 		case "observed", "proposed":
-			generation, err := catalogs.store.PrepareMeshCompilationInputs(ctx, request, proof)
+			retained, wait, err := refreshPublishedTopologyPaths(ctx, catalogs, request, proof, &graph)
+			if err != nil {
+				return topologyPathError(err)
+			}
+			if wait != nil {
+				return startTopologyPathPreparation(ctx, catalogs, request, operation, path, *wait)
+			}
+			generation, err := catalogs.store.PrepareMeshCompilationInputs(ctx, request, append([]compiler.MeshRouteInput{proof}, retained...)...)
 			if err == nil {
 				return ctx.Result(http.StatusOK, &v1.ObservedTopologyPathPreparation{Path: path, InputGeneration: generation})
 			}
-			if errors.Is(err, etcd.ErrMeshPFPreparationRequired) {
-				job, err := catalogs.store.StartOPNsenseMeshPreparation(ctx, request, operation, proof)
-				return writeTopologyNativePreparation(ctx, path, job, err, "ingress-preparation-pending")
+			var needed *etcd.MeshPathPreparationNeeded
+			if errors.As(err, &needed) {
+				// A shared node prepares one combined candidate. Keep the
+				// selected class when a retained class needs a newer report
+				// from the same operation.
+				switch {
+				case errors.Is(needed.Cause, etcd.ErrMeshOpenWrtPreparationRequired) &&
+					needed.Path.Request.Exit.Scope == proof.Request.Exit.Scope && proof.PendingOpenWrt != nil:
+					needed.Path = proof
+				case errors.Is(needed.Cause, etcd.ErrMeshPFPreparationRequired) &&
+					needed.Path.Request.Origin.Scope == proof.Request.Origin.Scope && proof.PendingPF != nil:
+					needed.Path = proof
+				}
+				return startTopologyPathPreparation(ctx, catalogs, request, operation, path, *needed)
 			}
-			if !errors.Is(err, etcd.ErrMeshOpenWrtPreparationRequired) || proof.PendingOpenWrt == nil {
-				return topologyPathError(err)
-			}
-			job, err := catalogs.store.StartOpenWrtMeshPreparation(ctx, request, operation, proof)
-			return writeTopologyNativePreparation(ctx, path, job, err, "terminal-preparation-pending")
+			return topologyPathError(err)
 		case "preparable":
-			if proof.PendingPF != nil {
-				job, err := catalogs.store.StartOPNsenseMeshPreparation(ctx, request, operation, proof)
-				return writeTopologyNativePreparation(ctx, path, job, err, "ingress-preparation-pending")
+			cause := etcd.ErrMeshOpenWrtPreparationRequired
+			if proof.PendingOpenWrt == nil {
+				cause = etcd.ErrMeshPFPreparationRequired
 			}
-			job, err := catalogs.store.StartOpenWrtMeshPreparation(ctx, request, operation, proof)
-			return writeTopologyNativePreparation(ctx, path, job, err, "terminal-preparation-pending")
+			return startTopologyPathPreparation(ctx, catalogs, request, operation, path, etcd.MeshPathPreparationNeeded{Path: proof, Cause: cause})
 		default:
-			return topologyPathError(controller.ErrPlanRejected)
+			return topologyPathError(controller.RejectCompilation(compiler.CompileDiagnostic{Code: "unreachable-path",
+				Field: "capabilities.selectedPath", Details: path.Reason}))
 		}
 	})
 	guard, err := browserwrite.NewRestricted(origin, admission.guard(write))
@@ -104,6 +120,74 @@ func attachTopologyPathPreparation(server *khttp.Server, origin string, auth inv
 	}
 	server.Handle(topologyPathPrepare, guard)
 	return nil
+}
+
+func startTopologyPathPreparation(ctx khttp.Context, catalogs inventoryCatalogQuery, request controller.AtomicCommit, operation string,
+	path *v1.ObservedTopologyPath, needed etcd.MeshPathPreparationNeeded,
+) error {
+	if errors.Is(needed.Cause, etcd.ErrMeshPFPreparationRequired) {
+		job, err := catalogs.store.StartOPNsenseMeshPreparation(ctx, request, operation, needed.Path)
+		return writeTopologyNativePreparation(ctx, path, job, err, "ingress-preparation-pending")
+	}
+	if needed.Path.PendingOpenWrt == nil {
+		return topologyPathError(controller.RejectCompilation(compiler.CompileDiagnostic{Code: "native-preparation-required",
+			Field: "capabilities.openWrt.ingress", NodeID: needed.Path.Request.Exit.Scope.NodeID,
+			Details: "the existing path cannot supply the terminal ingress configuration"}))
+	}
+	job, err := catalogs.store.StartOpenWrtMeshPreparation(ctx, request, operation, needed.Path)
+	return writeTopologyNativePreparation(ctx, path, job, err, "terminal-preparation-pending")
+}
+
+func refreshPublishedTopologyPaths(ctx khttp.Context, catalogs inventoryCatalogQuery, scope controller.AtomicCommit, selected compiler.MeshRouteInput,
+	graph *[]compiler.WireGuardTopologyNode,
+) ([]compiler.MeshRouteInput, *etcd.MeshPathPreparationNeeded, error) {
+	published, err := catalogs.store.PublishedMeshPaths(ctx, scope)
+	if err != nil {
+		return nil, nil, err
+	}
+	var paths []compiler.MeshRouteInput
+	for _, previous := range published {
+		request := previous.Request
+		if request.SubjectID == selected.Request.SubjectID && reflect.DeepEqual(request.Class, selected.Request.Class) {
+			continue
+		}
+		if len(request.Class.Protocols) != 1 || !domain.IsRegisteredEgressID(previous.EgressID) {
+			return nil, nil, controller.RejectCompilation(compiler.CompileDiagnostic{Code: "unsupported-capability",
+				Field: "capabilities.publishedPath", Details: "only registered exits and exact protocol classes can be refreshed"})
+		}
+		query := &v1.GetObservedTopologyPathRequest{TenantId: request.TenantID, EgressId: previous.EgressID, SubjectId: request.SubjectID,
+			Source: request.Class.Source.First.String(), Destination: request.Class.Destination.First.String(),
+			Protocol: new(uint32(request.Class.Protocols[0])), PacketLength: &request.PacketLength}
+		if request.Class.Ports != nil {
+			query.DestinationPort = new(uint32(request.Class.Ports.First))
+		}
+		fresh := compiler.MeshRouteInput{BaseRevision: scope.ExpectedRevision, Request: request}
+		path, err := observedTopologyPathWithProof(ctx, catalogs, scope.ActorID, query, request.Class, &scope.AuthorizationFence, &fresh, graph)
+		if err != nil {
+			return nil, nil, err
+		}
+		switch path.State {
+		case "observed", "proposed":
+			paths = append(paths, fresh)
+		case "preparable":
+			// A shared terminal must recheck its full candidate. Starting
+			// from the selected class preserves that class during retries.
+			if fresh.PendingOpenWrt != nil {
+				if selected.PendingOpenWrt != nil && selected.Request.Exit.Scope == fresh.Request.Exit.Scope {
+					fresh = selected
+				}
+				return nil, &etcd.MeshPathPreparationNeeded{Path: fresh, Cause: etcd.ErrMeshOpenWrtPreparationRequired}, nil
+			}
+			if fresh.PendingPF != nil {
+				return nil, &etcd.MeshPathPreparationNeeded{Path: fresh, Cause: etcd.ErrMeshPFPreparationRequired}, nil
+			}
+			fallthrough
+		default:
+			return nil, nil, controller.RejectCompilation(compiler.CompileDiagnostic{Code: "unreachable-path",
+				Field: "capabilities.mesh", NodeID: request.Origin.Scope.NodeID, Details: "a previously published path could not be rechecked"})
+		}
+	}
+	return paths, nil, nil
 }
 
 func writeTopologyNativePreparation(ctx khttp.Context, path *v1.ObservedTopologyPath, job etcd.PolicyPreparationView, err error, waiting string) error {
@@ -120,7 +204,8 @@ func writeTopologyNativePreparation(ctx khttp.Context, path *v1.ObservedTopology
 		if job.FailureCode == domain.PolicyPreparationOpenWrtForwarding {
 			return planerror.Rejected(controller.RejectCompilation(compiler.CompileDiagnostic{Code: domain.PolicyPreparationOpenWrtForwarding}))
 		}
-		return topologyPathError(controller.ErrPlanRejected)
+		return topologyPathError(controller.RejectCompilation(compiler.CompileDiagnostic{Code: "native-preparation-required",
+			Field: "capabilities.nativePreparation", NodeID: job.NodeID, Details: job.FailureCode}))
 	}
 	path.State, path.Reason, path.VerifiedUntil = "preparing", waiting, job.ExpiresAt
 	return ctx.Result(http.StatusOK, &v1.ObservedTopologyPathPreparation{Path: path})

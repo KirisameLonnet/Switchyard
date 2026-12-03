@@ -4,6 +4,7 @@ import (
 	"net/netip"
 	"reflect"
 	"slices"
+	"strings"
 
 	"switchyard/internal/domain"
 )
@@ -129,15 +130,39 @@ func validStagedPreparedPFPolicy(tenant string, policy domain.Policy, pins []Mes
 	}
 	expected, err := compileOPNsensePolicyProgram(tenant, native.Model, func(source domain.OPNsensePolicySource) domain.Policy {
 		local := policy
-		local.Rules = slices.Clone(policy.Rules)
-		for i := range local.Rules {
-			if action := &local.Rules[i].Action; action.Kind == domain.ActionRoute {
-				action.Egress = exits[source.SubjectID][action.Egress]
+		local.Rules = make([]domain.Rule, 0, len(policy.Rules))
+		for _, rule := range policy.Rules {
+			match := &rule.Match
+			address := source.Source.Addr()
+			if len(match.Sources) > 0 && (!match.NegateSources || hasFamily(match.Sources, address)) {
+				if containsIP(match.Sources, address) == match.NegateSources {
+					continue
+				}
+				match.Sources, match.NegateSources = nil, false
 			}
+			if rule.Action.Kind == domain.ActionRoute {
+				rule.Action.Egress = exits[source.SubjectID][rule.Action.Egress]
+			}
+			local.Rules = append(local.Rules, rule)
 		}
 		return local
 	})
-	return err == nil && slices.EqualFunc(expected.Rules, native.Rules, func(a, b domain.OPNsensePolicyRule) bool {
+	if err != nil {
+		return false
+	}
+	// PF ordering remains significant within a source. Rules for two
+	// distinct interface/host pairs cannot match the same packet.
+	bySource := func(rules []domain.OPNsensePolicyRule) []domain.OPNsensePolicyRule {
+		grouped := slices.Clone(rules)
+		slices.SortStableFunc(grouped, func(a, b domain.OPNsensePolicyRule) int {
+			if device := strings.Compare(a.Device, b.Device); device != 0 {
+				return device
+			}
+			return a.Source.Addr().Compare(b.Source.Addr())
+		})
+		return grouped
+	}
+	return slices.EqualFunc(bySource(expected.Rules), bySource(native.Rules), func(a, b domain.OPNsensePolicyRule) bool {
 		// The node preflight and global policy may use different editor IDs.
 		a.UUID, a.RuleID, b.UUID, b.RuleID = "", "", "", ""
 		return reflect.DeepEqual(a, b)

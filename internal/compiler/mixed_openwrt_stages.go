@@ -3,6 +3,7 @@ package compiler
 import (
 	"reflect"
 	"slices"
+	"strings"
 
 	"switchyard/internal/domain"
 )
@@ -76,9 +77,15 @@ func validStagedOpenWrtPolicies(tenant string, policy domain.Policy, pins []Mesh
 }
 
 func matchesOpenWrtMeshProgram(want, prepared domain.OpenWrtPolicyProgram) bool {
-	if len(want.Routing.Routes) == 1 && len(prepared.Routing.Routes) == 1 && prepared.Routing.Routes[0].RuleID == "mesh-terminal" {
-		want.Routing.Routes[0].RuleID = prepared.Routing.Routes[0].RuleID
+	routes := slices.Clone(want.Routing.Routes)
+	for i, route := range prepared.Routing.Routes {
+		if i < len(routes) && (route.RuleID == "mesh-terminal" || strings.HasPrefix(route.RuleID, "mesh-terminal-")) &&
+			route.Source == route.LastSource() && route.Destination == route.LastDestination() &&
+			route.Transport != nil && route.Transport.First == route.Transport.Last {
+			routes[i].RuleID = route.RuleID
+		}
 	}
+	want.Routing.Routes = routes
 	return reflect.DeepEqual(want, prepared)
 }
 

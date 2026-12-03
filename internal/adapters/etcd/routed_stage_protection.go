@@ -86,7 +86,22 @@ func (s *Store) pinUnconsumedProtection(ctx context.Context, protect domain.Rout
 		record, valid := readRouteStageRecord(row, s.writer.head)
 		permit := record.Permit
 		expires, _ := time.Parse(time.RFC3339Nano, permit.ExpiresAt)
-		if !valid || permit.Target != consumers[i] || permit.Assignment.Release != protect.Assignment.Release || now.Before(expires) {
+		if !valid || now.Before(expires) {
+			return empty, ErrRoutedDependency
+		}
+		target, release := consumers[i], protect.Assignment.Release
+		if old := permit.Assignment.Release; old != release {
+			// A slot may still hold a predecessor activation while this
+			// publication has issued none. Its expired permit is bound to
+			// the predecessor and cannot consume this publication's hold.
+			if old.ResourceID != release.ResourceID || old.Revision >= release.Revision ||
+				permit.Target.Scope != target.Scope || permit.Target.Platform != target.Platform ||
+				permit.Target.StepID != target.StepID || permit.Target.Stage != target.Stage {
+				return empty, ErrRoutedDependency
+			}
+			continue
+		}
+		if permit.Target != target {
 			return empty, ErrRoutedDependency
 		}
 		unfinished = append(unfinished, routeStageReadyKey(s.root, permit.Target, permit.Assignment.Fence),

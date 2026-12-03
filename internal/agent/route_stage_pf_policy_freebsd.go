@@ -134,11 +134,31 @@ func checkPreparedPFPredecessor(ctx context.Context, old opnsensePolicyRecord, p
 
 func checkPreparedPFNativeBase(ctx context.Context, old opnsensePolicyRecord, p domain.OPNsensePolicyPreparation) error {
 	before, after := old.Preparation.Program.Model, p.Program.Model
-	// Until a coordinated migration of protected ingress exists, the hold
-	// must cover the same sources and the same native rule group.
-	if before.Lease != after.Lease || !reflect.DeepEqual(before.Sources, after.Sources) ||
-		!reflect.DeepEqual(before.Scope, after.Scope) {
+	if before.Lease != after.Lease || !reflect.DeepEqual(before.Scope, after.Scope) {
 		return ErrOPNsenseNode
+	}
+	if !reflect.DeepEqual(before.Sources, after.Sources) {
+		// A signed successor may extend its protection to new hosts.
+		// Every already protected host must keep its exact rule sequence.
+		for _, source := range before.Sources {
+			if !slices.Contains(after.Sources, source) {
+				return ErrOPNsenseNode
+			}
+		}
+		isPrior := func(rule domain.OPNsensePolicyRule) bool {
+			return slices.ContainsFunc(before.Sources, func(source domain.OPNsensePolicySource) bool {
+				return source.Device == rule.Device && source.Source == rule.Source
+			})
+		}
+		var retained []domain.OPNsensePolicyRule
+		for _, rule := range p.Program.Rules {
+			if isPrior(rule) {
+				retained = append(retained, rule)
+			}
+		}
+		if !reflect.DeepEqual(retained, old.Preparation.Program.Rules) {
+			return ErrOPNsenseNode
+		}
 	}
 	return checkPreparedPFNativeGroup(ctx, old, p)
 }

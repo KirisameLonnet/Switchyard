@@ -101,11 +101,12 @@ func parseTopologyPathValues(values url.Values) (*v1.GetObservedTopologyPathRequ
 func readObservedTopologyPath(ctx context.Context, q inventoryCatalogQuery, actor string,
 	query *v1.GetObservedTopologyPathRequest, packet compiler.PacketClass,
 ) (*v1.ObservedTopologyPath, error) {
-	return observedTopologyPathWithProof(ctx, q, actor, query, packet, nil, nil)
+	return observedTopologyPathWithProof(ctx, q, actor, query, packet, nil, nil, nil)
 }
 
 func observedTopologyPathWithProof(ctx context.Context, q inventoryCatalogQuery, actor string,
 	query *v1.GetObservedTopologyPathRequest, packet compiler.PacketClass, expected *domain.AuthFencePreconditions, proof *compiler.MeshRouteInput,
+	graph *[]compiler.WireGuardTopologyNode,
 ) (*v1.ObservedTopologyPath, error) {
 	tenant := query.GetTenantId()
 	subject := query.GetSubjectId()
@@ -146,9 +147,18 @@ func observedTopologyPathWithProof(ctx context.Context, q inventoryCatalogQuery,
 		(role.Discovery.Source.Kind != domain.InventoryLinuxNetlink && role.Discovery.Source.Kind != domain.InventoryOPNsenseConfigd) {
 		return unavailable("native-observation-unavailable")
 	}
-	nodes, err := observedTopologyNodes(ctx, q, actor, tenant, fence)
-	if err != nil {
-		return nil, err
+	var nodes []compiler.WireGuardTopologyNode
+	if graph != nil {
+		nodes = *graph
+	}
+	if nodes == nil {
+		nodes, err = observedTopologyNodes(ctx, q, actor, tenant, fence)
+		if err != nil {
+			return nil, err
+		}
+		if graph != nil {
+			*graph = nodes
+		}
 	}
 	if !slices.ContainsFunc(nodes, func(node compiler.WireGuardTopologyNode) bool {
 		identity := node.Catalog.InterfaceIdentities[exit.Digest()]

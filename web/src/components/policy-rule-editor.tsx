@@ -118,7 +118,9 @@ export function PolicyRuleEditor({ rule, defaultAction, tenantId, groups, domain
       egressIds, names: egressIds.map(exitLabel), unavailable: egressIds.filter(id => !registeredExits.some(row => row.value === id)).map(exitLabel) });
   }
   const activeGroup = groupChoices.find(row => row.value === selectedEgressGroup);
-  const availableExits = [...exits, ...nodeEgresses];
+  // A draft may reference an authorized named exit. Native suitability
+  // remains a condition of previewing and applying the policy.
+  const availableExits = [...registeredExits, ...exits, ...nodeEgresses];
   const choices = [...new Map([...availableExits, ...oldExits.flatMap(id => id && !availableExits.some(c => c.value === id) ?
     [{ value: id, label: registeredExits.find(exit => exit.value === id)?.label || id }] : [])].map(row => [row.value,row])).values()];
   async function next() {

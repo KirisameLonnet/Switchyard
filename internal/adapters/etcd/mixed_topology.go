@@ -65,13 +65,9 @@ func (s *Store) meshPublicationGuards(ctx context.Context, inputs domain.Compila
 			return nil, meshEvidenceChanged()
 		}
 	}
-	checks = uniqueDevicePolicyGuards(checks)
-	if len(checks) > 64 {
-		return nil, controller.RejectCompilation(compiler.CompileDiagnostic{
-			Code: "path-complexity-limit", Field: "capabilities.mesh", Details: "too many inventory revisions for one atomic path publication",
-		})
-	}
-	return checks, nil
+	// The transaction compares the complete deduplicated read set. Its
+	// storage limit applies to the whole transaction, not an individual input.
+	return uniqueDevicePolicyGuards(checks), nil
 }
 
 func (s *Store) meshNamedEgressGuards(ctx context.Context, path compiler.MeshRouteInput) ([]clientv3.Cmp, error) {
@@ -107,11 +103,16 @@ func (s *Store) meshNamedEgressGuards(ctx context.Context, path compiler.MeshRou
 
 // PrepareMeshCompilationInputs creates or refreshes an authorized input generation. It
 // does not write an intent, Work or native installation state.
-func (s *Store) PrepareMeshCompilationInputs(ctx context.Context, req controller.AtomicCommit, path compiler.MeshRouteInput) (uint64, error) {
-	if s == nil || s.writer == nil || req.ExpectedRevision == math.MaxUint64 || path.BaseRevision != req.ExpectedRevision ||
-		path.Request.TenantID != req.TenantID || path.EgressRevision == 0 || !domain.IsRegisteredEgressID(path.EgressID) ||
+func (s *Store) PrepareMeshCompilationInputs(ctx context.Context, req controller.AtomicCommit, paths ...compiler.MeshRouteInput) (uint64, error) {
+	if s == nil || s.writer == nil || req.ExpectedRevision == math.MaxUint64 || len(paths) == 0 || len(paths) > 16 ||
 		!sandboxNodeID(req.ResourceID) || domain.IsRoleBindingResourceID(req.ResourceID) || domain.IsObjectLibraryResourceID(req.ResourceID) || domain.IsEgressTargetResourceID(req.ResourceID) {
 		return 0, controller.ErrInvalidRequest
+	}
+	for _, path := range paths {
+		if path.BaseRevision != req.ExpectedRevision || path.Request.TenantID != req.TenantID ||
+			path.EgressRevision == 0 || !domain.IsRegisteredEgressID(path.EgressID) {
+			return 0, controller.ErrInvalidRequest
+		}
 	}
 	keys := keysFor(s.root, req, 0, "")
 	current, conditions, err := s.readCompilationScope(ctx, req, keys, req.ExpectedRevision)
@@ -136,45 +137,28 @@ func (s *Store) PrepareMeshCompilationInputs(ctx context.Context, req controller
 		}
 		conditions = append(conditions, recordCondition(policy.metadataKey, policy.snapshot), recordCondition(policy.archiveKey, nil))
 	}
-	if hasOpenWrtTerminal(path) {
-		terminal, pins, err := s.loadMeshOpenWrtPreparation(ctx, req, path.Request.Exit.Scope)
-		if err != nil {
-			if errors.Is(err, controller.ErrPlanRejected) {
-				return 0, ErrMeshOpenWrtPreparationRequired
-			}
-			return 0, err
-		}
-		path.OpenWrt = &terminal
-		conditions = append(conditions, pins...)
-	}
-	if path.ProposedPFOrigin {
-		scope := path.Request.Origin.Scope
-		raw, pins, err := s.loadMeshNativePreparation(ctx, req, scope, domain.NodeEnrollmentOPNsense)
-		if err != nil {
-			if req.ExpectedRevision != 0 && errors.Is(err, controller.ErrPlanRejected) {
-				return 0, ErrMeshPFPreparationRequired
-			}
-			return 0, err
-		}
-		var preparation compiler.OPNsensePolicyCapabilities
-		if json.Unmarshal(raw, &preparation) != nil {
-			return 0, preparationRequired()
-		}
-		if req.ExpectedRevision != 0 && preparation.Preparation.Digest() != path.PreparedPFPathDigest {
-			return 0, ErrMeshPFPreparationRequired
-		}
-		path.PreparedPF = &preparation
-		conditions = append(conditions, pins...)
-	}
-	var prepared domain.CompilationInputs
+	prepared := current
 	now := time.Now()
-	if current.Generation == 0 {
-		prepared, err = compiler.PrepareInitialMixedMeshInputs(req.TenantID, req.ResourceID, path, now)
-	} else {
-		prepared, err = compiler.PrepareMixedMeshInputs(current, path, now)
+	for _, path := range paths {
+		path, pins, err := s.loadMeshPathPreparation(ctx, req, path)
+		if err != nil {
+			return 0, err
+		}
+		conditions = append(conditions, pins...)
+		if prepared.Generation == 0 {
+			prepared, err = compiler.PrepareInitialMixedMeshInputs(req.TenantID, req.ResourceID, path, now)
+		} else {
+			if current.Generation != 0 {
+				prepared.Generation = current.Generation
+			}
+			prepared, err = compiler.PrepareMixedMeshInputs(prepared, path, now)
+		}
+		if err != nil {
+			return 0, controller.RejectCompilation(err)
+		}
 	}
-	if err != nil {
-		return 0, controller.RejectCompilation(err)
+	if current.Generation != 0 && prepared.Capabilities.Digest != current.Capabilities.Digest {
+		prepared.Generation = current.Generation + 1
 	}
 	if err := compiler.ValidateMixedMeshPreparation(prepared); err != nil {
 		return 0, controller.RejectCompilation(err)
@@ -184,6 +168,58 @@ func (s *Store) PrepareMeshCompilationInputs(ctx context.Context, req controller
 		return 0, err
 	}
 	conditions = append(conditions, guards...)
+	return s.storePreparedMeshInputs(ctx, keys, req, current, prepared, uniqueDevicePolicyGuards(conditions))
+}
+
+type MeshPathPreparationNeeded struct {
+	Path  compiler.MeshRouteInput
+	Cause error
+}
+
+func (e *MeshPathPreparationNeeded) Error() string { return e.Cause.Error() }
+func (e *MeshPathPreparationNeeded) Unwrap() error { return e.Cause }
+
+func (s *Store) loadMeshPathPreparation(ctx context.Context, req controller.AtomicCommit, path compiler.MeshRouteInput) (compiler.MeshRouteInput, []clientv3.Cmp, error) {
+	var conditions []clientv3.Cmp
+	if hasOpenWrtTerminal(path) {
+		terminal, pins, err := s.loadMeshOpenWrtPreparation(ctx, req, path.Request.Exit.Scope)
+		if err != nil {
+			if errors.Is(err, controller.ErrPlanRejected) {
+				err = &MeshPathPreparationNeeded{Path: path, Cause: ErrMeshOpenWrtPreparationRequired}
+			}
+			return path, nil, err
+		}
+		if !observedOpenWrtTerminalDigest(path, terminal.Preparation.RoutingDigest) {
+			return path, nil, &MeshPathPreparationNeeded{Path: path, Cause: ErrMeshOpenWrtPreparationRequired}
+		}
+		path.OpenWrt = &terminal
+		conditions = append(conditions, pins...)
+	}
+	if path.ProposedPFOrigin {
+		scope := path.Request.Origin.Scope
+		raw, pins, err := s.loadMeshNativePreparation(ctx, req, scope, domain.NodeEnrollmentOPNsense)
+		if err != nil {
+			if req.ExpectedRevision != 0 && errors.Is(err, controller.ErrPlanRejected) {
+				err = &MeshPathPreparationNeeded{Path: path, Cause: ErrMeshPFPreparationRequired}
+			}
+			return path, nil, err
+		}
+		var preparation compiler.OPNsensePolicyCapabilities
+		if json.Unmarshal(raw, &preparation) != nil {
+			return path, nil, preparationRequired()
+		}
+		if req.ExpectedRevision != 0 && preparation.Preparation.Digest() != path.PreparedPFPathDigest {
+			return path, nil, &MeshPathPreparationNeeded{Path: path, Cause: ErrMeshPFPreparationRequired}
+		}
+		path.PreparedPF = &preparation
+		conditions = append(conditions, pins...)
+	}
+	return path, conditions, nil
+}
+
+func (s *Store) storePreparedMeshInputs(ctx context.Context, keys commitKeys, req controller.AtomicCommit,
+	current, prepared domain.CompilationInputs, conditions []clientv3.Cmp,
+) (uint64, error) {
 	inputKey := inputsKey(keys)
 	fenceKey := inputFenceKey(inputKey)
 	proof, err := s.txn(ctx).If(conditions...).Then(clientv3.OpGet(keys.current), clientv3.OpGet(fenceKey), clientv3.OpGet(inputKey)).Commit()
@@ -229,6 +265,57 @@ func (s *Store) PrepareMeshCompilationInputs(ctx context.Context, req controller
 		return 0, controller.ErrRevisionConflict
 	}
 	return prepared.Generation, nil
+}
+
+// PublishedMeshPaths reads the release's immutable compilation inputs.
+// A different browser's prepared drafts cannot replace this baseline.
+func (s *Store) PublishedMeshPaths(ctx context.Context, req controller.AtomicCommit) ([]compiler.MeshRouteInput, error) {
+	if req.ExpectedRevision == 0 {
+		return nil, nil
+	}
+	keys := keysFor(s.root, req, 0, "")
+	head, err := s.readAuthorizedWorkRanges(ctx, req, keys, nil, []clientv3.Op{clientv3.OpGet(keys.current)})
+	if err != nil {
+		return nil, err
+	}
+	current := oneWorkListRow(head[0])
+	v, err := readCurrent(current)
+	if err != nil || v.Revision != req.ExpectedRevision {
+		return nil, controller.ErrRevisionConflict
+	}
+	keys = keysFor(s.root, req, v.Revision, v.WorkID)
+	headPin := recordCondition(keys.current, current)
+	rows, err := s.readAuthorizedWorkRanges(ctx, req, keys, []clientv3.Cmp{headPin}, []clientv3.Op{
+		clientv3.OpGet(keys.version), clientv3.OpGet(keys.work), clientv3.OpGet(keys.audit), clientv3.OpGet(releaseKey(keys)),
+	})
+	if err != nil {
+		return nil, err
+	}
+	history := make([]*mvccpb.KeyValue, len(rows))
+	for i := range rows {
+		history[i] = oneWorkListRow(rows[i])
+	}
+	if verifyHistory(history, req.TenantID, req.ResourceID, v.Revision, v.WorkID, v.Digest, "") != nil {
+		return nil, controller.ErrOutcomeUnknown
+	}
+	if history[3] == nil {
+		return nil, nil
+	}
+	var release releaseRecord
+	if decode(history[3].Value, &release) != nil || release.InputGeneration == 0 {
+		return nil, controller.ErrOutcomeUnknown
+	}
+	rows, err = s.readAuthorizedWorkRanges(ctx, req, keys, []clientv3.Cmp{headPin, recordCondition(releaseKey(keys), history[3])},
+		[]clientv3.Op{clientv3.OpGet(inputGenerationKey(inputsKey(keys), release.InputGeneration))})
+	if err != nil {
+		return nil, err
+	}
+	row := oneWorkListRow(rows[0])
+	inputs, err := decodeCompilationInputs(row, req.TenantID, req.ResourceID)
+	if err != nil || !immutableKV(row) || inputs.Generation != release.InputGeneration {
+		return nil, controller.ErrOutcomeUnknown
+	}
+	return compiler.PublishedMeshRequests(inputs)
 }
 
 func (s *Store) PreviousMeshChoice(ctx context.Context, req controller.AtomicCommit, subject, egress string, packets compiler.PacketClass) (*compiler.TopologyPathChoice, error) {

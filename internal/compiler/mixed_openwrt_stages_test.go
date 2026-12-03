@@ -139,6 +139,13 @@ func testMixedV3BindsOpenWrtTerminal(t *testing.T, pfOrigin, proposedPF, scopedS
 	if proposedPF {
 		snapshots[2] = attached.Capabilities
 	}
+	catalog, err := InventoryEgressCatalog("tenant", MixedRouteReleaseCompilerV3, snapshots)
+	if err != nil || !slices.ContainsFunc(catalog, func(candidate domain.InventoryEgressCandidate) bool {
+		return candidate.NodeID == "c" && candidate.Platform == "openwrt" &&
+			candidate.EgressID == pin.EgressID && candidate.PolicySelectable
+	}) {
+		t.Fatalf("prepared OpenWrt terminal was missing from policy exit choices: %v", err)
+	}
 	raw, hash, err := CompileArtifact("tenant", MixedRouteReleaseCompilerV3, snapshots)
 	if err != nil {
 		t.Fatal(err)
@@ -230,6 +237,34 @@ func preparedPFMeshFixture(t *testing.T, request ObservedTopologyRequest, gatewa
 	return OPNsensePolicyCapabilities{SchemaVersion: OPNsensePolicyCapabilitiesSchema, Preparation: p, EnrolledExecutionVerified: true},
 		domain.InventoryOPNsensePreparedPath{PreparationDigest: p.Digest(), RuleUUID: program.Rules[0].UUID,
 			Protocol: 17, DestinationPort: 4443, Destination: dst.Addr(), NextHop: facts.NextHop, Return: facts.Return}
+}
+
+func TestOpenWrtSuccessorRetainsOtherTerminalClasses(t *testing.T) {
+	source, destination := netip.MustParseAddr("192.0.2.11"), netip.MustParseAddr("203.0.113.10")
+	pin := MeshPathPin{SubjectID: "lan-device", EgressID: "dorm-wan", Source: source, Destination: destination,
+		TerminalProof: strings.Repeat("a", 64),
+		ForwardNative: []meshNativeHop{{Ingress: "wg_then", Egress: "wan", Gateway: netip.MustParseAddr("192.0.2.1")}},
+		ReturnNative:  []meshNativeHop{{Prefix: netip.MustParsePrefix("192.0.2.0/24")}}}
+	policy := domain.Policy{Default: &domain.Action{Kind: domain.ActionBlock}, Rules: []domain.Rule{{
+		ID: "lan", Order: 1, Match: domain.Match{Destinations: []netip.Prefix{netip.PrefixFrom(destination, 32)},
+			Protocols: []uint8{6}, DestinationPorts: []domain.PortRange{{First: 80, Last: 80}}},
+		Action: domain.Action{Kind: domain.ActionRoute, Egress: pin.EgressID},
+	}}}
+	prior := openWrtTerminalFixture(t, pin, policy).Preparation
+	prior.Candidate.Paths[0].VerifyFW4Forwarding = true
+	next := domain.OpenWrtMeshPreparation{PreservePriorRoutes: true, Prior: &prior, SubjectID: "wg-device",
+		Source: netip.MustParseAddr("192.0.2.12"), Destination: netip.MustParseAddr("203.0.113.90"), Protocol: 6, Port: 80}
+	if indexes, err := retainedOpenWrtMeshRoutes(next); err != nil || !slices.Equal(indexes, []int{0}) {
+		t.Fatalf("a new device lost the active terminal path: %v %v", indexes, err)
+	}
+	next.Source, next.Destination = source, destination
+	if _, err := retainedOpenWrtMeshRoutes(next); err == nil {
+		t.Fatal("another role was allowed to replace the same native packet class")
+	}
+	next.SubjectID = pin.SubjectID
+	if indexes, err := retainedOpenWrtMeshRoutes(next); err != nil || len(indexes) != 0 {
+		t.Fatalf("replacing the same class would duplicate a route: %v %v", indexes, err)
+	}
 }
 
 func openWrtTerminalFixture(t *testing.T, pin MeshPathPin, policy domain.Policy) OpenWrtPolicyCapabilities {

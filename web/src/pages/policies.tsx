@@ -306,7 +306,9 @@ export default function PoliciesPage() {
   const groups: RuleChoice[] = [...new Set([...(draft?.addressGroups ?? []).flatMap(g => g && typeof g === 'object' && 'id' in g && typeof g.id === 'string' ? [g.id] : []), ...rules.flatMap(r => [...(r.match.sourceGroups ?? []), ...(r.match.destinationGroups ?? [])].map(g => g.groupId))])].map(id => ({ value: id, label: id }));
   const policyNodes = directory.resources.filter(resource => resource.kind === 'node' && resource.operations.includes('inventory.list-subjects'))
     .map(resource => ({ value: resource.resourceId, label: resource.alias || resource.resourceId }));
-  const registeredExits = registeredEgresses(directory.resources).map(row => ({ value: row.egressId!, label: row.alias || '未命名出口' }));
+  const registeredExits = registeredEgresses(directory.resources)
+    .filter(row => row.operations.includes('intent.get-current'))
+    .map(row => ({ value: row.egressId!, label: row.alias || '未命名出口' }));
   const actionText = (action: Rule['action']) => action.kind === 'block' ? '阻断' :
     ([...exits, ...registeredExits].find(exit => exit.value === action.egress)?.label || '出口暂不可用');
   function closeReview() { setReviewOpen(false); }

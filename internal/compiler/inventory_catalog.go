@@ -30,7 +30,7 @@ func InventoryEgressCatalog(tenant, version string, snapshots []domain.Snapshot)
 	}
 	var host hostObservations
 	var pf opnsenseObservations
-	var openwrt *OpenWrtPolicyCapabilities
+	var openwrt []OpenWrtPolicyCapabilities
 	var pfPolicy *domain.OPNsensePolicyPreparation
 	var linuxDevice *LinuxDevicePolicyCapabilities
 	switch backend {
@@ -49,7 +49,7 @@ func InventoryEgressCatalog(tenant, version string, snapshots []domain.Snapshot)
 			return nil, ErrCompile
 		}
 		c, readErr := readOpenWrtPolicyObservations(tenant, byKind)
-		openwrt, err = &c, readErr
+		openwrt, err = []OpenWrtPolicyCapabilities{c}, readErr
 	case OpenWrtRoutedReleaseCompiler:
 		if version != backend {
 			return nil, ErrCompile
@@ -73,6 +73,16 @@ func InventoryEgressCatalog(tenant, version string, snapshots []domain.Snapshot)
 			return nil, ErrCompile
 		}
 		host, pf, _, err = readStagedObservations(tenant, version, byKind)
+		if err == nil && backend == MixedRouteReleaseCompilerV3 {
+			var capabilities mixedMeshCapabilities
+			capabilities, err = decodeMixedMeshCapabilities(byKind[domain.SnapshotCapabilities])
+			for _, terminal := range capabilities.OpenWrt {
+				if !validStagedOpenWrtPolicy(tenant, terminal) {
+					return nil, ErrCompile
+				}
+			}
+			openwrt = capabilities.OpenWrt
+		}
 	default:
 		host, err = readHostObservations(tenant, byKind)
 	}
@@ -102,13 +112,13 @@ func InventoryEgressCatalog(tenant, version string, snapshots []domain.Snapshot)
 			result = append(result, domain.InventoryEgressCandidate{EgressID: e.ID, NodeID: m.NodeID, NamespaceID: m.NamespaceID, Platform: "opnsense", NativeInterface: e.Gateway.Device, NativeConfigurationID: "interfaces/" + e.Gateway.InterfaceKey, Gateway: e.Gateway.NextHop.String(), Family: family, LeaseID: m.Lease.ID, Availability: "unknown", PolicySelectable: true})
 		}
 	}
-	if openwrt != nil {
-		for _, e := range openwrt.Model.Egresses {
+	for _, terminal := range openwrt {
+		for _, e := range terminal.Model.Egresses {
 			family := "ipv4"
 			if e.Gateway.Is6() {
 				family = "ipv6"
 			}
-			result = append(result, domain.InventoryEgressCandidate{EgressID: e.ID, NodeID: openwrt.Model.NodeID, NamespaceID: openwrt.Model.NamespaceID, Platform: "openwrt", NativeInterface: e.Interface, Gateway: e.Gateway.String(), Family: family, LeaseID: e.LeaseID, Availability: "unknown", PolicySelectable: true})
+			result = append(result, domain.InventoryEgressCandidate{EgressID: e.ID, NodeID: terminal.Model.NodeID, NamespaceID: terminal.Model.NamespaceID, Platform: "openwrt", NativeInterface: e.Interface, Gateway: e.Gateway.String(), Family: family, LeaseID: e.LeaseID, Availability: "unknown", PolicySelectable: true})
 		}
 	}
 

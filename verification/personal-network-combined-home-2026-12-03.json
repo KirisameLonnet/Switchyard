@@ -1,0 +1,123 @@
+{
+  "taskId": "icsm-1188",
+  "verifiedAt": "2026-12-03T01:51:01.856Z",
+  "environment": {
+    "lab": "常驻公司—宿舍 GNS3",
+    "qemuGuests": 22,
+    "console": "真实 Chromium、两副本控制器与真实 Ory 会话",
+    "controllerBuild": "cb11899",
+    "controllerSha256": "3e8eeb02ec1a9e2b95901afb4dd6a9b991f5729087650aabbb6613cc207f6abe",
+    "openWrtAgentSha256": "1c44a71c185eef4a80ea9138834e76af1217e70927c8d9de98bcd2feaa0c13b4",
+    "opnsenseAgentSha256": "a84a4058ae03933115704a86eecaadc5db7019dce6929a6b522d515cd9eda24e"
+  },
+  "scope": "同一策略的原 LAN 路径与新增 WireGuard 家宽路径，真实浏览器完成联合准备、预览、提交及部分安装",
+  "prepared": {
+    "generation": 10,
+    "paths": [
+      {
+        "source": "10.66.20.11",
+        "destination": "203.0.113.90",
+        "baseRevision": "3",
+        "nativeReportCount": 2
+      },
+      {
+        "source": "10.64.20.11",
+        "destination": "203.0.113.10",
+        "baseRevision": "3",
+        "nativeReportCount": 3
+      }
+    ],
+    "terminalRoutes": [
+      {
+        "source": "10.64.20.11",
+        "destination": "203.0.113.10",
+        "egress": "eth1"
+      },
+      {
+        "source": "10.66.20.11",
+        "destination": "203.0.113.90",
+        "egress": "tun2"
+      }
+    ],
+    "pfRoutes": [
+      {
+        "source": "10.64.20.11/32",
+        "destination": [
+          "203.0.113.10/32"
+        ],
+        "device": "wg2"
+      },
+      {
+        "source": "10.66.20.11/32",
+        "destination": [
+          "203.0.113.90/32"
+        ],
+        "device": "wg0"
+      }
+    ]
+  },
+  "browserPreparation": {
+    "http": 200,
+    "state": "proposed",
+    "inputGeneration": 10,
+    "path": "接入角色 → 节点与接口 → 核对设备出口路径 → 为策略准备路径"
+  },
+  "readiness": "宿舍 OpenWrt 与 Linux 中转已签名确认激活版本 4，公司 OPNsense 在该 Work 仍未完成激活。实测原 LAN 继续走宿舍 WAN，未变更的另一 LAN 仍使用公司 WAN，新增 WireGuard 对受限站点仍收到 403。",
+  "publication": {
+    "previewHttp": 200,
+    "submitHttp": 200,
+    "workId": "work-b3d6e11b17e233622332d2d874cd40a2b7c7ffc1a683ad2d385289ae3aa4bc22",
+    "revision": "4"
+  },
+  "installation": {
+    "phase": "ROUTED_INSTALLATION_PHASE_PARTIAL",
+    "targetRevision": "4",
+    "activation": [
+      {
+        "node": "openwrt",
+        "state": "confirmed"
+      },
+      {
+        "node": "relay-a",
+        "state": "confirmed"
+      },
+      {
+        "node": "opnsense",
+        "state": "unknown"
+      }
+    ],
+    "opnsenseReadback": {
+      "revision": "3",
+      "phase": "verified",
+      "note": "新版本保护窗口失效后原生日志恢复到前序版本。"
+    }
+  },
+  "traffic": [
+    {
+      "client": "lan-pf-1",
+      "destination": "203.0.113.10",
+      "siteHttp": 200,
+      "seenSource": "192.0.2.2"
+    },
+    {
+      "client": "wg-pf-1",
+      "destination": "203.0.113.90",
+      "siteHttp": 403,
+      "seenSource": null
+    },
+    {
+      "client": "lan-pf-3",
+      "destination": "203.0.113.10",
+      "siteHttp": 200,
+      "seenSource": "198.51.100.2"
+    }
+  ],
+  "recordsSha256": {
+    "1188-combined-home-path.json": "77a1430b69674af0b25dbd3b270bbc99ac0108323fadd559c184dd902d6cc8c0",
+    "1188-combined-home-preparation-real-api.png": "46229b2f6e49b9eb22f9f2c41adce17c5b487f470eacfcf8c007b03b10b41f99",
+    "1188-combined-home-preview-real-api.png": "f6cfe709bec072ff7ea7cac49a53ebb0cbfa7c22be1143a0e7c517490a0bb382",
+    "1188-combined-home-steady-installation.json": "d49e57db6a9101bd8f0b17d865de72cd9a64d1dd577fb85396576dc4e597edee",
+    "1188-combined-home-steady-installation-real-api.png": "805d2ece31f9a6e0772d251d014524d8fd044e8946351cb4122a8c46fa514567",
+    "1188-combined-home-traffic.json": "b3fac9ca8e71bd288f9dbef0ab070a47879b6502a8ddc69b0ac4346647a745fd"
+  }
+}

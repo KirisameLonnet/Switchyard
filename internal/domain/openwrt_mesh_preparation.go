@@ -27,6 +27,7 @@ type OpenWrtMeshPreparation struct {
 	PolicyRevision      uint64                    `json:"policyRevision,omitempty"`
 	Predecessor         *SignedRouteStageReceipt  `json:"predecessor,omitempty"`
 	Prior               *OpenWrtPolicyPreparation `json:"prior,omitempty"`
+	PreservePriorRoutes bool                      `json:"preservePriorRoutes,omitempty"`
 }
 
 func (p OpenWrtMeshPreparation) Valid() bool {
@@ -42,7 +43,7 @@ func (p OpenWrtMeshPreparation) Valid() bool {
 		p.PolicyResourceID != "" && (!inventoryID(p.PolicyResourceID) || p.PolicyRevision == math.MaxUint64) {
 		return false
 	}
-	if (p.Predecessor != nil) != (p.Prior != nil) {
+	if (p.Predecessor != nil) != (p.Prior != nil) || p.PreservePriorRoutes && p.Prior == nil {
 		return false
 	}
 	if p.Predecessor != nil {

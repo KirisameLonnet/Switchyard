@@ -201,8 +201,41 @@ func ObserveStagedPolicy(ctx context.Context, p PolicyPreparation) (string, erro
 	if anchor.Forward.DefinitionsDigest != p.Expected.DefinitionsDigest {
 		return "", ErrFW4FragmentConflict
 	}
+	if p.DNS == nil {
+		return observeStagedPolicyBaseline(ctx, p, anchor)
+	}
 	fresh, err := PreparePolicy(ctx, p.Candidate)
 	if err != nil || !reflect.DeepEqual(fresh, p) {
+		return "", errors.Join(ErrChanged, err)
+	}
+	return p.RoutingDigest, nil
+}
+
+func observeStagedPolicyBaseline(ctx context.Context, p PolicyPreparation, anchor PolicyAnchor) (string, error) {
+	program := p.Candidate.Program
+	if priorFW4BlockState(anchor.Forward) != p.Expected ||
+		anchor.ClassifierJumpDigest != p.ClassifierJumpDigest || anchor.ClassifierDigest != p.ClassifierDigest ||
+		anchor.NFTVersion != program.Routing.NFTVersion {
+		return "", ErrChanged
+	}
+	if err := observePreparedPolicyRouting(ctx, p); err != nil {
+		return "", err
+	}
+	// The deployment already passed native syntax checking. Reconfirm
+	// exactly the same candidate bytes against the current full fw4 rules.
+	generated, err := nativeQuery(ctx, "/sbin/fw4", "print")
+	if err != nil || observationDigest(generated) != anchor.Forward.Native.FW4GeneratedDigest {
+		return "", errors.Join(ErrChanged, err)
+	}
+	fragment, err := compiler.RenderOpenWrtPolicy(program)
+	rules, ok := substituteFW4Definitions(generated, fragment, anchor.Forward.Chain)
+	if err != nil || !ok || observationDigest(rules) != p.CandidateFW4Digest {
+		return "", errors.Join(ErrChanged, err)
+	}
+	chains, err := observeRoutedChains(ctx, program.Lease)
+	if err != nil || chains.result.DefinitionsDigest != p.Expected.DefinitionsDigest ||
+		chains.result.ForwardJumpDigest != p.Expected.JumpDigest || chains.result.ClassifierJumpDigest != p.ClassifierJumpDigest ||
+		chains.result.ForwardDigest != p.PriorForwardDigest || chains.result.ClassifierDigest != p.PriorClassifierDigest {
 		return "", errors.Join(ErrChanged, err)
 	}
 	return p.RoutingDigest, nil

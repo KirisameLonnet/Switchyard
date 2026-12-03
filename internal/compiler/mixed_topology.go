@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/netip"
 	"reflect"
 	"slices"
@@ -537,14 +538,16 @@ func PrepareMixedMeshInputs(inputs domain.CompilationInputs, path MeshRouteInput
 	}
 	newPin, err := bindMeshPath(inputs.TenantID, path)
 	if err != nil {
-		return domain.CompilationInputs{}, err
+		return domain.CompilationInputs{}, CompileDiagnostic{Code: "unreachable-path", Field: "capabilities.mesh",
+			NodeID: path.Request.Origin.Scope.NodeID, Details: "current signed reports cannot reproduce the selected path"}
 	}
 	openWrtChanged := false
 	if path.OpenWrt != nil {
 		terminal := path.OpenWrt
 		if newPin.Terminal != RoutePlatformOpenWrt || terminal.scope() != newPin.Forward[len(newPin.Forward)-1] ||
 			newPin.TerminalProof != terminal.Preparation.RoutingDigest || !validStagedOpenWrtPolicy(inputs.TenantID, *terminal) {
-			return domain.CompilationInputs{}, ErrUnverifiedPath
+			return domain.CompilationInputs{}, CompileDiagnostic{Code: "unreachable-path", Field: "capabilities.openWrt",
+				NodeID: terminal.Model.NodeID, Details: "the signed terminal route does not match the native candidate"}
 		}
 		index := slices.IndexFunc(data.OpenWrt, func(other OpenWrtPolicyCapabilities) bool { return other.scope() == terminal.scope() })
 		if index < 0 {
@@ -562,7 +565,8 @@ func PrepareMixedMeshInputs(inputs domain.CompilationInputs, path MeshRouteInput
 		policy := *path.PreparedPF
 		if !validMeshPFPreparation(inputs.TenantID, policy) || !newPin.PreparedPFOrigin.Valid() ||
 			pfPolicyScope(policy.Preparation) != newPin.Forward[0] || policy.Preparation.Digest() != newPin.PreparedPFOrigin.PreparationDigest {
-			return domain.CompilationInputs{}, ErrUnverifiedPath
+			return domain.CompilationInputs{}, CompileDiagnostic{Code: "unreachable-path", Field: "capabilities.preparedPf",
+				NodeID: policy.Preparation.Program.Model.NodeID, Details: "the signed ingress route does not match the native candidate"}
 		}
 		index := slices.IndexFunc(data.PreparedPF, func(other OPNsensePolicyCapabilities) bool {
 			return pfPolicyScope(other.Preparation) == pfPolicyScope(policy.Preparation)
@@ -649,11 +653,38 @@ func PreviousMixedMeshChoice(inputs domain.CompilationInputs, subject, egress st
 	return nil
 }
 
+// PublishedMeshRequests recovers the selection of every published host
+// class. Its older evidence only supplies a path preference for a fresh
+// lookup and does not authorize any new release.
+func PublishedMeshRequests(inputs domain.CompilationInputs) ([]MeshRouteInput, error) {
+	version, err := ReleaseCompilerVersion(inputs.Capabilities)
+	if err != nil || version != MixedRouteReleaseCompilerV3 {
+		return nil, err
+	}
+	_, paths, err := readMixedMeshCapabilities(inputs.Capabilities)
+	if err != nil {
+		return nil, err
+	}
+	for i := range paths {
+		pin, err := bindMeshPath(inputs.TenantID, paths[i])
+		if err != nil {
+			return nil, err
+		}
+		paths[i].Request.Previous = &pin.Choice
+		paths[i].Reports = nil
+	}
+	return paths, nil
+}
+
 func ValidateMixedMeshPreparation(inputs domain.CompilationInputs) error {
 	host, _, pins, err := readMixedV3Observations(inputs.TenantID, map[domain.SnapshotKind]domain.Snapshot{
 		domain.SnapshotCapabilities: inputs.Capabilities, domain.SnapshotInventory: inputs.Inventory,
 	})
 	if err != nil {
+		if errors.Is(err, ErrUnverifiedPath) {
+			return CompileDiagnostic{Code: "unreachable-path", Field: "capabilities.meshInputs",
+				Details: "the frozen mixed inputs could not reconstruct the set of routes"}
+		}
 		return err
 	}
 	capabilities, err := decodeMixedMeshCapabilities(inputs.Capabilities)

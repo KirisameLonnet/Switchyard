@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"reflect"
 	"slices"
+	"strconv"
 
 	"switchyard/internal/domain"
 )
@@ -13,13 +14,62 @@ func OpenWrtMeshIntent(tenant string, p domain.OpenWrtMeshPreparation) ([]byte, 
 	if !p.Valid() || !validPlanID(tenant) {
 		return nil, ErrInvalidPlan
 	}
-	return json.Marshal(intentDocument{
-		SchemaVersion: IntentSnapshotSchemaVersion, TenantID: tenant, Default: intentAction{Kind: "block"}, Groups: []intentGroup{},
-		Rules: []intentRule{{ID: "mesh-terminal", Order: 1, Action: intentAction{Kind: "route", Egress: &p.EgressID},
-			Match: intentMatch{Sources: []string{netip.PrefixFrom(p.Source, p.Source.BitLen()).String()},
-				Destinations: []string{netip.PrefixFrom(p.Destination, p.Destination.BitLen()).String()},
-				Protocols:    []uint16{uint16(p.Protocol)}, DestinationPorts: []intentPort{{First: p.Port, Last: p.Port}}}}},
-	})
+	exactRule := func(id string, order int64, source, destination netip.Addr, egress string, protocol uint8, port uint16) intentRule {
+		return intentRule{ID: id, Order: order, Action: intentAction{Kind: "route", Egress: &egress},
+			Match: intentMatch{Sources: []string{netip.PrefixFrom(source, source.BitLen()).String()},
+				Destinations: []string{netip.PrefixFrom(destination, destination.BitLen()).String()},
+				Protocols:    []uint16{uint16(protocol)}, DestinationPorts: []intentPort{{First: port, Last: port}}}}
+	}
+	rules := []intentRule{exactRule("mesh-terminal", 1, p.Source, p.Destination, p.EgressID, p.Protocol, p.Port)}
+	indexes, err := retainedOpenWrtMeshRoutes(p)
+	if err != nil {
+		return nil, err
+	}
+	for _, i := range indexes {
+		r := p.Prior.Candidate.Program.Routing.Routes[i]
+		rules = append(rules, exactRule("mesh-terminal-"+strconv.Itoa(i+1), int64(len(rules)+1),
+			r.Source, r.Destination, r.EgressID, r.Transport.Protocol, r.Transport.First))
+	}
+	return json.Marshal(intentDocument{SchemaVersion: IntentSnapshotSchemaVersion, TenantID: tenant,
+		Default: intentAction{Kind: "block"}, Groups: []intentGroup{}, Rules: rules})
+}
+
+func openWrtMeshPacketMatches(p domain.OpenWrtMeshPreparation, route domain.LinuxRouteSelection) bool {
+	t := route.Transport
+	return route.Source == p.Source && route.LastSource() == p.Source &&
+		route.Destination == p.Destination && route.LastDestination() == p.Destination &&
+		t != nil && t.Protocol == p.Protocol && t.First == p.Port && t.Last == p.Port
+}
+
+func retainedOpenWrtMeshRoutes(p domain.OpenWrtMeshPreparation) ([]int, error) {
+	if !p.PreservePriorRoutes {
+		return nil, nil
+	}
+	old := p.Prior
+	if !ValidOpenWrtPolicyPreparation(*old) || old.DNS != nil || old.Candidate.Program.DNS != nil {
+		return nil, ErrInvalidPlan
+	}
+	var indexes []int
+	for i, route := range old.Candidate.Program.Routing.Routes {
+		if openWrtMeshPacketMatches(p, route) {
+			if route.SubjectID != p.SubjectID {
+				return nil, ErrInvalidPlan
+			}
+			continue
+		}
+		t := route.Transport
+		if route.LastSource() != route.Source || route.LastDestination() != route.Destination ||
+			t == nil || t.First != t.Last || (t.Protocol != 6 && t.Protocol != 17) ||
+			!old.Candidate.Paths[i].VerifyFW4Forwarding {
+			return nil, ErrInvalidPlan
+		}
+		indexes = append(indexes, i)
+	}
+	// Every published class needs both a forward and a reply sample.
+	if len(indexes) >= min(16, domain.MaxInventoryForwardingSamples/2) {
+		return nil, ErrPolicyClassLimit
+	}
+	return indexes, nil
 }
 
 // ProjectOpenWrtMeshTerminal reuses the node's verified fw4 attachment and
@@ -83,6 +133,52 @@ func ProjectOpenWrtMeshTerminal(job domain.PolicyPreparationJob, device string, 
 	return model, lease, nil
 }
 
+// ProjectOpenWrtMeshTerminalProgram adds the selected host class to the
+// classes the signed predecessor was serving in this native lease.
+func ProjectOpenWrtMeshTerminalProgram(job domain.PolicyPreparationJob, device string, reply netip.Prefix) (OpenWrtPolicyModel, []domain.OpenWrtPolicyRouteLease, error) {
+	model, lease, err := ProjectOpenWrtMeshTerminal(job, device, reply)
+	if err != nil {
+		return OpenWrtPolicyModel{}, nil, err
+	}
+	p := *job.OpenWrtMesh
+	indexes, err := retainedOpenWrtMeshRoutes(p)
+	if err != nil {
+		return OpenWrtPolicyModel{}, nil, err
+	}
+	sources := model.Sources
+	exits := model.Egresses
+	paths := []domain.OpenWrtPolicyRouteLease{lease}
+	if p.PreservePriorRoutes {
+		old := p.Prior.Candidate.Program
+		if !reflect.DeepEqual(model.Scope, old.Scope) {
+			return OpenWrtPolicyModel{}, nil, ErrInvalidPlan
+		}
+		for _, source := range old.Routing.ManagedSources {
+			if !slices.Contains(sources, source) {
+				sources = append(sources, source)
+			}
+		}
+	}
+	for _, i := range indexes {
+		r := p.Prior.Candidate.Program.Routing.Routes[i]
+		exit := OpenWrtPolicyEgress{ID: r.EgressID, LeaseID: r.EgressLeaseID, Interface: r.Egress, Gateway: r.Gateway,
+			Mark: r.Mark, Mask: r.Mask, Table: r.Table, LookupPriority: r.LookupPriority, TerminalPriority: r.TerminalPriority,
+			MaxPacketBytes: r.MaxPacketBytes}
+		index := slices.IndexFunc(exits, func(other OpenWrtPolicyEgress) bool {
+			return other.ID == exit.ID && other.Gateway.BitLen() == exit.Gateway.BitLen()
+		})
+		if index < 0 {
+			exits = append(exits, exit)
+		} else if exits[index] != exit {
+			return OpenWrtPolicyModel{}, nil, ErrOpenWrtPolicyEgressLease
+		}
+		paths = append(paths, p.Prior.Candidate.Paths[i])
+	}
+	slices.SortFunc(sources, func(a, b domain.LinuxForwardBlock) int { return a.Source.Addr().Compare(b.Source.Addr()) })
+	model.Sources, model.Egresses = sources, exits
+	return model, paths, nil
+}
+
 func ValidateOpenWrtMeshPreparation(job domain.PolicyPreparationJob, raw []byte) bool {
 	p := job.OpenWrtMesh
 	if p == nil || !p.Valid() {
@@ -90,19 +186,23 @@ func ValidateOpenWrtMeshPreparation(job domain.PolicyPreparationJob, raw []byte)
 	}
 	var actual, baseline OpenWrtPolicyCapabilities
 	if !decodeCanonicalArtifact(raw, &actual) || !actual.EnrolledExecutionVerified || !validStagedOpenWrtPolicy(job.Scope.TenantID, actual) ||
-		!decodeCanonicalArtifact(job.Baseline.Capabilities.Content, &baseline) ||
-		len(actual.Preparation.Candidate.Paths) != 1 {
+		!decodeCanonicalArtifact(job.Baseline.Capabilities.Content, &baseline) {
 		return false
 	}
 	record := actual.Preparation
-	path := record.Candidate.Paths[0].Path
+	index := slices.IndexFunc(record.Candidate.Program.Routing.Routes, func(route domain.LinuxRouteSelection) bool {
+		return openWrtMeshPacketMatches(*p, route) && route.SubjectID == p.SubjectID && route.EgressID == p.EgressID
+	})
+	if index < 0 {
+		return false
+	}
+	path := record.Candidate.Paths[index].Path
 	reply := path.Reply.IPv4
 	if p.Source.Is6() {
 		reply = path.Reply.IPv6
 	}
-	model, lease, err := ProjectOpenWrtMeshTerminal(job, path.Native.Ingress, reply)
-	if err != nil || !reflect.DeepEqual(record.Candidate.Paths[0], lease) ||
-		record.Expected.JumpDigest != baseline.Preparation.Expected.JumpDigest ||
+	model, leases, err := ProjectOpenWrtMeshTerminalProgram(job, path.Native.Ingress, reply)
+	if err != nil || record.Expected.JumpDigest != baseline.Preparation.Expected.JumpDigest ||
 		record.ClassifierJumpDigest != baseline.Preparation.ClassifierJumpDigest {
 		return false
 	}
@@ -126,5 +226,9 @@ func ValidateOpenWrtMeshPreparation(job domain.PolicyPreparationJob, raw []byte)
 		return false
 	}
 	program, err := CompileOpenWrtPolicyProgram(job.Scope.TenantID, intent.Policy, model)
-	return err == nil && reflect.DeepEqual(program, record.Candidate.Program)
+	if err != nil || !reflect.DeepEqual(program, record.Candidate.Program) {
+		return false
+	}
+	candidate, err := BuildOpenWrtPolicyCandidateUsingLeases(program, record.Candidate.NamespaceDevice, record.Candidate.NamespaceInode, leases)
+	return err == nil && reflect.DeepEqual(candidate.Paths, record.Candidate.Paths)
 }

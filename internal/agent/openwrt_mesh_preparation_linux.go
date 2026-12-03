@@ -108,14 +108,14 @@ func PrepareOpenWrtMeshTerminal(ctx context.Context, job domain.PolicyPreparatio
 	if err != nil || reply.Status != inventory.LocalFIBMatch || reply.Route.Gateway.IsValid() {
 		return empty, openwrt.ErrRoutedReply
 	}
-	model, lease, err := compiler.ProjectOpenWrtMeshTerminal(job, dev.Name, reply.Route.Destination)
+	model, leases, err := compiler.ProjectOpenWrtMeshTerminalProgram(job, dev.Name, reply.Route.Destination)
 	if err != nil {
 		return empty, err
 	}
-	if lease.Path.Native.Egress != exit.Name {
+	if leases[0].Path.Native.Egress != exit.Name {
 		return empty, openwrt.ErrRoutedLease
 	}
-	result, err := PrepareOpenWrtPolicyCandidate(ctx, intent, model, []domain.OpenWrtPolicyRouteLease{lease}, nil)
+	result, err := PrepareOpenWrtPolicyCandidate(ctx, intent, model, leases, nil)
 	if err != nil {
 		return empty, err
 	}
