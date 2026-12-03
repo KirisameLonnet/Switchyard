@@ -40,6 +40,7 @@ type MeshRouteInput struct {
 	PendingOpenWrt       *domain.OpenWrtMeshPreparation `json:"-"`
 	PreparedPF           *OPNsensePolicyCapabilities    `json:"-"`
 	ProposedPFOrigin     bool                           `json:"-"`
+	PreparedPFPathDigest string                         `json:"-"`
 }
 
 func IsStagedRouteCompiler(version string) bool {
@@ -101,10 +102,6 @@ func pinObservedMeshPath(input MeshRouteInput, plan ObservedTopologyPlan) (MeshP
 		pin.PFOrigin = plan.ForwardOrigin.OPNsense
 	}
 	if plan.ForwardOrigin.Model == domain.InventoryForwardingOPNsensePreparedModel {
-		if input.BaseRevision != 0 {
-			return empty, mixedPathDiagnostic(RouteScope{input.Request.Origin.Scope.NodeID, input.Request.Origin.Scope.NamespaceID},
-				"a prepared PF origin currently requires an unpublished routed policy")
-		}
 		pin.PreparedPFOrigin = plan.ForwardOrigin.PreparedOPNsense
 		if input.OriginIngressPointID != "" {
 			point, ok := meshOriginIngressPoint(input)

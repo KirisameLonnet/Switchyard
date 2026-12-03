@@ -68,42 +68,27 @@ func attachTopologyPathPreparation(server *khttp.Server, origin string, auth inv
 		if err != nil {
 			return topologyPathError(err)
 		}
+		operation := input.GetOperationId()
+		if operation == "" {
+			operation = uuid.NewString()
+		}
 		switch path.State {
 		case "observed", "proposed":
 			generation, err := catalogs.store.PrepareMeshCompilationInputs(ctx, request, proof)
 			if err == nil {
 				return ctx.Result(http.StatusOK, &v1.ObservedTopologyPathPreparation{Path: path, InputGeneration: generation})
 			}
+			if errors.Is(err, etcd.ErrMeshPFPreparationRequired) {
+				job, err := catalogs.store.StartOPNsenseMeshPreparation(ctx, request, operation, proof)
+				return writeTopologyNativePreparation(ctx, path, job, err, "ingress-preparation-pending")
+			}
 			if !errors.Is(err, etcd.ErrMeshOpenWrtPreparationRequired) || proof.PendingOpenWrt == nil {
 				return topologyPathError(err)
 			}
 			fallthrough
 		case "preparable":
-			operation := input.GetOperationId()
-			if operation == "" {
-				operation = uuid.NewString()
-			}
 			job, err := catalogs.store.StartOpenWrtMeshPreparation(ctx, request, operation, proof)
-			if errors.Is(err, etcd.ErrDevicePolicyTargetOccupied) {
-				return planerror.Rejected(controller.RejectCompilation(compiler.CompileDiagnostic{Code: controller.PlanDiagnosticMeshTargetInUse}))
-			}
-			if err != nil {
-				return topologyPathError(err)
-			}
-			if job.State == "expired" {
-				return kerrors.New(http.StatusGatewayTimeout, "TOPOLOGY_PREPARATION_EXPIRED", "The exit node did not report in time")
-			}
-			if job.State == "failed" {
-				if job.FailureCode == domain.PolicyPreparationOpenWrtForwarding {
-					return planerror.Rejected(controller.RejectCompilation(compiler.CompileDiagnostic{
-						Code:    domain.PolicyPreparationOpenWrtForwarding,
-						Details: "the OpenWrt tunnel does not have a verified native forwarding zone for this exit",
-					}))
-				}
-				return topologyPathError(controller.ErrPlanRejected)
-			}
-			path.State, path.Reason, path.VerifiedUntil = "preparing", "terminal-preparation-pending", job.ExpiresAt
-			return ctx.Result(http.StatusOK, &v1.ObservedTopologyPathPreparation{Path: path})
+			return writeTopologyNativePreparation(ctx, path, job, err, "terminal-preparation-pending")
 		default:
 			return topologyPathError(controller.ErrPlanRejected)
 		}
@@ -114,6 +99,26 @@ func attachTopologyPathPreparation(server *khttp.Server, origin string, auth inv
 	}
 	server.Handle(topologyPathPrepare, guard)
 	return nil
+}
+
+func writeTopologyNativePreparation(ctx khttp.Context, path *v1.ObservedTopologyPath, job etcd.PolicyPreparationView, err error, waiting string) error {
+	if errors.Is(err, etcd.ErrDevicePolicyTargetOccupied) {
+		return planerror.Rejected(controller.RejectCompilation(compiler.CompileDiagnostic{Code: controller.PlanDiagnosticMeshTargetInUse}))
+	}
+	if err != nil {
+		return topologyPathError(err)
+	}
+	if job.State == "expired" {
+		return kerrors.New(http.StatusGatewayTimeout, "TOPOLOGY_PREPARATION_EXPIRED", "The node did not report in time")
+	}
+	if job.State == "failed" {
+		if job.FailureCode == domain.PolicyPreparationOpenWrtForwarding {
+			return planerror.Rejected(controller.RejectCompilation(compiler.CompileDiagnostic{Code: domain.PolicyPreparationOpenWrtForwarding}))
+		}
+		return topologyPathError(controller.ErrPlanRejected)
+	}
+	path.State, path.Reason, path.VerifiedUntil = "preparing", waiting, job.ExpiresAt
+	return ctx.Result(http.StatusOK, &v1.ObservedTopologyPathPreparation{Path: path})
 }
 
 func readTopologyPreparationBody(response http.ResponseWriter, req *http.Request) (*v1.PrepareObservedTopologyPathRequest, compiler.PacketClass, error) {

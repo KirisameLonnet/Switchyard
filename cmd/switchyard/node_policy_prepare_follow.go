@@ -14,6 +14,8 @@ import (
 
 type policyPreparationExecutor func(context.Context, domain.PolicyPreparationJob, domain.ResolvedPolicy) ([]byte, string)
 
+const retryPolicyPreparation = "retry-local-preparation"
+
 func startPolicyPreparationFollower(ctx context.Context, receiver v1.RoutedReceiptServiceClient, scope domain.NodeRecoveryScope, resource string,
 	key ed25519.PrivateKey, prepare policyPreparationExecutor,
 ) func() {
@@ -92,6 +94,9 @@ func preparePolicyJob(ctx context.Context, job domain.PolicyPreparationJob, expi
 		preflight, stop := context.WithDeadline(ctx, deadline)
 		data, failure = prepare(preflight, job, resolved)
 		stop()
+		if failure == retryPolicyPreparation {
+			return nil
+		}
 		if failure == "" && (len(data) == 0 || len(data) > domain.PolicyPreparationCapabilityLimit) {
 			data, failure = nil, "unsupported-capability"
 		}

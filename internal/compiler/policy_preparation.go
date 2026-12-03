@@ -10,6 +10,13 @@ import (
 )
 
 func ResolvePreparationIntent(job domain.PolicyPreparationJob) (domain.ResolvedPolicy, error) {
+	if job.OPNsenseMesh != nil {
+		candidate, err := OPNsenseMeshPreparationCandidate(job.Scope, *job.OPNsenseMesh)
+		if err != nil || !bytes.Equal(candidate, job.Candidate) {
+			return domain.ResolvedPolicy{}, domain.ErrPolicyPreparation
+		}
+		return domain.ResolvedPolicy{TenantID: job.Scope.TenantID}, nil
+	}
 	if job.OpenWrtMesh != nil {
 		candidate, err := OpenWrtMeshIntent(job.Scope.TenantID, *job.OpenWrtMesh)
 		if err != nil || !bytes.Equal(candidate, job.Candidate) {

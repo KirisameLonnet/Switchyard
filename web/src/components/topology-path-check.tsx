@@ -114,7 +114,6 @@ export function TopologyPathCheck({ tenantId, resources, initialNode }: { tenant
 
   const needsPreparation = finding?.state === 'preparable';
   const editablePolicies = resources.filter(item => item.kind === 'policy' && item.revision !== undefined &&
-    (!needsPreparation && finding?.state !== 'proposed' || item.availability === 'unpublished') &&
     (item.availability === 'ready' || item.availability === 'unpublished') && item.operations.includes('commit-intent'));
   const hasPath = needsPreparation || finding?.state === 'observed' || finding?.state === 'proposed';
 

@@ -129,6 +129,10 @@ func checkPreparedPFPredecessor(ctx context.Context, old opnsensePolicyRecord, p
 	if err := permit.Assignment.VerifyPredecessor(*old.Stage.Activation, signer); err != nil {
 		return err
 	}
+	return checkPreparedPFNativeBase(ctx, old, p)
+}
+
+func checkPreparedPFNativeBase(ctx context.Context, old opnsensePolicyRecord, p domain.OPNsensePolicyPreparation) error {
 	before, after := old.Preparation.Program.Model, p.Program.Model
 	// Until a coordinated migration of protected ingress exists, the hold
 	// must cover the same sources and the same native rule group.
@@ -149,6 +153,45 @@ func checkPreparedPFPredecessor(ctx context.Context, old opnsensePolicyRecord, p
 		return ErrOPNsenseNode
 	}
 	return nil
+}
+
+// PrepareOPNsenseMeshSuccessor captures a fresh baseline for the currently
+// installed native program under the same lock used for installation.
+func PrepareOPNsenseMeshSuccessor(ctx context.Context, input domain.OPNsenseMeshPreparation,
+	management opnsense.ManagementPath, key ed25519.PrivateKey,
+) (domain.OPNsensePolicyPreparation, error) {
+	var empty domain.OPNsensePolicyPreparation
+	permit := input.Predecessor.Receipt.Permit
+	if len(key) != ed25519.PrivateKeySize || !input.ValidFor(permit.Target.Scope) {
+		return empty, ErrOPNsenseNode
+	}
+	journal, err := openNodeJournal(opnsense.GatewayJournalDirectory)
+	if err != nil {
+		return empty, err
+	}
+	defer journal.close()
+	old, err := readOPNsensePolicy(journal)
+	if err != nil || old.Phase != "verified" || old.Stage == nil || old.Stage.Activation == nil ||
+		!reflect.DeepEqual(*old.Stage.Activation, input.Predecessor) || !stagedPFSignedReceipt(input.Predecessor, permit, key) ||
+		!reflect.DeepEqual(old.Preparation, input.Prior) {
+		return empty, errors.Join(ErrOPNsenseNode, err)
+	}
+	if err := requireOPNsenseWatch(journal); err != nil {
+		return empty, err
+	}
+	devices := opnsenseStagedPolicyDevices(old.Preparation)
+	path, err := opnsense.ObserveManagementPath(ctx, management, devices)
+	if err != nil || path != old.Management {
+		return empty, errors.Join(opnsense.ErrManagementPath, err)
+	}
+	fresh, err := opnsense.PreparePolicy(ctx, old.Preparation.Program)
+	if err != nil {
+		return empty, err
+	}
+	if err := checkPreparedPFNativeBase(ctx, old, fresh); err != nil {
+		return empty, err
+	}
+	return fresh, nil
 }
 
 func protectPreparedPF(ctx context.Context, journal *nodeJournal, management *opnsense.ManagementPath, permit domain.RouteStagePermit,

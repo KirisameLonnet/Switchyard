@@ -23,7 +23,7 @@ import (
 	"switchyard/internal/platform/openwrt"
 )
 
-func enrolledPolicyExecutor(platform domain.NodeEnrollmentPlatform, scope domain.NodeRecoveryScope, options enrolledPolicyConfig) (policyPreparationExecutor, enrolledTargetPreflight, error) {
+func enrolledPolicyExecutor(platform domain.NodeEnrollmentPlatform, scope domain.NodeRecoveryScope, options enrolledPolicyConfig, key ed25519.PrivateKey) (policyPreparationExecutor, enrolledTargetPreflight, error) {
 	if platform != domain.NodeEnrollmentOpenWrt || options.OPNsenseModel != nil || options.OPNsenseManagement != nil {
 		return nil, nil, errEnrolledPolicyConfig
 	}
@@ -48,7 +48,10 @@ func enrolledPolicyExecutor(platform domain.NodeEnrollmentPlatform, scope domain
 			if options.OpenWrtManagement == nil {
 				return nil, "unsupported-capability"
 			}
-			facts, err := agent.PrepareOpenWrtMeshTerminal(ctx, job, resolved, *options.OpenWrtManagement)
+			facts, err := agent.PrepareOpenWrtMeshTerminal(ctx, job, resolved, *options.OpenWrtManagement, key)
+			if errors.Is(err, agent.ErrJournalBusy) {
+				return nil, retryPolicyPreparation
+			}
 			if errors.Is(err, openwrt.ErrMeshForwarding) {
 				return nil, domain.PolicyPreparationOpenWrtForwarding
 			}

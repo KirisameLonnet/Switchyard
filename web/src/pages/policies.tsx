@@ -151,14 +151,14 @@ export default function PoliciesPage() {
       setCurrent(result); setSavedPackage(metadata);
       if (metadata?.archived) return;
       setDraft(result?.intent.openWrtDnsWithdrawn ? result.intent : metadata?.intent ?? result?.intent);
+      const link = new URLSearchParams(location.search);
+      setPreparedPath(link.get('resourceId') === scope.resourceId && /^[1-9][0-9]{0,19}$/.test(link.get('preparedPath') ?? ''));
       if (item?.operations.includes('inventory.list-egresses')) {
         const catalog = await listEgressCandidates(scope.tenantId, scope.resourceId, abort.signal).catch(error => {
           if (error instanceof ControlError && [403, 404].includes(error.status)) return undefined;
           throw error;
         });
         if (!abort.signal.aborted && catalog) {
-          const link = new URLSearchParams(location.search);
-          setPreparedPath(link.get('resourceId') === scope.resourceId && link.get('preparedPath') === catalog.input.generation);
           setExits([...new Map(catalog.candidates.flatMap(candidate => {
             if (!candidate.egressId || !candidate.policySelectable) return [];
             const named = directory.resources.find(resource => resource.kind === 'egress-target' &&

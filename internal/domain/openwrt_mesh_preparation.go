@@ -10,21 +10,23 @@ const PolicyPreparationOpenWrtForwarding = "openwrt-forwarding-zone-unavailable"
 // OpenWrtMeshPreparation is the exact terminal that an already observed
 // upstream path requires. The OpenWrt node rechecks it using netifd and fw4.
 type OpenWrtMeshPreparation struct {
-	SubjectID           string     `json:"subjectId"`
-	EgressID            string     `json:"egressId"`
-	IngressNetwork      string     `json:"ingressNetwork"`
-	EgressNetwork       string     `json:"egressNetwork"`
-	PeerDigest          string     `json:"peerPublicKeySha256"`
-	Source              netip.Addr `json:"source"`
-	Destination         netip.Addr `json:"destination"`
-	Gateway             netip.Addr `json:"gateway"`
-	Table               uint32     `json:"table"`
-	Protocol            uint8      `json:"protocol"`
-	Port                uint16     `json:"port"`
-	MaxPacketBytes      uint32     `json:"maxPacketBytes,omitempty"`
-	VerifyFW4Forwarding bool       `json:"verifyFw4Forwarding,omitempty"`
-	PolicyResourceID    string     `json:"policyResourceId,omitempty"`
-	PolicyRevision      uint64     `json:"policyRevision,omitempty"`
+	SubjectID           string                    `json:"subjectId"`
+	EgressID            string                    `json:"egressId"`
+	IngressNetwork      string                    `json:"ingressNetwork"`
+	EgressNetwork       string                    `json:"egressNetwork"`
+	PeerDigest          string                    `json:"peerPublicKeySha256"`
+	Source              netip.Addr                `json:"source"`
+	Destination         netip.Addr                `json:"destination"`
+	Gateway             netip.Addr                `json:"gateway"`
+	Table               uint32                    `json:"table"`
+	Protocol            uint8                     `json:"protocol"`
+	Port                uint16                    `json:"port"`
+	MaxPacketBytes      uint32                    `json:"maxPacketBytes,omitempty"`
+	VerifyFW4Forwarding bool                      `json:"verifyFw4Forwarding,omitempty"`
+	PolicyResourceID    string                    `json:"policyResourceId,omitempty"`
+	PolicyRevision      uint64                    `json:"policyRevision,omitempty"`
+	Predecessor         *SignedRouteStageReceipt  `json:"predecessor,omitempty"`
+	Prior               *OpenWrtPolicyPreparation `json:"prior,omitempty"`
 }
 
 func (p OpenWrtMeshPreparation) Valid() bool {
@@ -39,6 +41,16 @@ func (p OpenWrtMeshPreparation) Valid() bool {
 		p.PolicyResourceID == "" && p.PolicyRevision != 0 ||
 		p.PolicyResourceID != "" && (!inventoryID(p.PolicyResourceID) || p.PolicyRevision == math.MaxUint64) {
 		return false
+	}
+	if (p.Predecessor != nil) != (p.Prior != nil) {
+		return false
+	}
+	if p.Predecessor != nil {
+		old := p.Predecessor.Receipt.Permit
+		if !old.Valid() || old.Target.Platform != "openwrt" || old.Target.Stage != ActivateIngress ||
+			old.Assignment.Release.ResourceID != p.PolicyResourceID || old.Assignment.Release.Revision != p.PolicyRevision {
+			return false
+		}
 	}
 	for _, address := range []netip.Addr{p.Source, p.Destination, p.Gateway} {
 		if !address.IsGlobalUnicast() || address.Is4In6() || address.Zone() != "" || address.BitLen() != p.Source.BitLen() {

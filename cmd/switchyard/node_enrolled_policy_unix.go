@@ -179,7 +179,7 @@ func pollEnrolledPolicyPreparation(ctx context.Context, directory string, option
 	if automatic && bindDerivedPolicyCredential(state, credential, &options) != nil {
 		return
 	}
-	prepare, verifyTarget, err := enrolledPolicyExecutor(admission.Platform, scope, options)
+	prepare, verifyTarget, err := enrolledPolicyExecutor(admission.Platform, scope, options, key)
 	if err != nil {
 		return
 	}

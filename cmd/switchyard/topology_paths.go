@@ -241,6 +241,7 @@ func observedTopologyPathWithProof(ctx context.Context, q inventoryCatalogQuery,
 			PendingOpenWrt: pending, ProposedPFOrigin: state == "proposed"}
 		if proof.ProposedPFOrigin {
 			proof.OriginIngressPointID = role.IngressPointID
+			proof.PreparedPFPathDigest = plan.ForwardOrigin.PreparedOPNsense.PreparationDigest
 		}
 	}
 	return &v1.ObservedTopologyPath{State: state, VerifiedUntil: plan.VerifiedUntil.UTC().Format(time.RFC3339Nano),

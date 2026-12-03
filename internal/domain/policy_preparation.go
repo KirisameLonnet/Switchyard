@@ -32,7 +32,12 @@ type PolicyPreparationJob struct {
 	DevicePolicyChange         *DevicePolicyDeploymentChange `json:"devicePolicyChange,omitempty"`
 	DevicePolicyBatch          *DevicePolicyDeploymentBatch  `json:"devicePolicyBatch,omitempty"`
 	OpenWrtMesh                *OpenWrtMeshPreparation       `json:"openWrtMesh,omitempty"`
+	OPNsenseMesh               *OPNsenseMeshPreparation      `json:"opnsenseMesh,omitempty"`
 	Admission                  *PolicyPreparationAdmission   `json:"admission,omitempty"`
+}
+
+func (job PolicyPreparationJob) IsMesh() bool {
+	return job.OpenWrtMesh != nil || job.OPNsenseMesh != nil
 }
 
 func (job PolicyPreparationJob) DevicePolicyDeployment() (DevicePolicyDeploymentBatch, bool) {
@@ -75,10 +80,13 @@ func (job PolicyPreparationJob) Valid() bool {
 		len(job.OPNsenseDNSGroups) > DNSRuntimeGroupLimit ||
 		len(job.OPNsenseDNSGroups) != 0 && (job.OpenWrtDNSGroup != nil || hasDevicePolicy || len(job.DevicePolicy) != 0) ||
 		hasDevicePolicy && (!batch.Valid() || batch.Scope != job.Scope || len(job.DevicePolicy) == 0) ||
-		job.Admission != nil && (!(hasDevicePolicy || job.OpenWrtMesh != nil) || !job.Admission.ValidFor(job.Scope)) ||
-		job.OpenWrtMesh != nil && (!job.OpenWrtMesh.Valid() || job.BaseRevision != 0 || hasDevicePolicy || len(job.DevicePolicy) != 0 ||
-			job.OpenWrtDNSGroup != nil || len(job.OPNsenseDNSGroups) != 0 ||
-			job.Admission == nil || job.Admission.Platform != NodeEnrollmentOpenWrt || job.ResourceID != EnrolledPolicyTargetResourceID(job.Scope)) {
+		job.Admission != nil && (!(hasDevicePolicy || job.IsMesh()) || !job.Admission.ValidFor(job.Scope)) ||
+		job.IsMesh() && (job.BaseRevision != 0 || hasDevicePolicy || len(job.DevicePolicy) != 0 ||
+			job.OpenWrtDNSGroup != nil || len(job.OPNsenseDNSGroups) != 0 || job.Admission == nil ||
+			job.ResourceID != EnrolledPolicyTargetResourceID(job.Scope) || job.OpenWrtMesh != nil && job.OPNsenseMesh != nil) ||
+		job.OpenWrtMesh != nil && (!job.OpenWrtMesh.Valid() || job.Admission.Platform != NodeEnrollmentOpenWrt ||
+			job.OpenWrtMesh.Predecessor != nil && job.OpenWrtMesh.Predecessor.Receipt.Permit.Target.Scope != job.Scope) ||
+		job.OPNsenseMesh != nil && (!job.OPNsenseMesh.ValidFor(job.Scope) || job.Admission.Platform != NodeEnrollmentOPNsense) {
 		return false
 	}
 	return proofDigest(job.JobID) && inventoryID(job.Scope.TenantID) && inventoryID(job.Scope.NodeID) &&

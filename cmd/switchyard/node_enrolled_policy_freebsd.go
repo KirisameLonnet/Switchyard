@@ -8,6 +8,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -53,7 +54,7 @@ func enrolledInventoryCollectorConfig(directory string, platform v1.NodeEnrollme
 	return json.Marshal(collector)
 }
 
-func enrolledPolicyExecutor(platform domain.NodeEnrollmentPlatform, scope domain.NodeRecoveryScope, options enrolledPolicyConfig) (policyPreparationExecutor, enrolledTargetPreflight, error) {
+func enrolledPolicyExecutor(platform domain.NodeEnrollmentPlatform, scope domain.NodeRecoveryScope, options enrolledPolicyConfig, key ed25519.PrivateKey) (policyPreparationExecutor, enrolledTargetPreflight, error) {
 	if platform != domain.NodeEnrollmentOPNsense || options.OpenWrtLease != nil || options.OpenWrtModel != nil || options.OpenWrtManagement != nil ||
 		len(options.OpenWrtRouteLeases) != 0 || options.OPNsenseModel == nil {
 		return nil, nil, errEnrolledPolicyConfig
@@ -70,6 +71,25 @@ func enrolledPolicyExecutor(platform domain.NodeEnrollmentPlatform, scope domain
 	}
 	model.Scope = destinations
 	prepare := func(ctx context.Context, job domain.PolicyPreparationJob, resolved domain.ResolvedPolicy) ([]byte, string) {
+		if input := job.OPNsenseMesh; input != nil {
+			if options.OPNsenseManagement == nil || !localOPNsensePreparationModel(model, input.Prior.Program.Model) {
+				return nil, "unsupported-capability"
+			}
+			facts, err := agent.PrepareOPNsenseMeshSuccessor(ctx, *input, *options.OPNsenseManagement, key)
+			if errors.Is(err, agent.ErrJournalBusy) {
+				return nil, retryPolicyPreparation
+			}
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "node OPNsense mesh preflight failed:", err)
+				return nil, "native-preflight-failed"
+			}
+			raw, err := json.Marshal(compiler.OPNsensePolicyCapabilities{SchemaVersion: compiler.OPNsensePolicyCapabilitiesSchema,
+				Preparation: facts, EnrolledExecutionVerified: true})
+			if err != nil {
+				return nil, "native-preflight-failed"
+			}
+			return raw, ""
+		}
 		projection, err := compiler.DecodeDevicePolicyPreparation(job)
 		if err != nil || projection.Scope != scope || projection.OPNsense == nil || !localOPNsensePreparationModel(model, projection.OPNsense.Model) {
 			return nil, "unsupported-capability"

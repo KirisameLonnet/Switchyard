@@ -101,11 +101,24 @@ func ValidateOpenWrtMeshPreparation(job domain.PolicyPreparationJob, raw []byte)
 		reply = path.Reply.IPv6
 	}
 	model, lease, err := ProjectOpenWrtMeshTerminal(job, path.Native.Ingress, reply)
-	if err != nil || !reflect.DeepEqual(actual.Model, model) || !reflect.DeepEqual(record.Candidate.Paths[0], lease) ||
-		record.Expected.DefinitionsDigest != baseline.Preparation.Expected.DefinitionsDigest ||
+	if err != nil || !reflect.DeepEqual(record.Candidate.Paths[0], lease) ||
 		record.Expected.JumpDigest != baseline.Preparation.Expected.JumpDigest ||
-		record.ClassifierJumpDigest != baseline.Preparation.ClassifierJumpDigest ||
+		record.ClassifierJumpDigest != baseline.Preparation.ClassifierJumpDigest {
+		return false
+	}
+	if p.Prior != nil {
+		old := *p.Prior
+		if !ValidOpenWrtPolicyPreparation(old) || old.Candidate.Program.Lease != model.Lease ||
+			old.DNS != nil || old.Candidate.Program.DNS != nil || record.Expected.DefinitionsDigest != old.CandidateDefinitionsDigest {
+			return false
+		}
+		model.ForwardingBaseDigest = record.Expected.ActiveChainDigest
+		model.ClassifierBaseDigest = record.ClassifierDigest
+	} else if record.Expected.DefinitionsDigest != baseline.Preparation.Expected.DefinitionsDigest ||
 		!NeutralOpenWrtPolicyDefinitions(model.Lease, record.OriginalDefinitions) {
+		return false
+	}
+	if !reflect.DeepEqual(actual.Model, model) {
 		return false
 	}
 	intent, err := ResolvePreparationIntent(job)

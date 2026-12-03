@@ -107,6 +107,53 @@
     "nodesWithFreshReadbackAfterRollout": 3,
     "scope": "上述结果证明本机前序核对及终端签名错误回传。尚未执行后继发布或改写原生防火墙。"
   },
+  "persistentFw4Underlay": {
+    "verifiedAt": "2026-12-02T23:47:56Z",
+    "fixtureNativeChange": "GNS3 的 OpenWrt 将 swy_mesh 持久加入已有的 lab_tunnels 转发区。通过 fw4 check 和防火墙重载，并保留原声明备份。",
+    "beforeFirewallSha256": "3b7d750be9834e3569a55037855a527809f0abfa7c8d4bd4700108a9e9c7cd4a",
+    "afterFirewallSha256": "92f5894e83705ee3fd2ae426bb5b37721e7f72180b95d55ff33bd66bccd74e2d",
+    "client": "10.64.20.11",
+    "destination": "203.0.113.10:80/TCP",
+    "siteObservedSource": "192.0.2.2",
+    "exactOwnedRulePackets": [0, 5],
+    "publishedRevision": "1"
+  },
+  "persistentUnderlayLinkFault": {
+    "verifiedAt": "2026-12-02T23:59:48Z",
+    "publishedRevision": "1",
+    "fault": "在 GNS3 中停用 Linux 中转的 swy_mesh 接口。",
+    "affectedPathBlocked": true,
+    "affectedRequestReachedSite": false,
+    "unaffectedDeviceSiteObservedSource": "198.51.100.2",
+    "restorationObservation": "接口恢复后已重新握手，但 Linux 已清除该接口的原有前缀路由及受管路由。重新加入前一份记录中的基础设施前缀，仍需通过正式发布恢复受管流量。"
+  },
+  "browserSuccessorPublication": {
+    "verifiedAt": "2026-12-03T00:05:22Z",
+    "previousRevision": "1",
+    "submittedRevision": "2",
+    "inputGeneration": "6",
+    "openWrtPreflightSigned": true,
+    "opnSensePreflightSigned": true,
+    "previewStatus": 200,
+    "planHashReturned": true,
+    "confirmAndDeployStatus": 200,
+    "workId": "work-65c9819123e241c81da37b852d55be844dabf16373124ffda242a4c53a7b73a0"
+  },
+  "successorInstallationPartial": {
+    "verifiedAt": "2026-12-03T00:11:26Z",
+    "confirmedStages": 11,
+    "totalStages": 12,
+    "activeLinuxRevision": "2",
+    "activeOpenWrtRevision": "2",
+    "activeOPNsenseRevision": "1",
+    "opnSenseObservation": "版本 2 的入口保护已过期。重启独立恢复服务后，本机恢复到了有签名的版本 1，版本 2 的入口激活仍待确认。",
+    "trafficAfterLocalRollback": {
+      "client": "10.64.20.11",
+      "destination": "203.0.113.10:80/TCP",
+      "siteObservedSource": "192.0.2.2",
+      "exactOwnedRulePackets": [0, 5]
+    }
+  },
   "recordSha256": {
     "browserPath": "cfcab89ff6d20a280563c8b527657828bb68d5fba7a9ce130e55382b7a6ed4bd",
     "nodePreparationJobs": "3f51cf6a0de106cf2da7d9664d8e00562085fe75f2f39f28d49bfc9e59dd73f9",
@@ -131,7 +178,13 @@
     "samePolicySuccessorPFPreflight": "329538002017e9813b3409d87cdc9ec8e965164598c0bc98a7cbcfc1b8c8faab",
     "samePolicySuccessorOpenWrtPreflight": "31a30732845de1c7e842ffbc80b395d6acf6f3adf66649c11686ba56f4a0288e",
     "successorBuildInstallationReadback": "ecd502b981ee8f80ceabf21e92a7c40202a9275f8352ec4d1fff5fd2706633b0",
-    "successorBuildInstallationScreenshot": "d7e5daf99ab8cece77d73961f10128f0729acdc97764c203d28d7925655f089f"
+    "successorBuildInstallationScreenshot": "d7e5daf99ab8cece77d73961f10128f0729acdc97764c203d28d7925655f089f",
+    "persistentFw4Zone": "2c55ef204592e621c414b15839fa9e63985d764551619b3d87440d91908da347",
+    "persistentUnderlayTraffic": "f108a9b7f84b0380eca91a41cb2ee5008dfd76a1bcfcc0a0a860900054e2eb0e",
+    "persistentUnderlayLinkFault": "08c4fa44f2b45ff438b61f09d0182bc4c51926cf7377fb1fcf421f5faf681787",
+    "browserSuccessorPublication": "db3bf7b959776b53c9ab1e1d219bad07e31d80bcd9bf64cf140905dc24557da0",
+    "browserSuccessorPreviewScreenshot": "8c4c82a3954644600afc09448e844cf628fe1c70604e22a232c6047ab5f98464",
+    "successorTrafficAfterLocalRollback": "f5687630b30743cc14ef63d12a3ca0ab409bae31caf0a43b54a700ccf96bcdf3"
   },
-  "scope": "证明既有链路上的正返路径、浏览器发布、同一提交恢复及全部 12 个阶段签名。受控防火墙对照证明宿舍 WAN 真实流量和原生拒绝原因。正常持久拓扑下的重新预览发布、断链保护及跨站家宽流量仍待验收。"
+  "scope": "证明既有链路上的正返路径、版本 1 全部 12 个阶段签名、持久配置下的宿舍 WAN 实包及版本 2 的浏览器签名预检、预览和提交。断链时受影响设备阻断，独立公司 WAN 保持可用。后继安装、故障后受管流量恢复及跨站家宽仍待核实。"
 }

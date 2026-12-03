@@ -188,11 +188,15 @@ func ObserveStagedPolicy(ctx context.Context, p PolicyPreparation) (string, erro
 	if err != nil {
 		return "", err
 	}
-	if anchor.Forward.DefinitionsDigest == p.CandidateDefinitionsDigest && p.CandidateDefinitionsDigest != p.Expected.DefinitionsDigest {
-		if _, err := ObservePolicyTransition(ctx, p); err != nil {
+	if anchor.Forward.DefinitionsDigest == p.CandidateDefinitionsDigest {
+		// A successor can retain the exact owned rules while updating its
+		// native routing evidence. Read back those rules and the new paths
+		// directly instead of recompiling the same fw4 program on every poll.
+		if _, err := ObservePolicyTransition(ctx, p); err == nil {
+			return p.RoutingDigest, nil
+		} else if p.CandidateDefinitionsDigest != p.Expected.DefinitionsDigest {
 			return "", err
 		}
-		return p.RoutingDigest, nil
 	}
 	if anchor.Forward.DefinitionsDigest != p.Expected.DefinitionsDigest {
 		return "", ErrFW4FragmentConflict

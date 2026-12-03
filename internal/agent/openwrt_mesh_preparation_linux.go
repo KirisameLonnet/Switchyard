@@ -4,7 +4,10 @@ package agent
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
 	"net"
+	"reflect"
 	"time"
 
 	"switchyard/internal/compiler"
@@ -16,12 +19,33 @@ import (
 // PrepareOpenWrtMeshTerminal proves the requested terminal against the
 // live WireGuard peer, kernel return route and reserved fw4 path.
 func PrepareOpenWrtMeshTerminal(ctx context.Context, job domain.PolicyPreparationJob, intent domain.ResolvedPolicy,
-	management openwrt.ManagementPath,
+	management openwrt.ManagementPath, key ed25519.PrivateKey,
 ) (compiler.OpenWrtPolicyCapabilities, error) {
 	var empty compiler.OpenWrtPolicyCapabilities
 	p := job.OpenWrtMesh
 	if p == nil || !p.Valid() {
 		return empty, domain.ErrPolicyPreparation
+	}
+	var previous openWrtPolicyRecord
+	var journal *nodeJournal
+	if p.Predecessor != nil {
+		if len(key) != ed25519.PrivateKeySize {
+			return empty, domain.ErrRouteStagePermit
+		}
+		var err error
+		journal, err = openNodeJournal(openWrtFW4JournalDir)
+		if err != nil {
+			return empty, err
+		}
+		defer journal.close()
+		previous, err = readOpenWrtPolicyRecord(journal)
+		signer := domain.NodeRecoverySigner{Scope: job.Scope,
+			PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))}
+		if err != nil || previous.Phase != "verified" || previous.Stage == nil || previous.Stage.Proof == nil ||
+			!reflect.DeepEqual(*previous.Stage.Proof, *p.Predecessor) ||
+			p.Predecessor.Verify(previous.Stage.Permit, signer) != nil || !reflect.DeepEqual(previous.Plan.Preparation, *p.Prior) {
+			return empty, domain.ErrRouteStagePermit
+		}
 	}
 	native, err := openwrt.ReadInventory(ctx)
 	if err != nil {
@@ -98,8 +122,22 @@ func PrepareOpenWrtMeshTerminal(ctx context.Context, job domain.PolicyPreparatio
 	if !peerOK() {
 		return empty, openwrt.ErrRoutedReply
 	}
-	if err := VerifyOpenWrtPolicyExecution(ctx, management, result.Preparation); err != nil {
-		return empty, err
+	if previous.Result != nil && (result.Preparation.Expected.DefinitionsDigest != previous.Result.Rules.DefinitionsDigest ||
+		result.Preparation.PriorForwardDigest != previous.Result.Rules.ForwardDigest ||
+		result.Preparation.PriorClassifierDigest != previous.Result.Rules.ClassifierDigest) {
+		return empty, openwrt.ErrFW4FragmentConflict
+	}
+	if journal == nil {
+		if err := VerifyOpenWrtPolicyExecution(ctx, management, result.Preparation); err != nil {
+			return empty, err
+		}
+	} else {
+		if err := requireOpenWrtWatch(journal); err != nil {
+			return empty, err
+		}
+		if _, err := verifyOpenWrtPolicyManagement(ctx, management, result.Preparation, previous.Management); err != nil {
+			return empty, err
+		}
 	}
 	result.EnrolledExecutionVerified = true
 	return result, nil

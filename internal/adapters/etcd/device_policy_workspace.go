@@ -111,7 +111,9 @@ func (s *Store) startDevicePolicyDeployment(ctx context.Context, request control
 			ExpectedRoleRevision: only.ExpectedRoleRevision, Binding: only.Binding,
 		}
 	}
-	job, err := s.startPolicyPreparation(ctx, request, operation, raw, single, combined, nil, resolved.guards)
+	job, err := s.startPolicyPreparation(ctx, request, operation, policyPreparationSpec{
+		projection: raw, change: single, batch: combined, pins: resolved.guards,
+	})
 	if err != nil {
 		return empty, fmt.Errorf("record device preparation: %w", err)
 	}

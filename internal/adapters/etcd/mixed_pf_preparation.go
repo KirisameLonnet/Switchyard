@@ -1,0 +1,109 @@
+package etcd
+
+import (
+	"context"
+	"errors"
+
+	clientv3 "go.etcd.io/etcd/client/v3"
+
+	"switchyard/internal/compiler"
+	"switchyard/internal/controller"
+	"switchyard/internal/domain"
+)
+
+var ErrMeshPFPreparationRequired = errors.New("current native OPNsense mesh preparation required")
+
+func (s *Store) StartOPNsenseMeshPreparation(ctx context.Context, policy controller.AtomicCommit, operation string, path compiler.MeshRouteInput) (PolicyPreparationView, error) {
+	var empty PolicyPreparationView
+	scope := path.Request.Origin.Scope
+	if policy.ExpectedRevision == 0 || path.BaseRevision != policy.ExpectedRevision || !path.ProposedPFOrigin ||
+		scope.TenantID != policy.TenantID || path.Request.TenantID != policy.TenantID {
+		return empty, controller.ErrInvalidRequest
+	}
+	pins, err := s.meshPreparationGuards(ctx, policy, scope)
+	if err != nil {
+		return empty, err
+	}
+	projected, proof, pins, err := s.pinMeshInstalledPreparation(ctx, policy, scope, compiler.RoutePlatformOPNsense, pins)
+	if err != nil {
+		return empty, err
+	}
+	if projected.OPNsense == nil || projected.OPNsense.Native.Policy == nil || len(projected.OPNsense.PreparedPaths) == 0 {
+		return empty, preparationRequired()
+	}
+	input := domain.OPNsenseMeshPreparation{PolicyResourceID: policy.ResourceID, PolicyRevision: policy.ExpectedRevision,
+		Predecessor: proof, Prior: *projected.OPNsense.Native.Policy}
+	target := policy
+	target.ResourceID, target.ExpectedRevision = domain.EnrolledPolicyTargetResourceID(scope), 0
+	target.Content, err = compiler.OPNsenseMeshPreparationCandidate(scope, input)
+	if err != nil {
+		return empty, preparationRequired()
+	}
+	return s.startPolicyPreparation(ctx, target, operation, policyPreparationSpec{pf: &input, pins: pins})
+}
+
+// pinMeshInstalledPreparation supplies the previous program and signed
+// activation. An as-yet unused scope can begin from its sealed native template.
+func (s *Store) pinMeshInstalledPreparation(ctx context.Context, policy controller.AtomicCommit, scope domain.NodeRecoveryScope,
+	platform compiler.RoutePlatform, pins []clientv3.Cmp,
+) (compiler.StagedRouteNodeArtifact, domain.SignedRouteStageReceipt, []clientv3.Cmp, error) {
+	var empty compiler.StagedRouteNodeArtifact
+	var noReceipt domain.SignedRouteStageReceipt
+	assignmentKey, activeKey := routeStageAssignmentKey(s.root, scope), routeStageConfirmedKey(s.root, scope)
+	policyKey := keysFor(s.root, policy, 0, "").current
+	read, err := s.txn(ctx).If(uniqueDevicePolicyGuards(pins)...).Then(
+		clientv3.OpGet(assignmentKey), clientv3.OpGet(activeKey), clientv3.OpGet(policyKey)).Commit()
+	if err != nil {
+		return empty, noReceipt, nil, err
+	}
+	if !read.Succeeded {
+		return empty, noReceipt, nil, controller.ErrRevisionConflict
+	}
+	rows, err := transactionReads(read.Responses, 3)
+	if err != nil {
+		return empty, noReceipt, nil, err
+	}
+	if rows[0] == nil && rows[1] == nil {
+		return empty, noReceipt, append(pins, recordCondition(assignmentKey, nil), recordCondition(activeKey, nil)), nil
+	}
+	stagedScope := stageProjectionScope(scope, string(platform))
+	scoped, err := s.enrolledStageSigners(ctx, policy.TenantID, []compiler.StagedRouteScope{stagedScope}, false)
+	if err != nil {
+		return empty, noReceipt, nil, err
+	}
+	if scoped != s {
+		pins = append(pins, scoped.enrollment.guards...)
+	}
+	head, err := readCurrent(rows[2])
+	record, assignmentErr := scoped.readStagedRouteAssignment(rows[0], scope)
+	proof, valid := readSignedRouteStage(rows[1], scoped.writer.head)
+	permit := proof.Receipt.Permit
+	release := record.Assignment.Release
+	if err != nil || assignmentErr != nil || !valid || permit.Target.Stage != domain.ActivateIngress ||
+		permit.Assignment != record.Assignment || record.Assignment.Platform != string(platform) ||
+		release.ResourceID != policy.ResourceID || release.Revision != policy.ExpectedRevision ||
+		head.Revision != release.Revision || head.WorkID != release.WorkID {
+		return empty, noReceipt, nil, preparationRequired()
+	}
+	projected, _, err := compiler.VerifyStagedRouteNodeArtifact(record.Projection, policy.TenantID,
+		stagedScope, domain.ActivateIngress, release.PlanHash)
+	if err != nil || projected.Inputs.CompilerVersion != compiler.MixedRouteReleaseCompilerV3 {
+		return empty, noReceipt, nil, preparationRequired()
+	}
+	historyKey, receiptKey := routeStageAssignmentHistory(s.root, record.Assignment), routeStageReceiptKey(s.root, scope, permit.OperationID)
+	activePins := append(pins, recordCondition(assignmentKey, rows[0]), recordCondition(activeKey, rows[1]))
+	archive, err := s.txn(ctx).If(uniqueDevicePolicyGuards(activePins)...).Then(
+		clientv3.OpGet(historyKey), clientv3.OpGet(receiptKey)).Commit()
+	if err != nil {
+		return empty, noReceipt, nil, err
+	}
+	if !archive.Succeeded {
+		return empty, noReceipt, nil, controller.ErrRevisionConflict
+	}
+	archived, err := transactionReads(archive.Responses, 2)
+	if err != nil || !stagedAssignmentMatchesHistory(rows[0], archived[0]) ||
+		!immutableKV(archived[1]) || !sameDurableAssignment(rows[1], archived[1]) {
+		return empty, noReceipt, nil, preparationRequired()
+	}
+	return projected, proof, append(activePins, recordCondition(historyKey, archived[0]), recordCondition(receiptKey, archived[1])), nil
+}
