@@ -1006,5 +1006,85 @@
       "qemuAfter": 22,
       "standingConsoleHTTP": "200"
     }
+  },
+  "crossSiteThenLocalFollowup": {
+    "candidateCommit": "1f14b460125449df8503fff14935677e40d307b2",
+    "latestCrossBuildSha256": {
+      "switchyard-freebsd-amd64": "f3941ec162ef00d59a1b505998bb03873339c66d48b441c969e8560571e26565",
+      "switchyard-linux-amd64": "dc10d2bc4cf27798d38ce9b2c972bf42786285b1b2ca6a566180d220999a9ce4"
+    },
+    "recordedAt": "2026-12-03T12:53:26.027640+00:00",
+    "scenario": "Cross-site installation before an independent write on the same PF node",
+    "passed": false,
+    "initial": {
+      "authorityRevision": 3,
+      "initialAuthorizationKeys": 4,
+      "mode": "empty-personal-network",
+      "tenantDataKeys": 0,
+      "tenantId": "tenant-a"
+    },
+    "installedNodeSha256": {
+      "opnsense": "f3941ec162ef00d59a1b505998bb03873339c66d48b441c969e8560571e26565",
+      "openwrt": "dc10d2bc4cf27798d38ce9b2c972bf42786285b1b2ca6a566180d220999a9ce4"
+    },
+    "repairRounds": [
+      {
+        "scope": "fixture",
+        "condition": "etcd WAL preallocation reported no space left on the container shared-memory mount",
+        "correction": "raised the isolated controller container shared-memory capacity to 256 MiB",
+        "log": "/var/tmp/swy1188-reverse.9jFMaO/controller-shm-failed.log"
+      },
+      {
+        "scope": "fixture",
+        "condition": "simulated hosts could not download the traffic helper (HTTP 404)",
+        "correction": "built and served personallab from the candidate source",
+        "log": "/var/tmp/swy1188-reverse.9jFMaO/state/internet.configure-asset-404.json"
+      }
+    ],
+    "crossSite": {
+      "policy": null,
+      "submission": null,
+      "phase": null,
+      "nodes": null,
+      "siteBefore": null,
+      "siteAfter": null,
+      "signedStageProofs": {}
+    },
+    "local": {
+      "requests": [],
+      "submitWorkId": null,
+      "phase": null
+    },
+    "sharedDeploymentGeneration": null,
+    "http": {},
+    "failure": {
+      "stage": "before cross-site publication",
+      "node": "dorm-router",
+      "targetVerification": {
+        "http": 200,
+        "state": "rejected",
+        "failureCode": "unsupported"
+      },
+      "condition": "The fixture transport exited on read /dev/net/tun: not pollable. OpenWrt reports NO_DEVICE for tun2 and the reserved kernel FIB table 22000 does not exist. No cross-site Work was submitted, so the reverse write was not exercised.",
+      "logs": {
+        "browser": "/var/tmp/swy1188-reverse.9jFMaO/browser-mesh.json",
+        "tunnel": "/var/tmp/swy1188-reverse.9jFMaO/openwrt-tun-process.json",
+        "route": "/var/tmp/swy1188-reverse.9jFMaO/openwrt-terminal-route.json",
+        "native": "/var/tmp/swy1188-reverse.9jFMaO/openwrt-native-preflight.json"
+      }
+    },
+    "logs": {
+      "controller.log": "/var/tmp/swy1188-reverse.9jFMaO/controller.log",
+      "underlay.log": "/var/tmp/swy1188-reverse.9jFMaO/underlay.log",
+      "browser-progress.json": "/var/tmp/swy1188-reverse.9jFMaO/browser-progress.json",
+      "browser-devices.json": "/var/tmp/swy1188-reverse.9jFMaO/browser-devices.json",
+      "browser-mesh.json": "/var/tmp/swy1188-reverse.9jFMaO/browser-mesh.json"
+    },
+    "cleanup": {
+      "projectId": "497c850f-4fda-4065-952c-764f3045eff6",
+      "projectRemoved": true,
+      "qemuAfter": 22,
+      "standingConsoleHTTP": "200"
+    }
   }
 }
