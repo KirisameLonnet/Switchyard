@@ -15072,7 +15072,7 @@ tasks:
       epoch: 1
   - id: icsm-1214
     title: Research mature COTS for icsm-1211
-    status: ready
+    status: cancelled
     source:
       - icsm-1211
     priority: high
@@ -15088,9 +15088,12 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1211
     originKey: issue:icsm-7:icsm-1211
+    lifecycle: cancelled
+    readiness: ready
+    notes: 复用现有 etcd/WireGuard/PF/fw4/Dnsmasq 组件，不引入新 COTS
   - id: icsm-1215
     title: Research mature COTS for icsm-1212
-    status: ready
+    status: cancelled
     source:
       - icsm-1212
     priority: high
@@ -15106,9 +15109,12 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1212
     originKey: issue:icsm-7:icsm-1212
+    lifecycle: cancelled
+    readiness: ready
+    notes: 复用现有 etcd/WireGuard/PF/fw4/Dnsmasq 组件，不引入新 COTS
   - id: icsm-1216
     title: Research mature COTS for icsm-1213
-    status: ready
+    status: cancelled
     source:
       - icsm-1213
     priority: high
@@ -15124,6 +15130,9 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1213
     originKey: issue:icsm-7:icsm-1213
+    lifecycle: cancelled
+    readiness: ready
+    notes: 复用现有 etcd/WireGuard/PF/fw4/Dnsmasq 组件，不引入新 COTS
   - id: icsm-1217
     title: 定位空白环境 OPNsense 设备策略入口 503
     status: ready
@@ -15135,25 +15144,49 @@ tasks:
       - icsm-1178
   - id: icsm-1218
     title: 让已接入 OPNsense 发布经授权的 DNS 解析器能力
-    status: ready
+    status: blocked
     priority: high
     intent: build
     parent: icsm-1126
     description: 默认接入配置不包含 Dnsmasq 解析器身份、作用域、代次和 PF 动态集合过期行为，空白控制面无法通过日常入口得到对应签名准备。复用现有 Dnsmasq/PF 和私有启动模板的权限约束，验证真实双栈配置和错误作用域拒绝。
     source:
       - icsm-1178
+    lifecycle: open
+    readiness: blocked
+    claim:
+      by: c8733150@swy-1188-coexist#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1188-coexist
+      since: 2026-12-03T11:05:04.671Z
+      until: 2026-12-03T23:05:04.671Z
+      epoch: 1
+    manualBlock: true
+    notes: 本轮冻结 DNS 接入能力改动，等待 Lonnet 解冻。
   - id: icsm-1219
     title: 为自动接入 OpenWrt 声明跨站 IPv6 终端租约
-    status: ready
+    status: blocked
     priority: high
     intent: build
     parent: icsm-1126
     description: 自动接入使用 IPv4 路由样本、出口与回程网络生成终端租约，无法从已确认的 IPv6 现有链路产生签名准备。需补齐同地址族的出口、回程与源地址证明，拒绝缺证，不写入隐式默认路由。
     source:
       - icsm-1178
+    lifecycle: open
+    readiness: blocked
+    claim:
+      by: 8c881c84@swy-1188-coexist#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1188-coexist
+      since: 2026-12-03T11:05:21.607Z
+      until: 2026-12-03T23:05:21.607Z
+      epoch: 1
+    manualBlock: true
+    notes: 本轮冻结 DNS 接入能力改动，等待 Lonnet 解冻。
   - id: icsm-1221
     title: Survey mature/COTS alternatives before building 定位空白环境 OPNsense 设备策略入口 503
-    status: ready
+    status: cancelled
     source:
       - icsm-1217
     priority: high
@@ -15173,9 +15206,12 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-1217
     originKey: reuse:task:icsm-1217:survey
+    lifecycle: cancelled
+    readiness: ready
+    notes: 复用现有 etcd/WireGuard/PF/fw4/Dnsmasq 组件，不引入新 COTS
   - id: icsm-1223
     title: Survey mature/COTS alternatives before building 让已接入 OPNsense 发布经授权的 DNS 解析器能力
-    status: ready
+    status: cancelled
     source:
       - icsm-1218
     priority: high
@@ -15195,9 +15231,12 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-1218
     originKey: reuse:task:icsm-1218:survey
+    lifecycle: cancelled
+    readiness: ready
+    notes: 复用现有 etcd/WireGuard/PF/fw4/Dnsmasq 组件，不引入新 COTS
   - id: icsm-1225
     title: Survey mature/COTS alternatives before building 为自动接入 OpenWrt 声明跨站 IPv6 终端租约
-    status: ready
+    status: cancelled
     source:
       - icsm-1219
     priority: high
@@ -15217,3 +15256,6 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-1219
     originKey: reuse:task:icsm-1219:survey
+    lifecycle: cancelled
+    readiness: ready
+    notes: 复用现有 etcd/WireGuard/PF/fw4/Dnsmasq 组件，不引入新 COTS

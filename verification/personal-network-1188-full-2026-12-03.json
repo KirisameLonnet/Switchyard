@@ -301,5 +301,199 @@
     "temporaryNodeBridgeRemoved": true,
     "runningQemuAfter": 22,
     "standingConsoleHTTP": "200"
+  },
+  "narrowRerun": {
+    "recordedAt": "2026-12-03T11:20:52.342424+00:00",
+    "candidateCommit": "21b250ba90225043d74bd7e8166bef0067f7a0db",
+    "latestCrossBuildSha256": {
+      "switchyard-linux-amd64": "6bae096a1d58cdf4c8b27348dd26122b0c12f13f118e5d0f6100bc5d53e45621",
+      "switchyard-freebsd-amd64": "301f29307316e109f51fa967a35eac48fab2f566773b02db72b2b0b21becc853"
+    },
+    "includesLatestBackendChanges": true,
+    "servedPackageSha256": {
+      "switchyard-linux-amd64": "6bae096a1d58cdf4c8b27348dd26122b0c12f13f118e5d0f6100bc5d53e45621",
+      "switchyard-freebsd-amd64": "301f29307316e109f51fa967a35eac48fab2f566773b02db72b2b0b21becc853"
+    },
+    "installedNodeSha256": {
+      "opnsense": "301f29307316e109f51fa967a35eac48fab2f566773b02db72b2b0b21becc853",
+      "openwrt": "6bae096a1d58cdf4c8b27348dd26122b0c12f13f118e5d0f6100bc5d53e45621"
+    },
+    "initial": {
+      "authorityRevision": 3,
+      "initialAuthorizationKeys": 4,
+      "mode": "empty-personal-network",
+      "tenantDataKeys": 0,
+      "tenantId": "tenant-a"
+    },
+    "scope": [
+      "single local PF device policy",
+      "direct PF to OpenWrt residential egress with local policy retained"
+    ],
+    "makeCheck": {
+      "exitCode": 0,
+      "log": "/var/tmp/swy1188-ebj5OZ/make-check-withdrawal.log"
+    },
+    "devicePolicy503": {
+      "task": "icsm-1217",
+      "status": "not-reproduced",
+      "openResponses": [
+        200,
+        200
+      ],
+      "environmentChanges": "9 temporary KVM guests; isolated origin files packed as real files; isolated container increased to 4 CPUs and 1280 MiB; disposable etcd on tmpfs; no product code changes",
+      "priorRootCauseVerified": false,
+      "controllerLog": "/var/tmp/swy1188-ab.Nhtf5T/controller-artifacts.log"
+    },
+    "a": {
+      "passed": true,
+      "workId": "work-9ac31e2225fa958097576b961a70cf6946d2b5cd638d35edd08f98cb9beb91ff",
+      "revision": "1",
+      "installation": {
+        "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+        "desiredRevision": "1",
+        "nodes": [
+          {
+            "nodeId": "node-7fcd8a001d34a3aec34d16129dfc1ceb48c2fbb782a0e96e5539823a9f994c4a",
+            "namespaceId": "root",
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "confirmedRevision": "1",
+            "observedDigest": "8757b312d7fc21442736ee67f9241065f576c881720b651e7c1fbc14befd2e5a",
+            "conflictReason": "",
+            "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+            "nativeObservedAt": ""
+          }
+        ],
+        "stages": []
+      },
+      "signedReceipt": {
+        "path": "/var/tmp/swy1188-ab.Nhtf5T/opnsense-local-receipt.json",
+        "sha256": "e71bbb089665d6726ad44bf5d6e392064026eb2db4f0f116d58a866a9fe8589c"
+      },
+      "http": [
+        {
+          "node": "lan-pf-2",
+          "label": "icsm1188-lan-pf-2-before",
+          "serialCode": 0,
+          "status": "HTTP/1.1 200 OK",
+          "body": "{\"alerts\":0,\"allowed\":true,\"at\":\"2026-12-03T11:15:07.283110587Z\",\"request\":\"/icsm1188-lan-pf-2-before\",\"service\":\"domestic\",\"source\":\"198.51.100.2\"}",
+          "exitCode": "0"
+        },
+        {
+          "node": "lan-pf-2",
+          "label": "icsm1188-lan-pf-2-bind-revision-1",
+          "serialCode": 0,
+          "exitCode": "1"
+        }
+      ],
+      "browserLog": "/var/tmp/swy1188-ab.Nhtf5T/browser-bind.json"
+    },
+    "b": {
+      "passed": false,
+      "submission": null,
+      "installation": {},
+      "before": {
+        "alarm": "访问错误：来源不是家宽出口",
+        "alerts": 3,
+        "allowed": false,
+        "at": "2026-12-03T11:18:11.91452044Z",
+        "request": "/1188-ab-before-1796296692624",
+        "service": "residential-only",
+        "source": "198.51.100.2"
+      },
+      "after": {},
+      "responses": [
+        {
+          "path": "/v1/topology-path:prepare",
+          "http": 200,
+          "state": "preparing",
+          "reason": "ingress-preparation-pending"
+        },
+        {
+          "path": "/v1/topology-path:prepare",
+          "http": 200,
+          "state": "preparing",
+          "reason": "ingress-preparation-pending"
+        },
+        {
+          "path": "/v1/topology-path:prepare",
+          "http": 200,
+          "state": "preparing",
+          "reason": "ingress-preparation-pending"
+        },
+        {
+          "path": "/v1/topology-path:prepare",
+          "http": 200,
+          "state": "preparing",
+          "reason": "ingress-preparation-pending"
+        },
+        {
+          "path": "/v1/topology-path:prepare",
+          "http": 200,
+          "state": "preparing",
+          "reason": "ingress-preparation-pending"
+        },
+        {
+          "path": "/v1/topology-path:prepare",
+          "http": 200,
+          "state": "preparing",
+          "reason": "ingress-preparation-pending"
+        },
+        {
+          "path": "/v1/topology-path:prepare",
+          "http": 200,
+          "state": "preparing",
+          "reason": "ingress-preparation-pending"
+        },
+        {
+          "path": "/v1/topology-path:prepare",
+          "http": 403,
+          "reason": "PERMISSION_DENIED"
+        }
+      ],
+      "failure": {
+        "stage": "sign native direct preparation",
+        "reason": "locator.waitFor: Timeout 100000ms exceeded.",
+        "visible": "为策略准备路径\n选择策略\n2确认路径\n路径回报或策略已更新，请重新核对\n策略\n验收跨站策略\n去程\ncompany-router → dorm-router\n回程\ndorm-router → company-router\n返回重新核对路径"
+      },
+      "browserLog": "/var/tmp/swy1188-ab.Nhtf5T/browser-mesh.json",
+      "terminalLog": "/var/tmp/swy1188-ab.Nhtf5T/browser-mesh.log",
+      "terminalNativeFacts": {
+        "path": {
+          "state": "preparable",
+          "reason": "ingress-preparation-required",
+          "verifiedUntil": "2026-12-03T11:20:02.686135179Z",
+          "forward": [
+            {
+              "fromNodeId": "node-7fcd8a001d34a3aec34d16129dfc1ceb48c2fbb782a0e96e5539823a9f994c4a",
+              "fromNamespaceId": "root",
+              "toNodeId": "node-d74f8d0625e9f31ee89366f2855ba12d78801b8d204d050747ed7a1a89a4d74d",
+              "toNamespaceId": "root",
+              "linkId": "wireguard-2830bb424155c2861db2f2e4f17c3853a11cd5bb545f6fd5d937fdfea73457b7"
+            }
+          ],
+          "reply": [
+            {
+              "fromNodeId": "node-d74f8d0625e9f31ee89366f2855ba12d78801b8d204d050747ed7a1a89a4d74d",
+              "fromNamespaceId": "root",
+              "toNodeId": "node-7fcd8a001d34a3aec34d16129dfc1ceb48c2fbb782a0e96e5539823a9f994c4a",
+              "toNamespaceId": "root",
+              "linkId": "wireguard-2830bb424155c2861db2f2e4f17c3853a11cd5bb545f6fd5d937fdfea73457b7"
+            }
+          ]
+        },
+        "lastPreparation": {
+          "status": 403,
+          "reason": "PERMISSION_DENIED",
+          "message": "The selected topology resources are unavailable to this account"
+        },
+        "submission": null
+      }
+    },
+    "cleanup": {
+      "projectId": "2873d8bf-df0a-4f9f-a8d2-35129eb63d7e",
+      "projectRemoved": true,
+      "qemuAfter": 22,
+      "standingConsoleHTTP": "200"
+    }
   }
 }

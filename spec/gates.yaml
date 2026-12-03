@@ -310,21 +310,24 @@ gates:
   - id: icsm-1220
     title: Reuse and COTS survey for icsm-1217 recorded
     kind: outcome
-    status: open
+    status: waived
     scope:
       - icsm-1217
     contract: reuse-survey
+    waiver: 复用现有 etcd/WireGuard/PF/fw4/Dnsmasq 组件，不引入新 COTS
   - id: icsm-1222
     title: Reuse and COTS survey for icsm-1218 recorded
     kind: outcome
-    status: open
+    status: waived
     scope:
       - icsm-1218
     contract: reuse-survey
+    waiver: 复用现有 etcd/WireGuard/PF/fw4/Dnsmasq 组件，不引入新 COTS
   - id: icsm-1224
     title: Reuse and COTS survey for icsm-1219 recorded
     kind: outcome
-    status: open
+    status: waived
     scope:
       - icsm-1219
     contract: reuse-survey
+    waiver: 复用现有 etcd/WireGuard/PF/fw4/Dnsmasq 组件，不引入新 COTS
