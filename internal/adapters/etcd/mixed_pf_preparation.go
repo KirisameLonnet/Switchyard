@@ -40,7 +40,8 @@ func (s *Store) StartOPNsenseMeshPreparation(ctx context.Context, policy control
 	if err != nil {
 		return empty, err
 	}
-	if projected.OPNsense == nil || projected.OPNsense.Native.Policy == nil || len(projected.OPNsense.PreparedPaths) == 0 {
+	if projected.OPNsense == nil || projected.OPNsense.Native.Policy == nil ||
+		len(projected.OPNsense.PreparedPaths) == 0 && projected.OPNsense.Native.Policy.Removal == nil {
 		return empty, preparationRequired()
 	}
 	prior := *projected.OPNsense.Native.Policy
@@ -71,7 +72,7 @@ func (s *Store) StartOPNsenseMeshPreparation(ctx context.Context, policy control
 }
 
 func (s *Store) pinOPNsenseMeshProbe(ctx context.Context, path compiler.MeshRouteInput) ([]clientv3.Cmp, error) {
-	if !path.PendingPF.Valid() || path.AuthorityID != s.IdentityAuthority().ID || len(path.Reports) != 2 {
+	if !path.PendingPF.Valid() || path.AuthorityID != s.IdentityAuthority().ID || len(path.Reports) < 2 || len(path.Reports) > 3 {
 		return nil, meshEvidenceChanged()
 	}
 	pins, err := s.meshRoleGuards(ctx, path)

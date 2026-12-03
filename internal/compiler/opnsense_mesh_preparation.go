@@ -117,6 +117,7 @@ func OPNsenseMeshProbeProgram(prior domain.OPNsensePolicyProgram, probe domain.O
 		return empty, domain.ErrPolicyPreparation
 	}
 	model := prior.Model
+	model.RemovalOf = ""
 	model.Sources = []domain.OPNsensePolicySource{probe.Source}
 	model.Egresses = []domain.OPNsensePolicyEgress{exit}
 	destination := netip.PrefixFrom(probe.Destination, probe.Destination.BitLen())
@@ -132,6 +133,7 @@ func OPNsenseMeshProbeProgram(prior domain.OPNsensePolicyProgram, probe domain.O
 		return empty, domain.ErrPolicyPreparation
 	}
 	result := prior
+	result.Model.RemovalOf = ""
 	result.Model.Sources = append(slices.Clone(prior.Model.Sources), probe.Source)
 	result.Model.Egresses = slices.Clone(prior.Model.Egresses)
 	index := slices.IndexFunc(result.Model.Egresses, func(existing domain.OPNsensePolicyEgress) bool {

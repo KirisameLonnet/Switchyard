@@ -173,7 +173,9 @@ func checkPreparedPFNativeBase(ctx context.Context, old opnsensePolicyRecord, p 
 				retained = append(retained, rule)
 			}
 		}
-		if !reflect.DeepEqual(retained, old.Preparation.Program.Rules) {
+		if !slices.EqualFunc(retained, old.Preparation.Program.Rules, func(a, b domain.OPNsensePolicyRule) bool {
+			return reflect.DeepEqual(a, b)
+		}) {
 			return ErrOPNsenseNode
 		}
 	}

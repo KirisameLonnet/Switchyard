@@ -191,7 +191,8 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 	scheduledActivation := stage == domain.ActivateIngress &&
 		operationID == scheduledRouteStageID(assignment, target, permit.AttemptFence)
 	pfActivation := scheduledActivation && supportsRearmingPFProtection(artifact)
-	boundedActivation := scheduledActivation && (pfActivation || !deps.protectionEnds.IsZero())
+	openWrtActivation := scheduledActivation && assignment.Platform == string(compiler.RoutePlatformOpenWrt)
+	boundedActivation := scheduledActivation && (pfActivation || openWrtActivation || !deps.protectionEnds.IsZero())
 	lifetime = routeStageExecutionWindow(now, lifetime, deps, boundedActivation)
 	minimumActivation := 18 * time.Second
 	if scheduledActivation && (len(withdrawal.conditions) != 0 || pfWithdrawal) {
@@ -202,7 +203,7 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 	}
 	// Both native firewall reloads need time to pick up the permit, write
 	// the rules, and report signed readback.
-	if scheduledActivation && (pfActivation || assignment.Platform == string(compiler.RoutePlatformOpenWrt)) && lifetime < minimumActivation {
+	if (pfActivation || openWrtActivation) && lifetime < minimumActivation {
 		return empty, ErrRoutedDependency
 	}
 	permit.IssuedAt, permit.ExpiresAt = now.UTC().Format(time.RFC3339Nano), now.Add(lifetime).UTC().Format(time.RFC3339Nano)

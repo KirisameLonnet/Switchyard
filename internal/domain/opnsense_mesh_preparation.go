@@ -62,6 +62,6 @@ func (p OPNsenseMeshPreparation) ValidFor(scope NodeRecoveryScope) bool {
 		active.Target.Stage == ActivateIngress && active.Assignment.Release.ResourceID == p.PolicyResourceID &&
 		active.Assignment.Release.Revision <= p.PolicyRevision &&
 		model.TenantID == scope.TenantID && model.NodeID == scope.NodeID && model.NamespaceID == scope.NamespaceID &&
-		p.Prior.Removal == nil && p.Prior.DNS == nil && p.Prior.Program.DNS == nil &&
+		(p.Prior.Removal == nil || p.Probe != nil) && p.Prior.DNS == nil && p.Prior.Program.DNS == nil &&
 		(p.Probe == nil || len(p.WithdrawSources) == 0 && p.Probe.Valid())
 }

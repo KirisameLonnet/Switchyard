@@ -191,10 +191,15 @@ func observedTopologyPathWithProof(ctx context.Context, q inventoryCatalogQuery,
 	}
 	var candidate compiler.OPNsenseMeshOriginCandidate
 	var hasCandidate bool
+	preferOtherIngress := pending != nil && request.Previous != nil && len(request.Previous.Forward) != 0 &&
+		len(approach.Hops) != 0 && approach.Hops[0].LinkID != request.Previous.Forward[0].LinkID
 	if exit.Source.Kind == domain.InventoryOpenWrtNetifd && role.Discovery.Source.Kind == domain.InventoryOPNsenseConfigd &&
-		(err != nil && pending == nil || proof != nil && plan.ForwardOrigin.Model == domain.InventoryForwardingOPNsensePreparedModel) {
+		(err != nil && (pending == nil || preferOtherIngress) || proof != nil && plan.ForwardOrigin.Model == domain.InventoryForwardingOPNsensePreparedModel) {
 		scope := domain.RoleBindingSubject{TenantID: tenant, NodeID: role.NodeID, IngressPointID: role.IngressPointID, SubjectID: subject}
 		candidate, hasCandidate = compiler.FindOPNsenseMeshOrigin(authority.ID, now, request, scope, nodes)
+		if preferOtherIngress && candidate.Link.ID != request.Previous.Forward[0].LinkID {
+			hasCandidate = false
+		}
 	}
 	if err != nil {
 		if hasCandidate {
@@ -203,10 +208,15 @@ func observedTopologyPathWithProof(ctx context.Context, q inventoryCatalogQuery,
 				peer, reply = reply, peer
 			}
 			if proof != nil {
-				reports := observedMeshInterfaceReports(nodes, map[domain.NodeRecoveryScope]map[string]bool{
+				interfaces := map[domain.NodeRecoveryScope]map[string]bool{
 					request.Origin.Scope: {request.Origin.InterfaceID: true, peer.Local.InterfaceID: true},
-					request.Exit.Scope:   {request.Exit.InterfaceID: true, reply.Local.InterfaceID: true},
-				})
+					request.Exit.Scope:   {request.Exit.InterfaceID: true},
+				}
+				if interfaces[reply.Local.Scope] == nil {
+					interfaces[reply.Local.Scope] = make(map[string]bool)
+				}
+				interfaces[reply.Local.Scope][reply.Local.InterfaceID] = true
+				reports := observedMeshInterfaceReports(nodes, interfaces)
 				*proof = compiler.MeshRouteInput{AuthorityID: authority.ID, ObservedAt: now, Request: request, Reports: reports,
 					EgressID: egress.EgressID, EgressRevision: egress.Revision, BaseRevision: proof.BaseRevision,
 					OriginIngressPointID: role.IngressPointID, PendingPF: &candidate.Probe}

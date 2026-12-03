@@ -99,6 +99,15 @@ func PrepareRoutedStageTransition(ctx context.Context, nftPath, tenant string, l
 	if target.DevicePolicy != nil || before.Prerouting.DevicePolicy != nil || before.Forwarding.DevicePolicy != nil {
 		return scopedRoutedTransition(before, target)
 	}
+	if before.Prerouting.MeshRetirementOf != "" && reflect.DeepEqual(before.Prerouting, before.Forwarding) {
+		// Both attached chains were verified empty above. Hold only the
+		// newly requested sources until downstream preparation is confirmed.
+		target.Routes = nil
+		if _, _, err := compiler.RenderLinuxHostRouteNFT(target); err != nil {
+			return empty, ErrRoutedProgram
+		}
+		return target, nil
+	}
 	attachments, err := routedAttachments(nftPath, tenant, lease, target)
 	if err != nil {
 		return empty, err

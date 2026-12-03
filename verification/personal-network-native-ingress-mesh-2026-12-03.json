@@ -804,6 +804,113 @@
     ],
     "limitations": [
       "本次核对 OPNsense 入口经 Linux 中转至 OpenWrt 的策略。基线沿用已签名的版本 10。"
-    ]
+    ],
+    "reapplication": {
+      "verifiedAt": "2026-12-03T05:36:32.981Z",
+      "scope": "撤下最后一台后，从同一设备的设置上网策略进入浏览器，再次为该设备应用同一策略的跨站出口。",
+      "version": "12",
+      "previousVersion": "11",
+      "preparation": [
+        {
+          "http": 200,
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "generation": "0"
+        },
+        {
+          "http": 200,
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "generation": "0"
+        },
+        {
+          "http": 200,
+          "state": "proposed",
+          "reason": "",
+          "generation": "19"
+        }
+      ],
+      "installationHref": "/installations?tenantId=tenant-a&resourceId=policy-package-f3cbbf9bfacf6077b36027a54828bcb6b6a06e8a6eb6b46e5e489b1a5a538d31&workId=work-121dbcae17e5b68d16a88e6a46da3517f6a6740a606ca2c4c82c4126f7689428&revision=12&planHash=4767085af6e98aa2923715bb7d0f4fad6123bb9012d4144817e15394e5320274",
+      "workId": "work-121dbcae17e5b68d16a88e6a46da3517f6a6740a606ca2c4c82c4126f7689428",
+      "environment": {
+        "qemuGuests": 22,
+        "controllerSha256": "08b0b04ec474973c09158c24788230fb41aa6e3b36032e1966b8a027b4f0e0c4",
+        "coordinatorAfterRetrySha256": "7265df0739b7eb8eba39ed6f037e7f539ec4ab2453751a59b34aee11433e58b7",
+        "opnsenseAgentSha256": "9d7d68ec962f54d9e618b648afb78d841e886897b03330995de86337f0350a66",
+        "relayAgentSha256": "a9df6e55119a0d764257a2ef18ee14b75250a861185bb7745e02719947e617b5",
+        "openWrtAgentSha256": "cbf8ef34de5066e66df791f0161f4b09c82aa1e293699ad367d12986bca719d4"
+      },
+      "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+      "nodes": [
+        {
+          "node": "relay-a",
+          "revision": "12",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "health": "ROLE_BINDING_NATIVE_HEALTH_FRESH"
+        },
+        {
+          "node": "openwrt",
+          "revision": "12",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "health": "ROLE_BINDING_NATIVE_HEALTH_FRESH"
+        },
+        {
+          "node": "opnsense",
+          "revision": "12",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "health": "ROLE_BINDING_NATIVE_HEALTH_FRESH"
+        }
+      ],
+      "traffic": [
+        {
+          "node": "lan-pf-1",
+          "ip": "203.0.113.10",
+          "code": 0,
+          "http": "200",
+          "source": "192.0.2.2",
+          "allowed": true
+        },
+        {
+          "node": "wg-pf-1",
+          "ip": "203.0.113.90",
+          "code": 1,
+          "http": "403"
+        },
+        {
+          "node": "lan-pf-3",
+          "ip": "203.0.113.10",
+          "code": 0,
+          "http": "200",
+          "source": "198.51.100.2",
+          "allowed": true
+        }
+      ],
+      "screenshots": [
+        {
+          "name": "1188-after-retirement-owner-real-api.png",
+          "sha256": "50fff1afd570c835deaf1eec357cb0a6e142a99ad5eac7fa236b21c78cf93997"
+        },
+        {
+          "name": "1188-after-retirement-path-real-api.png",
+          "sha256": "52267c264a694a22083aa53c834f9488c92f015b059d5153b6e25adeae0c66ce"
+        },
+        {
+          "name": "1188-after-retirement-preparation-real-api.png",
+          "sha256": "9bad70833cbfebce428d44cb1f9452800f5b3bba16e26bc6e6ef8cce31db65de"
+        },
+        {
+          "name": "1188-after-retirement-preview-real-api.png",
+          "sha256": "7e97a76162494fe7ea63d6aeadf624f2958bce6fcff69b8a7f5d1229352b37ac"
+        },
+        {
+          "name": "1188-after-retirement-installation-real-api.png",
+          "sha256": "e899e441652b07f9c7d40a0e11e4b0a581a20b0e67a0a28fe7e7d60a5d40dd11"
+        },
+        {
+          "name": "1188-after-retirement-devices-real-api.png",
+          "sha256": "3eec3637792b867dd59aca8c3f0e908ff9030ef1ac9671a5b5ad7fccbf2cfe82"
+        }
+      ]
+    }
   }
 }

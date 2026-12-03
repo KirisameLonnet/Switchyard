@@ -292,46 +292,74 @@ func (s *Store) PublishedMeshPaths(ctx context.Context, req controller.AtomicCom
 	if err != nil || v.Revision != req.ExpectedRevision {
 		return nil, controller.ErrRevisionConflict
 	}
-	keys = keysFor(s.root, req, v.Revision, v.WorkID)
-	headPin := recordCondition(keys.current, current)
-	rows, err := s.readAuthorizedWorkRanges(ctx, req, keys, []clientv3.Cmp{headPin}, []clientv3.Op{
+	inputs, err := s.publishedMeshInputs(ctx, req, v, []clientv3.Cmp{recordCondition(keys.current, current)})
+	if err != nil || inputs.Generation == 0 {
+		return nil, err
+	}
+	return compiler.PublishedMeshRequests(inputs)
+}
+
+func (s *Store) publishedMeshInputs(ctx context.Context, req controller.AtomicCommit, v currentRecord,
+	pins []clientv3.Cmp,
+) (domain.CompilationInputs, error) {
+	var empty domain.CompilationInputs
+	keys := keysFor(s.root, req, v.Revision, v.WorkID)
+	rows, err := s.readAuthorizedWorkRanges(ctx, req, keys, pins, []clientv3.Op{
 		clientv3.OpGet(keys.version), clientv3.OpGet(keys.work), clientv3.OpGet(keys.audit), clientv3.OpGet(releaseKey(keys)),
 	})
 	if err != nil {
-		return nil, err
+		return empty, err
 	}
 	history := make([]*mvccpb.KeyValue, len(rows))
 	for i := range rows {
 		history[i] = oneWorkListRow(rows[i])
 	}
 	if verifyHistory(history, req.TenantID, req.ResourceID, v.Revision, v.WorkID, v.Digest, "") != nil {
-		return nil, controller.ErrOutcomeUnknown
+		return empty, controller.ErrOutcomeUnknown
 	}
 	if history[3] == nil {
-		return nil, nil
+		return empty, nil
 	}
 	var release releaseRecord
 	if decode(history[3].Value, &release) != nil || release.InputGeneration == 0 {
-		return nil, controller.ErrOutcomeUnknown
+		return empty, controller.ErrOutcomeUnknown
 	}
-	rows, err = s.readAuthorizedWorkRanges(ctx, req, keys, []clientv3.Cmp{headPin, recordCondition(releaseKey(keys), history[3])},
+	rows, err = s.readAuthorizedWorkRanges(ctx, req, keys, append(pins, recordCondition(releaseKey(keys), history[3])),
 		[]clientv3.Op{clientv3.OpGet(inputGenerationKey(inputsKey(keys), release.InputGeneration))})
 	if err != nil {
-		return nil, err
+		return empty, err
 	}
 	row := oneWorkListRow(rows[0])
 	inputs, err := decodeCompilationInputs(row, req.TenantID, req.ResourceID)
 	if err != nil || !immutableKV(row) || inputs.Generation != release.InputGeneration {
-		return nil, controller.ErrOutcomeUnknown
+		return empty, controller.ErrOutcomeUnknown
 	}
-	return compiler.PublishedMeshRequests(inputs)
+	return inputs, nil
 }
 
 func (s *Store) PreviousMeshChoice(ctx context.Context, req controller.AtomicCommit, subject, egress string, packets compiler.PacketClass) (*compiler.TopologyPathChoice, error) {
 	keys := keysFor(s.root, req, 0, "")
-	current, _, err := s.readCompilationScope(ctx, req, keys, req.ExpectedRevision)
+	current, pins, err := s.readCompilationScope(ctx, req, keys, req.ExpectedRevision)
 	if err != nil {
 		return nil, err
+	}
+	if retired := compiler.MixedMeshRetirementRevision(current.Capabilities); retired != 0 && retired+1 == req.ExpectedRevision {
+		index := keysFor(s.root, req, retired, "").workIndex
+		rows, err := s.readAuthorizedWorkRanges(ctx, req, keys, pins, []clientv3.Op{clientv3.OpGet(index)})
+		if err != nil {
+			return nil, err
+		}
+		row := oneWorkListRow(rows[0])
+		if !immutableKV(row) || !durableAuthRecord(row, 128) {
+			return nil, controller.ErrOutcomeUnknown
+		}
+		// A historical route is a preference only. Every selected edge
+		// still needs current signed forwarding and return observations.
+		current, err = s.publishedMeshInputs(ctx, req, currentRecord{Revision: retired, WorkID: string(row.Value)},
+			append(pins, recordCondition(index, row)))
+		if err != nil {
+			return nil, err
+		}
 	}
 	return compiler.PreviousMixedMeshChoice(current, subject, egress, packets), nil
 }

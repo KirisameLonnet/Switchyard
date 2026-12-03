@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,7 +15,7 @@ type OPNsenseMeshOriginCandidate struct {
 	Until time.Time
 }
 
-// FindOPNsenseMeshOrigin uses an existing direct WireGuard adjacency to ask
+// FindOPNsenseMeshOrigin uses a current WireGuard adjacency to ask
 // for a native route check on the origin. The adjacency alone supplies no
 // forwarding, translation, or reply evidence to the release compiler.
 func FindOPNsenseMeshOrigin(authority string, now time.Time, req ObservedTopologyRequest,
@@ -35,6 +36,15 @@ func FindOPNsenseMeshOrigin(authority string, now time.Time, req ObservedTopolog
 	links, err := DiscoverWireGuardTopologyLinks(authority, req.TenantID, family, now, nodes)
 	if err != nil {
 		return empty, false
+	}
+	preferred := ""
+	if req.Previous != nil && len(req.Previous.Forward) != 0 {
+		preferred = req.Previous.Forward[0].LinkID
+		if index := slices.IndexFunc(links, func(link TopologyLink) bool { return link.ID == preferred }); index > 0 {
+			selected := links[index]
+			copy(links[1:index+1], links[:index])
+			links[0] = selected
+		}
 	}
 	var ingress domain.InventoryInterface
 	var sourceUntil time.Time
@@ -73,7 +83,7 @@ func FindOPNsenseMeshOrigin(authority string, now time.Time, req ObservedTopolog
 	for _, link := range links {
 		for i, peer := range link.Peers {
 			reply := link.Peers[1-i]
-			if peer.Local.Scope != req.Origin.Scope || peer.Remote.Scope != req.Exit.Scope ||
+			if peer.Local.Scope != req.Origin.Scope || peer.Remote.Scope != req.Exit.Scope && link.ID != preferred ||
 				peer.Local == req.Origin || reply.Local == req.Exit || min(peer.MTU, reply.MTU) < req.PacketLength ||
 				!peerAllows(family, peer.AllowedIPs, dest) || !peerAllows(family, reply.AllowedIPs, source) {
 				continue
