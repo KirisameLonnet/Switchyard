@@ -8,8 +8,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"log/slog"
 	"net"
 	"net/netip"
 	"slices"
@@ -32,18 +32,14 @@ func automaticEnrolledPolicySupported(platform domain.NodeEnrollmentPlatform) bo
 func deriveEnrolledPolicyProfile(ctx context.Context, directory string, state localEnrollmentState, credential *v1.NodeCredential,
 	challenge domain.DevicePolicyTargetChallenge, key ed25519.PrivateKey,
 ) (domain.SignedDevicePolicyTargetResult, error) {
-	unsupported := func(err error) (domain.SignedDevicePolicyTargetResult, error) {
-		slog.Info("automatic OpenWrt policy preparation unavailable", "reason", err)
+	if challenge.Admission == nil || !automaticEnrolledPolicySupported(challenge.Admission.Platform) || challenge.Scope.NamespaceID != "root" {
 		return domain.SignDevicePolicyTargetResult(domain.DevicePolicyTargetResult{
 			Challenge: challenge, ObservedAt: time.Now().UTC(), FailureCode: "unsupported",
 		}, key)
 	}
-	if challenge.Admission == nil || !automaticEnrolledPolicySupported(challenge.Admission.Platform) || challenge.Scope.NamespaceID != "root" {
-		return unsupported(errEnrolledPolicyConfig)
-	}
 	options, err := discoverEnrolledOpenWrtProfile(ctx, state, credential, challenge)
 	if err != nil {
-		return unsupported(err)
+		return agent.SignOpenWrtTargetFailure(challenge, err, key)
 	}
 	proof, err := agent.ReportableOpenWrtDevicePolicyTarget(ctx, challenge, *options.OpenWrtModel, options.OpenWrtRouteLeases, key)
 	if err != nil || proof.Result.FailureCode != "" {
@@ -51,17 +47,17 @@ func deriveEnrolledPolicyProfile(ctx context.Context, directory string, state lo
 	}
 	var exact compiler.OpenWrtPolicyCapabilities
 	if err := json.Unmarshal(proof.Result.OpenWrt, &exact); err != nil {
-		return unsupported(err)
+		return agent.SignOpenWrtTargetFailure(challenge, err, key)
 	}
 	if err := agent.VerifyOpenWrtPolicyExecution(ctx, *options.OpenWrtManagement, exact.Preparation); err != nil {
-		return unsupported(err)
+		return agent.SignOpenWrtTargetFailure(challenge, err, key)
 	}
 	options.OpenWrtModel = &exact.Model
 	for i := range exact.Bootstrap.Leases {
 		options.OpenWrtRouteLeases[i] = exact.Bootstrap.Leases[i].Lease
 	}
 	if err := storeDerivedPolicyProfile(directory, options); err != nil {
-		return unsupported(fmt.Errorf("save verified local profile: %w", err))
+		return agent.SignOpenWrtTargetFailure(challenge, err, key)
 	}
 	return proof, nil
 }
@@ -79,15 +75,15 @@ func discoverEnrolledOpenWrtProfile(ctx context.Context, state localEnrollmentSt
 	var empty enrolledPolicyConfig
 	attachment, reservations, err := openwrt.ReadEnrollmentReservations(ctx)
 	if err != nil {
-		return empty, fmt.Errorf("read neutral firewall and route reservations: %w", err)
+		return empty, agent.OpenWrtTargetCheckFailed(domain.OpenWrtTargetReservations, err)
 	}
 	census, err := openwrt.ReadInventory(ctx)
 	if err != nil {
-		return empty, fmt.Errorf("read active OpenWrt interfaces: %w", err)
+		return empty, agent.OpenWrtTargetCheckFailed(domain.OpenWrtTargetIngress, err)
 	}
 	links, err := enrolledOpenWrtLinks(census)
 	if err != nil {
-		return empty, err
+		return empty, agent.OpenWrtTargetCheckFailed(domain.OpenWrtTargetIngress, err)
 	}
 	var namespace unix.Stat_t
 	if err := unix.Stat("/proc/1/ns/net", &namespace); err != nil {
@@ -98,30 +94,30 @@ func discoverEnrolledOpenWrtProfile(ctx context.Context, state localEnrollmentSt
 	}}
 	observed, err := collector.Collect(ctx)
 	if err != nil || observed.Clients == nil {
-		return empty, fmt.Errorf("no verified DHCP ingress: %w", errEnrolledPolicyConfig)
+		return empty, agent.OpenWrtTargetCheckFailed(domain.OpenWrtTargetIngress, errors.Join(errEnrolledPolicyConfig, err))
 	}
 	lanName, replySubnet, sources, err := enrolledOpenWrtIngress(links, observed.Clients.Clients)
 	if err != nil {
-		return empty, err
+		return empty, agent.OpenWrtTargetCheckFailed(domain.OpenWrtTargetIngress, err)
 	}
 	lan := links[lanName]
 	var replyIPv6 netip.Prefix
 	if slices.ContainsFunc(reservations, func(row openwrt.EnrollmentRouteReservation) bool { return row.Gateway.Is6() }) {
 		neighbors, err := openwrt.ReadEnrollmentIPv6Neighbors(ctx, lan.device.Name)
 		if err != nil {
-			return empty, fmt.Errorf("read IPv6 neighbors on verified LAN: %w", err)
+			return empty, agent.OpenWrtTargetCheckFailed(domain.OpenWrtTargetIPv6Neighbor, err)
 		}
 		var ipv6 []domain.LinuxForwardBlock
 		replyIPv6, ipv6, err = enrolledOpenWrtIPv6Ingress(lanName, lan, observed.Clients.Clients, neighbors)
 		if err != nil || len(sources)+len(ipv6) > domain.MaxRoleBindingPrefixes {
-			return empty, fmt.Errorf("no consistent IPv6 client and on-link reply evidence: %w", errEnrolledPolicyConfig)
+			return empty, agent.OpenWrtTargetCheckFailed(domain.OpenWrtTargetIPv6Neighbor, errors.Join(errEnrolledPolicyConfig, err))
 		}
 		sources = append(sources, ipv6...)
 	}
 	lease := domain.OpenWrtForwardLease{LeaseID: attachment, NetworkInterface: lanName}
 	management, err := discoverEnrolledManagement(ctx, state, credential, links)
 	if err != nil {
-		return empty, err
+		return empty, agent.OpenWrtTargetCheckFailed(domain.OpenWrtTargetManagement, err)
 	}
 	scope, err := enrolledOpenWrtDestinations(links, management, replyIPv6.IsValid())
 	if err != nil {
@@ -135,7 +131,7 @@ func discoverEnrolledOpenWrtProfile(ctx context.Context, state localEnrollmentSt
 		ipv6 := row.Gateway.Is6()
 		if !ok || egress.device == lan.device || egress.native.Protocol == "wireguard" || egress.device.MTU < 576 ||
 			ipv6 && (egress.device.MTU < 1280 || lan.device.MTU < 1280) || egress.device.MTU > 65535 {
-			return empty, fmt.Errorf("reserved route lacks a separate active egress: %w", errEnrolledPolicyConfig)
+			return empty, agent.OpenWrtTargetCheckFailed(domain.OpenWrtTargetRouteLease, errEnrolledPolicyConfig)
 		}
 		model.Egresses = append(model.Egresses, compiler.OpenWrtPolicyEgress{ID: row.ID, LeaseID: row.ID,
 			Interface: egress.device.Name, Gateway: row.Gateway, Mark: row.Mark, Mask: row.Mask, Table: row.Table,
@@ -143,7 +139,7 @@ func discoverEnrolledOpenWrtProfile(ctx context.Context, state localEnrollmentSt
 		probe := enrolledOpenWrtRouteSample(scope, ipv6)
 		source := slices.IndexFunc(sources, func(host domain.LinuxForwardBlock) bool { return host.Source.Addr().Is6() == ipv6 })
 		if !probe.IsValid() || source < 0 {
-			return empty, fmt.Errorf("no route lookup sample in the reserved address family: %w", errEnrolledPolicyConfig)
+			return empty, agent.OpenWrtTargetCheckFailed(domain.OpenWrtTargetRouteLease, errEnrolledPolicyConfig)
 		}
 		path := domain.OpenWrtNativeRouteLease{
 			Forward: lease, EgressNetwork: row.Network,
@@ -158,7 +154,7 @@ func discoverEnrolledOpenWrtProfile(ctx context.Context, state localEnrollmentSt
 		}
 		paths = append(paths, domain.OpenWrtPolicyRouteLease{IngressNetwork: lanName, Path: path})
 		if _, err := openwrt.ObserveManagementPath(ctx, management, egress.device.Name); err != nil {
-			return empty, fmt.Errorf("management overlaps a reserved egress: %w", err)
+			return empty, agent.OpenWrtTargetCheckFailed(domain.OpenWrtTargetManagement, err)
 		}
 	}
 	return enrolledPolicyConfig{ResourceID: challenge.ResourceID, OpenWrtModel: &model, OpenWrtManagement: &management, OpenWrtRouteLeases: paths}, nil

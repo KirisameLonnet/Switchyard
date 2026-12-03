@@ -15,6 +15,43 @@ import (
 	"switchyard/internal/domain"
 )
 
+func TestOpenWrtTargetLeaseFailureProjectsSignedReason(t *testing.T) {
+	f := newInventoryAuthorityFixture(t)
+	scope := f.scope.NodeRecoveryScope
+	const actor, resource = "operator", "openwrt-target-rejected"
+	auth, fence := deviceWorkspaceGrants(t, f, actor, []string{resource})
+	r := controller.AtomicCommit{TenantID: scope.TenantID, ActorID: actor, ResourceID: resource, AuthorizationFence: fence}
+	if _, err := f.store.StartDevicePolicyTargetRegistration(f.ctx, r, scope, "verify-openwrt", auth); err != nil {
+		t.Fatal(err)
+	}
+	challenge, err := f.store.PollDevicePolicyTargetRegistration(f.ctx, scope, resource)
+	if err != nil || challenge == nil {
+		t.Fatalf("missing target challenge: %v", err)
+	}
+	code := domain.OpenWrtTargetRouteLease
+	summary := domain.OpenWrtTargetFailureSummary(code)
+	failure := domain.DevicePolicyTargetResult{Challenge: *challenge, ObservedAt: time.Now().UTC(), FailureCode: code, FailureSummary: summary}
+	proof, err := domain.SignDevicePolicyTargetResult(failure, f.signing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tampered := proof
+	tampered.Result.FailureSummary += " private raw error"
+	if err := f.store.ReportDevicePolicyTargetRegistration(f.ctx, scope, tampered); !errors.Is(err, domain.ErrDevicePolicyTargetProof) {
+		t.Fatalf("altered diagnostic accepted: %v", err)
+	}
+	if err := f.store.ReportDevicePolicyTargetRegistration(f.ctx, scope, proof); err != nil {
+		t.Fatal(err)
+	}
+	view, err := f.store.GetDevicePolicyTargetRegistration(f.ctx, r, scope, challenge.ID, auth)
+	if err != nil || view.State != "rejected" || view.FailureCode != code || view.FailureSummary != summary {
+		t.Fatalf("wrong signed target diagnosis: %+v %v", view, err)
+	}
+	if rev, trafficScope, err := f.store.DevicePolicyTarget(f.ctx, r, scope); err != nil || rev != 0 || trafficScope != nil {
+		t.Fatalf("a signed rejection registered capabilities: %d %v %v", rev, trafficScope, err)
+	}
+}
+
 func TestOpenWrtBootstrapRegistersOnlyFirstGeneration(t *testing.T) {
 	f := newInventoryAuthorityFixture(t)
 	scope := f.scope.NodeRecoveryScope

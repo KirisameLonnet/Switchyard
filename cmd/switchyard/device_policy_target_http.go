@@ -145,5 +145,5 @@ func writeDeviceTargetResult(ctx khttp.Context, view etcd.DevicePolicyTargetRegi
 	}
 	ctx.Response().Header().Set("Cache-Control", "no-store")
 	return ctx.Result(http.StatusOK, &v1.DevicePolicyTargetRegistration{RegistrationId: view.ID, State: view.State,
-		FailureCode: view.FailureCode, ExpiresAt: view.ExpiresAt.UTC().Format(time.RFC3339Nano)})
+		FailureCode: view.FailureCode, FailureSummary: view.FailureSummary, ExpiresAt: view.ExpiresAt.UTC().Format(time.RFC3339Nano)})
 }

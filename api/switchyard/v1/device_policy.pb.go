@@ -952,6 +952,7 @@ type DevicePolicyTargetRegistration struct {
 	State          string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
 	FailureCode    string                 `protobuf:"bytes,3,opt,name=failure_code,json=failureCode,proto3" json:"failure_code,omitempty"`
 	ExpiresAt      string                 `protobuf:"bytes,4,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	FailureSummary string                 `protobuf:"bytes,5,opt,name=failure_summary,json=failureSummary,proto3" json:"failure_summary,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -1010,6 +1011,13 @@ func (x *DevicePolicyTargetRegistration) GetFailureCode() string {
 func (x *DevicePolicyTargetRegistration) GetExpiresAt() string {
 	if x != nil {
 		return x.ExpiresAt
+	}
+	return ""
+}
+
+func (x *DevicePolicyTargetRegistration) GetFailureSummary() string {
+	if x != nil {
+		return x.FailureSummary
 	}
 	return ""
 }
@@ -1277,13 +1285,14 @@ const file_switchyard_v1_device_policy_proto_rawDesc = "" +
 	"\ttenant_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\btenantId\x12\x1d\n" +
 	"\anode_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x06nodeId\x12'\n" +
 	"\fnamespace_id\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\vnamespaceId\x12-\n" +
-	"\x0fregistration_id\x18\x04 \x01(\tB\x04\xe2A\x01\x02R\x0eregistrationId\"\xa1\x01\n" +
+	"\x0fregistration_id\x18\x04 \x01(\tB\x04\xe2A\x01\x02R\x0eregistrationId\"\xca\x01\n" +
 	"\x1eDevicePolicyTargetRegistration\x12'\n" +
 	"\x0fregistration_id\x18\x01 \x01(\tR\x0eregistrationId\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12!\n" +
 	"\ffailure_code\x18\x03 \x01(\tR\vfailureCode\x12\x1d\n" +
 	"\n" +
-	"expires_at\x18\x04 \x01(\tR\texpiresAt\"\x8c\x01\n" +
+	"expires_at\x18\x04 \x01(\tR\texpiresAt\x12'\n" +
+	"\x0ffailure_summary\x18\x05 \x01(\tR\x0efailureSummary\"\x8c\x01\n" +
 	"\x1fListDevicePolicyEgressesRequest\x12!\n" +
 	"\ttenant_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\btenantId\x12\x1d\n" +
 	"\anode_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x06nodeId\x12'\n" +

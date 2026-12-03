@@ -2404,6 +2404,8 @@ components:
                     type: string
                 expiresAt:
                     type: string
+                failureSummary:
+                    type: string
         switchyard.v1.DevicePolicyTrafficScope:
             type: object
             properties:

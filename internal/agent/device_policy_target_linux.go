@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -22,6 +23,40 @@ import (
 	"switchyard/internal/platform/openwrt"
 )
 
+type openWrtTargetCheckError struct {
+	code  string
+	cause error
+}
+
+func (e *openWrtTargetCheckError) Error() string { return e.code }
+func (e *openWrtTargetCheckError) Unwrap() error { return e.cause }
+
+func OpenWrtTargetCheckFailed(code string, err error) error {
+	return &openWrtTargetCheckError{code: code, cause: err}
+}
+
+// SignOpenWrtTargetFailure records only a stage-specific, allowlisted reason.
+func SignOpenWrtTargetFailure(challenge domain.DevicePolicyTargetChallenge, err error, key ed25519.PrivateKey) (domain.SignedDevicePolicyTargetResult, error) {
+	code := domain.OpenWrtTargetCheckpoint
+	var check *openWrtTargetCheckError
+	switch {
+	case errors.Is(err, openwrt.ErrPolicyTargetOccupied):
+		code = "occupied"
+	case errors.Is(err, inventory.ErrLocalRoutingChanged):
+		code = domain.OpenWrtTargetChanged
+	case errors.As(err, &check):
+		code = check.code
+	case errors.Is(err, openwrt.ErrChanged):
+		code = domain.OpenWrtTargetChanged
+	case errors.Is(err, openwrt.ErrManagementPath):
+		code = domain.OpenWrtTargetManagement
+	}
+	summary := domain.OpenWrtTargetFailureSummary(code)
+	slog.Info("OpenWrt device policy target check failed", "challenge", challenge.ID, "code", code, "summary", summary)
+	return domain.SignDevicePolicyTargetResult(domain.DevicePolicyTargetResult{Challenge: challenge,
+		ObservedAt: time.Now().UTC(), FailureCode: code, FailureSummary: summary}, key)
+}
+
 func ReportableOpenWrtDevicePolicyTarget(ctx context.Context, challenge domain.DevicePolicyTargetChallenge, model compiler.OpenWrtPolicyModel,
 	leases []domain.OpenWrtPolicyRouteLease, key ed25519.PrivateKey,
 ) (domain.SignedDevicePolicyTargetResult, error) {
@@ -29,22 +64,17 @@ func ReportableOpenWrtDevicePolicyTarget(ctx context.Context, challenge domain.D
 		return domain.SignedDevicePolicyTargetResult{}, domain.ErrDevicePolicyTargetProof
 	}
 	preparation, err := observeOpenWrtDevicePolicyTarget(ctx, challenge.Scope, model, leases)
-	result := domain.DevicePolicyTargetResult{Challenge: challenge, ObservedAt: time.Now().UTC()}
-	switch {
-	case errors.Is(err, openwrt.ErrPolicyTargetOccupied):
-		fmt.Fprintln(os.Stderr, err)
-		result.FailureCode = "occupied"
-	case err != nil:
-		result.FailureCode = "unsupported"
-	default:
-		result.OpenWrt, err = json.Marshal(preparation)
-		if err != nil {
-			return domain.SignedDevicePolicyTargetResult{}, err
-		}
-		if _, err := compiler.OpenWrtDevicePolicyTargetInputs(challenge, result.OpenWrt); err != nil {
-			result.OpenWrt, result.FailureCode = nil, "unsupported"
-		}
+	if err != nil {
+		return SignOpenWrtTargetFailure(challenge, err, key)
 	}
+	raw, err := json.Marshal(preparation)
+	if err != nil {
+		return domain.SignedDevicePolicyTargetResult{}, err
+	}
+	if _, err := compiler.OpenWrtDevicePolicyTargetInputs(challenge, raw); err != nil {
+		return SignOpenWrtTargetFailure(challenge, err, key)
+	}
+	result := domain.DevicePolicyTargetResult{Challenge: challenge, ObservedAt: time.Now().UTC(), OpenWrt: raw}
 	return domain.SignDevicePolicyTargetResult(result, key)
 }
 
@@ -92,7 +122,7 @@ func observeOpenWrtDevicePolicyTarget(ctx context.Context, scope domain.NodeReco
 	err = inventory.ObserveStableLocalRouting(ctx, func() error {
 		anchor, marks, err := openwrt.ObserveBlankPolicyTarget(ctx, model.Lease, mask)
 		if err != nil {
-			return err
+			return OpenWrtTargetCheckFailed(domain.OpenWrtTargetFirewall, err)
 		}
 		if err := bindBlankOpenWrtModel(&model, anchor); err != nil {
 			return err
@@ -104,19 +134,19 @@ func observeOpenWrtDevicePolicyTarget(ctx context.Context, scope domain.NodeReco
 		for _, row := range leases {
 			path := &row.Path.Native
 			if path.Mask != mask || path.Device != 0 && path.Device != device || path.Inode != 0 && path.Inode != inode {
-				return openwrt.ErrRoutedLease
+				return OpenWrtTargetCheckFailed(domain.OpenWrtTargetRouteLease, openwrt.ErrRoutedLease)
 			}
 			path.Device, path.Inode = device, inode
 			witness, err := openwrt.ObservePolicyTargetLease(ctx, row)
 			if err != nil || !reflect.DeepEqual(witness.Forward, anchor.Forward) {
-				return errors.Join(openwrt.ErrRoutedLease, err)
+				return OpenWrtTargetCheckFailed(domain.OpenWrtTargetRouteLease, errors.Join(openwrt.ErrRoutedLease, err))
 			}
 			verified = append(verified, compiler.OpenWrtPolicyLeaseWitness{Lease: row, RoutingDigest: witness.RoutingDigest, ReplyDigest: witness.ReplyDigest})
 		}
 		candidate := domain.OpenWrtPolicyCandidate{NamespaceDevice: device, NamespaceInode: inode, Program: probe, Paths: []domain.OpenWrtPolicyRouteLease{}}
 		preparation, err := openwrt.PreparePolicy(ctx, candidate)
 		if err != nil {
-			return err
+			return OpenWrtTargetCheckFailed(domain.OpenWrtTargetFirewall, err)
 		}
 		if !compiler.NeutralOpenWrtPolicyDefinitions(model.Lease, preparation.OriginalDefinitions) {
 			return fmt.Errorf("%w: declarations contain more than the neutral lease", openwrt.ErrPolicyTargetOccupied)

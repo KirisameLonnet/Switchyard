@@ -1535,6 +1535,7 @@ export interface components {
             state?: string;
             failureCode?: string;
             expiresAt?: string;
+            failureSummary?: string;
         };
         "switchyard.v1.DevicePolicyTrafficScope": {
             internetDestinations?: string[];

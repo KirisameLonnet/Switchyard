@@ -140,7 +140,7 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
       verificationOperation.current = undefined;
       if (result?.state === 'registered') await load(signal, true);
       else setTargetFailure(result?.failureCode === 'occupied' ? '设备已有下发配置，无法从空白开始。' :
-        result?.state === 'rejected' ? '设备未通过配置核对，请检查防火墙及出口。' : '设备未及时回复，请检查连接后重试。');
+        result?.state === 'rejected' ? result.failureSummary || '设备未通过配置核对，请检查防火墙及出口。' : '设备未及时回复，请检查连接后重试。');
     } catch (error) {
       if (!signal.aborted) fail(error);
     } finally { if (!signal.aborted) setVerifying(false); }
