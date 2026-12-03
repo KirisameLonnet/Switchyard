@@ -1,0 +1,1348 @@
+{
+  "task": "icsm-1188",
+  "recordedAt": "2026-12-03T17:37:36.248564+00:00",
+  "build": {
+    "candidateCommit": "a170ac3d8532818e158b57806a08f46ad812f911",
+    "latestCrossBuildSha256": {
+      "switchyard-freebsd-amd64": "573ea7d62b0a3b758655188ddd51e4116b0591550775217f3d956fa76b32c71d",
+      "switchyard-linux-amd64": "07a2754f4618a7115d01d00a4754f02d483716a2eeaaca517a38ed7ebf503491"
+    },
+    "installedDigests": {
+      "opnsense": {
+        "expected": "573ea7d62b0a3b758655188ddd51e4116b0591550775217f3d956fa76b32c71d",
+        "matches": true
+      },
+      "openwrt": {
+        "expected": "07a2754f4618a7115d01d00a4754f02d483716a2eeaaca517a38ed7ebf503491",
+        "matches": true
+      },
+      "relay-a": {
+        "expected": "07a2754f4618a7115d01d00a4754f02d483716a2eeaaca517a38ed7ebf503491",
+        "matches": true
+      }
+    },
+    "webManifestSha256": "463fab1d43f665957ca689a0641906a1a7026eceb35f5ac7d4b306458a8d47e1",
+    "entry": {
+      "file": "umi.f49751e3.js",
+      "sha256": "dd573657a4e7ea8cd211043a9bfd31bcc70fd4a5114646dbeea385867d85910f"
+    }
+  },
+  "checks": {
+    "make check": {
+      "exitCode": 0,
+      "log": "/var/tmp/swy1188-night-prep.hraJ5z/make-check.log"
+    },
+    "targetedEtcdAndCompiler": "/var/tmp/swy1188-night-prep.hraJ5z/targeted-check.log"
+  },
+  "environment": {
+    "directory": "/var/tmp/swy1188-night-run.u5h3IY",
+    "blankControlPlane": {
+      "authorityRevision": 3,
+      "initialAuthorizationKeys": 4,
+      "mode": "empty-personal-network",
+      "tenantDataKeys": 0,
+      "tenantId": "tenant-a"
+    },
+    "temporaryEnvironmentCleanup": {
+      "projectId": "42777a00-3b5a-4f7d-af90-72de8e224844",
+      "projectRemoved": true,
+      "qemuAfter": 22,
+      "standingConsoleHTTP": "200"
+    },
+    "logs": [
+      "/var/tmp/swy1188-night-run.u5h3IY/controller-resources.txt",
+      "/var/tmp/swy1188-night-run.u5h3IY/controller.log",
+      "/var/tmp/swy1188-night-run.u5h3IY/etcd-health-start.txt",
+      "/var/tmp/swy1188-night-run.u5h3IY/etcd-shm-start.txt",
+      "/var/tmp/swy1188-night-run.u5h3IY/etcd-shm-after-mesh.txt",
+      "/var/tmp/swy1188-night-run.u5h3IY/etcd-shm-end.txt",
+      "/var/tmp/swy1188-night-run.u5h3IY/tunnel-preflight.json"
+    ]
+  },
+  "repairs": {
+    "budget": 2,
+    "used": 2,
+    "items": [
+      {
+        "scenario": "isolated directory guards",
+        "logs": [
+          "/var/tmp/swy1188-night-run.u5h3IY/tunnel-preflight-first-attempt.log",
+          "/var/tmp/swy1188-night-run.u5h3IY/mesh-first-attempt.log"
+        ]
+      },
+      {
+        "scenario": "PF native source browser navigation",
+        "logs": [
+          "/var/tmp/swy1188-night-run.u5h3IY/import-first-attempt.log",
+          "/var/tmp/swy1188-night-run.u5h3IY/resume-import.log"
+        ]
+      }
+    ]
+  },
+  "acceptanceScripts": {
+    "browser-import.cjs": {
+      "path": "/var/tmp/swy1188-night-prep.hraJ5z/browser-import.cjs",
+      "sha256": "9a25bc64884b3e078ffe075db880b4627fdac1c15b7d4f48edfab5ba7ca6c9dd"
+    },
+    "swy1188-final-accounts.cjs": {
+      "path": "/var/tmp/swy1188-night-prep.hraJ5z/swy1188-final-accounts.cjs",
+      "sha256": "6c706de967f99904c43a332871fb2f41868395ab237d83d83e658438a41cafcc"
+    },
+    "swy1188-final-mesh.cjs": {
+      "path": "/var/tmp/swy1188-night-prep.hraJ5z/swy1188-final-mesh.cjs",
+      "sha256": "2966c0bb0be222fbdd311b3df2cb34db49e11ebf9c693b127264d0e2e82ff4d8"
+    },
+    "tunnel-preflight.cjs": {
+      "path": "/var/tmp/swy1188-night-prep.hraJ5z/tunnel-preflight.cjs",
+      "sha256": "5bc97bead7269ed23294d3a4c4bd24f2f7efa4e65204e6adf609048c7397d9ef"
+    }
+  },
+  "signedNativePreparationReports": [
+    {
+      "baseRevision": 3,
+      "capabilitiesPresent": true,
+      "failureCode": "",
+      "jobId": "315c2b5a63529bdda93b7bd23ee10ae2c5b5df570c23608d74058b73ef0b8429",
+      "nodeId": "node-ef44f32eba946c19dcc867d6d184a3dd2d03a6c47f9c65b7211b4706b54bf3b5",
+      "platform": "opnsense",
+      "policyRevision": 0,
+      "reported": true
+    },
+    {
+      "baseRevision": 1,
+      "capabilitiesPresent": false,
+      "egressNetwork": "tun2",
+      "failureCode": "native-preflight-failed",
+      "hasIndependentBaseline": true,
+      "ingressNetwork": "wg_site",
+      "jobId": "d55df8d63be5c3677bfd7f07988f91f3045aa9516c6045f4b7cab58a4a776b07",
+      "nodeId": "node-6e4aa9d5d58d5fdf48b573dc109cd9723ae4acaeef36dd0e6bdce6de5542c6d4",
+      "platform": "openwrt",
+      "reported": true
+    }
+  ],
+  "scenarios": {
+    "onboarding": {
+      "result": "passed",
+      "nodes": [
+        {
+          "alias": "company-router",
+          "platform": "OPNsense",
+          "enrollmentId": "ef44f32eba946c19dcc867d6d184a3dd2d03a6c47f9c65b7211b4706b54bf3b5",
+          "nodeId": "node-ef44f32eba946c19dcc867d6d184a3dd2d03a6c47f9c65b7211b4706b54bf3b5",
+          "status": 200,
+          "state": "ready"
+        },
+        {
+          "alias": "dorm-router",
+          "platform": "OpenWrt",
+          "enrollmentId": "6e4aa9d5d58d5fdf48b573dc109cd9723ae4acaeef36dd0e6bdce6de5542c6d4",
+          "nodeId": "node-6e4aa9d5d58d5fdf48b573dc109cd9723ae4acaeef36dd0e6bdce6de5542c6d4",
+          "status": 200,
+          "state": "ready"
+        },
+        {
+          "alias": "relay-a",
+          "platform": "Linux",
+          "enrollmentId": "eec822430d663c530e34b3c2546a64db670c1bf69b33337fc66eeaf2ea79658f",
+          "nodeId": "node-eec822430d663c530e34b3c2546a64db670c1bf69b33337fc66eeaf2ea79658f",
+          "status": 200,
+          "state": "ready"
+        }
+      ],
+      "logs": [
+        "/var/tmp/swy1188-night-run.u5h3IY/browser-onboarding.log",
+        "/var/tmp/swy1188-night-run.u5h3IY/browser-progress-before-mesh.json"
+      ]
+    },
+    "devices": {
+      "result": "passed",
+      "counts": {
+        "lan": 10,
+        "wg": 5
+      },
+      "roster": [
+        {
+          "alias": "company-router",
+          "nodeId": "node-ef44f32eba946c19dcc867d6d184a3dd2d03a6c47f9c65b7211b4706b54bf3b5",
+          "devices": [
+            {
+              "alias": "lan-pf-1",
+              "subjectId": "role-9b61e65741407707c7fb4f38b2cbcd8454f42fddc6177935f12bab5db69cf907",
+              "observedAddresses": [
+                "10.64.20.11/32"
+              ]
+            },
+            {
+              "alias": "lan-pf-4",
+              "subjectId": "role-aebc59b0c5102839644b80d2fa42166df31f71edc434572eb71b7d91443b9e47",
+              "observedAddresses": [
+                "10.64.20.14/32"
+              ]
+            },
+            {
+              "alias": "wg-pf-2",
+              "subjectId": "role-fe2a74a5d9497b1779f006ea30b353f098f73d921baf1d427e681ed1b8cae864",
+              "observedAddresses": [
+                "10.66.20.12/32"
+              ]
+            },
+            {
+              "alias": "lan-pf-5",
+              "subjectId": "role-14cb30b45f1cf59239345a259b8490adb14f9f2ac1d133687c3bf16c36b894c8",
+              "observedAddresses": [
+                "10.64.20.15/32"
+              ]
+            },
+            {
+              "alias": "wg-pf-1",
+              "subjectId": "role-559d9dfc9da63b49f02dcd0e7cbe408cfdef027dbc49358ba192d7cddf7a715e",
+              "observedAddresses": [
+                "10.66.20.11/32",
+                "fd00:66:20::11/128"
+              ]
+            },
+            {
+              "alias": "lan-pf-2",
+              "subjectId": "role-8bb6293914508ea2d65f1a48f386c5b3d2a282b5cda004f31950fa340477d448",
+              "observedAddresses": [
+                "10.64.20.12/32"
+              ]
+            },
+            {
+              "alias": "lan-pf-3",
+              "subjectId": "role-5cee4c006a374300f80494e89abc71125b2fbcb8112a56a93675dc3bb22f3d34",
+              "observedAddresses": [
+                "10.64.20.13/32"
+              ]
+            }
+          ]
+        },
+        {
+          "alias": "dorm-router",
+          "nodeId": "node-6e4aa9d5d58d5fdf48b573dc109cd9723ae4acaeef36dd0e6bdce6de5542c6d4",
+          "devices": [
+            {
+              "alias": "lan-wrt-2",
+              "subjectId": "role-4e020cdd8812c9d155c815f2dcd523ea8900b2f0cfd5b291e965bd21ef127903",
+              "observedAddresses": [
+                "10.64.10.12/32"
+              ]
+            },
+            {
+              "alias": "lan-wrt-1",
+              "subjectId": "role-006924bd3344cc4e4af97e691acacfab67765f1602b379c13d366509fea0615e",
+              "observedAddresses": [
+                "10.64.10.11/32"
+              ]
+            },
+            {
+              "alias": "lan-wrt-5",
+              "subjectId": "role-5459a3cdfaad758023fc856ba7e95ab2ee60238e422b11539feaf0660c961aa8",
+              "observedAddresses": [
+                "10.64.10.15/32"
+              ]
+            },
+            {
+              "alias": "lan-wrt-4",
+              "subjectId": "role-b2319cbb0dd523c0514edb55731ed6fd76f7ffea470127ffc6a890767de4ab79",
+              "observedAddresses": [
+                "10.64.10.14/32"
+              ]
+            },
+            {
+              "alias": "wg-wrt-2",
+              "subjectId": "role-476b00a49ea76296a273f3cfc0521ed419cee52626ce27ace785c8119529db88",
+              "observedAddresses": [
+                "10.66.10.12/32"
+              ]
+            },
+            {
+              "alias": "lan-wrt-3",
+              "subjectId": "role-096cab2c200ff5a95468e62842a0eb10e83fdb40c7a630004b31e8163552d121",
+              "observedAddresses": [
+                "10.64.10.13/32"
+              ]
+            },
+            {
+              "alias": "wg-wrt-3",
+              "subjectId": "role-e64b44c91974fb07ebb27e7694c281aeb1c2d685673a668f410acb3f02187453",
+              "observedAddresses": [
+                "10.66.10.13/32"
+              ]
+            },
+            {
+              "alias": "wg-wrt-1",
+              "subjectId": "role-de0a7fe538040a713d787f27915644f3238c19d6c27463c3f420f31351bc4024",
+              "observedAddresses": [
+                "10.66.10.11/32"
+              ]
+            }
+          ]
+        }
+      ],
+      "logs": [
+        "/var/tmp/swy1188-night-run.u5h3IY/browser-devices.json",
+        "/var/tmp/swy1188-night-run.u5h3IY/browser-devices.log"
+      ]
+    },
+    "localPolicy": {
+      "result": "passed",
+      "works": [
+        {
+          "workId": "work-fa8548819d3f0b314786f759771f921640ae16cf086b1423a8c35a17658fa551",
+          "revision": "1",
+          "resourceId": "device-deployment-5a4920666b82b005860fe6694462d680306437fef501989d251c939aa88e77f4",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "1",
+            "nodes": [
+              {
+                "nodeId": "node-ef44f32eba946c19dcc867d6d184a3dd2d03a6c47f9c65b7211b4706b54bf3b5",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "1",
+                "observedDigest": "f423c25f25559c6afb81843dc235967709285d3759d74532688ab11c663eca77",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              }
+            ],
+            "stages": []
+          },
+          "action": "bind",
+          "address": "10.64.20.12",
+          "confirmed": true
+        },
+        {
+          "workId": "work-6034723db9bf040a6927d0e41cd5a8511e6b83e92cb390fb7a86e5fecb3090f7",
+          "revision": "2",
+          "resourceId": "device-deployment-5a4920666b82b005860fe6694462d680306437fef501989d251c939aa88e77f4",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "2",
+            "nodes": [
+              {
+                "nodeId": "node-ef44f32eba946c19dcc867d6d184a3dd2d03a6c47f9c65b7211b4706b54bf3b5",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "2",
+                "observedDigest": "a074c77c04e49e2f149f0978a1483d4a2b58cac62b0cded9dd9707ef0710164b",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              }
+            ],
+            "stages": []
+          },
+          "action": "unbind",
+          "address": "10.64.20.12",
+          "confirmed": true
+        },
+        {
+          "workId": "work-d8e88edee6cc2eae0bd406fe0e869e969ee3f7ba8d10303b56ec0618d0e1ea31",
+          "revision": "3",
+          "resourceId": "device-deployment-5a4920666b82b005860fe6694462d680306437fef501989d251c939aa88e77f4",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "3",
+            "nodes": [
+              {
+                "nodeId": "node-ef44f32eba946c19dcc867d6d184a3dd2d03a6c47f9c65b7211b4706b54bf3b5",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "3",
+                "observedDigest": "9a504a18036a8876ea983cc5e49ec55cb45c94b0d0c7d641db5e051b113b6aa0",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              }
+            ],
+            "stages": []
+          },
+          "action": "bind",
+          "address": "10.64.20.11",
+          "confirmed": true
+        }
+      ],
+      "traffic": [
+        {
+          "alias": "company-router",
+          "address": "10.64.20.12",
+          "action": "bind",
+          "before": {
+            "code": 0,
+            "http200": true,
+            "output": [
+              "HTTP/1.1 200 OK",
+              {
+                "alerts": 0,
+                "allowed": true,
+                "at": "2026-12-03T17:15:19.410468614Z",
+                "request": "/local-before-1796318120101",
+                "service": "domestic",
+                "source": "198.51.100.2"
+              }
+            ]
+          },
+          "after": {
+            "code": 1,
+            "http200": false,
+            "output": []
+          }
+        },
+        {
+          "alias": "company-router",
+          "address": "10.64.20.12",
+          "action": "unbind",
+          "before": {
+            "code": 1,
+            "http200": false,
+            "output": []
+          },
+          "after": {
+            "code": 0,
+            "http200": true,
+            "output": [
+              "HTTP/1.1 200 OK",
+              {
+                "alerts": 0,
+                "allowed": true,
+                "at": "2026-12-03T17:16:38.426187023Z",
+                "request": "/local-after-1796318199159",
+                "service": "domestic",
+                "source": "198.51.100.2"
+              }
+            ]
+          }
+        },
+        {
+          "alias": "company-router",
+          "address": "10.64.20.11",
+          "action": "bind",
+          "before": {
+            "code": 0,
+            "http200": true,
+            "output": [
+              "HTTP/1.1 200 OK",
+              {
+                "alerts": 0,
+                "allowed": true,
+                "at": "2026-12-03T17:16:39.25010249Z",
+                "request": "/local-before-1796318199840",
+                "service": "domestic",
+                "source": "198.51.100.2"
+              }
+            ]
+          },
+          "after": {
+            "code": 1,
+            "http200": false,
+            "output": []
+          }
+        }
+      ],
+      "logs": [
+        "/var/tmp/swy1188-night-run.u5h3IY/browser-local-policies.json",
+        "/var/tmp/swy1188-night-run.u5h3IY/binding.log"
+      ]
+    },
+    "multihopAndLinkRecovery": {
+      "result": "passed",
+      "work": [
+        {
+          "workId": "work-8ec322248d64945f4a1c22007267e216c4a54f34cf0d8e1d4a72c86308e01868",
+          "revision": "1",
+          "resourceId": "policy-package-cf3d5bebaafa2ffbbecefeaca8554ee34e430f78bce26ccd0d12b2052c20c531",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "1",
+            "nodes": [
+              {
+                "nodeId": "node-0bfecea42f49fa148d25bb0330f24304e045b3495fe9fc9cdd0ce00c343dc407",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "1",
+                "observedDigest": "3906ec6b2f8d719a9f8fc8b29be32b3b6eec24feba8254f5cc2a2d09f6924b02",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+                "nativeObservedAt": "2026-12-03T17:29:09.858765728Z"
+              },
+              {
+                "nodeId": "node-e435b842d8973f13f05c573eb1c076ae8475894512c87b17e81a18465ffbb9d4",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "1",
+                "observedDigest": "ec098a0dea010212f4b7d6d200d85d6698e93cd55f84090e60ce0b52eef93d4b",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+                "nativeObservedAt": "2026-12-03T17:29:06.95816997Z"
+              },
+              {
+                "nodeId": "node-eec822430d663c530e34b3c2546a64db670c1bf69b33337fc66eeaf2ea79658f",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "1",
+                "observedDigest": "49a9ddb6868a96986c129501f5d0031430ce033e5bf4d92d3546eea9a06c306a",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+                "nativeObservedAt": "2026-12-03T17:28:57.687435159Z"
+              }
+            ],
+            "stages": [
+              {
+                "nodeId": "node-0bfecea42f49fa148d25bb0330f24304e045b3495fe9fc9cdd0ce00c343dc407",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T17:28:05.662471666Z"
+              },
+              {
+                "nodeId": "node-e435b842d8973f13f05c573eb1c076ae8475894512c87b17e81a18465ffbb9d4",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T17:28:02.75195379Z"
+              },
+              {
+                "nodeId": "node-e435b842d8973f13f05c573eb1c076ae8475894512c87b17e81a18465ffbb9d4",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T17:28:05.879825637Z"
+              },
+              {
+                "nodeId": "node-0bfecea42f49fa148d25bb0330f24304e045b3495fe9fc9cdd0ce00c343dc407",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T17:28:07.333253316Z"
+              },
+              {
+                "nodeId": "node-eec822430d663c530e34b3c2546a64db670c1bf69b33337fc66eeaf2ea79658f",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T17:28:06.686345811Z"
+              },
+              {
+                "nodeId": "node-eec822430d663c530e34b3c2546a64db670c1bf69b33337fc66eeaf2ea79658f",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T17:28:04.760199556Z"
+              },
+              {
+                "nodeId": "node-0bfecea42f49fa148d25bb0330f24304e045b3495fe9fc9cdd0ce00c343dc407",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T17:28:04.519188976Z"
+              },
+              {
+                "nodeId": "node-eec822430d663c530e34b3c2546a64db670c1bf69b33337fc66eeaf2ea79658f",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T17:28:13.73853397Z"
+              },
+              {
+                "nodeId": "node-e435b842d8973f13f05c573eb1c076ae8475894512c87b17e81a18465ffbb9d4",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T17:28:20.368348447Z"
+              },
+              {
+                "nodeId": "node-e435b842d8973f13f05c573eb1c076ae8475894512c87b17e81a18465ffbb9d4",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T17:28:30.804877981Z"
+              },
+              {
+                "nodeId": "node-eec822430d663c530e34b3c2546a64db670c1bf69b33337fc66eeaf2ea79658f",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T17:28:45.553963124Z"
+              },
+              {
+                "nodeId": "node-0bfecea42f49fa148d25bb0330f24304e045b3495fe9fc9cdd0ce00c343dc407",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T17:28:57.485047452Z"
+              }
+            ]
+          }
+        }
+      ],
+      "traffic": {
+        "observations": [
+          {
+            "stage": "x-local",
+            "client": "x",
+            "destination": "203.0.113.171",
+            "expect": "B",
+            "exit": 0,
+            "body": "B"
+          },
+          {
+            "stage": "y-tunnel",
+            "client": "y",
+            "destination": "203.0.113.172",
+            "expect": "C",
+            "exit": 0,
+            "body": "C"
+          },
+          {
+            "stage": "x-cross-denied",
+            "client": "x",
+            "destination": "203.0.113.172",
+            "expect": "blocked",
+            "exit": 1,
+            "body": ""
+          },
+          {
+            "stage": "y-cross-denied",
+            "client": "y",
+            "destination": "203.0.113.171",
+            "expect": "blocked",
+            "exit": 1,
+            "body": ""
+          },
+          {
+            "stage": "y-fault-closed",
+            "client": "y",
+            "destination": "203.0.113.172",
+            "expect": "blocked",
+            "exit": 1,
+            "body": ""
+          },
+          {
+            "stage": "x-unaffected",
+            "client": "x",
+            "destination": "203.0.113.171",
+            "expect": "B",
+            "exit": 0,
+            "body": "B"
+          },
+          {
+            "stage": "y-recovered",
+            "client": "y",
+            "destination": "203.0.113.172",
+            "expect": "C",
+            "exit": 0,
+            "body": "C"
+          },
+          {
+            "stage": "x-still-local",
+            "client": "x",
+            "destination": "203.0.113.171",
+            "expect": "B",
+            "exit": 0,
+            "body": "B"
+          }
+        ],
+        "signedStages": [
+          {
+            "nodeId": "node-0bfecea42f49fa148d25bb0330f24304e045b3495fe9fc9cdd0ce00c343dc407",
+            "namespaceId": "root",
+            "stage": "prepare-return",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T17:28:05.662471666Z"
+          },
+          {
+            "nodeId": "node-e435b842d8973f13f05c573eb1c076ae8475894512c87b17e81a18465ffbb9d4",
+            "namespaceId": "root",
+            "stage": "prepare-egress",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T17:28:02.75195379Z"
+          },
+          {
+            "nodeId": "node-e435b842d8973f13f05c573eb1c076ae8475894512c87b17e81a18465ffbb9d4",
+            "namespaceId": "root",
+            "stage": "protect-ingress",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T17:28:05.879825637Z"
+          },
+          {
+            "nodeId": "node-0bfecea42f49fa148d25bb0330f24304e045b3495fe9fc9cdd0ce00c343dc407",
+            "namespaceId": "root",
+            "stage": "protect-ingress",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T17:28:07.333253316Z"
+          },
+          {
+            "nodeId": "node-eec822430d663c530e34b3c2546a64db670c1bf69b33337fc66eeaf2ea79658f",
+            "namespaceId": "root",
+            "stage": "protect-ingress",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T17:28:06.686345811Z"
+          },
+          {
+            "nodeId": "node-eec822430d663c530e34b3c2546a64db670c1bf69b33337fc66eeaf2ea79658f",
+            "namespaceId": "root",
+            "stage": "prepare-egress",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T17:28:04.760199556Z"
+          },
+          {
+            "nodeId": "node-0bfecea42f49fa148d25bb0330f24304e045b3495fe9fc9cdd0ce00c343dc407",
+            "namespaceId": "root",
+            "stage": "prepare-egress",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T17:28:04.519188976Z"
+          },
+          {
+            "nodeId": "node-eec822430d663c530e34b3c2546a64db670c1bf69b33337fc66eeaf2ea79658f",
+            "namespaceId": "root",
+            "stage": "prepare-return",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T17:28:13.73853397Z"
+          },
+          {
+            "nodeId": "node-e435b842d8973f13f05c573eb1c076ae8475894512c87b17e81a18465ffbb9d4",
+            "namespaceId": "root",
+            "stage": "prepare-return",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T17:28:20.368348447Z"
+          },
+          {
+            "nodeId": "node-e435b842d8973f13f05c573eb1c076ae8475894512c87b17e81a18465ffbb9d4",
+            "namespaceId": "root",
+            "stage": "activate-ingress",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T17:28:30.804877981Z"
+          },
+          {
+            "nodeId": "node-eec822430d663c530e34b3c2546a64db670c1bf69b33337fc66eeaf2ea79658f",
+            "namespaceId": "root",
+            "stage": "activate-ingress",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T17:28:45.553963124Z"
+          },
+          {
+            "nodeId": "node-0bfecea42f49fa148d25bb0330f24304e045b3495fe9fc9cdd0ce00c343dc407",
+            "namespaceId": "root",
+            "stage": "activate-ingress",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T17:28:57.485047452Z"
+          }
+        ]
+      },
+      "logs": [
+        "/var/tmp/swy1188-night-run.u5h3IY/mesh.log",
+        "/var/tmp/swy1188-night-run.u5h3IY/mesh-final/work-progress.json",
+        "/var/tmp/swy1188-night-run.u5h3IY/mesh-final/installation-timeline.ndjson",
+        "/var/tmp/swy1188-night-run.u5h3IY/mesh-final/a-stage-timeline.ndjson",
+        "/var/tmp/swy1188-night-run.u5h3IY/mesh-final/packets.json",
+        "/var/tmp/swy1188-night-run.u5h3IY/controller.log"
+      ]
+    },
+    "nativeImportAndRestart": {
+      "result": "failed",
+      "failure": {
+        "stage": "apply imported policy to device opnsense-filter.v1",
+        "reason": "locator.waitFor: Timeout 50000ms exceeded."
+      },
+      "response": null,
+      "works": [
+        {
+          "workId": "work-0c0fbda71b7efe6e3c52f1a817cd43c4907b6b53624f40640a0432e9e7ccd9f3",
+          "revision": "1",
+          "resourceId": "device-deployment-c4fa7cbca70d558f419f923afad1a8f81f1f00376ec38e8eaacf04c4b39fd26a",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "1",
+            "nodes": [
+              {
+                "nodeId": "node-6e4aa9d5d58d5fdf48b573dc109cd9723ae4acaeef36dd0e6bdce6de5542c6d4",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "1",
+                "observedDigest": "dcd9db193ab4da237a13015078c9591d75cd1608db9f2fcec882fea66c2e4d61",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+                "nativeObservedAt": "2026-12-03T17:33:48.325722735Z"
+              }
+            ],
+            "stages": []
+          },
+          "format": "uci-network.v1",
+          "originalDeclarationSha256": "e7608954fd7f5497f7639852a18e6e6f4c89a95c4fcde779c1b4056f67fdcfd8",
+          "afterDeclarationSha256": "e7608954fd7f5497f7639852a18e6e6f4c89a95c4fcde779c1b4056f67fdcfd8"
+        }
+      ],
+      "traffic": {
+        "uci-network.v1": {
+          "before": {
+            "http": 200,
+            "site": {
+              "alerts": 0,
+              "allowed": true,
+              "at": "2026-12-03T17:17:48.545634441Z",
+              "request": "/native-import-uci-network.v1-before-1796318269215",
+              "service": "foreign",
+              "source": "198.18.1.12"
+            },
+            "raw": [
+              "HTTP/1.1 200 OK",
+              {
+                "alerts": 0,
+                "allowed": true,
+                "at": "2026-12-03T17:17:48.545634441Z",
+                "request": "/native-import-uci-network.v1-before-1796318269215",
+                "service": "foreign",
+                "source": "198.18.1.12"
+              }
+            ]
+          },
+          "after": {
+            "http": 200,
+            "site": {
+              "alerts": 0,
+              "allowed": true,
+              "at": "2026-12-03T17:19:34.945226181Z",
+              "request": "/native-import-uci-network.v1-after-1796318375472",
+              "service": "foreign",
+              "source": "198.18.1.11"
+            },
+            "raw": [
+              "HTTP/1.1 200 OK",
+              {
+                "alerts": 0,
+                "allowed": true,
+                "at": "2026-12-03T17:19:34.945226181Z",
+                "request": "/native-import-uci-network.v1-after-1796318375472",
+                "service": "foreign",
+                "source": "198.18.1.11"
+              }
+            ]
+          }
+        },
+        "opnsense-filter.v1": {
+          "before": {
+            "http": 200,
+            "site": {
+              "alerts": 2,
+              "allowed": true,
+              "at": "2026-12-03T17:33:52.285629049Z",
+              "request": "/native-import-opnsense-filter.v1-before-1796319232615",
+              "service": "foreign",
+              "source": "198.18.1.11"
+            },
+            "raw": [
+              "HTTP/1.1 200 OK",
+              {
+                "alerts": 2,
+                "allowed": true,
+                "at": "2026-12-03T17:33:52.285629049Z",
+                "request": "/native-import-opnsense-filter.v1-before-1796319232615",
+                "service": "foreign",
+                "source": "198.18.1.11"
+              }
+            ]
+          }
+        }
+      },
+      "recovery": {},
+      "governance": {},
+      "logs": [
+        "/var/tmp/swy1188-night-run.u5h3IY/browser-import.json",
+        "/var/tmp/swy1188-night-run.u5h3IY/import.log",
+        "/var/tmp/swy1188-night-run.u5h3IY/browser-import-first-attempt.json",
+        "/var/tmp/swy1188-night-run.u5h3IY/import-first-attempt.log"
+      ]
+    },
+    "residentialCrossSite": {
+      "result": "failed",
+      "failure": {
+        "stage": "home-v1 prepare signed PF and OpenWrt path",
+        "reason": "/v1/topology-path:prepare 412 {\"code\":412,\"reason\":\"TOPOLOGY_PREPARATION_UNAVAILABLE\",\"message\":\"The selected route does not have matching native preparation\",\"metadata\":{\"compileCode\":\"native-preparation-required\",\"compileField\":\"capabilities.nativePreparation\",\"compileNodeId\":\"node-6e4aa9d5d58d5fdf48b573dc109cd9723ae4acaeef36dd0e6bdce6de5542c6d4\"}}"
+      },
+      "response": {
+        "uri": "/v1/topology-path:prepare",
+        "status": 412,
+        "body": {
+          "code": 412,
+          "reason": "TOPOLOGY_PREPARATION_UNAVAILABLE",
+          "message": "The selected route does not have matching native preparation",
+          "metadata": {
+            "compileCode": "native-preparation-required",
+            "compileField": "capabilities.nativePreparation",
+            "compileNodeId": "node-6e4aa9d5d58d5fdf48b573dc109cd9723ae4acaeef36dd0e6bdce6de5542c6d4"
+          }
+        }
+      },
+      "works": [],
+      "traffic": [
+        {
+          "device": "lan-pf-3",
+          "label": "lan-baseline",
+          "status": 403,
+          "src": "198.51.100.2",
+          "expected": 403,
+          "site": {
+            "code": 0,
+            "output": []
+          }
+        },
+        {
+          "device": "wg-pf-1",
+          "label": "wg-baseline",
+          "status": 403,
+          "src": "198.51.100.2",
+          "expected": 403,
+          "site": {
+            "code": 0,
+            "output": []
+          }
+        }
+      ],
+      "logs": [
+        "/var/tmp/swy1188-night-run.u5h3IY/browser-home.json",
+        "/var/tmp/swy1188-night-run.u5h3IY/home.log",
+        "/var/tmp/swy1188-night-run.u5h3IY/native-preparation-result.ndjson",
+        "/var/tmp/swy1188-night-run.u5h3IY/wrt-cross-native-checks.json",
+        "/var/tmp/swy1188-night-run.u5h3IY/wrt-cross-native-interfaces.json"
+      ]
+    },
+    "dnsPort53": {
+      "result": "failed",
+      "evidence": {},
+      "logs": [
+        "/var/tmp/swy1188-night-run.u5h3IY/browser-home.json",
+        "/var/tmp/swy1188-night-run.u5h3IY/dual-underlay.json"
+      ]
+    },
+    "accountAndRevocation": {
+      "result": "failed",
+      "failure": {
+        "stage": "change own password",
+        "reason": "page.waitForURL: Timeout 28000ms exceeded."
+      },
+      "operations": [
+        {
+          "step": "create a temporary account",
+          "endpoint": "/v1/local-accounts:create",
+          "postSent": true,
+          "outcome": "response",
+          "http": 200
+        },
+        {
+          "step": "grant only the company node",
+          "endpoint": "/v1/tenant-members:preview",
+          "postSent": true,
+          "outcome": "response",
+          "http": 200,
+          "request": {
+            "expectedRevision": "16",
+            "grants": [
+              {
+                "resourceId": "tenant-a",
+                "operation": "inventory.list-nodes"
+              },
+              {
+                "resourceId": "node-ef44f32eba946c19dcc867d6d184a3dd2d03a6c47f9c65b7211b4706b54bf3b5",
+                "operation": "inventory.list-clients"
+              },
+              {
+                "resourceId": "node-ef44f32eba946c19dcc867d6d184a3dd2d03a6c47f9c65b7211b4706b54bf3b5",
+                "operation": "inventory.list-interfaces"
+              },
+              {
+                "resourceId": "node-ef44f32eba946c19dcc867d6d184a3dd2d03a6c47f9c65b7211b4706b54bf3b5",
+                "operation": "inventory.list-subjects"
+              }
+            ],
+            "hasPlan": false,
+            "hasOperationId": false
+          },
+          "preview": {
+            "beforeGrants": [],
+            "afterGrants": [
+              {
+                "resourceId": "node-ef44f32eba946c19dcc867d6d184a3dd2d03a6c47f9c65b7211b4706b54bf3b5",
+                "operation": "inventory.list-clients"
+              },
+              {
+                "resourceId": "node-ef44f32eba946c19dcc867d6d184a3dd2d03a6c47f9c65b7211b4706b54bf3b5",
+                "operation": "inventory.list-interfaces"
+              },
+              {
+                "resourceId": "node-ef44f32eba946c19dcc867d6d184a3dd2d03a6c47f9c65b7211b4706b54bf3b5",
+                "operation": "inventory.list-subjects"
+              },
+              {
+                "resourceId": "tenant-a",
+                "operation": "inventory.list-nodes"
+              }
+            ],
+            "boundActor": true,
+            "hasPlan": true
+          }
+        },
+        {
+          "step": "grant only the company node",
+          "endpoint": "/v1/tenant-members:submit",
+          "postSent": true,
+          "outcome": "response",
+          "http": 200,
+          "request": {
+            "expectedRevision": "16",
+            "grants": [
+              {
+                "resourceId": "tenant-a",
+                "operation": "inventory.list-nodes"
+              },
+              {
+                "resourceId": "node-ef44f32eba946c19dcc867d6d184a3dd2d03a6c47f9c65b7211b4706b54bf3b5",
+                "operation": "inventory.list-clients"
+              },
+              {
+                "resourceId": "node-ef44f32eba946c19dcc867d6d184a3dd2d03a6c47f9c65b7211b4706b54bf3b5",
+                "operation": "inventory.list-interfaces"
+              },
+              {
+                "resourceId": "node-ef44f32eba946c19dcc867d6d184a3dd2d03a6c47f9c65b7211b4706b54bf3b5",
+                "operation": "inventory.list-subjects"
+              }
+            ],
+            "hasPlan": true,
+            "hasOperationId": true
+          },
+          "authorizationRevision": "17"
+        },
+        {
+          "step": "change own password",
+          "endpoint": "/self-service/settings",
+          "postSent": true,
+          "outcome": "response",
+          "http": 204
+        }
+      ],
+      "membershipReadbacks": [
+        {
+          "step": "after grant only the company node",
+          "http": 200,
+          "tenantId": "tenant-a",
+          "authorizationRevision": "17",
+          "member": {
+            "actorId": "ory:v1:6a01c3d2f43f2dfef4f989a0813a5ccf4f5b55889560e72c4628b7bfe699f440",
+            "grants": [
+              {
+                "resourceId": "node-ef44f32eba946c19dcc867d6d184a3dd2d03a6c47f9c65b7211b4706b54bf3b5",
+                "operation": "inventory.list-clients"
+              },
+              {
+                "resourceId": "node-ef44f32eba946c19dcc867d6d184a3dd2d03a6c47f9c65b7211b4706b54bf3b5",
+                "operation": "inventory.list-interfaces"
+              },
+              {
+                "resourceId": "node-ef44f32eba946c19dcc867d6d184a3dd2d03a6c47f9c65b7211b4706b54bf3b5",
+                "operation": "inventory.list-subjects"
+              },
+              {
+                "resourceId": "tenant-a",
+                "operation": "inventory.list-nodes"
+              }
+            ]
+          }
+        }
+      ],
+      "accessChecks": [
+        {
+          "step": "company-in-scope",
+          "node": "company-router",
+          "http": 200
+        },
+        {
+          "step": "dorm-out-of-scope",
+          "node": "dorm-router",
+          "http": 403,
+          "reason": "PERMISSION_DENIED"
+        }
+      ],
+      "logs": [
+        "/var/tmp/swy1188-night-run.u5h3IY/browser-account-cycle.json",
+        "/var/tmp/swy1188-night-run.u5h3IY/accounts.log"
+      ]
+    }
+  },
+  "screenshots": {
+    "result": "passed",
+    "manifest": [
+      "/var/tmp/swy1188-night-run.u5h3IY/official-screenshots-final.json",
+      "/var/tmp/swy1188-night-run.u5h3IY/official-screenshots-initial.json"
+    ],
+    "pages": [
+      {
+        "route": "login",
+        "trackedRequests": [
+          {
+            "path": "/self-service/login/browser",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/login-post.png",
+        "sha256": "f91e1ee499554e030817b977dd245b6f58cbe2a457bc139ee2632b02bcc8f2e3"
+      },
+      {
+        "route": "subjects",
+        "heading": "接入角色",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "22",
+        "entry": "/umi.f49751e3.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/inventory",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/role-bindings:batchGet",
+            "http": 200,
+            "method": "POST"
+          }
+        ],
+        "file": "screenshots/subjects.png",
+        "sha256": "47d31be3eecf6c0cb2657ffbbb299ccdca353148b8ce35f63cc06dffda7acb26"
+      },
+      {
+        "route": "policies",
+        "heading": "策略包",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "22",
+        "entry": "/umi.f49751e3.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/policy-package",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/current-intent",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/policies.png",
+        "sha256": "3e7ab8cd2cab9d0ddab740f079dfefca63a58ce1f5f22a3e6f78f69b70d01877"
+      },
+      {
+        "route": "installations",
+        "heading": "安装记录",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "22",
+        "entry": "/umi.f49751e3.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/commit-works",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/commit-work",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/installations.png",
+        "sha256": "371dec75bd0c755e8e9372b89c85e9dffebb63f7961c91c81014074aa3b65b9e"
+      },
+      {
+        "route": "nodes",
+        "heading": "节点与接口",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "22",
+        "entry": "/umi.f49751e3.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/inventory",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/inventory",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/inventory",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/inventory",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/inventory",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/inventory",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/nodes.png",
+        "sha256": "c2e966ae3d782ad64985bc4015b4d5da6d234f9b40d5392206f03ec9f5ea7ea8"
+      },
+      {
+        "route": "objects",
+        "heading": "对象库",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "22",
+        "entry": "/umi.f49751e3.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/objects-populated.png",
+        "sha256": "737e9fca3d189d604e93afe085f7e6df2fca1af95807b0a556f64e76079e6d90"
+      },
+      {
+        "route": "egresses",
+        "heading": "稳定出口",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "22",
+        "entry": "/umi.f49751e3.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/egresses.png",
+        "sha256": "57a47ecbdf74f65d118d9d4e3bf4bd0798ade5aab2ebaf6b16bd66af0840bb15"
+      },
+      {
+        "route": "audit",
+        "heading": "审计",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "22",
+        "entry": "/umi.f49751e3.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/audit/events",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/audit.png",
+        "sha256": "cf6551084cde4c39b9b0f19d1b1835ef88390746095ddc75f93b302c1ec72e09"
+      },
+      {
+        "route": "settings",
+        "heading": "租户设置",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "22",
+        "entry": "/umi.f49751e3.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/local-accounts",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/tenant-members",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/settings.png",
+        "sha256": "b5c8ff6531046bd0795b27754d0e1cdbeca0c922540f833e4335d11e68aa6871"
+      }
+    ],
+    "directory": "/var/tmp/swy1188-night-run.u5h3IY/screenshots"
+  },
+  "status": "failed"
+}
