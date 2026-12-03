@@ -7,16 +7,20 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/agent"
+	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
 	"switchyard/internal/platform/opnsense"
 )
@@ -37,7 +41,7 @@ func deriveEnrolledPolicyProfile(ctx context.Context, directory string, state lo
 	if challenge.Admission == nil || !automaticEnrolledPolicySupported(challenge.Admission.Platform) || challenge.Scope.NamespaceID != "root" {
 		return unsupported(errEnrolledPolicyConfig)
 	}
-	options, err := discoverEnrolledOPNsenseProfile(ctx, state, credential, challenge)
+	options, err := discoverEnrolledOPNsenseProfile(ctx, directory, state, credential, challenge)
 	if err != nil {
 		return unsupported(err)
 	}
@@ -55,7 +59,7 @@ func deriveEnrolledPolicyProfile(ctx context.Context, directory string, state lo
 	return proof, nil
 }
 
-func discoverEnrolledOPNsenseProfile(ctx context.Context, state localEnrollmentState, credential *v1.NodeCredential,
+func discoverEnrolledOPNsenseProfile(ctx context.Context, directory string, state localEnrollmentState, credential *v1.NodeCredential,
 	challenge domain.DevicePolicyTargetChallenge,
 ) (enrolledPolicyConfig, error) {
 	var empty enrolledPolicyConfig
@@ -76,6 +80,9 @@ func discoverEnrolledOPNsenseProfile(ctx context.Context, state localEnrollmentS
 	if err != nil {
 		return empty, err
 	}
+	if err := discoverEnrolledOPNsenseResolver(ctx, directory, challenge.Scope, &model); err != nil {
+		return empty, err
+	}
 	if err := agent.VerifyOPNsenseRecoveryWatch(); err != nil {
 		return empty, err
 	}
@@ -90,6 +97,38 @@ func discoverEnrolledOPNsenseProfile(ctx context.Context, state localEnrollmentS
 		return empty, err
 	}
 	return enrolledPolicyConfig{ResourceID: challenge.ResourceID, OPNsenseModel: &model, OPNsenseManagement: &management}, nil
+}
+
+// The operator declares the existing resolver. The node supplies the scope
+// and signs only after the native listener and PF integration are verified.
+func discoverEnrolledOPNsenseResolver(ctx context.Context, directory string, scope domain.NodeRecoveryScope, model *domain.OPNsensePolicyModel) error {
+	path := filepath.Join(directory, "dnsmasq-pf.json")
+	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	var declared struct {
+		ResolverID         string `json:"resolverId"`
+		Generation         uint64 `json:"generation,string"`
+		IngressDevice      string `json:"ingressDevice"`
+		IdleTimeoutSeconds uint32 `json:"idleTimeoutSeconds"`
+	}
+	if !privateEnrolledPolicySettings(directory, path) || readAuthorizeInput(path, &declared, 4096) != nil {
+		return fmt.Errorf("read private Dnsmasq declaration: %w", errEnrolledPolicyConfig)
+	}
+	model.DNSResolver = &domain.OPNsenseDNSResolver{
+		Scope:         domain.DNSResolverScope{Node: scope, IngressPointID: "node", ResolverID: declared.ResolverID, Generation: declared.Generation},
+		IngressDevice: declared.IngressDevice, IdleTimeoutSeconds: declared.IdleTimeoutSeconds,
+	}
+	if !compiler.ValidOPNsenseDNSResolver(*model) {
+		return fmt.Errorf("Dnsmasq declaration does not match observed ingress: %w", errEnrolledPolicyConfig)
+	}
+	plan, err := opnsense.CompileDnsmasqPFPlan(opnsense.DnsmasqPFBinding{Scope: model.DNSResolver.Scope,
+		IngressDevice: declared.IngressDevice, IdleTimeout: time.Duration(declared.IdleTimeoutSeconds) * time.Second}, nil)
+	if err != nil {
+		return err
+	}
+	_, err = opnsense.PrepareDnsmasqPFPlan(ctx, plan)
+	return err
 }
 
 func discoverEnrolledOPNsenseManagement(ctx context.Context, state localEnrollmentState, credential *v1.NodeCredential) (opnsense.ManagementPath, error) {

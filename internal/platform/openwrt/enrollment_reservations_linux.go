@@ -11,15 +11,24 @@ import (
 	"strings"
 
 	"switchyard/internal/domain"
+	"switchyard/internal/inventory"
 )
 
-// EnrollmentRouteReservation names an existing IPv4 route slot. The agent
+// EnrollmentRouteReservation names an existing route slot. The agent
 // still verifies its current kernel and firewall state before using it.
 type EnrollmentRouteReservation struct {
 	ID, Network                         string
 	Gateway                             netip.Addr
 	Mark, Mask, Table, Lookup, Terminal uint32
 	Sections                            domain.OpenWrtPathSections
+}
+
+func ReadEnrollmentIPv6Neighbors(ctx context.Context, device string) ([]inventory.ClientEvidence, error) {
+	raw, err := nativeQuery(ctx, "/sbin/ip", "-6", "-j", "neigh", "show", "dev", device)
+	if err != nil {
+		return nil, err
+	}
+	return inventory.ParseLinuxClientNDP(raw)
 }
 
 // ReadEnrollmentReservations recognizes the native Switchyard namespaces for
@@ -113,12 +122,16 @@ func parseEnrollmentReservations(firewall, network []byte) (string, []Enrollment
 		priority, e4 := strconv.ParseUint(lookup.Priority, 10, 32)
 		stop, e5 := strconv.ParseUint(terminal.Priority, 10, 32)
 		gateway, e6 := netip.ParseAddr(route.Gateway)
+		ruleType, routeType, target := "rule", "route", "0.0.0.0/0"
+		if gateway.Is6() {
+			ruleType, routeType, target = "rule6", "route6", "::/0"
+		}
 		if !found || e1 != nil || e2 != nil || e3 != nil || e4 != nil || e5 != nil || e6 != nil ||
-			!lookup.named(sections.Lookup, "rule") || !terminal.named(sections.Terminal, "rule") || !route.named(sections.Route, "route") ||
+			!lookup.named(sections.Lookup, ruleType) || !terminal.named(sections.Terminal, ruleType) || !route.named(sections.Route, routeType) ||
 			mark == 0 || mask == 0 || mark&mask != mark || terminal.Mark != lookup.Mark || priority == 0 || stop <= priority ||
-			table < 256 || route.Table != lookup.Lookup || route.Target != "0.0.0.0/0" || !validUCISectionName(route.Network) ||
+			table < 256 || route.Table != lookup.Lookup || route.Target != target || !validUCISectionName(route.Network) ||
 			lookup.Action != "" || terminal.Lookup != "" || terminal.Action != "unreachable" && terminal.Action != "prohibit" ||
-			!gateway.Is4() || !gateway.IsGlobalUnicast() {
+			!gateway.IsGlobalUnicast() || gateway.Is4In6() || gateway.Zone() != "" {
 			return "", nil, ErrRoutedLease
 		}
 		result = append(result, EnrollmentRouteReservation{ID: id, Network: route.Network, Gateway: gateway, Sections: sections,

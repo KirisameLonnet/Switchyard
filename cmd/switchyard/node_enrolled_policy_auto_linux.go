@@ -70,6 +70,7 @@ type enrolledOpenWrtLink struct {
 	native openwrt.NetworkInterface
 	device *net.Interface
 	v4     []netip.Prefix
+	v6     []netip.Prefix
 }
 
 func discoverEnrolledOpenWrtProfile(ctx context.Context, state localEnrollmentState, credential *v1.NodeCredential,
@@ -104,36 +105,58 @@ func discoverEnrolledOpenWrtProfile(ctx context.Context, state localEnrollmentSt
 		return empty, err
 	}
 	lan := links[lanName]
+	var replyIPv6 netip.Prefix
+	if slices.ContainsFunc(reservations, func(row openwrt.EnrollmentRouteReservation) bool { return row.Gateway.Is6() }) {
+		neighbors, err := openwrt.ReadEnrollmentIPv6Neighbors(ctx, lan.device.Name)
+		if err != nil {
+			return empty, fmt.Errorf("read IPv6 neighbors on verified LAN: %w", err)
+		}
+		var ipv6 []domain.LinuxForwardBlock
+		replyIPv6, ipv6, err = enrolledOpenWrtIPv6Ingress(lanName, lan, observed.Clients.Clients, neighbors)
+		if err != nil || len(sources)+len(ipv6) > domain.MaxRoleBindingPrefixes {
+			return empty, fmt.Errorf("no consistent IPv6 client and on-link reply evidence: %w", errEnrolledPolicyConfig)
+		}
+		sources = append(sources, ipv6...)
+	}
 	lease := domain.OpenWrtForwardLease{LeaseID: attachment, NetworkInterface: lanName}
 	management, err := discoverEnrolledManagement(ctx, state, credential, links)
 	if err != nil {
 		return empty, err
 	}
-	scope, err := enrolledOpenWrtDestinations(links, management)
+	scope, err := enrolledOpenWrtDestinations(links, management, replyIPv6.IsValid())
 	if err != nil {
 		return empty, err
-	}
-	probe := enrolledOpenWrtRouteSample(scope)
-	if !probe.IsValid() {
-		return empty, fmt.Errorf("no usable IPv4 route lookup sample: %w", errEnrolledPolicyConfig)
 	}
 	model := compiler.OpenWrtPolicyModel{Scope: &scope, NodeID: challenge.Scope.NodeID, NamespaceID: challenge.Scope.NamespaceID,
 		OwnerTenant: challenge.Scope.TenantID, Lease: lease, Sources: sources}
 	paths := make([]domain.OpenWrtPolicyRouteLease, 0, len(reservations))
 	for _, row := range reservations {
 		egress, ok := links[row.Network]
-		if !ok || egress.device == lan.device || egress.native.Protocol == "wireguard" || egress.device.MTU < 576 || egress.device.MTU > 65535 {
-			return empty, fmt.Errorf("reserved route lacks a separate active IPv4 egress: %w", errEnrolledPolicyConfig)
+		ipv6 := row.Gateway.Is6()
+		if !ok || egress.device == lan.device || egress.native.Protocol == "wireguard" || egress.device.MTU < 576 ||
+			ipv6 && (egress.device.MTU < 1280 || lan.device.MTU < 1280) || egress.device.MTU > 65535 {
+			return empty, fmt.Errorf("reserved route lacks a separate active egress: %w", errEnrolledPolicyConfig)
 		}
 		model.Egresses = append(model.Egresses, compiler.OpenWrtPolicyEgress{ID: row.ID, LeaseID: row.ID,
 			Interface: egress.device.Name, Gateway: row.Gateway, Mark: row.Mark, Mask: row.Mask, Table: row.Table,
 			LookupPriority: row.Lookup, TerminalPriority: row.Terminal, MaxPacketBytes: uint32(egress.device.MTU)})
-		paths = append(paths, domain.OpenWrtPolicyRouteLease{IngressNetwork: lanName, Path: domain.OpenWrtNativeRouteLease{
-			Forward: lease, EgressNetwork: row.Network, IPv4: &row.Sections, Reply: &domain.OpenWrtReplyPrefixes{IPv4: replySubnet},
+		probe := enrolledOpenWrtRouteSample(scope, ipv6)
+		source := slices.IndexFunc(sources, func(host domain.LinuxForwardBlock) bool { return host.Source.Addr().Is6() == ipv6 })
+		if !probe.IsValid() || source < 0 {
+			return empty, fmt.Errorf("no route lookup sample in the reserved address family: %w", errEnrolledPolicyConfig)
+		}
+		path := domain.OpenWrtNativeRouteLease{
+			Forward: lease, EgressNetwork: row.Network,
 			Native: domain.NativeRouteLease{Device: uint64(namespace.Dev), Inode: namespace.Ino, Ingress: lan.device.Name,
 				Egress: egress.device.Name, Mark: row.Mark, Mask: row.Mask, Table: row.Table, LookupPriority: row.Lookup,
-				TerminalPriority: row.Terminal, Packets: []domain.NativeRoutePacket{{Source: sources[0].Source.Addr(), Destination: probe, Gateway: row.Gateway}}},
-		}})
+				TerminalPriority: row.Terminal, Packets: []domain.NativeRoutePacket{{Source: sources[source].Source.Addr(), Destination: probe, Gateway: row.Gateway}}},
+		}
+		if ipv6 {
+			path.IPv6, path.Reply = &row.Sections, &domain.OpenWrtReplyPrefixes{IPv6: replyIPv6}
+		} else {
+			path.IPv4, path.Reply = &row.Sections, &domain.OpenWrtReplyPrefixes{IPv4: replySubnet}
+		}
+		paths = append(paths, domain.OpenWrtPolicyRouteLease{IngressNetwork: lanName, Path: path})
 		if _, err := openwrt.ObserveManagementPath(ctx, management, egress.device.Name); err != nil {
 			return empty, fmt.Errorf("management overlaps a reserved egress: %w", err)
 		}
@@ -168,8 +191,13 @@ func enrolledOpenWrtLinks(census openwrt.NativeInventory) (map[string]enrolledOp
 		link := enrolledOpenWrtLink{native: *n, device: dev}
 		for _, addr := range addrs {
 			prefix, err := netip.ParsePrefix(addr.String())
-			if err == nil && prefix.Addr().Is4() && prefix.Addr().IsGlobalUnicast() {
+			if err != nil || !prefix.Addr().IsGlobalUnicast() || prefix.Addr().Is4In6() {
+				continue
+			}
+			if prefix.Addr().Is4() {
 				link.v4 = append(link.v4, prefix)
+			} else {
+				link.v6 = append(link.v6, prefix)
 			}
 		}
 		links[row.Name] = link
@@ -223,10 +251,77 @@ func enrolledOpenWrtIngress(links map[string]enrolledOpenWrtLink, clients []inve
 	return ingress, reply, sources, nil
 }
 
-func enrolledOpenWrtDestinations(links map[string]enrolledOpenWrtLink, management openwrt.ManagementPath) (domain.LinuxBlockScope, error) {
+func enrolledOpenWrtIPv6Ingress(lanName string, lan enrolledOpenWrtLink, clients []inventory.ClientCandidate, neighbors []inventory.ClientEvidence) (netip.Prefix, []domain.LinuxForwardBlock, error) {
+	eligible := map[string]bool{}
+	for _, row := range clients {
+		c := row.Client
+		if row.Interface == lanName && c.Kind == "lan" && c.State == "observed" &&
+			c.Visibility == domain.SubjectIndividual && slices.Contains(c.Sources, "dhcp-v4") {
+			eligible[c.LocalKey] = true
+		}
+	}
+	seen := map[netip.Addr]string{}
+	var reply netip.Prefix
+	var sources []domain.LinuxForwardBlock
+	for _, neighbor := range neighbors {
+		if neighbor.Interface != lan.device.Name {
+			continue
+		}
+		addr, err := netip.ParseAddr(neighbor.Address)
+		if err != nil {
+			return netip.Prefix{}, nil, err
+		}
+		if prior := seen[addr]; prior != "" {
+			if prior != neighbor.MAC {
+				return netip.Prefix{}, nil, errEnrolledPolicyConfig
+			}
+			continue
+		}
+		seen[addr] = neighbor.MAC
+		if !eligible[neighbor.MAC] {
+			continue
+		}
+		var assigned netip.Prefix
+		for _, prefix := range lan.v6 {
+			if !prefix.Contains(addr) {
+				continue
+			}
+			if prefix.Addr() == addr || assigned.IsValid() && assigned != prefix.Masked() {
+				return netip.Prefix{}, nil, errEnrolledPolicyConfig
+			}
+			assigned = prefix.Masked()
+		}
+		if !assigned.IsValid() {
+			continue
+		}
+		if reply.IsValid() && assigned != reply {
+			return netip.Prefix{}, nil, errEnrolledPolicyConfig
+		}
+		reply = assigned
+		host := netip.PrefixFrom(addr, 128)
+		id := sha256.Sum256([]byte(lanName + "/" + neighbor.MAC + "/" + host.String()))
+		sources = append(sources, domain.LinuxForwardBlock{SubjectID: "observed-" + hex.EncodeToString(id[:12]), Interface: lan.device.Name, Source: host})
+	}
+	if len(sources) == 0 {
+		return netip.Prefix{}, nil, errEnrolledPolicyConfig
+	}
+	slices.SortFunc(sources, func(a, b domain.LinuxForwardBlock) int { return a.Source.Addr().Compare(b.Source.Addr()) })
+	return reply, sources, nil
+}
+
+func enrolledOpenWrtDestinations(links map[string]enrolledOpenWrtLink, management openwrt.ManagementPath, ipv6 bool) (domain.LinuxBlockScope, error) {
 	internal := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("172.16.0.0/12"), netip.MustParsePrefix("192.168.0.0/16")}
+	internet := []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0")}
+	if ipv6 {
+		internet = append(internet, netip.MustParsePrefix("::/0"))
+		internal = append(internal, netip.MustParsePrefix("fc00::/7"))
+	}
 	for _, link := range links {
-		for _, prefix := range link.v4 {
+		prefixes := link.v4
+		if ipv6 {
+			prefixes = slices.Concat(prefixes, link.v6)
+		}
+		for _, prefix := range prefixes {
 			internal = append(internal, prefix.Masked())
 		}
 	}
@@ -238,14 +333,18 @@ func enrolledOpenWrtDestinations(links map[string]enrolledOpenWrtLink, managemen
 		}
 	}
 	return (domain.LinuxBlockScope{SchemaVersion: domain.LinuxBlockScopeVersion,
-		InternetDestinations: []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0")}, InternalDestinations: excluded,
+		InternetDestinations: internet, InternalDestinations: excluded,
 		ManagementDestinations: []netip.Prefix{netip.PrefixFrom(management.Source, 32), netip.PrefixFrom(management.Endpoint.Addr(), 32)},
 	}).Canonical()
 }
 
-func enrolledOpenWrtRouteSample(scope domain.LinuxBlockScope) netip.Addr {
+func enrolledOpenWrtRouteSample(scope domain.LinuxBlockScope, ipv6 bool) netip.Addr {
 	// This is an offline FIB lookup. No sample packets are transmitted.
-	for _, raw := range []string{"198.51.100.253", "203.0.113.253", "192.0.2.253"} {
+	samples := []string{"198.51.100.253", "203.0.113.253", "192.0.2.253"}
+	if ipv6 {
+		samples = []string{"2001:db8:1::fd", "2001:db8:2::fd", "2001:db8:3::fd"}
+	}
+	for _, raw := range samples {
 		addr := netip.MustParseAddr(raw)
 		if !slices.ContainsFunc(slices.Concat(scope.InternalDestinations, scope.ManagementDestinations), func(p netip.Prefix) bool { return p.Contains(addr) }) {
 			return addr

@@ -15144,7 +15144,7 @@ tasks:
       - icsm-1178
   - id: icsm-1218
     title: 让已接入 OPNsense 发布经授权的 DNS 解析器能力
-    status: blocked
+    status: ready
     priority: high
     intent: build
     parent: icsm-1126
@@ -15152,20 +15152,20 @@ tasks:
     source:
       - icsm-1178
     lifecycle: open
-    readiness: blocked
+    readiness: ready
     claim:
       by: c8733150@swy-1188-coexist#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: swy-1188-coexist
       since: 2026-12-03T11:05:04.671Z
-      until: 2026-12-03T23:05:04.671Z
-      epoch: 1
-    manualBlock: true
+      until: 2026-12-04T02:07:45.028Z
+      epoch: 2
+    manualBlock: false
     notes: 本轮冻结 DNS 接入能力改动，等待 Lonnet 解冻。
   - id: icsm-1219
     title: 为自动接入 OpenWrt 声明跨站 IPv6 终端租约
-    status: blocked
+    status: ready
     priority: high
     intent: build
     parent: icsm-1126
@@ -15173,16 +15173,16 @@ tasks:
     source:
       - icsm-1178
     lifecycle: open
-    readiness: blocked
+    readiness: ready
     claim:
       by: 8c881c84@swy-1188-coexist#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: swy-1188-coexist
       since: 2026-12-03T11:05:21.607Z
-      until: 2026-12-03T23:05:21.607Z
-      epoch: 1
-    manualBlock: true
+      until: 2026-12-04T02:07:59.395Z
+      epoch: 2
+    manualBlock: false
     notes: 本轮冻结 DNS 接入能力改动，等待 Lonnet 解冻。
   - id: icsm-1221
     title: Survey mature/COTS alternatives before building 定位空白环境 OPNsense 设备策略入口 503
