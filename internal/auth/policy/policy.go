@@ -21,7 +21,7 @@ import (
 
 const (
 	OperationInventoryRead = domain.AuthOperationInventoryRead
-	MaxGrants              = 256
+	MaxGrants              = 512
 	maxIDBytes             = 256
 	maxConcurrent          = 16
 	maxEvaluation          = 250 * time.Millisecond

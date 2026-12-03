@@ -13,10 +13,20 @@
     {"node": "宿舍 OpenWrt", "lan": 5, "wireGuard": 3, "alreadyRegistered": 1, "registeredInThisRun": 7}
   ],
   "registrationResponses": {"http200": 13, "other": 0},
+  "wireGuardPolicyEntry": {
+    "verifiedAt": "2026-12-03T00:39:52.277Z",
+    "client": "公司 WireGuard 1",
+    "before": {"http": 503, "readGrants": 253, "reason": "读取授权快照原上限 256 条，新增该角色的 5 条授权时被拒绝。"},
+    "after": {"http": 200, "readGrants": 258, "controllerSha256": "abf2f9b4cb47f17f5c88ab828d992dedf2944635da1507ea4760367b8838740f"},
+    "targetVerification": {"http": 409, "reason": "DEVICE_POLICY_TARGET_OCCUPIED"},
+    "scope": "真实浏览器可打开刚登记角色的策略抽屉。公司节点的既有多跳下发占用当前部署作用域，逐设备下发未执行。"
+  },
   "recordsSha256": {
     "browserRegistration": "bc907b401b3a202626e8c733949373dea274d81723a90d755c4369795b77f39b",
     "registeredOPNsenseScreenshot": "5243550b607f02c4eb427ab7c75287dbfe141aedfa77066f3b513cfe700e1818",
-    "registeredOpenWrtScreenshot": "bff753233c9a0d26fd5db60b72614a4096ea00dcad4b470a54f5068030b80ad1"
+    "registeredOpenWrtScreenshot": "bff753233c9a0d26fd5db60b72614a4096ea00dcad4b470a54f5068030b80ad1",
+    "wireGuardPolicyTargetCheck": "c15adda8f9f4026ecb1695ba8765d18da14ddc9b279181b510473438f16afe4d",
+    "wireGuardPolicyTargetScreenshot": "2aa10dc01d067a08b8ead26d780cfc90001949bc84cfcb9e32d3c09c82837343"
   },
   "scope": "常驻已有拓扑的两侧发现、组内批量登记与角色列表。叶子设备没有复用中转对端身份。已有两条角色登记保留。此次只覆盖设备发现与登记，业务策略的从空白联合验收仍在 icsm-1188。"
 }
