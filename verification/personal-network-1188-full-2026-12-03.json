@@ -3057,7 +3057,51 @@
         "standingConsoleHTTP": "200"
       },
       "officialScreenshots": false,
-      "agyReview": false
+      "agyReview": false,
+      "readOnlyTriage": {
+        "sourceCandidate": "ce46284746f1b5bc7adc80402c629d27951c902b",
+        "crossSiteHome": {
+          "classification": "script divergence; no product defect established",
+          "facts": "The previous successful browser sequence registers the exit, checks and prepares the path from Nodes and Interfaces, then opens the draft and selects the exit by its displayed name. The failed script attempted the exact-text selection before preparation. The editor merges three sources; its per-node source appends an address-family label. Directory-listed authorized registered exits are selectable before native preparation. The failing run did not retain the options or directory response, so it cannot distinguish an options-label mismatch from an actual missing directory row.",
+          "source": [
+            "web/src/pages/policies.tsx:157",
+            "web/src/pages/policies.tsx:309",
+            "web/src/components/policy-rule-editor.tsx:68",
+            "web/src/components/policy-rule-editor.tsx:120",
+            "web/src/api/console-directory.ts:36",
+            "cmd/switchyard/console_directory.go:105"
+          ],
+          "knownGoodScript": "/var/tmp/swy1188-403.6LQaVQ/browser-mesh.cjs:131",
+          "failedScript": "/var/tmp/swy1188-final-run.O0aAZm/browser-home.cjs:114"
+        },
+        "multihop": {
+          "classification": "test diagnostics gap; native failure cause unverified",
+          "facts": "Linux node A (residential, node-562761b2d340cd6b65f577bc5ff809addf8249bde9da96c50015030a690eb334) was the sole stage without a durable verified receipt. UNKNOWN can represent a receipt that did not validate or the end of a permit without a usable receipt. No agent journal or report response was retained for A. The control log has a cancelled etcd transaction at 15:09:35 UTC and a real WAL ENOSPC at 15:11:31 UTC, after the 15:10:30 script exit. These logs show an undersized fixture and cannot establish that storage caused the earlier unknown status. The 145-second poll has no receipt/permit diagnostics and does not demonstrate a product failure.",
+          "source": [
+            "internal/adapters/etcd/routed_work_stages.go:90",
+            "cmd/switchyard/node_enrolled_route_stages_unix.go:18"
+          ],
+          "logs": [
+            "/var/tmp/swy1188-final-run.O0aAZm/controller.log:17",
+            "/var/tmp/swy1188-final-run.O0aAZm/mesh-final/work-progress.json",
+            "/var/tmp/swy1188-final-run.O0aAZm/residential.serial"
+          ],
+          "failedScript": "/var/tmp/swy1188-final-run.O0aAZm/swy1188-final-mesh-browser.cjs:244"
+        },
+        "nativeImport": {
+          "classification": "script requests a fresh target for the already registered node",
+          "facts": "The local-policy run installed only on company-router. The earlier residential step obtained a signed registered native target for dorm-router without creating a local Work. Registration is for a vacant target, and a sealed node owner is sufficient for 409. No import job had started. The copy API supports an existing policy draft and checks its exact revision and digest, then merges into that draft. This run does not demonstrate the reverse-writer limitation.",
+          "source": [
+            "internal/adapters/etcd/device_policy_target_registration.go:128",
+            "internal/adapters/etcd/device_policy_target_owner.go:203",
+            "cmd/switchyard/device_policy_http.go:188",
+            "internal/service/nativeimport/browser.go:108",
+            "web/src/components/native-policy-import.tsx:138"
+          ],
+          "knownRegistered": "/var/tmp/swy1188-final-run.O0aAZm/browser-home.json",
+          "failedScript": "/var/tmp/swy1188-final-run.O0aAZm/browser-import.cjs:105"
+        }
+      }
     }
   }
 }
