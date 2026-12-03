@@ -2377,5 +2377,67 @@
         "log": "/var/tmp/swy1188-multihop.7y57nX/evidence/packets.log"
       }
     ]
+  },
+  "nativeImportFollowup": {
+    "candidateCommit": "ae45eecd9abc6616555669323f56a0b713f0af40",
+    "latestCrossBuildSha256": {
+      "switchyard-freebsd-amd64": "44a2eaefc7fa2fa4d28cc91abf7e3947e4b3bed7349e190b46fad34d8fb10e4c",
+      "switchyard-linux-amd64": "0f475152ecac07d3cac3b4d50f64b6c2546b90d1a74d16b07bc3d8f282057be2"
+    },
+    "result": "failed",
+    "initialBusinessDataKeyCount": 0,
+    "installedNodeSha256": {
+      "opnsense": "44a2eaefc7fa2fa4d28cc91abf7e3947e4b3bed7349e190b46fad34d8fb10e4c",
+      "openwrt": "0f475152ecac07d3cac3b4d50f64b6c2546b90d1a74d16b07bc3d8f282057be2"
+    },
+    "verified": {
+      "uciCatalogSha256": "ee684c2362f57405f6f8a39c429ad358a17aac50f006bea288ac0594a1181cad",
+      "source": "10.64.10.15/32",
+      "copyable": true,
+      "baselineHTTP": 200,
+      "baselineExit": "198.18.1.12",
+      "registeredTargets": [
+        {
+          "stage": "verify signed local target dorm-router",
+          "state": "registered"
+        },
+        {
+          "stage": "verify signed local target company-router",
+          "state": "registered"
+        }
+      ]
+    },
+    "failure": {
+      "stage": "map native sources and destinations uci-network.v1",
+      "condition": "GET /v1/native-import/egresses 返回 HTTP 200 和空 egresses。OpenWrt tun0/tun1 已在线，接口目录未返回对应 egressPaths，也无已确认出口映射。",
+      "source": "internal/service/nativeimport/catalog_mappings.go:192",
+      "attempts": [
+        {
+          "condition": "verify signed local target dorm-router returned unsupported while tun2 was absent",
+          "remediation": "复用已验探针，补齐持久 TUN 和原有 UCI/BIRD 声明，两个节点目标随后签名验证通过。"
+        },
+        {
+          "condition": "UCI 规则可读，已有 LAN 接入确认。浏览器出口映射为空，复核接口采集未得到出口路径。"
+        }
+      ]
+    },
+    "notRun": [
+      "UCI 复制发布后的实包和签名",
+      "PF/BIRD 复制发布后的实包和签名",
+      "重启恢复与解绑归档"
+    ],
+    "logs": {
+      "browser": "/var/tmp/swy1188-import.TEoUI1/browser-import.json",
+      "interfaceAndOutlets": "/var/tmp/swy1188-import.TEoUI1/import-readonly.json",
+      "fixtureRepair": "/var/tmp/swy1188-import.TEoUI1/import-underlay-repair.log",
+      "controller": "/var/tmp/swy1188-import.TEoUI1/controller.log",
+      "cleanup": "/var/tmp/swy1188-import.TEoUI1/cleanup.json"
+    },
+    "cleanup": {
+      "projectId": "184b7a2a-370b-4929-8b73-11e62fc377d7",
+      "projectRemoved": true,
+      "qemuAfter": 22,
+      "standingConsoleHTTP": "200"
+    }
   }
 }
