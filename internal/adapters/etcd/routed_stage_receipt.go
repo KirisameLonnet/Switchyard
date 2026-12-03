@@ -67,7 +67,7 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 			return empty, ErrRoutedDependency
 		}
 		if want != nil && *want != previous {
-			if err := s.pinEarlierWithdrawalHold(ctx, previous, *want, checks); err != nil {
+			if err := s.pinEarlierPFHold(ctx, previous, *want, checks); err != nil {
 				return empty, err
 			}
 			return *want, nil
@@ -202,7 +202,7 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 	}
 	seen[target.StepID] = pin
 	if want != nil && *want != pin {
-		if err := s.pinEarlierWithdrawalHold(ctx, pin, *want, checks); err != nil {
+		if err := s.pinEarlierPFHold(ctx, pin, *want, checks); err != nil {
 			return empty, err
 		}
 		return *want, nil

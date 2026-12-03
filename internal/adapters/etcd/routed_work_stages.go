@@ -77,7 +77,7 @@ func (s *Store) lookupRoutedStageProgress(ctx context.Context, keys commitKeys, 
 			read := observation{index: index, ready: len(ops), failure: -1, id: id, assignment: record.Assignment}
 			ops = append(ops, clientv3.OpGet(routeStageReadyKey(s.root, id, record.Assignment.Fence)),
 				clientv3.OpGet(routeStagePermitKey(s.root, id)))
-			if id.Platform == "openwrt" && id.Stage == domain.ActivateIngress {
+			if id.Stage == domain.ActivateIngress && (id.Platform == string(compiler.RoutePlatformOPNsense) || id.Platform == string(compiler.RoutePlatformOpenWrt)) {
 				read.failure = len(ops)
 				ops = append(ops, clientv3.OpGet(routeStageFailureKey(s.root, id, record.Assignment.Fence)))
 			}
@@ -117,12 +117,7 @@ func (s *Store) lookupRoutedStageProgress(ctx context.Context, keys commitKeys, 
 						receipt := failure.Receipt
 						if valid && receipt.Permit.Target == read.id && receipt.Permit.Assignment == read.assignment &&
 							receipt.Permit.AttemptFence <= record.Permit.AttemptFence {
-							entry.FailureCode = receipt.FailureCode
-							entry.FailureSummary = receipt.FailureSummary
-							entry.FailureAt = receipt.ObservedAt
-							if receipt.Permit.Equal(record.Permit) {
-								entry.State = "unknown"
-							}
+							projectRoutedStageFailure(entry, receipt, record.Permit)
 						}
 					}
 				}
@@ -144,4 +139,13 @@ func (s *Store) lookupRoutedStageProgress(ctx context.Context, keys commitKeys, 
 		}
 	}
 	return out, nil
+}
+
+func projectRoutedStageFailure(entry *domain.RoutedStageStatus, failure domain.RouteStageReceipt, current domain.RouteStagePermit) {
+	entry.FailureCode = failure.FailureCode
+	entry.FailureSummary = failure.FailureSummary
+	entry.FailureAt = failure.ObservedAt
+	if failure.Permit.Equal(current) {
+		entry.State = "failed"
+	}
 }

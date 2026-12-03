@@ -208,7 +208,7 @@ func routedWorkResponse(status *domain.RoutedWorkStatus) (*v1.RoutedInstallation
 			return nil, false
 		}
 		switch stage.State {
-		case "waiting", "running", "unknown":
+		case "waiting", "running", "unknown", "failed":
 			if stage.ObservedAt != "" {
 				return nil, false
 			}
@@ -232,6 +232,8 @@ func routedWorkResponse(status *domain.RoutedWorkStatus) (*v1.RoutedInstallation
 			progress.FailureCode = proto.String(stage.FailureCode)
 			progress.FailureSummary = proto.String(stage.FailureSummary)
 			progress.FailureAt = proto.String(stage.FailureAt)
+		} else if stage.State == "failed" {
+			return nil, false
 		}
 		out.Stages = append(out.Stages, progress)
 	}

@@ -16,10 +16,11 @@ const stageStatus = {
   running: { status: 'in_progress', label: '正在执行' },
   unknown: { status: 'unknown', label: '执行结果待核对' },
   confirmed: { status: 'confirmed', label: '已确认' },
+  failed: { status: 'partial_failed', label: '执行失败' },
 } as const;
 
-function confirmationTime(stage: InstallationStage): number {
-  const time = Date.parse(stage.observedAt ?? '');
+function stageTime(stage: InstallationStage): number {
+  const time = Date.parse(stage.observedAt ?? stage.failure?.at ?? '');
   return Number.isFinite(time) ? time : Infinity;
 }
 
@@ -38,15 +39,16 @@ export function WorkRecord({ work, verified, stale, resourceId = '', configurati
   const view = workPresentation(work, resourceId, stale);
   const nodeName = (id: string) => nodeLabel(resources, id);
   const stages = [...(work.installation?.stages ?? [])].sort((a, b) => {
-    const aTime = confirmationTime(a);
-    const bTime = confirmationTime(b);
+    const aTime = stageTime(a);
+    const bTime = stageTime(b);
     if (aTime !== bTime) return aTime - bTime;
     return stageOrder[a.stage] - stageOrder[b.stage] || nodeName(a.nodeId).localeCompare(nodeName(b.nodeId), 'zh-CN') ||
       a.namespaceId.localeCompare(b.namespaceId);
   });
   return <section aria-label="提交记录" className="sy-work-record" data-compact={compact || undefined}>
     {stale && <InlineStateBanner status="stale" title="刷新失败，显示上次查询结果" />}
-    <div className="sy-work-heading"><StatusBadge status={view.status} label={`${view.label}${stale ? '（上次查询）' : ''}`} />{!verified && <StatusBadge status="unknown" label="记录待核对" />}</div>
+    <div className="sy-work-heading"><StatusBadge status={view.status} label={`${view.label}${stale ? '（上次查询）' : ''}`}
+      count={view.failureCount ? { failed: view.failureCount, total: view.rows.length } : undefined} />{!verified && <StatusBadge status="unknown" label="记录待核对" />}</div>
     <div className="sy-truth-container"><VersionTruthRail stations={view.stations} links={view.links} mode={configurationOnly || view.configOnly ? 'config_only' : 'network'} /></div>
     {view.rows.length > 0 && <Table<InstallationRow> className="sy-table" aria-label="逐节点生效状态" rowKey={row => JSON.stringify([row.nodeId, row.namespaceId])} dataSource={view.rows} size="small" pagination={false}
       scroll={{ x: compact ? 552 : 760 }} tableLayout={compact ? 'fixed' : undefined}
@@ -72,9 +74,12 @@ export function WorkRecord({ work, verified, stale, resourceId = '', configurati
         columns={[
           { title: '步骤', render: (_, row) => stageLabel[row.stage] },
           { title: '节点', render: (_, row) => nodeName(row.nodeId) },
-          { title: '进度', render: (_, row) => <StatusBadge {...stageStatus[row.state]} /> },
-          { title: '确认时间', render: (_, row) => {
-            const time = confirmationTime(row);
+          { title: '进度', render: (_, row) => <div>
+            <StatusBadge {...stageStatus[row.state]} />
+            {row.failure && <div>{row.state !== 'failed' && '上次失败：'}{row.failure.summary.split(' info=', 1)[0]}</div>}
+          </div> },
+          { title: '时间', render: (_, row) => {
+            const time = stageTime(row);
             return <span className="sy-work-stage-time">{Number.isFinite(time) ? new Date(time).toLocaleTimeString('zh-CN') : '—'}</span>;
           } },
         ]} />

@@ -1,0 +1,115 @@
+//go:build linux
+
+package etcd
+
+import (
+	"errors"
+	"net/netip"
+	"strings"
+	"testing"
+	"time"
+
+	clientv3 "go.etcd.io/etcd/client/v3"
+
+	"switchyard/internal/compiler"
+	"switchyard/internal/domain"
+)
+
+func TestIsolatedPFSuccessorKeepsDownstreamReceiptAcrossProtectionAttempts(t *testing.T) {
+	f := newInventoryAuthorityFixture(t)
+	pf := f.scope.NodeRecoveryScope
+	wrt := domain.NodeRecoveryScope{TenantID: pf.TenantID, NodeID: "terminal", NamespaceID: "root"}
+	signer, _ := f.head.routedSigner(pf)
+	signer.Scope = wrt
+	f.store.writer.head.RoutedSigners = append(f.store.writer.head.RoutedSigners, signer)
+	raw, _, hash := preparedPFStageTestProjection(t, pf, netip.MustParsePrefix("192.0.2.3/32"))
+	digest := strings.Repeat("a", 64)
+	assignment := domain.RouteStageAssignment{Scope: pf, Platform: "opnsense", AuthorityID: f.head.AuthorityID,
+		Epoch: f.head.Epoch, AuthorityGeneration: f.head.Generation, Fence: 2, ExpectedRevision: 1, PredecessorDigest: digest,
+		ProjectedArtifactDigest: digestBytes(raw), Release: domain.RouteStageRelease{ResourceID: "policy",
+			WorkID: "work-" + digest, Revision: 2, InputGeneration: 2, PlanHash: hash, ArtifactDigest: digest}}
+	_, step, err := compiler.VerifyStagedRouteNodeArtifact(raw, pf.TenantID, stageProjectionScope(pf, assignment.Platform), domain.ProtectIngress, hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := time.Now().UTC().Add(-time.Minute)
+	hold := domain.RouteStagePermit{SchemaVersion: domain.RouteStagePermitVersion, Assignment: assignment,
+		Target: step.Local.Identity(pf.TenantID), AttemptFence: 2, IssuedAt: before.Format(time.RFC3339Nano),
+		ExpiresAt: before.Add(24 * time.Second).Format(time.RFC3339Nano)}
+	hold.OperationID = scheduledRouteStageID(assignment, hold.Target, hold.AttemptFence)
+	encode := func(value any) string { return string(reverseDevicePolicyJSON(t, value)) }
+	sign := func(permit domain.RouteStagePermit) domain.SignedRouteStageReceipt {
+		t.Helper()
+		proof, err := domain.SignRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion,
+			Permit: permit, ObservedAt: permit.IssuedAt, ObservationDigest: digest, JournalDigest: digest}, f.signing)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return proof
+	}
+	oldPermitKey := routeStageOperationKey(f.root, pf, hold.OperationID)
+	oldReceiptKey := routeStageReceiptKey(f.root, pf, hold.OperationID)
+	record := stagedRouteAssignment{Assignment: assignment, Projection: raw, PredecessorOperation: "v1-activation", PredecessorRevision: 1}
+	if _, err := f.primary.Txn(f.ctx).Then(
+		clientv3.OpPut(routeStageAssignmentKey(f.root, pf), encode(record)),
+		clientv3.OpPut(oldPermitKey, encode(routeStageRecord{Permit: hold, ReleaseRevision: 1, InputFence: digest, RequestedTTL: time.Minute})),
+	).Commit(); err != nil {
+		t.Fatal(err)
+	}
+	oldBytes := encode(sign(hold))
+	oldProof, err := f.primary.Put(f.ctx, oldReceiptKey, oldBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldPin := domain.RouteStagePin{Identity: hold.Target, AssignmentFence: assignment.Fence,
+		AttemptFence: hold.AttemptFence, ReadyRevision: oldProof.Header.Revision, ReceiptDigest: digestBytes([]byte(oldBytes))}
+	consumer := hold
+	consumer.Assignment.Scope, consumer.Assignment.Platform = wrt, "openwrt"
+	consumer.Target = domain.RouteStageIdentity{Scope: wrt, Platform: "openwrt", StepID: digest, Stage: domain.ActivateIngress, ProgramDigest: digest}
+	consumer.OperationID = "downstream-activation"
+	consumer.Prerequisites = []domain.RouteStagePin{oldPin}
+	readyKey := routeStageReadyKey(f.root, consumer.Target, consumer.Assignment.Fence)
+	receiptKey := routeStageReceiptKey(f.root, wrt, consumer.OperationID)
+	proof := encode(sign(consumer))
+	if _, err := f.primary.Txn(f.ctx).Then(clientv3.OpPut(readyKey, proof), clientv3.OpPut(receiptKey, proof)).Commit(); err != nil {
+		t.Fatal(err)
+	}
+	view, err := f.primary.Txn(f.ctx).Then(clientv3.OpGet(readyKey), clientv3.OpGet(receiptKey)).Commit()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := transactionReads(view.Responses, 2)
+	if err != nil || !f.store.completedProtectionConsumer(hold, consumer, rows[0], rows[1], false) {
+		t.Fatalf("signed terminal result blocked a new hold of the same successor: %v", err)
+	}
+	other := hold
+	other.Assignment.Release.Revision++
+	if f.store.completedProtectionConsumer(other, consumer, rows[0], rows[1], false) ||
+		f.store.completedProtectionConsumer(hold, consumer, nil, rows[1], false) {
+		t.Fatal("renewal accepted another Work or an incomplete consumer")
+	}
+	newHold := hold
+	newHold.AttemptFence++
+	newHold.OperationID = scheduledRouteStageID(assignment, hold.Target, newHold.AttemptFence)
+	now := time.Now().UTC()
+	newHold.IssuedAt, newHold.ExpiresAt = now.Format(time.RFC3339Nano), now.Add(time.Minute).Format(time.RFC3339Nano)
+	newProof := encode(sign(newHold))
+	updated, err := f.primary.Put(f.ctx, routeStageReadyKey(f.root, newHold.Target, assignment.Fence), newProof)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current := domain.RouteStagePin{Identity: newHold.Target, AssignmentFence: assignment.Fence,
+		AttemptFence: newHold.AttemptFence, ReadyRevision: updated.Header.Revision, ReceiptDigest: digestBytes([]byte(newProof))}
+	var checks routedDependencyChecks
+	if err := f.store.pinEarlierPFHold(f.ctx, current, oldPin, &checks); err != nil {
+		t.Fatalf("new protection invalidated the downstream signature: %v", err)
+	}
+	if result, err := f.primary.Txn(f.ctx).If(checks.conditions...).Then(clientv3.OpGet(receiptKey)).Commit(); err != nil || !result.Succeeded {
+		t.Fatalf("history checks were not pinned: %v", err)
+	}
+	invalid := oldPin
+	invalid.ReceiptDigest = digest
+	if err := f.store.pinEarlierPFHold(f.ctx, current, invalid, &routedDependencyChecks{}); !errors.Is(err, ErrRoutedDependency) {
+		t.Fatalf("changed historical digest accepted: %v", err)
+	}
+}

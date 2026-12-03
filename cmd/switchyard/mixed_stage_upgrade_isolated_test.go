@@ -172,7 +172,11 @@ func verifyMixedStageRevisions(t *testing.T, ctx context.Context, dir string, co
 				complete(wait(scope, phase, release))
 			}
 		}
-		complete(wait(mixedPFScope, domain.ActivateIngress, release))
+		pf := wait(mixedPFScope, domain.ActivateIngress, release)
+		if release.Revision == 2 {
+			assertMixedSignedFailureInWork(t, ctx, first, nodes.authorized[mixedPFScope][0], pf, signers.pf)
+		}
+		complete(pf)
 		complete(wait(mixedLinuxScope, domain.ActivateIngress, release))
 		checkWork(release, release.Revision)
 	}
@@ -222,4 +226,34 @@ func verifyMixedStageRevisions(t *testing.T, ctx context.Context, dir string, co
 		}
 	}
 	t.Log("two real coordinators accepted fixture-signed staged revisions 1, 2, 3 and 5, retained revision 3 across abandoned assignment 4, rejected old claims and preserved every prior receipt; native replacement is not claimed")
+}
+
+func assertMixedSignedFailureInWork(t *testing.T, ctx context.Context, browser *http.Client,
+	machine v1.RoutedReceiptServiceClient, permit domain.RouteStagePermit, key ed25519.PrivateKey,
+) {
+	t.Helper()
+	failure := domain.OPNsenseActivationCheckpoint
+	observation := time.Now().UTC().Format(time.RFC3339Nano)
+	signed, err := domain.SignRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion,
+		Permit: permit, ObservedAt: observation, FailureCode: failure, FailureSummary: domain.OPNsenseActivationFailureSummary(failure)}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := machine.RecordRouteStageReceipt(ctx, &v1.RecordRouteStageReceiptRequest{SignedReceipt: []byte(testJSON(t, signed))}); err != nil {
+		t.Fatal(err)
+	}
+	code, raw := serveTestRequest(t, ctx, browser, http.MethodGet,
+		"/v1/commit-work?tenantId=tenant-a&resourceId=policy&workId="+permit.Assignment.Release.WorkID, nil, false)
+	var current v1.GetCommitWorkResponse
+	if code != http.StatusOK || protojson.Unmarshal(raw, &current) != nil {
+		t.Fatalf("Work lookup failed: %d %s", code, raw)
+	}
+	for _, stage := range current.GetRoutedInstallation().GetStages() {
+		if stage.GetNodeId() == permit.Target.Scope.NodeID && stage.GetStage() == string(domain.ActivateIngress) &&
+			stage.GetState() == "failed" && stage.GetFailureCode() == failure && stage.GetFailureAt() == observation &&
+			stage.GetObservedAt() == "" {
+			return
+		}
+	}
+	t.Fatalf("Work hid the signed OPNsense failure: %s", raw)
 }

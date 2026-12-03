@@ -3,6 +3,8 @@ package etcd
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"log/slog"
 	"math"
 	"time"
 
@@ -287,7 +289,15 @@ func (s *Store) ClaimRouteStage(ctx context.Context, permit domain.RouteStagePer
 	return nil, domain.ErrRouteStagePermit
 }
 
-func (s *Store) claimRouteStage(ctx context.Context, permit domain.RouteStagePermit) ([]byte, error) {
+func (s *Store) claimRouteStage(ctx context.Context, permit domain.RouteStagePermit) (projection []byte, resultErr error) {
+	start := time.Now()
+	branch := "permit-lifetime"
+	defer func() {
+		if projection == nil {
+			slog.WarnContext(ctx, "route stage authority claim not granted", "branch", branch,
+				"error_type", fmt.Sprintf("%T", resultErr), "duration_ms", time.Since(start).Milliseconds())
+		}
+	}()
 	if !permit.ValidAt(time.Now()) {
 		return nil, domain.ErrRouteStagePermit
 	}
@@ -301,10 +311,12 @@ func (s *Store) claimRouteStage(ctx context.Context, permit domain.RouteStagePer
 	}
 	watermarkIndex := len(names)
 	names = append(names, routeStageConfirmedKey(s.root, permit.Target.Scope))
+	branch = "read-active-permit"
 	view, err := s.txn(ctx).Then(routedDependencyReads(names)...).Commit()
 	if err != nil {
 		return nil, domain.ErrRouteStagePermit
 	}
+	branch = "permit-and-watermark"
 	rows, err := transactionReads(view.Responses, len(names))
 	if err != nil || !sameDurableAssignment(rows[0], rows[1]) || conflictIndex >= 0 && rows[conflictIndex] != nil ||
 		!s.stageActivationBaseMatches(ctx, permit, rows[watermarkIndex]) {
@@ -314,10 +326,12 @@ func (s *Store) claimRouteStage(ctx context.Context, permit domain.RouteStagePer
 	if !ok || !issued.Permit.Equal(permit) {
 		return nil, domain.ErrRouteStagePermit
 	}
+	branch = "publication-and-readiness"
 	base, checks, err := s.pinRouteStageWrite(ctx, issued, time.Now())
 	if err != nil {
 		return nil, err
 	}
+	branch = "predecessor-fence"
 	if permit.Assignment.PredecessorDigest != "" && s.stagePredecessorMatches(ctx, permit.Assignment, rows[watermarkIndex]) &&
 		rows[watermarkIndex].ModRevision != base.PredecessorRevision {
 		return nil, domain.ErrRouteStagePermit
@@ -326,18 +340,22 @@ func (s *Store) claimRouteStage(ctx context.Context, permit domain.RouteStagePer
 	for i, name := range names {
 		conditions = append(conditions, recordCondition(name, rows[i]))
 	}
+	branch = "readiness-lifetime"
 	if !checks.fresh() || !permit.ValidAt(time.Now()) {
 		return nil, domain.ErrRouteStagePermit
 	}
+	branch = "compare-guards"
 	conditions, err = compactGuardComparisons(conditions)
 	if err != nil {
 		return nil, err
 	}
+	branch = "authorization-transaction"
 	checked, err := s.txn(ctx).If(conditions...).Then(clientv3.OpGet(current)).Commit()
 	if err != nil || !checks.fresh() || !permit.ValidAt(time.Now()) {
 		return nil, domain.ErrRouteStagePermit
 	}
 	if !checked.Succeeded {
+		branch = "authorization-snapshot-changed"
 		return nil, nil
 	}
 	return base.Projection, nil
@@ -355,7 +373,7 @@ func (s *Store) pinRouteStageExecution(ctx context.Context, issued routeStageRec
 	}
 	for i, pin := range pins {
 		if pin != p.Prerequisites[i] {
-			if err := s.pinEarlierWithdrawalHold(ctx, pin, p.Prerequisites[i], &dependencies); err != nil {
+			if err := s.pinEarlierPFHold(ctx, pin, p.Prerequisites[i], &dependencies); err != nil {
 				return stagedRouteAssignment{}, routedDependencyChecks{}, err
 			}
 		}

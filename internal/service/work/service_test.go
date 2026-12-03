@@ -1,8 +1,11 @@
 package work
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -14,7 +17,9 @@ import (
 	kerrors "github.com/go-kratos/kratos/v2/errors"
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
@@ -24,11 +29,31 @@ import (
 	"switchyard/internal/service/inventory"
 )
 
+func TestClaimRouteStageLogsAuthorizationBranchWithoutNativeValues(t *testing.T) {
+	var log bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	service := &RoutedReceiptService{enrolledStage: func(context.Context) (domain.NodeRecoveryScope, RoutedReceiptWriter, error) {
+		return domain.NodeRecoveryScope{}, nil, status.Error(codes.Unavailable, "private-device-config")
+	}}
+	_, err := service.ClaimRouteStage(t.Context(), &v1.ClaimRouteStageRequest{Permit: []byte("private-request-bytes")})
+	if status.Code(err) != codes.Unavailable {
+		t.Fatal(err)
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(log.Bytes(), &fields); err != nil || fields["branch"] != "node-admission" ||
+		fields["error_type"] == nil || fields["duration_ms"] == nil || fields["grpc_code"] != "Unavailable" ||
+		strings.Contains(log.String(), "private-") {
+		t.Fatalf("incorrect authorization log: %s (%v)", &log, err)
+	}
+}
+
 func TestRoutedStageResponseKeepsSignedFailureSeparateFromConfirmation(t *testing.T) {
-	code := domain.OpenWrtActivationReauthorization
+	code := domain.OPNsenseActivationCheckpoint
 	failure := domain.RoutedStageStatus{
-		NodeID: "wrt-node", NamespaceID: "root", Stage: domain.ActivateIngress, State: "unknown",
-		FailureCode: code, FailureSummary: domain.OpenWrtActivationFailureSummary(code), FailureAt: "2026-12-04T03:15:12Z",
+		NodeID: "pf-node", NamespaceID: "root", Stage: domain.ActivateIngress, State: "failed",
+		FailureCode: code, FailureSummary: domain.OPNsenseActivationFailureSummary(code), FailureAt: "2026-12-04T03:15:12Z",
 	}
 	status := &domain.RoutedWorkStatus{Phase: domain.RoutedInstallUnknown, DesiredRevision: 1, Stages: []domain.RoutedStageStatus{failure}}
 	response, ok := routedWorkResponse(status)
@@ -36,13 +61,17 @@ func TestRoutedStageResponseKeepsSignedFailureSeparateFromConfirmation(t *testin
 		t.Fatal("authorized stage failure was not projected")
 	}
 	stage := response.Stages[0]
-	if stage.GetFailureCode() != code || stage.GetFailureSummary() != failure.FailureSummary ||
+	if stage.GetState() != "failed" || stage.GetFailureCode() != code || stage.GetFailureSummary() != failure.FailureSummary ||
 		stage.GetFailureAt() != failure.FailureAt || stage.GetObservedAt() != "" {
 		t.Fatalf("wrong stage failure projection: %v", stage)
 	}
 	status.Stages[0].FailureSummary = "arbitrary native stderr"
 	if _, ok := routedWorkResponse(status); ok {
 		t.Fatal("unrecognized summary was exposed")
+	}
+	status.Stages[0].FailureCode, status.Stages[0].FailureSummary, status.Stages[0].FailureAt = "", "", ""
+	if _, ok := routedWorkResponse(status); ok {
+		t.Fatal("an unsigned stage failure was reported")
 	}
 }
 

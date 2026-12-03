@@ -57,8 +57,9 @@ export type InstallationStage = {
   nodeId: string;
   namespaceId: string;
   stage: 'prepare-egress' | 'prepare-return' | 'protect-ingress' | 'activate-ingress';
-  state: 'waiting' | 'running' | 'unknown' | 'confirmed';
+  state: 'waiting' | 'running' | 'unknown' | 'confirmed' | 'failed';
   observedAt?: string;
+  failure?: { code: string; summary: string; at: string };
 };
 export type Installation = {
   phase: NodeInstallationPhase | 'partial';
@@ -446,14 +447,21 @@ function readInstallationStages(input: WireInstallation['stages'], nodes: Set<st
   const output: InstallationStage[] = [];
   const stages = new Set<string>();
   for (const item of input) {
-    const { nodeId, namespaceId, stage, state, observedAt } = item;
+    if (!record(item)) return;
+    const { nodeId, namespaceId, stage, state, observedAt, failureCode, failureSummary, failureAt } = item;
     const key = JSON.stringify([nodeId, namespaceId, stage]);
     if (!nodeId || !namespaceId || !nodes.has(JSON.stringify([nodeId, namespaceId])) || stages.has(key) ||
       (stage !== 'prepare-egress' && stage !== 'prepare-return' && stage !== 'protect-ingress' && stage !== 'activate-ingress') ||
-      (state !== 'waiting' && state !== 'running' && state !== 'unknown' && state !== 'confirmed') ||
+      (state !== 'waiting' && state !== 'running' && state !== 'unknown' && state !== 'confirmed' && state !== 'failed') ||
       (state === 'confirmed' ? !observedAt || !Number.isFinite(Date.parse(observedAt)) : !!observedAt)) return;
+    let failure: InstallationStage['failure'];
+    if (failureCode || failureSummary || failureAt || state === 'failed') {
+      if (stage !== 'activate-ingress' || state === 'confirmed' || !failureCode || !/^(opnsense|openwrt)-activation-[a-z-]+$/.test(failureCode) ||
+        !failureSummary || failureSummary.length > 350 || !failureAt || !Number.isFinite(Date.parse(failureAt))) return;
+      failure = { code: failureCode, summary: failureSummary, at: failureAt };
+    }
     stages.add(key);
-    output.push({ nodeId, namespaceId, stage, state, observedAt: observedAt || undefined });
+    output.push({ nodeId, namespaceId, stage, state, observedAt: observedAt || undefined, failure });
   }
   return output;
 }

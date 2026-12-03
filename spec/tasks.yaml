@@ -15957,3 +15957,141 @@ tasks:
     lifecycle: cancelled
     readiness: ready
     notes: 复用现有 etcd/WireGuard/PF/fw4/Dnsmasq/Unbound 组件，不引入新的 COTS。
+  - id: icsm-1257
+    title: Survey mature/COTS alternatives before building 定位空白环境 OPNsense 设备策略入口 503
+    status: cancelled
+    source:
+      - icsm-1217
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 定位空白环境 OPNsense 设备策略入口 503
+    subject: icsm-1217
+    scope:
+      - icsm-1217
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1220
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1217
+    originKey: reuse:task:icsm-1217:survey~7
+    lifecycle: cancelled
+    readiness: ready
+    notes: 复用现有 etcd/WireGuard/PF/fw4/Dnsmasq/Unbound 组件，不引入新的 COTS。
+  - id: icsm-1258
+    title: Survey mature/COTS alternatives before building 让已接入 OPNsense 发布经授权的 DNS 解析器能力
+    status: cancelled
+    source:
+      - icsm-1218
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 让已接入 OPNsense 发布经授权的 DNS 解析器能力
+    subject: icsm-1218
+    scope:
+      - icsm-1218
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1222
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1218
+    originKey: reuse:task:icsm-1218:survey~7
+    lifecycle: cancelled
+    readiness: ready
+    notes: 复用现有 etcd/WireGuard/PF/fw4/Dnsmasq/Unbound 组件，不引入新的 COTS。
+  - id: icsm-1259
+    title: Survey mature/COTS alternatives before building 为自动接入 OpenWrt 声明跨站 IPv6 终端租约
+    status: cancelled
+    source:
+      - icsm-1219
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 为自动接入 OpenWrt 声明跨站 IPv6 终端租约
+    subject: icsm-1219
+    scope:
+      - icsm-1219
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1224
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1219
+    originKey: reuse:task:icsm-1219:survey~7
+    lifecycle: cancelled
+    readiness: ready
+    notes: 复用现有 etcd/WireGuard/PF/fw4/Dnsmasq/Unbound 组件，不引入新的 COTS。
+  - id: icsm-1260
+    title: Research mature COTS for icsm-1211
+    status: cancelled
+    source:
+      - icsm-1211
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1211, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1211
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1211
+    originKey: issue:icsm-7:icsm-1211~7
+    lifecycle: cancelled
+    readiness: ready
+    notes: 复用现有 etcd/WireGuard/PF/fw4/Dnsmasq/Unbound 组件，不引入新的 COTS。
+  - id: icsm-1261
+    title: Research mature COTS for icsm-1212
+    status: cancelled
+    source:
+      - icsm-1212
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1212, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1212
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1212
+    originKey: issue:icsm-7:icsm-1212~7
+    lifecycle: cancelled
+    readiness: ready
+    notes: 复用现有 etcd/WireGuard/PF/fw4/Dnsmasq/Unbound 组件，不引入新的 COTS。
+  - id: icsm-1262
+    title: Research mature COTS for icsm-1213
+    status: cancelled
+    source:
+      - icsm-1213
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1213, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1213
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1213
+    originKey: issue:icsm-7:icsm-1213~7
+    lifecycle: cancelled
+    readiness: ready
+    notes: 复用现有 etcd/WireGuard/PF/fw4/Dnsmasq/Unbound 组件，不引入新的 COTS。

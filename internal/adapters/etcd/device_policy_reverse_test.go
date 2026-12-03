@@ -140,7 +140,44 @@ func reverseDevicePolicySource(t *testing.T, f inventoryAuthorityFixture) (domai
 // etcd and does not represent installation on an appliance.
 func seedReverseDevicePolicyMesh(t *testing.T, f inventoryAuthorityFixture, resource string, source netip.Prefix) {
 	t.Helper()
+	projection, activation, hash := preparedPFStageTestProjection(t, f.scope.NodeRecoveryScope, source)
 	scope := f.scope.NodeRecoveryScope
+	local := activation.Platform
+	artifactDigest := strings.Repeat("2", 64)
+	assignment := domain.RouteStageAssignment{
+		Scope: scope, Platform: local, AuthorityID: f.head.AuthorityID, Epoch: f.head.Epoch, AuthorityGeneration: f.head.Generation,
+		Fence: 1, ProjectedArtifactDigest: digestBytes(projection), Release: domain.RouteStageRelease{
+			ResourceID: resource, WorkID: "work-" + artifactDigest, Revision: 1, InputGeneration: 1, PlanHash: hash, ArtifactDigest: artifactDigest,
+		},
+	}
+	now := time.Now().UTC()
+	permit := domain.RouteStagePermit{SchemaVersion: domain.RouteStagePermitVersion, Assignment: assignment,
+		Target: activation, AttemptFence: 1, OperationID: "reverse-mesh-active",
+		IssuedAt: now.Format(time.RFC3339Nano), ExpiresAt: now.Add(time.Second).Format(time.RFC3339Nano)}
+	receipt, err := domain.SignRouteStageReceipt(domain.RouteStageReceipt{
+		SchemaVersion: domain.RouteStageReceiptVersion, Permit: permit, ObservedAt: permit.IssuedAt, ObservationDigest: artifactDigest, JournalDigest: artifactDigest,
+	}, f.signing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	receiptJSON := string(reverseDevicePolicyJSON(t, receipt))
+	assignmentJSON := string(reverseDevicePolicyJSON(t, stagedRouteAssignment{Assignment: assignment, Projection: projection}))
+	currentJSON := string(reverseDevicePolicyJSON(t, currentRecord{Revision: 1, Digest: artifactDigest, WorkID: assignment.Release.WorkID}))
+	key := keysFor(f.root, controller.AtomicCommit{TenantID: scope.TenantID, ResourceID: resource}, 0, "").current
+	if _, err := f.primary.Txn(f.ctx).Then(
+		clientv3.OpPut(key, currentJSON),
+		clientv3.OpPut(meshRoutingOwnerKey(f.root, scope.NodeID, scope.NamespaceID), component(scope.TenantID)+"."+component(resource)),
+		clientv3.OpPut(routeStageAssignmentKey(f.root, scope), assignmentJSON),
+		clientv3.OpPut(routeStageAssignmentHistory(f.root, assignment), assignmentJSON),
+		clientv3.OpPut(routeStageConfirmedKey(f.root, scope), receiptJSON),
+		clientv3.OpPut(routeStageReceiptKey(f.root, scope, permit.OperationID), receiptJSON),
+	).Commit(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func preparedPFStageTestProjection(t *testing.T, scope domain.NodeRecoveryScope, source netip.Prefix) ([]byte, domain.RouteStageIdentity, string) {
+	t.Helper()
 	const subject = "mesh-private-device"
 	model := deviceWorkspaceNativeModel(scope, source.String())
 	model.Sources[0].SubjectID = subject
@@ -203,36 +240,7 @@ func seedReverseDevicePolicyMesh(t *testing.T, f inventoryAuthorityFixture, reso
 	if err != nil {
 		t.Fatalf("invalid fixture projection: %v", err)
 	}
-	assignment := domain.RouteStageAssignment{
-		Scope: scope, Platform: string(local.Platform), AuthorityID: f.head.AuthorityID, Epoch: f.head.Epoch, AuthorityGeneration: f.head.Generation,
-		Fence: 1, ProjectedArtifactDigest: digestBytes(raw), Release: domain.RouteStageRelease{
-			ResourceID: resource, WorkID: "work-" + otherDigest, Revision: 1, InputGeneration: 1, PlanHash: identity.Hash, ArtifactDigest: otherDigest,
-		},
-	}
-	now := time.Now().UTC()
-	permit := domain.RouteStagePermit{SchemaVersion: domain.RouteStagePermitVersion, Assignment: assignment,
-		Target: op.Local.Identity(scope.TenantID), AttemptFence: 1, OperationID: "reverse-mesh-active",
-		IssuedAt: now.Format(time.RFC3339Nano), ExpiresAt: now.Add(time.Second).Format(time.RFC3339Nano)}
-	receipt, err := domain.SignRouteStageReceipt(domain.RouteStageReceipt{
-		SchemaVersion: domain.RouteStageReceiptVersion, Permit: permit, ObservedAt: permit.IssuedAt, ObservationDigest: otherDigest, JournalDigest: otherDigest,
-	}, f.signing)
-	if err != nil {
-		t.Fatal(err)
-	}
-	receiptJSON := string(reverseDevicePolicyJSON(t, receipt))
-	assignmentJSON := string(reverseDevicePolicyJSON(t, stagedRouteAssignment{Assignment: assignment, Projection: raw}))
-	currentJSON := string(reverseDevicePolicyJSON(t, currentRecord{Revision: 1, Digest: otherDigest, WorkID: assignment.Release.WorkID}))
-	key := keysFor(f.root, controller.AtomicCommit{TenantID: scope.TenantID, ResourceID: resource}, 0, "").current
-	if _, err := f.primary.Txn(f.ctx).Then(
-		clientv3.OpPut(key, currentJSON),
-		clientv3.OpPut(meshRoutingOwnerKey(f.root, scope.NodeID, scope.NamespaceID), component(scope.TenantID)+"."+component(resource)),
-		clientv3.OpPut(routeStageAssignmentKey(f.root, scope), assignmentJSON),
-		clientv3.OpPut(routeStageAssignmentHistory(f.root, assignment), assignmentJSON),
-		clientv3.OpPut(routeStageConfirmedKey(f.root, scope), receiptJSON),
-		clientv3.OpPut(routeStageReceiptKey(f.root, scope, permit.OperationID), receiptJSON),
-	).Commit(); err != nil {
-		t.Fatal(err)
-	}
+	return raw, op.Local.Identity(scope.TenantID), identity.Hash
 }
 
 func reverseDevicePolicyJSON(t *testing.T, value any) []byte {

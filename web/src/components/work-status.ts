@@ -18,13 +18,19 @@ export function nodeStatus(node: NodeInstallation): { status: SyStatus; label: s
   if (node.phase === 'awaiting') return { status: 'pending', label: '等待节点生效' };
   return { status: 'unknown', label: '状态未知' };
 }
-const severity: Partial<Record<SyStatus, number>> = { conflict: 0, unknown: 1, stale: 2, pending: 3, confirmed: 4 };
+const severity: Partial<Record<SyStatus, number>> = { partial_failed: 0, conflict: 1, unknown: 2, stale: 3, pending: 4, confirmed: 5 };
 
 export function workPresentation(work: VerifiedWork, resourceId: string, stale = false) {
   const configOnly = /^(object-library|egress-target)-[a-f0-9]{64}$/.test(resourceId) || !work.planHash;
   const binding = work.bindingInstallation, routed = work.installation;
   const desired = configOnly ? work.configurationRevision : binding?.desiredRevision ?? routed?.desiredRevision;
-  let rows: InstallationRow[] = (routed?.nodes ?? []).map(node => ({ ...node, ...nodeStatus(node) }));
+  const failed = new Set((routed?.phase === 'superseded' ? [] : routed?.stages ?? [])
+    .filter(stage => stage.state === 'failed' && stage.failure).map(stage => JSON.stringify([stage.nodeId, stage.namespaceId])));
+  let rows: InstallationRow[] = (routed?.nodes ?? []).map(node => ({
+    ...node, ...(failed.has(JSON.stringify([node.nodeId, node.namespaceId]))
+      ? { status: 'partial_failed', label: '下发失败' } : nodeStatus(node)),
+  }));
+  const failureCount = rows.filter(row => row.status === 'partial_failed').length;
   if (binding?.nodeId && binding.namespaceId) {
     const status: SyStatus = binding.nativeHealth === 'conflicted' ? 'conflict' : binding.nativeHealth === 'unknown' || binding.phase === 'unknown' ? 'unknown' : binding.nativeHealth === 'stale' ? 'stale' : binding.phase === 'confirmed' ? 'confirmed' : 'pending';
     rows = [{ nodeId: binding.nodeId, namespaceId: binding.namespaceId, phase: binding.phase,
@@ -35,7 +41,7 @@ export function workPresentation(work: VerifiedWork, resourceId: string, stale =
   rows.sort((a, b) => (severity[a.status] ?? 1) - (severity[b.status] ?? 1));
   const ackCount = rows.filter(row => row.confirmedRevision && BigInt(row.confirmedRevision) >= BigInt(work.revision)).length;
   const confirmedRevisions = [...new Set(rows.map(row => row.confirmedRevision).filter((v): v is string => !!v))];
-  const ackStatus: SyStatus = routed?.phase === 'unknown' ? 'unknown' : rows.length && ackCount === rows.length ? 'confirmed' : rows.some(row => row.phase === 'unknown') || !rows.length ? 'unknown' : 'pending';
+  const ackStatus: SyStatus = failureCount ? 'partial_failed' : routed?.phase === 'unknown' ? 'unknown' : rows.length && ackCount === rows.length ? 'confirmed' : rows.some(row => row.phase === 'unknown') || !rows.length ? 'unknown' : 'pending';
   const lastObservationStatus: SyStatus = binding
     ? ({ fresh: 'matched', stale: 'stale', conflicted: 'conflict', unknown: 'unknown', unobserved: 'unknown' } as const)[binding.nativeHealth]
     : routed?.phase === 'unknown' ? 'unknown'
@@ -45,10 +51,10 @@ export function workPresentation(work: VerifiedWork, resourceId: string, stale =
     : rows.length ? 'matched' : 'unknown';
   const observationStatus = stale && lastObservationStatus === 'matched' ? 'stale' : lastObservationStatus;
   const observedAt = binding?.nativeObservedAt ?? (rows.length === 1 ? rows[0].nativeObservedAt : undefined);
-  const status: SyStatus = configOnly ? 'config_only' : routed?.phase === 'unknown' ? 'unknown' : rows[0]?.status ?? 'unknown';
-  const label = configOnly ? '仅保存配置' : status === 'conflict' ? '设备规则被外部改动' : status === 'stale' ? '核对信息已过期' : status === 'unknown' ? '状态未知' : ackCount && ackCount < rows.length ? `${ackCount}/${rows.length} 个节点已生效` : status === 'confirmed' ? '已确认' : '等待节点生效';
+  const status: SyStatus = configOnly ? 'config_only' : failureCount ? 'partial_failed' : routed?.phase === 'unknown' ? 'unknown' : rows[0]?.status ?? 'unknown';
+  const label = configOnly ? '仅保存配置' : failureCount ? '下发失败' : status === 'conflict' ? '设备规则被外部改动' : status === 'stale' ? '核对信息已过期' : status === 'unknown' ? '状态未知' : ackCount && ackCount < rows.length ? `${ackCount}/${rows.length} 个节点已生效` : status === 'confirmed' ? '已确认' : '等待节点生效';
   const ahead = desired && BigInt(desired) > BigInt(work.revision);
-  const ackLabel = ackStatus === 'confirmed' ? '已同步' : ackStatus === 'pending' ? '等待同步' : '状态未知';
+  const ackLabel = ackStatus === 'confirmed' ? '已同步' : ackStatus === 'pending' ? '等待同步' : ackStatus === 'partial_failed' ? '下发失败' : '状态未知';
   const observedLabel = observationStatus === 'matched' ? '规则一致' : observationStatus === 'conflict' ? '外部已改动' : observationStatus === 'stale' ? '核对已过期' : '暂未核对';
   const stations: RailStation[] = [
     { key: 'committed', status: configOnly ? 'config_only' : 'confirmed', rev: work.revision },
@@ -61,5 +67,5 @@ export function workPresentation(work: VerifiedWork, resourceId: string, stale =
     { kind: ackStatus === 'confirmed' ? 'continuous' : 'broken', tone: ackStatus === 'confirmed' ? 'ok' : 'unknown' },
     { kind: observationStatus === 'matched' ? 'continuous' : 'broken', tone: observationStatus === 'stale' ? 'stale' : observationStatus === 'conflict' ? 'conflict' : 'unknown' },
   ];
-  return { configOnly, rows, status, label, stations, links };
+  return { configOnly, rows, status, label, stations, links, failureCount };
 }
