@@ -373,9 +373,10 @@ export function PathRibbon({ node, accessPoint, policy, install, compact = false
   const l2: LinkState = !policy ? 'gap' : install.status === 'in_progress' ? 'flow' : 'solid';
   return (
     <div className="sy-ribbon" data-compact={compact} data-size={size}
-         aria-label={`接入路径：${node.alias} · ${accessPoint.alias}${policy ? ` → ${policy.alias} ${policy.version}` : ''} → ${install.label ?? STATUS_META[install.status].label}`}>
+         aria-label={`接入路径：${[node.alias, accessPoint.alias].filter(Boolean).join(' · ')}${policy ? ` → ${policy.alias} ${policy.version}` : ''} → ${install.label ?? STATUS_META[install.status].label}`}>
       <span className="sy-ribbon__seg sy-ribbon__seg--origin">
-        <span className="sy-ribbon__node">{node.alias}</span><span className="sy-ribbon__sep">·</span><span>{accessPoint.alias}</span>
+        <span className="sy-ribbon__node">{node.alias}</span>
+        {accessPoint.alias && <><span className="sy-ribbon__sep">·</span><span>{accessPoint.alias}</span></>}
       </span>
       <Connector state={policy ? 'solid' : 'gap'} />
       {policy && <><span className="sy-ribbon__seg sy-ribbon__seg--policy">{!compact && <span>{policy.alias}</span>}<span>{policy.version}</span></span><Connector state={l2} /></>}

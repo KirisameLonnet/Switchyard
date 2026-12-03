@@ -18,6 +18,10 @@ export const deviceSubject = (item: NonNullable<CatalogItem['subject']>): Device
   tenantId: item.tenantId!, nodeId: item.nodeId!, ingressPointId: item.ingressPointId!, subjectId: item.subjectId!,
 });
 
+export function publishedExitName(id: string | undefined, resources: { egressId?: string; alias?: string }[]) {
+  return resources.find(resource => resource.egressId === id && id)?.alias || '已选出口';
+}
+
 export async function openDevicePolicy(subject: DevicePolicySubject, signal: AbortSignal) {
   const { data, response, error } = await devicePolicy.POST('/v1/device-policy:open', { body: { subject }, signal });
   requireSuccess(response, error);

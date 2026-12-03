@@ -1,0 +1,97 @@
+{
+  "taskId": "icsm-1188",
+  "environment": {
+    "lab": "常驻公司—宿舍 GNS3",
+    "qemuGuests": 22,
+    "console": "Chromium 真实 Ory 会话、真实两副本控制器",
+    "build": "cb11923",
+    "controllerSha256": "5d3a429f79acdddb26e348239f3ec65b1d9986181720f72327a27f242b78e62d",
+    "webIndexSha256": "b0c6d40d5e7d3c29d8d23ab0e6fcc19afd6d589ec8834898ad1e2495f5258175"
+  },
+  "verifiedAt": "2026-12-03T02:31:52.997Z",
+  "scope": "真实浏览器从设备清单查看同一节点上三个独立设备的跨站出口、两向节点、安装记录和流量排查。",
+  "version": "7",
+  "installation": {
+    "resourceId": "policy-package-f3cbbf9bfacf6077b36027a54828bcb6b6a06e8a6eb6b46e5e489b1a5a538d31",
+    "workId": "work-14dc5103724c6010bb0fde9034fac6ece4b8521fdae090c216c0d2df103e9fb6",
+    "revision": "7",
+    "planHash": "7a609c76018a709381a21dd18f68d9a077a6df06eb11be88760b165dcf93ff80"
+  },
+  "paths": {
+    "companyWireGuard": {
+      "source": "10.66.20.11",
+      "destination": "203.0.113.90",
+      "egress": "宿舍家宽",
+      "forward": [
+        "公司路由器",
+        "宿舍路由器"
+      ],
+      "return": [
+        "宿舍路由器",
+        "公司路由器"
+      ]
+    },
+    "companyLAN": {
+      "source": "10.64.20.11",
+      "egress": "宿舍 WAN"
+    },
+    "separateLAN": {
+      "source": "10.64.20.13",
+      "paths": [],
+      "installation": null
+    }
+  },
+  "trafficDiagnostic": {
+    "beforeFixHttp": 503,
+    "fixedHttp": 200,
+    "source": "10.66.20.11/32",
+    "destination": "203.0.113.90",
+    "protocol": "TCP",
+    "port": 80,
+    "egress": "宿舍家宽",
+    "evidence": "published",
+    "evidenceReason": "observation-expired",
+    "disposition": "route"
+  },
+  "screenshotHashes": {
+    "1188-published-device-path-list-real-api.png": "3dc7705ab186c2a800c4d02a64571c716b8d4f7cddf9a83557815ae50f5051c5",
+    "1188-published-device-home-real-api.png": "24d42f762738f61409c7158c13b5867f256553efbc164943962596f4916ea88a",
+    "1188-published-device-diagnosis-real-api.png": "61fb0e39859808c21a07a82202863a6201417f0551b5bf4b139c54775452d5f9",
+    "1188-published-device-unselected-real-api.png": "0ec27ef848af2e9d6ecdd3709169b22f1ba543fdae153176eaccb32321e32db5"
+  },
+  "limitations": [
+    "版本 7 的中转机路由规则在原生回读后发生变化，本轮诊断保留核对过期并只解释已发布策略。",
+    "未选出口设备先由租户管理员通过已有设备入口取得该角色授权。角色清单读取不创建授权。",
+    "本轮覆盖现有发布的设备视角与诊断。逐设备撤下跨站策略、从空策略的联合验收及 agy 最终评审尚未完成。"
+  ],
+  "revalidation": {
+    "controllerBuild": "cb11925",
+    "controllerSha256": "75be87e3ddffa97d62bf41c5b27a52e5c486b1f49e187233e9ae22eaddc48b85",
+    "versionStillPublished": "7",
+    "opnsense": "版本 7 的原规则取得签名重新核对。",
+    "preparationHttp": 504,
+    "submitted": false,
+    "limit": "Linux 中转收集器在入口专属 iif tun2 lookup 102 被恢复后停止发布全部转发观测。保留该原生规则。版本 7 的实时 HTTP 探测成立，正式核对仍过期。",
+    "traffic": [
+      {
+        "client": "lan-pf-1",
+        "destination": "203.0.113.10",
+        "status": "200",
+        "source": "192.0.2.2"
+      },
+      {
+        "client": "wg-pf-1",
+        "destination": "203.0.113.90",
+        "status": "200",
+        "source": "198.18.1.30"
+      },
+      {
+        "client": "lan-pf-3",
+        "destination": "203.0.113.10",
+        "status": "200",
+        "source": "198.51.100.2"
+      }
+    ],
+    "verifiedAt": "2026-12-03T02:41:09.201Z"
+  }
+}

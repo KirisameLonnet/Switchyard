@@ -45,8 +45,8 @@ func (s *Store) StartOPNsenseMeshPreparation(ctx context.Context, policy control
 	}
 	prior := *projected.OPNsense.Native.Policy
 	probe := path.PendingPF
-	if probe != nil && path.ProposedPFOrigin && slices.Contains(prior.Program.Model.Sources, probe.Source) {
-		probe = nil // The active local program already owns this source.
+	if probe != nil && slices.ContainsFunc(prior.Program.Rules, probe.MatchesRule) {
+		probe = nil // Recheck the existing pass even if its path observation expired.
 	}
 	input := domain.OPNsenseMeshPreparation{PolicyResourceID: policy.ResourceID, PolicyRevision: policy.ExpectedRevision,
 		Predecessor: proof, Prior: prior, Probe: probe}

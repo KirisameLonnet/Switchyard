@@ -406,6 +406,8 @@ tr:hover .sy-ribbon__link[data-state='solid'] .sy-ribbon__line { stroke: var(--s
 .sy-detail-list > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; font-size: 13px; line-height: 20px; }
 .sy-detail-list dt { color: var(--sy-text-3); }
 .sy-detail-list dd { margin: 0; color: var(--sy-ink-900); overflow-wrap: anywhere; }
+.sy-device-path { display: grid; gap: 4px; }
+.sy-device-path__exits { color: var(--sy-text-2); font-size: 12.5px; }
 .sy-truth-container { padding: 0 0 20px; overflow-x: auto; }
 .sy-native-detail { display: grid; gap: 14px; padding: 16px 20px; background: #FAFBFD; }
 .sy-policy-confirm-flow { gap: 20px; }

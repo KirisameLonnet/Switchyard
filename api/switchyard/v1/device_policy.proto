@@ -58,6 +58,7 @@ message DevicePolicyMeshContext {
   string name = 2;
   uint64 revision = 3;
   bool can_prepare = 4;
+  PublishedDevicePaths paths = 5;
 }
 
 message DevicePolicyTrafficScope {

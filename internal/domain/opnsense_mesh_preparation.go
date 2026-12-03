@@ -43,6 +43,16 @@ func (p OPNsenseMeshProbe) MatchesEgress(e OPNsensePolicyEgress) bool {
 	return g.InterfaceKey == p.ExitKey && g.Device == p.ExitDevice && g.NextHop == p.Gateway
 }
 
+// MatchesRule identifies an installed pass for this exact probe.
+func (p OPNsenseMeshProbe) MatchesRule(rule OPNsensePolicyRule) bool {
+	return rule.Action == ActionRoute && rule.SubjectID == p.Source.SubjectID &&
+		rule.InterfaceKey == p.Source.InterfaceKey && rule.Device == p.Source.Device && rule.Source == p.Source.Source &&
+		len(rule.Destinations) == 1 && rule.Destinations[0] == netip.PrefixFrom(p.Destination, p.Destination.BitLen()) &&
+		rule.Protocol != nil && *rule.Protocol == p.Protocol &&
+		rule.Ports != nil && rule.Ports.First == p.Port && rule.Ports.Last == p.Port &&
+		rule.Gateway != nil && p.MatchesEgress(OPNsensePolicyEgress{Gateway: *rule.Gateway})
+}
+
 func (p OPNsenseMeshPreparation) ValidFor(scope NodeRecoveryScope) bool {
 	active := p.Predecessor.Receipt.Permit
 	model := p.Prior.Program.Model

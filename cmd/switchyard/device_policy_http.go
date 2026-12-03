@@ -33,11 +33,12 @@ type devicePolicyBrowser struct {
 	store     *etcd.Store
 	grants    *grantadmin.PolicyPackageGrants
 	commit    *controller.CommitService
+	work      binding.WorkReader
 	targets   []etcd.RoutedResourceScope
 	verifiers map[domain.NodeRecoveryScope]string
 }
 
-func attachDevicePolicy(server *khttp.Server, config serveConfig, auth inventory.Authenticator, authz *authorizer.Authorizer, store *etcd.Store, ledger *postgres.GrantLedger, admission identityAdmission, commit *controller.CommitService) error {
+func attachDevicePolicy(server *khttp.Server, config serveConfig, auth inventory.Authenticator, authz *authorizer.Authorizer, store *etcd.Store, ledger *postgres.GrantLedger, admission identityAdmission, commit *controller.CommitService, work binding.WorkReader) error {
 	publisher, err := grantadmin.New(ledger, store, config.Recovery.Epoch)
 	if err != nil {
 		return err
@@ -50,7 +51,7 @@ func attachDevicePolicy(server *khttp.Server, config serveConfig, auth inventory
 	if err != nil {
 		return err
 	}
-	service := devicePolicyBrowser{auth: auth, authz: authz, store: store, grants: grants, commit: commit, targets: config.RoutedCoordinator, verifiers: verifiers}
+	service := devicePolicyBrowser{auth: auth, authz: authz, store: store, grants: grants, commit: commit, work: work, targets: config.RoutedCoordinator, verifiers: verifiers}
 	server.Route("/").GET("/v1/device-policy/preview", service.preview)
 	server.Route("/").GET(devicePolicyTargetPath, service.targetStatus)
 	server.Route("/").GET("/v1/device-policy/egresses", service.egressOptions)
@@ -179,7 +180,7 @@ func (s devicePolicyBrowser) open(ctx khttp.Context) error {
 	if err != nil {
 		return devicePolicyError(err)
 	}
-	meshManaged, mesh, err := s.deviceMeshContext(ctx, actor, scope, subject)
+	meshManaged, mesh, installation, err := s.deviceMeshContext(ctx, actor, scope, subject, nil)
 	if err != nil {
 		return devicePolicyError(err)
 	}
@@ -212,53 +213,174 @@ func (s devicePolicyBrowser) open(ctx khttp.Context) error {
 		output.Installation = &v1.DevicePolicyInstallation{ResourceId: current.ResourceID, WorkId: current.WorkID,
 			Revision: current.TargetRevision, PlanHash: current.PlanHash}
 	}
+	if installation != nil {
+		output.Installation = &v1.DevicePolicyInstallation{ResourceId: installation.ResourceId, WorkId: installation.WorkId,
+			Revision: installation.Revision, PlanHash: installation.PlanHash}
+	}
 	output.Binding = binding.DevicePolicyBindingConfig(config)
 	return ctx.Result(http.StatusOK, output)
 }
 
+type deviceMeshReadKey struct {
+	tenant, owner, actor string
+	revision             uint64
+	fence                domain.AuthFencePreconditions
+}
+
+type deviceMeshRead struct {
+	release      etcd.DeviceMeshRelease
+	work         *v1.GetCommitWorkResponse
+	workResolved bool
+}
+
 func (s devicePolicyBrowser) deviceMeshContext(ctx context.Context, actor string, scope domain.NodeRecoveryScope,
-	subject domain.RoleBindingSubject,
-) (bool, *v1.DevicePolicyMeshContext, error) {
+	subject domain.RoleBindingSubject, batch map[deviceMeshReadKey]*deviceMeshRead,
+) (bool, *v1.DevicePolicyMeshContext, *v1.GetCommitWorkResponse, error) {
 	role := domain.RoleBindingResourceID(subject)
 	grant, err := s.authz.AuthorizeIntentRead(ctx, actor, scope.TenantID, role)
 	if err != nil {
-		return false, nil, err
+		return false, nil, nil, err
 	}
 	fence, err := observedTopologyFence(grant, actor, scope.TenantID, role, controller.IntentReadOperation)
 	if err != nil {
-		return false, nil, err
+		return false, nil, nil, err
 	}
 	owner, managed, err := s.store.DeviceMeshOwner(ctx, controller.AtomicCommit{TenantID: scope.TenantID, ResourceID: role,
 		ActorID: actor, AuthorizationFence: fence}, scope)
 	if err != nil || !managed || owner == "" {
-		return managed, nil, err
+		return managed, nil, nil, err
 	}
 	grant, err = s.authz.AuthorizeIntentRead(ctx, actor, scope.TenantID, owner)
 	if errors.Is(err, controller.ErrForbidden) {
-		return true, nil, nil
+		return true, nil, nil, nil
 	}
 	if err != nil {
-		return true, nil, err
+		return true, nil, nil, err
 	}
 	ownerFence, err := observedTopologyFence(grant, actor, scope.TenantID, owner, controller.IntentReadOperation)
 	if err != nil || ownerFence != fence {
-		return true, nil, controller.ErrAuthorizationChanged
+		return true, nil, nil, controller.ErrAuthorizationChanged
 	}
 	row, found, err := s.store.LookupPolicyPackage(ctx, controller.AtomicIntentRead{TenantID: scope.TenantID,
 		ResourceID: owner, AuthorizationFence: fence})
 	if err != nil || !found || row.PublishedRevision == 0 {
-		return true, nil, err
+		return true, nil, nil, err
 	}
 	mesh := &v1.DevicePolicyMeshContext{ResourceId: owner, Name: row.Name, Revision: row.PublishedRevision}
-	if !row.Archived {
+	if batch == nil && !row.Archived {
 		if target, err := s.authorizedTarget(ctx, actor, scope.TenantID, owner); err == nil && target.AuthorizationFence == fence {
 			mesh.CanPrepare = true
 		}
 	}
-	return true, mesh, nil
+	key := deviceMeshReadKey{tenant: scope.TenantID, owner: owner, actor: actor, revision: row.PublishedRevision, fence: fence}
+	read := batch[key]
+	if read == nil {
+		release, err := s.store.ReadDeviceMeshRelease(ctx, controller.AtomicCommit{TenantID: scope.TenantID,
+			ResourceID: owner, ActorID: actor, ExpectedRevision: row.PublishedRevision, AuthorizationFence: fence})
+		if err != nil {
+			if errors.Is(err, controller.ErrAuthorizationChanged) {
+				return true, nil, nil, err
+			}
+			return true, mesh, nil, nil
+		}
+		read = &deviceMeshRead{release: release}
+		if batch != nil {
+			batch[key] = read
+		}
+	}
+	mesh.Paths = projectPublishedDevicePaths(read.release.Paths, scope, subject)
+	if len(mesh.Paths.GetPaths()) == 0 {
+		return true, mesh, nil, nil
+	}
+	if !read.workResolved {
+		read.workResolved = true
+		if s.work != nil {
+			entry, err := s.work.GetCommitWorkForActor(ctx, actor, &v1.GetCommitWorkRequest{
+				TenantId: scope.TenantID, ResourceId: owner, WorkId: read.release.WorkID,
+			})
+			if err == nil && entry != nil && entry.TenantId == scope.TenantID && entry.ResourceId == owner &&
+				entry.Revision == row.PublishedRevision && entry.WorkId == read.release.WorkID && entry.PlanHash == read.release.PlanHash {
+				read.work = entry
+			}
+		}
+	}
+	if read.work == nil {
+		for _, path := range mesh.Paths.Paths {
+			path.ForwardNodeIds, path.ReturnNodeIds = nil, nil
+		}
+	}
+	return true, mesh, read.work, nil
 }
 
-func (s devicePolicyBrowser) readDeviceSummary(work binding.WorkReader) binding.DeviceSummaryReader {
+func projectPublishedDevicePaths(pins []compiler.MeshPathPin, scope domain.NodeRecoveryScope, subject domain.RoleBindingSubject) *v1.PublishedDevicePaths {
+	if scope.TenantID != subject.TenantID || scope.NodeID != subject.NodeID {
+		return nil
+	}
+	origin := compiler.RouteScope{NodeID: scope.NodeID, NamespaceID: scope.NamespaceID}
+	result := &v1.PublishedDevicePaths{}
+	for _, pin := range pins {
+		if pin.SubjectID != subject.SubjectID || len(pin.Forward) == 0 || pin.Forward[0] != origin {
+			continue
+		}
+		if pin.OriginIngressPointID == "" {
+			return nil // Older releases may lack the binding's access-point identity.
+		}
+		if pin.OriginIngressPointID != subject.IngressPointID {
+			continue
+		}
+		path := &v1.PublishedDevicePath{Source: pin.Source.String(), Destination: pin.Destination.String(), EgressId: pin.EgressID}
+		for _, hop := range pin.Forward {
+			path.ForwardNodeIds = append(path.ForwardNodeIds, hop.NodeID)
+		}
+		for _, hop := range pin.Return {
+			path.ReturnNodeIds = append(path.ReturnNodeIds, hop.NodeID)
+		}
+		result.Paths = append(result.Paths, path)
+	}
+	return result
+}
+
+func publishedDeviceNativeHealth(paths *v1.PublishedDevicePaths, work *v1.RoutedInstallationStatus) v1.RoleBindingNativeHealth {
+	ranks := []v1.RoleBindingNativeHealth{
+		v1.RoleBindingNativeHealth_ROLE_BINDING_NATIVE_HEALTH_FRESH,
+		v1.RoleBindingNativeHealth_ROLE_BINDING_NATIVE_HEALTH_STALE,
+		v1.RoleBindingNativeHealth_ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED,
+		v1.RoleBindingNativeHealth_ROLE_BINDING_NATIVE_HEALTH_UNKNOWN,
+		v1.RoleBindingNativeHealth_ROLE_BINDING_NATIVE_HEALTH_CONFLICTED,
+	}
+	nodes := map[string]bool{}
+	for _, path := range paths.GetPaths() {
+		for _, id := range path.ForwardNodeIds {
+			nodes[id] = true
+		}
+		for _, id := range path.ReturnNodeIds {
+			nodes[id] = true
+		}
+	}
+	if len(nodes) == 0 {
+		return v1.RoleBindingNativeHealth_ROLE_BINDING_NATIVE_HEALTH_UNKNOWN
+	}
+	worst := 0
+	observed := map[string]bool{}
+	for _, node := range work.GetNodes() {
+		if !nodes[node.NodeId] {
+			continue
+		}
+		observed[node.NodeId] = true
+		rank := slices.Index(ranks, node.NativeHealth)
+		if rank == -1 {
+			rank = 3
+		}
+		worst = max(worst, rank)
+	}
+	if len(observed) != len(nodes) {
+		worst = max(worst, 3)
+	}
+	return ranks[worst]
+}
+
+func (s devicePolicyBrowser) newDeviceSummaryReader() binding.DeviceSummaryReader {
+	batch := make(map[deviceMeshReadKey]*deviceMeshRead)
 	return func(ctx context.Context, actor string, subject domain.RoleBindingSubject) (*v1.RegisteredDevicePolicySummary, error) {
 		scope, err := s.roleScope(ctx, actor, subject, false)
 		if errors.Is(err, controller.ErrIntentNotFound) {
@@ -266,6 +388,23 @@ func (s devicePolicyBrowser) readDeviceSummary(work binding.WorkReader) binding.
 		}
 		if err != nil {
 			return nil, devicePolicyError(err)
+		}
+		meshManaged, mesh, entry, err := s.deviceMeshContext(ctx, actor, scope, subject, batch)
+		if err != nil {
+			return nil, devicePolicyError(err)
+		}
+		if meshManaged {
+			summary := &v1.RegisteredDevicePolicySummary{MeshManaged: true}
+			if mesh != nil {
+				summary.MeshPaths = mesh.Paths
+				if len(mesh.Paths.GetPaths()) != 0 {
+					summary.Managed, summary.PolicyResourceId, summary.PolicyRevision = true, mesh.ResourceId, mesh.Revision
+					installation := entry.GetRoutedInstallation()
+					summary.InstallationPhase = installation.GetPhase()
+					summary.MeshNativeHealth = publishedDeviceNativeHealth(mesh.Paths, installation)
+				}
+			}
+			return summary, nil
 		}
 		current, found, err := s.store.LookupDevicePolicyRoleDeployment(ctx, actor, scope, subject, s.authz)
 		if err != nil {
@@ -279,7 +418,7 @@ func (s devicePolicyBrowser) readDeviceSummary(work binding.WorkReader) binding.
 			summary.Managed, summary.PolicyResourceId, summary.PolicyRevision = true, intent.Policy.ResourceID, intent.Policy.Revision
 		}
 		// The role can be read independently of its deployment history.
-		entry, workErr := work.GetCommitWorkForActor(ctx, actor, &v1.GetCommitWorkRequest{
+		entry, workErr := s.work.GetCommitWorkForActor(ctx, actor, &v1.GetCommitWorkRequest{
 			TenantId: scope.TenantID, ResourceId: current.ResourceID, WorkId: current.WorkID,
 		})
 		if workErr == nil && entry != nil && entry.TenantId == scope.TenantID && entry.ResourceId == current.ResourceID &&

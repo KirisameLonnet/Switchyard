@@ -1488,6 +1488,7 @@ export interface components {
             name?: string;
             revision?: string;
             canPrepare?: boolean;
+            paths?: components["schemas"]["switchyard.v1.PublishedDevicePaths"];
         };
         "switchyard.v1.DevicePolicyPreview": {
             preparationId?: string;
@@ -2677,6 +2678,16 @@ export interface components {
             before?: components["schemas"]["switchyard.v1.TenantMember"];
             after?: components["schemas"]["switchyard.v1.TenantMember"];
         };
+        "switchyard.v1.PublishedDevicePath": {
+            source?: string;
+            destination?: string;
+            egressId?: string;
+            forwardNodeIds?: string[];
+            returnNodeIds?: string[];
+        };
+        "switchyard.v1.PublishedDevicePaths": {
+            paths?: components["schemas"]["switchyard.v1.PublishedDevicePath"][];
+        };
         "switchyard.v1.RedeemNodeEnrollmentRequest": {
             tenantId: string;
             enrollmentId: string;
@@ -2722,6 +2733,13 @@ export interface components {
              * @enum {string}
              */
             installationPhase?: "ROUTED_INSTALLATION_PHASE_UNSPECIFIED" | "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION" | "ROUTED_INSTALLATION_PHASE_PARTIAL" | "ROUTED_INSTALLATION_PHASE_CONFIRMED" | "ROUTED_INSTALLATION_PHASE_SUPERSEDED" | "ROUTED_INSTALLATION_PHASE_UNKNOWN" | "ROUTED_INSTALLATION_PHASE_CONFLICTED";
+            meshManaged?: boolean;
+            meshPaths?: components["schemas"]["switchyard.v1.PublishedDevicePaths"];
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            meshNativeHealth?: "ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED" | "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED" | "ROLE_BINDING_NATIVE_HEALTH_FRESH" | "ROLE_BINDING_NATIVE_HEALTH_STALE" | "ROLE_BINDING_NATIVE_HEALTH_CONFLICTED" | "ROLE_BINDING_NATIVE_HEALTH_UNKNOWN";
         };
         "switchyard.v1.RenameObjectLibraryRequest": {
             tenantId: string;

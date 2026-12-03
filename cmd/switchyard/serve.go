@@ -281,7 +281,7 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("binding service: %w", err)
 	}
-	bindingService.WithDeviceSummary((devicePolicyBrowser{authz: authz, store: store}).readDeviceSummary(workService))
+	bindingService.WithDeviceSummary((devicePolicyBrowser{authz: authz, store: store, work: workService}).newDeviceSummaryReader)
 	objectLibraryService, err := objectservice.New(controlAuth, commitService)
 	if err != nil {
 		return fmt.Errorf("object library service: %w", err)
@@ -352,7 +352,7 @@ func runServe(args []string) error {
 	if err := attachEgressRegistrations(httpServer, c, controlAuth, authz, store, grantLedger, admission); err != nil {
 		return fmt.Errorf("egress registrations: %w", err)
 	}
-	if err := attachDevicePolicy(httpServer, c, controlAuth, authz, store, grantLedger, admission, commitService); err != nil {
+	if err := attachDevicePolicy(httpServer, c, controlAuth, authz, store, grantLedger, admission, commitService, workService); err != nil {
 		return fmt.Errorf("device policy: %w", err)
 	}
 	if err := attachDNSRuleSources(httpServer, c, controlAuth, authz, store, admission); err != nil {

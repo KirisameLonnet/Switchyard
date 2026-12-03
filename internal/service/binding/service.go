@@ -34,7 +34,7 @@ type Service struct {
 	auth       inventory.Authenticator
 	operations Operations
 	work       WorkReader
-	device     DeviceSummaryReader
+	device     func() DeviceSummaryReader
 	slots      chan struct{}
 }
 
@@ -44,7 +44,7 @@ type WorkReader interface {
 	GetCommitWorkForActor(context.Context, string, *v1.GetCommitWorkRequest) (*v1.GetCommitWorkResponse, error)
 }
 
-func (s *Service) WithDeviceSummary(reader DeviceSummaryReader) {
+func (s *Service) WithDeviceSummary(reader func() DeviceSummaryReader) {
 	s.device = reader
 }
 

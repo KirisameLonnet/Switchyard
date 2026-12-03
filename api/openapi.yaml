@@ -2328,6 +2328,8 @@ components:
                     type: string
                 canPrepare:
                     type: boolean
+                paths:
+                    $ref: '#/components/schemas/switchyard.v1.PublishedDevicePaths'
         switchyard.v1.DevicePolicyPreview:
             type: object
             properties:
@@ -4720,6 +4722,30 @@ components:
                     $ref: '#/components/schemas/switchyard.v1.TenantMember'
                 after:
                     $ref: '#/components/schemas/switchyard.v1.TenantMember'
+        switchyard.v1.PublishedDevicePath:
+            type: object
+            properties:
+                source:
+                    type: string
+                destination:
+                    type: string
+                egressId:
+                    type: string
+                forwardNodeIds:
+                    type: array
+                    items:
+                        type: string
+                returnNodeIds:
+                    type: array
+                    items:
+                        type: string
+        switchyard.v1.PublishedDevicePaths:
+            type: object
+            properties:
+                paths:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.PublishedDevicePath'
         switchyard.v1.RedeemNodeEnrollmentRequest:
             required:
                 - tenantId
@@ -4819,6 +4845,20 @@ components:
                         - ROUTED_INSTALLATION_PHASE_SUPERSEDED
                         - ROUTED_INSTALLATION_PHASE_UNKNOWN
                         - ROUTED_INSTALLATION_PHASE_CONFLICTED
+                    type: string
+                    format: enum
+                meshManaged:
+                    type: boolean
+                meshPaths:
+                    $ref: '#/components/schemas/switchyard.v1.PublishedDevicePaths'
+                meshNativeHealth:
+                    enum:
+                        - ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED
+                        - ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED
+                        - ROLE_BINDING_NATIVE_HEALTH_FRESH
+                        - ROLE_BINDING_NATIVE_HEALTH_STALE
+                        - ROLE_BINDING_NATIVE_HEALTH_CONFLICTED
+                        - ROLE_BINDING_NATIVE_HEALTH_UNKNOWN
                     type: string
                     format: enum
         switchyard.v1.RenameObjectLibraryRequest:

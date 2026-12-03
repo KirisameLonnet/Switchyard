@@ -126,6 +126,19 @@ message RegisteredDevicePolicySummary {
   string policy_resource_id = 2;
   uint64 policy_revision = 3;
   RoutedInstallationPhase installation_phase = 4;
+  bool mesh_managed = 5;
+  PublishedDevicePaths mesh_paths = 6;
+  RoleBindingNativeHealth mesh_native_health = 7;
+}
+message PublishedDevicePaths {
+  repeated PublishedDevicePath paths = 1;
+}
+message PublishedDevicePath {
+  string source = 1;
+  string destination = 2;
+  string egress_id = 3;
+  repeated string forward_node_ids = 4;
+  repeated string return_node_ids = 5;
 }
 message BatchGetRoleBindingsResponse {
   // Independent authorized point reads in request order, not an atomic

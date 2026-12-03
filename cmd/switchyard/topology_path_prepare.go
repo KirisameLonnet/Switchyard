@@ -179,6 +179,11 @@ func refreshPublishedTopologyPaths(ctx khttp.Context, catalogs inventoryCatalogQ
 				return nil, &etcd.MeshPathPreparationNeeded{Path: fresh, Cause: etcd.ErrMeshOpenWrtPreparationRequired}, nil
 			}
 			if fresh.PendingPF != nil {
+				// This class is being retained from the current release.
+				// Refresh the installed program before considering a
+				// different first hop inferred from incomplete reports.
+				fresh.PendingPF = nil
+				fresh.ProposedPFOrigin = true
 				return nil, &etcd.MeshPathPreparationNeeded{Path: fresh, Cause: etcd.ErrMeshPFPreparationRequired}, nil
 			}
 			fallthrough

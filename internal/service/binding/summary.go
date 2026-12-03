@@ -36,12 +36,16 @@ func (s *Service) batchGet(ctx context.Context, in *v1.BatchGetRoleBindingsReque
 		return nil, unavailable("SUMMARY_UNAVAILABLE")
 	}
 	defer func() { <-s.slots }()
+	var readDevice DeviceSummaryReader
+	if in.IncludeDevicePolicy && s.device != nil {
+		readDevice = s.device()
+	}
 	out := &v1.BatchGetRoleBindingsResponse{Items: make([]*v1.RoleBindingSummary, 0, len(in.Subjects))}
 	for _, subject := range in.Subjects {
 		scoped := domain.RoleBindingSubject{TenantID: subject.TenantId, NodeID: subject.NodeId, IngressPointID: subject.IngressPointId, SubjectID: subject.SubjectId}
 		item := &v1.RoleBindingSummary{Subject: proto.Clone(subject).(*v1.RoleBindingSubject)}
-		if in.IncludeDevicePolicy && s.device != nil {
-			device, err := s.device(ctx, principal.ID, scoped)
+		if readDevice != nil {
+			device, err := readDevice(ctx, principal.ID, scoped)
 			if ctx.Err() != nil {
 				return nil, unavailable("SUMMARY_UNAVAILABLE")
 			}

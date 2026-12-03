@@ -196,6 +196,7 @@ type DevicePolicyMeshContext struct {
 	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	Revision      uint64                 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
 	CanPrepare    bool                   `protobuf:"varint,4,opt,name=can_prepare,json=canPrepare,proto3" json:"can_prepare,omitempty"`
+	Paths         *PublishedDevicePaths  `protobuf:"bytes,5,opt,name=paths,proto3" json:"paths,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -256,6 +257,13 @@ func (x *DevicePolicyMeshContext) GetCanPrepare() bool {
 		return x.CanPrepare
 	}
 	return false
+}
+
+func (x *DevicePolicyMeshContext) GetPaths() *PublishedDevicePaths {
+	if x != nil {
+		return x.Paths
+	}
+	return nil
 }
 
 type DevicePolicyTrafficScope struct {
@@ -1189,14 +1197,15 @@ const file_switchyard_v1_device_policy_proto_rawDesc = "" +
 	"\x1dtarget_verification_available\x18\t \x01(\bR\x1btargetVerificationAvailable\x12!\n" +
 	"\fmesh_managed\x18\n" +
 	" \x01(\bR\vmeshManaged\x12:\n" +
-	"\x04mesh\x18\v \x01(\v2&.switchyard.v1.DevicePolicyMeshContextR\x04mesh\"\x8b\x01\n" +
+	"\x04mesh\x18\v \x01(\v2&.switchyard.v1.DevicePolicyMeshContextR\x04mesh\"\xc6\x01\n" +
 	"\x17DevicePolicyMeshContext\x12\x1f\n" +
 	"\vresource_id\x18\x01 \x01(\tR\n" +
 	"resourceId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
 	"\brevision\x18\x03 \x01(\x04R\brevision\x12\x1f\n" +
 	"\vcan_prepare\x18\x04 \x01(\bR\n" +
-	"canPrepare\"\xbd\x01\n" +
+	"canPrepare\x129\n" +
+	"\x05paths\x18\x05 \x01(\v2#.switchyard.v1.PublishedDevicePathsR\x05paths\"\xbd\x01\n" +
 	"\x18DevicePolicyTrafficScope\x123\n" +
 	"\x15internet_destinations\x18\x01 \x03(\tR\x14internetDestinations\x123\n" +
 	"\x15internal_destinations\x18\x02 \x03(\tR\x14internalDestinations\x127\n" +
@@ -1312,6 +1321,7 @@ var file_switchyard_v1_device_policy_proto_goTypes = []any{
 	(*DevicePolicyEgressCatalog)(nil),       // 16: switchyard.v1.DevicePolicyEgressCatalog
 	(*RoleBindingSubject)(nil),              // 17: switchyard.v1.RoleBindingSubject
 	(*RoleBindingConfig)(nil),               // 18: switchyard.v1.RoleBindingConfig
+	(*PublishedDevicePaths)(nil),            // 19: switchyard.v1.PublishedDevicePaths
 }
 var file_switchyard_v1_device_policy_proto_depIdxs = []int32{
 	17, // 0: switchyard.v1.OpenDevicePolicyRequest.subject:type_name -> switchyard.v1.RoleBindingSubject
@@ -1320,34 +1330,35 @@ var file_switchyard_v1_device_policy_proto_depIdxs = []int32{
 	10, // 3: switchyard.v1.DevicePolicyState.installation:type_name -> switchyard.v1.DevicePolicyInstallation
 	3,  // 4: switchyard.v1.DevicePolicyState.traffic_scope:type_name -> switchyard.v1.DevicePolicyTrafficScope
 	2,  // 5: switchyard.v1.DevicePolicyState.mesh:type_name -> switchyard.v1.DevicePolicyMeshContext
-	17, // 6: switchyard.v1.PrepareDevicePolicyRequest.subject:type_name -> switchyard.v1.RoleBindingSubject
-	18, // 7: switchyard.v1.PrepareDevicePolicyRequest.binding:type_name -> switchyard.v1.RoleBindingConfig
-	17, // 8: switchyard.v1.DevicePolicyBatchRow.subject:type_name -> switchyard.v1.RoleBindingSubject
-	18, // 9: switchyard.v1.DevicePolicyBatchRow.binding:type_name -> switchyard.v1.RoleBindingConfig
-	5,  // 10: switchyard.v1.PrepareDevicePolicyBatchRequest.rows:type_name -> switchyard.v1.DevicePolicyBatchRow
-	17, // 11: switchyard.v1.StartDevicePolicyTargetRequest.subject:type_name -> switchyard.v1.RoleBindingSubject
-	15, // 12: switchyard.v1.DevicePolicyEgressCatalog.egresses:type_name -> switchyard.v1.DevicePolicyEgressOption
-	0,  // 13: switchyard.v1.DevicePolicyService.OpenDevicePolicy:input_type -> switchyard.v1.OpenDevicePolicyRequest
-	4,  // 14: switchyard.v1.DevicePolicyService.PrepareDevicePolicy:input_type -> switchyard.v1.PrepareDevicePolicyRequest
-	6,  // 15: switchyard.v1.DevicePolicyService.PrepareDevicePolicyBatch:input_type -> switchyard.v1.PrepareDevicePolicyBatchRequest
-	7,  // 16: switchyard.v1.DevicePolicyService.GetDevicePolicyPreview:input_type -> switchyard.v1.GetDevicePolicyPreviewRequest
-	11, // 17: switchyard.v1.DevicePolicyService.StartDevicePolicyTarget:input_type -> switchyard.v1.StartDevicePolicyTargetRequest
-	14, // 18: switchyard.v1.DevicePolicyService.ListDevicePolicyEgresses:input_type -> switchyard.v1.ListDevicePolicyEgressesRequest
-	12, // 19: switchyard.v1.DevicePolicyService.GetDevicePolicyTarget:input_type -> switchyard.v1.GetDevicePolicyTargetRequest
-	9,  // 20: switchyard.v1.DevicePolicyService.SubmitDevicePolicy:input_type -> switchyard.v1.SubmitDevicePolicyRequest
-	1,  // 21: switchyard.v1.DevicePolicyService.OpenDevicePolicy:output_type -> switchyard.v1.DevicePolicyState
-	8,  // 22: switchyard.v1.DevicePolicyService.PrepareDevicePolicy:output_type -> switchyard.v1.DevicePolicyPreview
-	8,  // 23: switchyard.v1.DevicePolicyService.PrepareDevicePolicyBatch:output_type -> switchyard.v1.DevicePolicyPreview
-	8,  // 24: switchyard.v1.DevicePolicyService.GetDevicePolicyPreview:output_type -> switchyard.v1.DevicePolicyPreview
-	13, // 25: switchyard.v1.DevicePolicyService.StartDevicePolicyTarget:output_type -> switchyard.v1.DevicePolicyTargetRegistration
-	16, // 26: switchyard.v1.DevicePolicyService.ListDevicePolicyEgresses:output_type -> switchyard.v1.DevicePolicyEgressCatalog
-	13, // 27: switchyard.v1.DevicePolicyService.GetDevicePolicyTarget:output_type -> switchyard.v1.DevicePolicyTargetRegistration
-	10, // 28: switchyard.v1.DevicePolicyService.SubmitDevicePolicy:output_type -> switchyard.v1.DevicePolicyInstallation
-	21, // [21:29] is the sub-list for method output_type
-	13, // [13:21] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	19, // 6: switchyard.v1.DevicePolicyMeshContext.paths:type_name -> switchyard.v1.PublishedDevicePaths
+	17, // 7: switchyard.v1.PrepareDevicePolicyRequest.subject:type_name -> switchyard.v1.RoleBindingSubject
+	18, // 8: switchyard.v1.PrepareDevicePolicyRequest.binding:type_name -> switchyard.v1.RoleBindingConfig
+	17, // 9: switchyard.v1.DevicePolicyBatchRow.subject:type_name -> switchyard.v1.RoleBindingSubject
+	18, // 10: switchyard.v1.DevicePolicyBatchRow.binding:type_name -> switchyard.v1.RoleBindingConfig
+	5,  // 11: switchyard.v1.PrepareDevicePolicyBatchRequest.rows:type_name -> switchyard.v1.DevicePolicyBatchRow
+	17, // 12: switchyard.v1.StartDevicePolicyTargetRequest.subject:type_name -> switchyard.v1.RoleBindingSubject
+	15, // 13: switchyard.v1.DevicePolicyEgressCatalog.egresses:type_name -> switchyard.v1.DevicePolicyEgressOption
+	0,  // 14: switchyard.v1.DevicePolicyService.OpenDevicePolicy:input_type -> switchyard.v1.OpenDevicePolicyRequest
+	4,  // 15: switchyard.v1.DevicePolicyService.PrepareDevicePolicy:input_type -> switchyard.v1.PrepareDevicePolicyRequest
+	6,  // 16: switchyard.v1.DevicePolicyService.PrepareDevicePolicyBatch:input_type -> switchyard.v1.PrepareDevicePolicyBatchRequest
+	7,  // 17: switchyard.v1.DevicePolicyService.GetDevicePolicyPreview:input_type -> switchyard.v1.GetDevicePolicyPreviewRequest
+	11, // 18: switchyard.v1.DevicePolicyService.StartDevicePolicyTarget:input_type -> switchyard.v1.StartDevicePolicyTargetRequest
+	14, // 19: switchyard.v1.DevicePolicyService.ListDevicePolicyEgresses:input_type -> switchyard.v1.ListDevicePolicyEgressesRequest
+	12, // 20: switchyard.v1.DevicePolicyService.GetDevicePolicyTarget:input_type -> switchyard.v1.GetDevicePolicyTargetRequest
+	9,  // 21: switchyard.v1.DevicePolicyService.SubmitDevicePolicy:input_type -> switchyard.v1.SubmitDevicePolicyRequest
+	1,  // 22: switchyard.v1.DevicePolicyService.OpenDevicePolicy:output_type -> switchyard.v1.DevicePolicyState
+	8,  // 23: switchyard.v1.DevicePolicyService.PrepareDevicePolicy:output_type -> switchyard.v1.DevicePolicyPreview
+	8,  // 24: switchyard.v1.DevicePolicyService.PrepareDevicePolicyBatch:output_type -> switchyard.v1.DevicePolicyPreview
+	8,  // 25: switchyard.v1.DevicePolicyService.GetDevicePolicyPreview:output_type -> switchyard.v1.DevicePolicyPreview
+	13, // 26: switchyard.v1.DevicePolicyService.StartDevicePolicyTarget:output_type -> switchyard.v1.DevicePolicyTargetRegistration
+	16, // 27: switchyard.v1.DevicePolicyService.ListDevicePolicyEgresses:output_type -> switchyard.v1.DevicePolicyEgressCatalog
+	13, // 28: switchyard.v1.DevicePolicyService.GetDevicePolicyTarget:output_type -> switchyard.v1.DevicePolicyTargetRegistration
+	10, // 29: switchyard.v1.DevicePolicyService.SubmitDevicePolicy:output_type -> switchyard.v1.DevicePolicyInstallation
+	22, // [22:30] is the sub-list for method output_type
+	14, // [14:22] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_switchyard_v1_device_policy_proto_init() }

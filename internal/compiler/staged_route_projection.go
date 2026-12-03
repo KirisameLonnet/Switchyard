@@ -101,6 +101,18 @@ func StagedRouteReleaseActivations(raw []byte, tenant, hash string) ([]StagedRou
 	return steps, nil
 }
 
+// PublishedMeshPins returns the paths present in a verified release artifact.
+func PublishedMeshPins(raw []byte, tenant, hash string) ([]MeshPathPin, error) {
+	release, err := verifyMixedRouteArtifactV2(raw, tenant, hash)
+	if err != nil {
+		return nil, err
+	}
+	if release.SchemaVersion != MixedRoutePlanSchemaV3 {
+		return nil, ErrInvalidPlan
+	}
+	return release.IR.Mesh, nil
+}
+
 // ProjectStagedRouteNodeArtifact checks the complete release before disclosing
 // the program and stage proof for one requested scope.
 func ProjectStagedRouteNodeArtifact(raw []byte, tenant string, scope StagedRouteScope, hash string) ([]byte, error) {

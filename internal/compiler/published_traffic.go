@@ -228,12 +228,13 @@ func explainPublishedPFPolicy(inputs domain.SnapshotManifest, program domain.OPN
 }
 
 func explainStagedPFPolicy(inputs domain.SnapshotManifest, pins []MeshPathPin, plan OPNsenseStagedPlan, packet CompiledPacket) (PublishedTraffic, error) {
-	result, err := explainPublishedPFPolicy(inputs, plan.Native.Policy.Program, packet)
+	program := plan.Native.Policy.Program
+	result, err := explainPublishedPFPolicy(inputs, program, packet)
 	if err != nil || result.Explanation.Disposition != domain.ActionRoute {
 		return result, err
 	}
 	for _, pin := range pins {
-		if pin.Forward[0] == plan.Native.scope() && pin.SubjectID == packet.SubjectID &&
+		if pin.Forward[0] == plan.Native.scope() && matchesPreparedPFSubject(program.Model.TenantID, plan.Native.scope(), pin, packet.SubjectID) &&
 			pin.PreparedPFOrigin.RuleUUID == result.Explanation.NativePFRule.UUID {
 			result.EgressID = pin.EgressID
 			result.Explanation.NativePFReturn = &pin.PreparedPFOrigin.Return

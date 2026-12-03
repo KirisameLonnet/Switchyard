@@ -914,6 +914,9 @@ type RegisteredDevicePolicySummary struct {
 	PolicyResourceId  string                  `protobuf:"bytes,2,opt,name=policy_resource_id,json=policyResourceId,proto3" json:"policy_resource_id,omitempty"`
 	PolicyRevision    uint64                  `protobuf:"varint,3,opt,name=policy_revision,json=policyRevision,proto3" json:"policy_revision,omitempty"`
 	InstallationPhase RoutedInstallationPhase `protobuf:"varint,4,opt,name=installation_phase,json=installationPhase,proto3,enum=switchyard.v1.RoutedInstallationPhase" json:"installation_phase,omitempty"`
+	MeshManaged       bool                    `protobuf:"varint,5,opt,name=mesh_managed,json=meshManaged,proto3" json:"mesh_managed,omitempty"`
+	MeshPaths         *PublishedDevicePaths   `protobuf:"bytes,6,opt,name=mesh_paths,json=meshPaths,proto3" json:"mesh_paths,omitempty"`
+	MeshNativeHealth  RoleBindingNativeHealth `protobuf:"varint,7,opt,name=mesh_native_health,json=meshNativeHealth,proto3,enum=switchyard.v1.RoleBindingNativeHealth" json:"mesh_native_health,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -976,6 +979,147 @@ func (x *RegisteredDevicePolicySummary) GetInstallationPhase() RoutedInstallatio
 	return RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_UNSPECIFIED
 }
 
+func (x *RegisteredDevicePolicySummary) GetMeshManaged() bool {
+	if x != nil {
+		return x.MeshManaged
+	}
+	return false
+}
+
+func (x *RegisteredDevicePolicySummary) GetMeshPaths() *PublishedDevicePaths {
+	if x != nil {
+		return x.MeshPaths
+	}
+	return nil
+}
+
+func (x *RegisteredDevicePolicySummary) GetMeshNativeHealth() RoleBindingNativeHealth {
+	if x != nil {
+		return x.MeshNativeHealth
+	}
+	return RoleBindingNativeHealth_ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED
+}
+
+type PublishedDevicePaths struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Paths         []*PublishedDevicePath `protobuf:"bytes,1,rep,name=paths,proto3" json:"paths,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PublishedDevicePaths) Reset() {
+	*x = PublishedDevicePaths{}
+	mi := &file_switchyard_v1_role_binding_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PublishedDevicePaths) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PublishedDevicePaths) ProtoMessage() {}
+
+func (x *PublishedDevicePaths) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_role_binding_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PublishedDevicePaths.ProtoReflect.Descriptor instead.
+func (*PublishedDevicePaths) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_role_binding_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *PublishedDevicePaths) GetPaths() []*PublishedDevicePath {
+	if x != nil {
+		return x.Paths
+	}
+	return nil
+}
+
+type PublishedDevicePath struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Source         string                 `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
+	Destination    string                 `protobuf:"bytes,2,opt,name=destination,proto3" json:"destination,omitempty"`
+	EgressId       string                 `protobuf:"bytes,3,opt,name=egress_id,json=egressId,proto3" json:"egress_id,omitempty"`
+	ForwardNodeIds []string               `protobuf:"bytes,4,rep,name=forward_node_ids,json=forwardNodeIds,proto3" json:"forward_node_ids,omitempty"`
+	ReturnNodeIds  []string               `protobuf:"bytes,5,rep,name=return_node_ids,json=returnNodeIds,proto3" json:"return_node_ids,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *PublishedDevicePath) Reset() {
+	*x = PublishedDevicePath{}
+	mi := &file_switchyard_v1_role_binding_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PublishedDevicePath) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PublishedDevicePath) ProtoMessage() {}
+
+func (x *PublishedDevicePath) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_role_binding_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PublishedDevicePath.ProtoReflect.Descriptor instead.
+func (*PublishedDevicePath) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_role_binding_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *PublishedDevicePath) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *PublishedDevicePath) GetDestination() string {
+	if x != nil {
+		return x.Destination
+	}
+	return ""
+}
+
+func (x *PublishedDevicePath) GetEgressId() string {
+	if x != nil {
+		return x.EgressId
+	}
+	return ""
+}
+
+func (x *PublishedDevicePath) GetForwardNodeIds() []string {
+	if x != nil {
+		return x.ForwardNodeIds
+	}
+	return nil
+}
+
+func (x *PublishedDevicePath) GetReturnNodeIds() []string {
+	if x != nil {
+		return x.ReturnNodeIds
+	}
+	return nil
+}
+
 type BatchGetRoleBindingsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Independent authorized point reads in request order, not an atomic
@@ -987,7 +1131,7 @@ type BatchGetRoleBindingsResponse struct {
 
 func (x *BatchGetRoleBindingsResponse) Reset() {
 	*x = BatchGetRoleBindingsResponse{}
-	mi := &file_switchyard_v1_role_binding_proto_msgTypes[10]
+	mi := &file_switchyard_v1_role_binding_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -999,7 +1143,7 @@ func (x *BatchGetRoleBindingsResponse) String() string {
 func (*BatchGetRoleBindingsResponse) ProtoMessage() {}
 
 func (x *BatchGetRoleBindingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_role_binding_proto_msgTypes[10]
+	mi := &file_switchyard_v1_role_binding_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1012,7 +1156,7 @@ func (x *BatchGetRoleBindingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BatchGetRoleBindingsResponse.ProtoReflect.Descriptor instead.
 func (*BatchGetRoleBindingsResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_role_binding_proto_rawDescGZIP(), []int{10}
+	return file_switchyard_v1_role_binding_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *BatchGetRoleBindingsResponse) GetItems() []*RoleBindingSummary {
@@ -1040,7 +1184,7 @@ type PreviewRoleBindingRequest struct {
 
 func (x *PreviewRoleBindingRequest) Reset() {
 	*x = PreviewRoleBindingRequest{}
-	mi := &file_switchyard_v1_role_binding_proto_msgTypes[11]
+	mi := &file_switchyard_v1_role_binding_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1052,7 +1196,7 @@ func (x *PreviewRoleBindingRequest) String() string {
 func (*PreviewRoleBindingRequest) ProtoMessage() {}
 
 func (x *PreviewRoleBindingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_role_binding_proto_msgTypes[11]
+	mi := &file_switchyard_v1_role_binding_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1065,7 +1209,7 @@ func (x *PreviewRoleBindingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewRoleBindingRequest.ProtoReflect.Descriptor instead.
 func (*PreviewRoleBindingRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_role_binding_proto_rawDescGZIP(), []int{11}
+	return file_switchyard_v1_role_binding_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *PreviewRoleBindingRequest) GetTenantId() string {
@@ -1162,7 +1306,7 @@ type RoleBindingDifference struct {
 
 func (x *RoleBindingDifference) Reset() {
 	*x = RoleBindingDifference{}
-	mi := &file_switchyard_v1_role_binding_proto_msgTypes[12]
+	mi := &file_switchyard_v1_role_binding_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1174,7 +1318,7 @@ func (x *RoleBindingDifference) String() string {
 func (*RoleBindingDifference) ProtoMessage() {}
 
 func (x *RoleBindingDifference) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_role_binding_proto_msgTypes[12]
+	mi := &file_switchyard_v1_role_binding_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1187,7 +1331,7 @@ func (x *RoleBindingDifference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoleBindingDifference.ProtoReflect.Descriptor instead.
 func (*RoleBindingDifference) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_role_binding_proto_rawDescGZIP(), []int{12}
+	return file_switchyard_v1_role_binding_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *RoleBindingDifference) GetKind() RoleBindingChangeKind {
@@ -1279,7 +1423,7 @@ type RoleBindingNativeChange struct {
 
 func (x *RoleBindingNativeChange) Reset() {
 	*x = RoleBindingNativeChange{}
-	mi := &file_switchyard_v1_role_binding_proto_msgTypes[13]
+	mi := &file_switchyard_v1_role_binding_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1291,7 +1435,7 @@ func (x *RoleBindingNativeChange) String() string {
 func (*RoleBindingNativeChange) ProtoMessage() {}
 
 func (x *RoleBindingNativeChange) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_role_binding_proto_msgTypes[13]
+	mi := &file_switchyard_v1_role_binding_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1304,7 +1448,7 @@ func (x *RoleBindingNativeChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoleBindingNativeChange.ProtoReflect.Descriptor instead.
 func (*RoleBindingNativeChange) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_role_binding_proto_rawDescGZIP(), []int{13}
+	return file_switchyard_v1_role_binding_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RoleBindingNativeChange) GetNodeId() string {
@@ -1394,7 +1538,7 @@ type PreviewRoleBindingResponse struct {
 
 func (x *PreviewRoleBindingResponse) Reset() {
 	*x = PreviewRoleBindingResponse{}
-	mi := &file_switchyard_v1_role_binding_proto_msgTypes[14]
+	mi := &file_switchyard_v1_role_binding_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1406,7 +1550,7 @@ func (x *PreviewRoleBindingResponse) String() string {
 func (*PreviewRoleBindingResponse) ProtoMessage() {}
 
 func (x *PreviewRoleBindingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_role_binding_proto_msgTypes[14]
+	mi := &file_switchyard_v1_role_binding_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1419,7 +1563,7 @@ func (x *PreviewRoleBindingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewRoleBindingResponse.ProtoReflect.Descriptor instead.
 func (*PreviewRoleBindingResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_role_binding_proto_rawDescGZIP(), []int{14}
+	return file_switchyard_v1_role_binding_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *PreviewRoleBindingResponse) GetSubject() *RoleBindingSubject {
@@ -1506,7 +1650,7 @@ type SubmitRoleBindingRequest struct {
 
 func (x *SubmitRoleBindingRequest) Reset() {
 	*x = SubmitRoleBindingRequest{}
-	mi := &file_switchyard_v1_role_binding_proto_msgTypes[15]
+	mi := &file_switchyard_v1_role_binding_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1518,7 +1662,7 @@ func (x *SubmitRoleBindingRequest) String() string {
 func (*SubmitRoleBindingRequest) ProtoMessage() {}
 
 func (x *SubmitRoleBindingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_role_binding_proto_msgTypes[15]
+	mi := &file_switchyard_v1_role_binding_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1531,7 +1675,7 @@ func (x *SubmitRoleBindingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitRoleBindingRequest.ProtoReflect.Descriptor instead.
 func (*SubmitRoleBindingRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_role_binding_proto_rawDescGZIP(), []int{15}
+	return file_switchyard_v1_role_binding_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *SubmitRoleBindingRequest) GetTenantId() string {
@@ -1642,7 +1786,7 @@ type SubmitRoleBindingResponse struct {
 
 func (x *SubmitRoleBindingResponse) Reset() {
 	*x = SubmitRoleBindingResponse{}
-	mi := &file_switchyard_v1_role_binding_proto_msgTypes[16]
+	mi := &file_switchyard_v1_role_binding_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1654,7 +1798,7 @@ func (x *SubmitRoleBindingResponse) String() string {
 func (*SubmitRoleBindingResponse) ProtoMessage() {}
 
 func (x *SubmitRoleBindingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_role_binding_proto_msgTypes[16]
+	mi := &file_switchyard_v1_role_binding_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1667,7 +1811,7 @@ func (x *SubmitRoleBindingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitRoleBindingResponse.ProtoReflect.Descriptor instead.
 func (*SubmitRoleBindingResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_role_binding_proto_rawDescGZIP(), []int{16}
+	return file_switchyard_v1_role_binding_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SubmitRoleBindingResponse) GetRevision() uint64 {
@@ -1759,12 +1903,24 @@ const file_switchyard_v1_role_binding_proto_rawDesc = "" +
 	"\n" +
 	"work_state\x18\x04 \x01(\x0e2#.switchyard.v1.RoleBindingReadStateR\tworkState\x128\n" +
 	"\x04work\x18\x05 \x01(\v2$.switchyard.v1.GetCommitWorkResponseR\x04work\x12Q\n" +
-	"\rdevice_policy\x18\x06 \x01(\v2,.switchyard.v1.RegisteredDevicePolicySummaryR\fdevicePolicy\"\xe7\x01\n" +
+	"\rdevice_policy\x18\x06 \x01(\v2,.switchyard.v1.RegisteredDevicePolicySummaryR\fdevicePolicy\"\xa4\x03\n" +
 	"\x1dRegisteredDevicePolicySummary\x12\x18\n" +
 	"\amanaged\x18\x01 \x01(\bR\amanaged\x12,\n" +
 	"\x12policy_resource_id\x18\x02 \x01(\tR\x10policyResourceId\x12'\n" +
 	"\x0fpolicy_revision\x18\x03 \x01(\x04R\x0epolicyRevision\x12U\n" +
-	"\x12installation_phase\x18\x04 \x01(\x0e2&.switchyard.v1.RoutedInstallationPhaseR\x11installationPhase\"W\n" +
+	"\x12installation_phase\x18\x04 \x01(\x0e2&.switchyard.v1.RoutedInstallationPhaseR\x11installationPhase\x12!\n" +
+	"\fmesh_managed\x18\x05 \x01(\bR\vmeshManaged\x12B\n" +
+	"\n" +
+	"mesh_paths\x18\x06 \x01(\v2#.switchyard.v1.PublishedDevicePathsR\tmeshPaths\x12T\n" +
+	"\x12mesh_native_health\x18\a \x01(\x0e2&.switchyard.v1.RoleBindingNativeHealthR\x10meshNativeHealth\"P\n" +
+	"\x14PublishedDevicePaths\x128\n" +
+	"\x05paths\x18\x01 \x03(\v2\".switchyard.v1.PublishedDevicePathR\x05paths\"\xbe\x01\n" +
+	"\x13PublishedDevicePath\x12\x16\n" +
+	"\x06source\x18\x01 \x01(\tR\x06source\x12 \n" +
+	"\vdestination\x18\x02 \x01(\tR\vdestination\x12\x1b\n" +
+	"\tegress_id\x18\x03 \x01(\tR\begressId\x12(\n" +
+	"\x10forward_node_ids\x18\x04 \x03(\tR\x0eforwardNodeIds\x12&\n" +
+	"\x0freturn_node_ids\x18\x05 \x03(\tR\rreturnNodeIds\"W\n" +
 	"\x1cBatchGetRoleBindingsResponse\x127\n" +
 	"\x05items\x18\x01 \x03(\v2!.switchyard.v1.RoleBindingSummaryR\x05items\"\xdf\x02\n" +
 	"\x19PreviewRoleBindingRequest\x12!\n" +
@@ -1875,7 +2031,7 @@ func file_switchyard_v1_role_binding_proto_rawDescGZIP() []byte {
 }
 
 var file_switchyard_v1_role_binding_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_switchyard_v1_role_binding_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_switchyard_v1_role_binding_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_switchyard_v1_role_binding_proto_goTypes = []any{
 	(RoleBindingVisibility)(0),            // 0: switchyard.v1.RoleBindingVisibility
 	(RoleBindingReadState)(0),             // 1: switchyard.v1.RoleBindingReadState
@@ -1891,19 +2047,22 @@ var file_switchyard_v1_role_binding_proto_goTypes = []any{
 	(*BatchGetRoleBindingsRequest)(nil),   // 11: switchyard.v1.BatchGetRoleBindingsRequest
 	(*RoleBindingSummary)(nil),            // 12: switchyard.v1.RoleBindingSummary
 	(*RegisteredDevicePolicySummary)(nil), // 13: switchyard.v1.RegisteredDevicePolicySummary
-	(*BatchGetRoleBindingsResponse)(nil),  // 14: switchyard.v1.BatchGetRoleBindingsResponse
-	(*PreviewRoleBindingRequest)(nil),     // 15: switchyard.v1.PreviewRoleBindingRequest
-	(*RoleBindingDifference)(nil),         // 16: switchyard.v1.RoleBindingDifference
-	(*RoleBindingNativeChange)(nil),       // 17: switchyard.v1.RoleBindingNativeChange
-	(*PreviewRoleBindingResponse)(nil),    // 18: switchyard.v1.PreviewRoleBindingResponse
-	(*SubmitRoleBindingRequest)(nil),      // 19: switchyard.v1.SubmitRoleBindingRequest
-	(*SubmitRoleBindingResponse)(nil),     // 20: switchyard.v1.SubmitRoleBindingResponse
-	(InventorySourceKind)(0),              // 21: switchyard.v1.InventorySourceKind
-	(*GetCommitWorkResponse)(nil),         // 22: switchyard.v1.GetCommitWorkResponse
-	(RoutedInstallationPhase)(0),          // 23: switchyard.v1.RoutedInstallationPhase
+	(*PublishedDevicePaths)(nil),          // 14: switchyard.v1.PublishedDevicePaths
+	(*PublishedDevicePath)(nil),           // 15: switchyard.v1.PublishedDevicePath
+	(*BatchGetRoleBindingsResponse)(nil),  // 16: switchyard.v1.BatchGetRoleBindingsResponse
+	(*PreviewRoleBindingRequest)(nil),     // 17: switchyard.v1.PreviewRoleBindingRequest
+	(*RoleBindingDifference)(nil),         // 18: switchyard.v1.RoleBindingDifference
+	(*RoleBindingNativeChange)(nil),       // 19: switchyard.v1.RoleBindingNativeChange
+	(*PreviewRoleBindingResponse)(nil),    // 20: switchyard.v1.PreviewRoleBindingResponse
+	(*SubmitRoleBindingRequest)(nil),      // 21: switchyard.v1.SubmitRoleBindingRequest
+	(*SubmitRoleBindingResponse)(nil),     // 22: switchyard.v1.SubmitRoleBindingResponse
+	(InventorySourceKind)(0),              // 23: switchyard.v1.InventorySourceKind
+	(*GetCommitWorkResponse)(nil),         // 24: switchyard.v1.GetCommitWorkResponse
+	(RoutedInstallationPhase)(0),          // 25: switchyard.v1.RoutedInstallationPhase
+	(RoleBindingNativeHealth)(0),          // 26: switchyard.v1.RoleBindingNativeHealth
 }
 var file_switchyard_v1_role_binding_proto_depIdxs = []int32{
-	21, // 0: switchyard.v1.RoleBindingInterface.source_kind:type_name -> switchyard.v1.InventorySourceKind
+	23, // 0: switchyard.v1.RoleBindingInterface.source_kind:type_name -> switchyard.v1.InventorySourceKind
 	6,  // 1: switchyard.v1.RoleBindingManagement.interface:type_name -> switchyard.v1.RoleBindingInterface
 	0,  // 2: switchyard.v1.RoleBindingManagement.visibility:type_name -> switchyard.v1.RoleBindingVisibility
 	5,  // 3: switchyard.v1.RoleBindingConfig.policy:type_name -> switchyard.v1.RoleBindingPolicy
@@ -1916,34 +2075,37 @@ var file_switchyard_v1_role_binding_proto_depIdxs = []int32{
 	1,  // 10: switchyard.v1.RoleBindingSummary.state:type_name -> switchyard.v1.RoleBindingReadState
 	10, // 11: switchyard.v1.RoleBindingSummary.current:type_name -> switchyard.v1.GetRoleBindingResponse
 	1,  // 12: switchyard.v1.RoleBindingSummary.work_state:type_name -> switchyard.v1.RoleBindingReadState
-	22, // 13: switchyard.v1.RoleBindingSummary.work:type_name -> switchyard.v1.GetCommitWorkResponse
+	24, // 13: switchyard.v1.RoleBindingSummary.work:type_name -> switchyard.v1.GetCommitWorkResponse
 	13, // 14: switchyard.v1.RoleBindingSummary.device_policy:type_name -> switchyard.v1.RegisteredDevicePolicySummary
-	23, // 15: switchyard.v1.RegisteredDevicePolicySummary.installation_phase:type_name -> switchyard.v1.RoutedInstallationPhase
-	12, // 16: switchyard.v1.BatchGetRoleBindingsResponse.items:type_name -> switchyard.v1.RoleBindingSummary
-	8,  // 17: switchyard.v1.PreviewRoleBindingRequest.binding:type_name -> switchyard.v1.RoleBindingConfig
-	2,  // 18: switchyard.v1.RoleBindingDifference.kind:type_name -> switchyard.v1.RoleBindingChangeKind
-	5,  // 19: switchyard.v1.RoleBindingDifference.before_policy:type_name -> switchyard.v1.RoleBindingPolicy
-	5,  // 20: switchyard.v1.RoleBindingDifference.after_policy:type_name -> switchyard.v1.RoleBindingPolicy
-	7,  // 21: switchyard.v1.RoleBindingDifference.before_management:type_name -> switchyard.v1.RoleBindingManagement
-	7,  // 22: switchyard.v1.RoleBindingDifference.after_management:type_name -> switchyard.v1.RoleBindingManagement
-	3,  // 23: switchyard.v1.RoleBindingDifference.connection_effect:type_name -> switchyard.v1.RoleBindingConnectionEffect
-	4,  // 24: switchyard.v1.PreviewRoleBindingResponse.subject:type_name -> switchyard.v1.RoleBindingSubject
-	16, // 25: switchyard.v1.PreviewRoleBindingResponse.difference:type_name -> switchyard.v1.RoleBindingDifference
-	17, // 26: switchyard.v1.PreviewRoleBindingResponse.native_changes:type_name -> switchyard.v1.RoleBindingNativeChange
-	8,  // 27: switchyard.v1.SubmitRoleBindingRequest.binding:type_name -> switchyard.v1.RoleBindingConfig
-	11, // 28: switchyard.v1.RoleBindingService.BatchGetRoleBindings:input_type -> switchyard.v1.BatchGetRoleBindingsRequest
-	9,  // 29: switchyard.v1.RoleBindingService.GetRoleBinding:input_type -> switchyard.v1.GetRoleBindingRequest
-	15, // 30: switchyard.v1.RoleBindingService.PreviewRoleBinding:input_type -> switchyard.v1.PreviewRoleBindingRequest
-	19, // 31: switchyard.v1.RoleBindingService.SubmitRoleBinding:input_type -> switchyard.v1.SubmitRoleBindingRequest
-	14, // 32: switchyard.v1.RoleBindingService.BatchGetRoleBindings:output_type -> switchyard.v1.BatchGetRoleBindingsResponse
-	10, // 33: switchyard.v1.RoleBindingService.GetRoleBinding:output_type -> switchyard.v1.GetRoleBindingResponse
-	18, // 34: switchyard.v1.RoleBindingService.PreviewRoleBinding:output_type -> switchyard.v1.PreviewRoleBindingResponse
-	20, // 35: switchyard.v1.RoleBindingService.SubmitRoleBinding:output_type -> switchyard.v1.SubmitRoleBindingResponse
-	32, // [32:36] is the sub-list for method output_type
-	28, // [28:32] is the sub-list for method input_type
-	28, // [28:28] is the sub-list for extension type_name
-	28, // [28:28] is the sub-list for extension extendee
-	0,  // [0:28] is the sub-list for field type_name
+	25, // 15: switchyard.v1.RegisteredDevicePolicySummary.installation_phase:type_name -> switchyard.v1.RoutedInstallationPhase
+	14, // 16: switchyard.v1.RegisteredDevicePolicySummary.mesh_paths:type_name -> switchyard.v1.PublishedDevicePaths
+	26, // 17: switchyard.v1.RegisteredDevicePolicySummary.mesh_native_health:type_name -> switchyard.v1.RoleBindingNativeHealth
+	15, // 18: switchyard.v1.PublishedDevicePaths.paths:type_name -> switchyard.v1.PublishedDevicePath
+	12, // 19: switchyard.v1.BatchGetRoleBindingsResponse.items:type_name -> switchyard.v1.RoleBindingSummary
+	8,  // 20: switchyard.v1.PreviewRoleBindingRequest.binding:type_name -> switchyard.v1.RoleBindingConfig
+	2,  // 21: switchyard.v1.RoleBindingDifference.kind:type_name -> switchyard.v1.RoleBindingChangeKind
+	5,  // 22: switchyard.v1.RoleBindingDifference.before_policy:type_name -> switchyard.v1.RoleBindingPolicy
+	5,  // 23: switchyard.v1.RoleBindingDifference.after_policy:type_name -> switchyard.v1.RoleBindingPolicy
+	7,  // 24: switchyard.v1.RoleBindingDifference.before_management:type_name -> switchyard.v1.RoleBindingManagement
+	7,  // 25: switchyard.v1.RoleBindingDifference.after_management:type_name -> switchyard.v1.RoleBindingManagement
+	3,  // 26: switchyard.v1.RoleBindingDifference.connection_effect:type_name -> switchyard.v1.RoleBindingConnectionEffect
+	4,  // 27: switchyard.v1.PreviewRoleBindingResponse.subject:type_name -> switchyard.v1.RoleBindingSubject
+	18, // 28: switchyard.v1.PreviewRoleBindingResponse.difference:type_name -> switchyard.v1.RoleBindingDifference
+	19, // 29: switchyard.v1.PreviewRoleBindingResponse.native_changes:type_name -> switchyard.v1.RoleBindingNativeChange
+	8,  // 30: switchyard.v1.SubmitRoleBindingRequest.binding:type_name -> switchyard.v1.RoleBindingConfig
+	11, // 31: switchyard.v1.RoleBindingService.BatchGetRoleBindings:input_type -> switchyard.v1.BatchGetRoleBindingsRequest
+	9,  // 32: switchyard.v1.RoleBindingService.GetRoleBinding:input_type -> switchyard.v1.GetRoleBindingRequest
+	17, // 33: switchyard.v1.RoleBindingService.PreviewRoleBinding:input_type -> switchyard.v1.PreviewRoleBindingRequest
+	21, // 34: switchyard.v1.RoleBindingService.SubmitRoleBinding:input_type -> switchyard.v1.SubmitRoleBindingRequest
+	16, // 35: switchyard.v1.RoleBindingService.BatchGetRoleBindings:output_type -> switchyard.v1.BatchGetRoleBindingsResponse
+	10, // 36: switchyard.v1.RoleBindingService.GetRoleBinding:output_type -> switchyard.v1.GetRoleBindingResponse
+	20, // 37: switchyard.v1.RoleBindingService.PreviewRoleBinding:output_type -> switchyard.v1.PreviewRoleBindingResponse
+	22, // 38: switchyard.v1.RoleBindingService.SubmitRoleBinding:output_type -> switchyard.v1.SubmitRoleBindingResponse
+	35, // [35:39] is the sub-list for method output_type
+	31, // [31:35] is the sub-list for method input_type
+	31, // [31:31] is the sub-list for extension type_name
+	31, // [31:31] is the sub-list for extension extendee
+	0,  // [0:31] is the sub-list for field type_name
 }
 
 func init() { file_switchyard_v1_role_binding_proto_init() }
@@ -1954,11 +2116,11 @@ func file_switchyard_v1_role_binding_proto_init() {
 	file_switchyard_v1_inventory_proto_init()
 	file_switchyard_v1_work_proto_init()
 	file_switchyard_v1_role_binding_proto_msgTypes[4].OneofWrappers = []any{}
-	file_switchyard_v1_role_binding_proto_msgTypes[11].OneofWrappers = []any{
+	file_switchyard_v1_role_binding_proto_msgTypes[13].OneofWrappers = []any{
 		(*PreviewRoleBindingRequest_CreateIfAbsent)(nil),
 		(*PreviewRoleBindingRequest_ExpectedRevision)(nil),
 	}
-	file_switchyard_v1_role_binding_proto_msgTypes[15].OneofWrappers = []any{
+	file_switchyard_v1_role_binding_proto_msgTypes[17].OneofWrappers = []any{
 		(*SubmitRoleBindingRequest_CreateIfAbsent)(nil),
 		(*SubmitRoleBindingRequest_ExpectedRevision)(nil),
 	}
@@ -1968,7 +2130,7 @@ func file_switchyard_v1_role_binding_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_switchyard_v1_role_binding_proto_rawDesc), len(file_switchyard_v1_role_binding_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   17,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

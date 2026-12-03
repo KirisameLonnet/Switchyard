@@ -18,7 +18,7 @@ import { DNSDiagnostic } from '../components/dns-diagnostic';
 import { RoleAliasEditor } from '../components/role-alias-editor';
 import { DevicePolicyWorkbench } from '../components/device-policy-workbench';
 import { DevicePolicyBatch } from '../components/device-policy-batch';
-import { deviceSubject, openDevicePolicy } from '../api/device-policy';
+import { deviceSubject, openDevicePolicy, publishedExitName } from '../api/device-policy';
 import { TrafficDiagnosticDrawer, type TrafficContext } from '../components/traffic-diagnostic';
 import { CursorPager, FloatingBatchBar, HashChip, InlineStateBanner, PathRibbon, StatusBadge } from '../components/clear-track';
 import { bindingStatus, getBindings, roleSubject, subjectKey, type BindingSummary } from '../api/role-binding';
@@ -198,7 +198,7 @@ export default function InventoryPage() {
         const policy = await openDevicePolicy(subject, controller.signal);
         const install = policy.installation;
         if (current !== sequence.current) return;
-        if (policy.binding?.managed && policy.namespaceId && install?.resourceId && install.workId && install.revision) {
+        if ((policy.binding?.managed || policy.mesh?.paths?.paths?.length) && policy.namespaceId && install?.resourceId && install.workId && install.revision) {
           setTraffic({ ...identity, namespaceId: policy.namespaceId, resourceId: install.resourceId, workId: install.workId, revision: install.revision });
           return;
         }
@@ -312,13 +312,18 @@ export default function InventoryPage() {
       if (row.subject?.registeredClient) {
         const node = directory.resources.find(resource => resource.resourceId === row.subject?.nodeId);
         const name = node?.alias || row.subject.nodeId || '';
-        const ingress = row.subject.ingressPointId === 'wireguard' ? 'WireGuard' : row.subject.ingressPointId || '';
+        const point = row.subject.ingressPointId;
+        const ingress = point === 'wireguard' ? 'WireGuard' : point === 'node' ? '' : point || '';
         const chosen = summary?.devicePolicy;
-        if (!chosen) return <span>{name} · {ingress}</span>;
+        if (!chosen) return <span>{[name, ingress].filter(Boolean).join(' · ')}</span>;
         const alias = directory.resources.find(resource => resource.resourceId === chosen.policyResourceId)?.alias;
-        return <PathRibbon node={{ alias: name }} accessPoint={{ alias: ingress }}
-          policy={chosen.managed ? { alias: alias || '已设置策略', version: '版本 ' + chosen.policyRevision } : null}
-          install={bindingStatus(summary)} />;
+        const exits = [...new Set(chosen.meshPaths?.paths?.map(path => publishedExitName(path.egressId, directory.resources)))];
+        return <div className="sy-device-path">
+          <PathRibbon node={{ alias: name }} accessPoint={{ alias: ingress }}
+            policy={chosen.managed ? { alias: alias || '已设置策略', version: '版本 ' + chosen.policyRevision } : null}
+            install={bindingStatus(summary)} />
+          {exits.length > 0 && <span className="sy-device-path__exits">{exits.join(' · ')}</span>}
+        </div>;
       }
       return <PathRibbon node={{ alias: row.subject?.nodeId ?? '' }} accessPoint={{ alias: row.subject?.ingressPointId ?? '' }}
         policy={policy ? { alias: directory.resources.find(resource => resource.resourceId === policy.resourceId)?.alias || policy.resourceId, version: '版本 ' + policy.revision } : null} policyUnknown={!summary?.current} install={bindingStatus(summary)} />;
@@ -327,7 +332,9 @@ export default function InventoryPage() {
       const summary = bindings.find(item => subjectKey(item.subject) === subjectKey(roleSubject(row)));
       const binding = summary?.current;
       const canRename = directory.resources.some(resource => resource.resourceId === row.subject?.nodeId && resource.operations.includes('inventory.rename-subject'));
-      const canInspect = summary?.devicePolicy?.managed || binding?.binding.managed && !!summary?.work;
+      const device = summary?.devicePolicy;
+      const canInspect = device?.managed && (!device.meshManaged || !!device.installationPhase &&
+        device.installationPhase !== 'ROUTED_INSTALLATION_PHASE_UNSPECIFIED') || binding?.binding.managed && !!summary?.work;
       const items = [...(canInspect ? [{ key: 'traffic', label: '排查去向' }] : []), ...(canRename ? [{ key: 'rename', label: '修改名称' }] : [])];
       return <Space>
         <Button size="small" disabled={!!busy} onClick={() => openRole(row)}>{row.subject?.registeredClient ?

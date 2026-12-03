@@ -91,7 +91,17 @@ export async function submitBinding(request: BindingSubmission, resourceId: stri
 export function bindingStatus(summary?: BindingSummary): { status: SyStatus; label?: string } {
   if (!summary) return { status: 'unknown', label: '绑定状态未知' };
   if (summary.devicePolicy) {
-    const { managed, installationPhase } = summary.devicePolicy;
+    const { managed, installationPhase, meshManaged, meshPaths } = summary.devicePolicy;
+    if (meshManaged && !meshPaths) return { status: 'unknown', label: '路径状态未知' };
+    if (meshManaged && !managed) return { status: 'unbound_rev0', label: '未指定跨站出口' };
+    if (meshManaged && installationPhase === 'ROUTED_INSTALLATION_PHASE_CONFIRMED') {
+      switch (summary.devicePolicy.meshNativeHealth) {
+        case 'ROLE_BINDING_NATIVE_HEALTH_CONFLICTED': return { status: 'conflict' };
+        case 'ROLE_BINDING_NATIVE_HEALTH_STALE': return { status: 'stale' };
+        case 'ROLE_BINDING_NATIVE_HEALTH_FRESH': return { status: 'confirmed', label: '已确认' };
+        default: return { status: 'unknown', label: '暂未核对' };
+      }
+    }
     switch (installationPhase) {
       case 'ROUTED_INSTALLATION_PHASE_CONFIRMED': return { status: 'confirmed', label: managed ? '已确认' : '已解绑' };
       case 'ROUTED_INSTALLATION_PHASE_CONFLICTED': return { status: 'conflict' };
