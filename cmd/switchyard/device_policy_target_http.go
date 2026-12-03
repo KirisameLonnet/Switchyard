@@ -96,13 +96,17 @@ func (s devicePolicyBrowser) startTarget(ctx khttp.Context) error {
 	if err != nil {
 		return err
 	}
-	scope, err := s.roleScope(ctx, actor, deviceSubject(input.Subject), false)
+	subject := deviceSubject(input.Subject)
+	scope, err := s.roleScope(ctx, actor, subject, false)
 	if err != nil {
 		return devicePolicyError(err)
 	}
 	target, err := s.authorizeDevicePolicyTarget(ctx, actor, scope, true)
 	if err != nil {
 		return devicePolicyError(err)
+	}
+	if view, known, err := s.store.RecheckMeshDevicePolicyTarget(ctx, target, scope, subject, s.authz); err != nil || known {
+		return writeDeviceTargetResult(ctx, view, err)
 	}
 	view, err := s.store.StartDevicePolicyTargetRegistration(ctx, target, scope, input.OperationId, s.authz)
 	return writeDeviceTargetResult(ctx, view, err)
@@ -130,7 +134,11 @@ func (s devicePolicyBrowser) targetStatus(ctx khttp.Context) error {
 
 func writeDeviceTargetResult(ctx khttp.Context, view etcd.DevicePolicyTargetRegistrationView, err error) error {
 	if errors.Is(err, etcd.ErrDevicePolicyTargetOccupied) {
-		return kerrors.Conflict("DEVICE_POLICY_TARGET_OCCUPIED", "The node or deployment resource already has native policy state")
+		conflict := kerrors.Conflict("DEVICE_POLICY_TARGET_OCCUPIED", "The node or deployment resource already has native policy state")
+		if source, known := etcd.DevicePolicyConflictSource(err); known {
+			return conflict.WithMetadata(map[string]string{"source": source.String()})
+		}
+		return conflict
 	}
 	if err != nil {
 		return devicePolicyError(err)

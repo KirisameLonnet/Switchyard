@@ -3,7 +3,9 @@ package etcd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
+	"net/netip"
 	"reflect"
 	"slices"
 	"strings"
@@ -22,6 +24,148 @@ type devicePolicyTargetOwner struct {
 	ResourceID  string                   `json:"resourceId"`
 	ProofDigest string                   `json:"proofSha256"`
 	InputDigest string                   `json:"inputSha256"`
+}
+
+type devicePolicyTargetConflict struct {
+	Source netip.Prefix
+}
+
+func (e *devicePolicyTargetConflict) Error() string { return ErrDevicePolicyTargetOccupied.Error() }
+func (e *devicePolicyTargetConflict) Unwrap() error { return ErrDevicePolicyTargetOccupied }
+
+// DevicePolicyConflictSource returns only the independently authorized source
+// requested by the caller. It never discloses other rules in the installed mesh.
+func DevicePolicyConflictSource(err error) (netip.Prefix, bool) {
+	var target *devicePolicyTargetConflict
+	if !errors.As(err, &target) {
+		return netip.Prefix{}, false
+	}
+	return target.Source, true
+}
+
+func devicePolicySourceConflict(requested, installed []domain.OPNsensePolicySource) error {
+	for _, source := range requested {
+		for _, active := range installed {
+			if compiler.OPNsensePolicySourcesOverlap(source, active) {
+				return &devicePolicyTargetConflict{Source: source.Source}
+			}
+		}
+	}
+	return nil
+}
+
+// pinActiveMeshDeviceSource compares this client's signed current identity with
+// the installed mesh, keeping the namespace-wide writer exclusion in force.
+func (s *Store) pinActiveMeshDeviceSource(ctx context.Context, r controller.AtomicCommit, scope domain.NodeRecoveryScope,
+	subject domain.RoleBindingSubject,
+) ([]clientv3.Cmp, bool, error) {
+	role := r
+	role.ResourceID = domain.RoleBindingResourceID(subject)
+	resource, owned, err := s.DeviceMeshOwner(ctx, role, scope)
+	if err != nil || !owned {
+		return nil, owned, err
+	}
+	if resource == "" {
+		return nil, true, ErrDevicePolicyTargetOccupied
+	}
+	keys := keysFor(s.root, r, 0, "")
+	mesh := r
+	mesh.ResourceID = resource
+	meshKey := keysFor(s.root, mesh, 0, "").current
+	ownerKey := meshRoutingOwnerKey(s.root, scope.NodeID, scope.NamespaceID)
+	assignmentKey := routeStageAssignmentKey(s.root, scope)
+	rows, err := s.readAuthorizedWorkRanges(ctx, r, keys, nil, []clientv3.Op{
+		clientv3.OpGet(ownerKey), clientv3.OpGet(meshKey), clientv3.OpGet(assignmentKey),
+	})
+	if err != nil {
+		return nil, true, err
+	}
+	owner, current, assignment := oneWorkListRow(rows[0]), oneWorkListRow(rows[1]), oneWorkListRow(rows[2])
+	if owner == nil || string(owner.Value) != component(scope.TenantID)+"."+component(resource) || assignment == nil {
+		return nil, true, controller.ErrRevisionConflict
+	}
+	head, err := readCurrent(current)
+	if err != nil || head.Revision == 0 {
+		return nil, true, controller.ErrRevisionConflict
+	}
+	mesh.ExpectedRevision = head.Revision
+	pins := append(s.authConditions(keys, r.AuthorizationFence), recordCondition(ownerKey, owner), recordCondition(meshKey, current), recordCondition(assignmentKey, assignment))
+	projection, proof, pins, err := s.pinMeshInstalledPreparation(ctx, mesh, scope, compiler.RoutePlatformOPNsense, pins)
+	if err != nil || projection.OPNsense == nil || projection.OPNsense.Native.Policy == nil ||
+		proof.Receipt.Permit.Assignment.Release.WorkID != head.WorkID {
+		return nil, true, ErrDevicePolicyTargetOccupied
+	}
+	source, sourcePins, err := s.pinDevicePolicySource(ctx, scope, subject, nil)
+	if err != nil {
+		return nil, true, err
+	}
+	requested := make([]domain.OPNsensePolicySource, 0, len(source.Sources))
+	for _, prefix := range source.Sources {
+		requested = append(requested, domain.OPNsensePolicySource{Device: source.NativeDevice, Source: prefix})
+	}
+	active := projection.OPNsense.Native.Policy
+	meshProgram := compiler.OPNsenseMeshAffectedProgram(active.Program, active.MeshLocal)
+	if err := devicePolicySourceConflict(requested, meshProgram.Model.Sources); err != nil {
+		return nil, true, err
+	}
+	return append(pins, sourcePins...), true, nil
+}
+
+// RecheckMeshDevicePolicyTarget reuses the node's own sealed preparation when
+// an exact, signed mesh predecessor is already active on a distinct source.
+// The neutral challenge requires an unoccupied PF group.
+func (s *Store) RecheckMeshDevicePolicyTarget(ctx context.Context, r controller.AtomicCommit, scope domain.NodeRecoveryScope,
+	subject domain.RoleBindingSubject, grants interface {
+		DevicePolicyTargetAuthorizer
+		DevicePolicyRoleReadAuthorizer
+	},
+) (DevicePolicyTargetRegistrationView, bool, error) {
+	var empty DevicePolicyTargetRegistrationView
+	if scope.TenantID != subject.TenantID || scope.NodeID != subject.NodeID || !subject.Valid() ||
+		!validDeviceTargetRegistration(r, scope) {
+		return empty, false, controller.ErrInvalidRequest
+	}
+	if err := authorizeDevicePolicyTarget(ctx, r, grants); err != nil {
+		return empty, false, err
+	}
+	if err := useDevicePolicyGrant(ctx, grants.AuthorizeIntentRead, r, domain.RoleBindingResourceID(subject), domain.AuthOperationIntentRead); err != nil {
+		return empty, false, err
+	}
+	pins, active, err := s.pinActiveMeshDeviceSource(ctx, r, scope, subject)
+	if err != nil || !active {
+		return empty, active, err
+	}
+	targetPins, matched, err := s.pinSealedDevicePolicyTarget(ctx, r, scope, false)
+	if err != nil {
+		return empty, true, err
+	}
+	if !matched {
+		return empty, true, ErrDevicePolicyTargetOccupied
+	}
+	keys := keysFor(s.root, r, 0, "")
+	pins = append(pins, targetPins...)
+	currentKey := devicePolicyTargetJobPrefix(keys) + "current"
+	rows, err := s.readAuthorizedWorkRanges(ctx, r, keys, pins, []clientv3.Op{
+		clientv3.OpGet(currentKey),
+	})
+	if err != nil {
+		return empty, true, err
+	}
+	job := oneWorkListRow(rows[0])
+	if job == nil || !validDigest(string(job.Value)) {
+		return empty, true, ErrDevicePolicyTargetOccupied
+	}
+	view, err := s.GetDevicePolicyTargetRegistration(ctx, r, scope, string(job.Value), grants)
+	if err != nil {
+		return empty, true, err
+	}
+	if view.State != "registered" {
+		return empty, true, ErrDevicePolicyTargetOccupied
+	}
+	if _, err := s.readAuthorizedWorkRanges(ctx, r, keys, append(pins, recordCondition(currentKey, job)), nil); err != nil {
+		return empty, true, err
+	}
+	return view, true, nil
 }
 
 func decodeDevicePolicyTargetOwner(row *mvccpb.KeyValue, scope domain.NodeRecoveryScope) (devicePolicyTargetOwner, bool) {
