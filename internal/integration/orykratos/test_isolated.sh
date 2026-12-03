@@ -225,7 +225,8 @@ if [ "$routed_native" = 1 ] || [ "$mode" = serve-linux-stage-return ] || [ "$mod
   set -- --sysctl net.ipv4.ip_forward=1 --sysctl net.ipv6.conf.all.forwarding=1 \
     --sysctl net.ipv4.conf.all.rp_filter=0 --sysctl net.ipv4.conf.default.rp_filter=0
 fi
-if [ "$console_debug" = 1 ]; then
+pg_volume=''
+if [ "$console_debug" = 1 ] && [ "${SWITCHYARD_PERSONAL_EMPTY_START:-0}" != 1 ]; then
   # Keep the debug account database through a host reboot. Regular tests still
   # use disposable memory-backed storage.
   pg_volume="switchyard-console-$marker"
@@ -236,7 +237,7 @@ fi
 pg=$(docker run -d --pull=never --network none "$@" -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=localtest -e POSTGRES_DB=localtest "$pgimage" -c listen_addresses=127.0.0.1)
 case "$pg" in *[!0-9a-f]*|'') pg=''; echo 'invalid PostgreSQL container id' >&2; exit 1;; esac
 state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{if .Mounts}}{{len .Mounts}}{{else}}0{{end}}|{{if index .HostConfig "Binds"}}{{len (index .HostConfig "Binds")}}{{else}}0{{end}}|{{if index .HostConfig "Mounts"}}{{len (index .HostConfig "Mounts")}}{{else}}0{{end}}|{{if index .HostConfig "PortBindings"}}{{len (index .HostConfig "PortBindings")}}{{else}}0{{end}}|{{if index .HostConfig "Tmpfs"}}{{index (index .HostConfig "Tmpfs") "/var/lib/postgresql/data"}}{{end}}' "$pg")
-if [ "$console_debug" = 1 ]; then
+if [ -n "${pg_volume:-}" ]; then
   mount=$(docker inspect --format '{{range .Mounts}}{{.Type}}|{{.Name}}|{{.Destination}}{{end}}' "$pg")
   if [ "$state" != 'none|1|0|1|0|' ] || [ "$mount" != "volume|$pg_volume|/var/lib/postgresql/data" ]; then
     echo 'Debug PostgreSQL isolation check failed' >&2; exit 1

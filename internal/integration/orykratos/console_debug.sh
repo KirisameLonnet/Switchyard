@@ -25,10 +25,23 @@ sync_console_debug_assets() {
 run_console_debug() {
   mkdir -p "$SWITCHYARD_CONSOLE_DEBUG_STATE"
   chmod 0700 "$SWITCHYARD_CONSOLE_DEBUG_STATE"
+  empty_start=${SWITCHYARD_PERSONAL_EMPTY_START:-0}
+  if [ "$empty_start" = 1 ]; then
+    if [ "${SWITCHYARD_PERSONAL_NETWORK:-0}" != 1 ]; then
+      echo 'empty start requires the personal GNS3 fixture' >&2
+      return 2
+    fi
+    mkdir -m 0700 "$work/console-node-packages"
+    install -m 0700 "$work/switchyard" "$work/console-node-packages/switchyard-linux-amd64"
+    CGO_ENABLED=0 GOOS=freebsd GOARCH=amd64 GOPROXY=off GOSUMDB=off "${GO:-go}" build \
+      -o "$work/console-node-packages/switchyard-freebsd-amd64" ./cmd/switchyard
+    tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - console-node-packages | docker cp - "$ory:/tmp"
+  fi
   docker exec --user 10000 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_CONSOLE_DEBUG=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" \
     -e SWITCHYARD_CONSOLE_DEBUG_LISTEN_IP="${SWITCHYARD_CONSOLE_DEBUG_ORIGIN_IP:-$SWITCHYARD_CONSOLE_DEBUG_LISTEN_IP}" \
     -e SWITCHYARD_CONSOLE_DEBUG_LISTEN_PORT="${SWITCHYARD_CONSOLE_DEBUG_LISTEN_PORT:-8443}" -e SWITCHYARD_PERSONAL_NETWORK="${SWITCHYARD_PERSONAL_NETWORK:-0}" \
     -e SWITCHYARD_PERSONAL_PORT_OFFSET="${SWITCHYARD_PERSONAL_PORT_OFFSET:-0}" \
+    -e SWITCHYARD_PERSONAL_EMPTY_START="$empty_start" \
     "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 0 &
   control_test=$!
   ready=0

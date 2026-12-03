@@ -20,6 +20,9 @@ async function control(message){
   const response=JSON.parse(text);if(!response.ok||response.result.code)throw Error(`${message.node}: private controller setup failed; inspect the protected guest transcript`);return response.result;
 }
 async function main(){
+  const selected=process.argv.slice(2);
+  const relayOnly=selected.length===1 && selected[0]==='--relay-only';
+  if(!relayOnly && selected.some(node=>node!=='opnsense'&&node!=='openwrt'))throw Error('Specify only OpenWrt/OPNsense nodes or --relay-only');
   const state=path.join(lab,'controller-state');
   for(let n=0;!fs.existsSync(path.join(state,'container'));n++){if(n>180)throw Error('Personal controller did not become ready');await delay(1000);}
   const controller=fs.readFileSync(path.join(state,'container'),'utf8').trim();if(!/^[a-f0-9]{64}$/.test(controller))throw Error('Invalid private controller ID');
@@ -54,7 +57,11 @@ async function main(){
     child.unref();fs.closeSync(log);relays.push({name,port:port+portOffset,pid:child.pid});
   }
   if(relays.length)fs.writeFileSync(relayState,JSON.stringify(relays,null,2),{mode:0o600});
-  for(const name of process.argv.length>2?process.argv.slice(2):['openwrt','opnsense']){
+  if(relayOnly) {
+    console.log('Personal GNS3 controller relays ready for browser enrollment.');
+    return;
+  }
+  for(const name of selected.length?selected:['openwrt','opnsense']){
     const source=path.join(destination,name);const privateTarget=name==='openwrt'?'/etc/switchyard/personal/openwrt':'/conf/switchyard/personal/opnsense';
     await control({node:name,command:'stty -echo; umask 077'});
     if(name==='opnsense')await control({node:name,command:`pkill -f '^sh ${privateTarget}/report.sh$' || true`});

@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -31,6 +32,10 @@ import (
 
 func personalNetworkFixture() bool {
 	return os.Getenv("SWITCHYARD_PERSONAL_NETWORK") == "1" && consoleDebugMode()
+}
+
+func personalEmptyNetworkFixture() bool {
+	return personalNetworkFixture() && os.Getenv("SWITCHYARD_PERSONAL_EMPTY_START") == "1"
 }
 
 func personalFixtureNodePort(t *testing.T, original int) string {
@@ -72,6 +77,44 @@ func personalNetworkEnrollment(t *testing.T, dir string) *serveNodeEnrollment {
 	writeServeTestFile(t, certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certificate}))
 	writeServeTestFile(t, keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: key}))
 	return &serveNodeEnrollment{CACertFile: certPath, CAKeyFile: keyPath, InventoryEndpoint: net.JoinHostPort("10.0.2.2", personalFixtureNodePort(t, 18557))}
+}
+
+func serveTestEmptyPersonalNetwork(t *testing.T, ctx context.Context, config serveConfig, intent *clientv3.Client) {
+	t.Helper()
+	prefix := config.ETCD.Root + "/tenants/"
+	keys, err := intent.Get(ctx, prefix, clientv3.WithPrefix(), clientv3.WithKeysOnly())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tenant := prefix + base64.RawURLEncoding.EncodeToString([]byte("tenant-a")) + "/"
+	for _, row := range keys.Kvs {
+		if !strings.HasPrefix(string(row.Key), tenant+"auth/") {
+			t.Fatal("empty GNS3 fixture contains tenant data outside initial authorization")
+		}
+	}
+	fixture := "/tmp/personal-network-fixture"
+	if err := os.Mkdir(fixture, 0700); err != nil {
+		t.Fatal(err)
+	}
+	writePersonalNetworkPorts(t, fixture, config)
+	writeServeTestJSON(t, "/tmp/inventory-console-data.json", map[string]any{
+		"mode": "empty-personal-network", "tenantId": "tenant-a", "authorityRevision": keys.Header.Revision,
+		"initialAuthorizationKeys": keys.Count, "tenantDataKeys": 0,
+	})
+	holdConsoleDebug(t, ctx)
+}
+
+func writePersonalNetworkPorts(t *testing.T, fixture string, config serveConfig) {
+	t.Helper()
+	ports := map[string]string{"inventory": config.GRPC.Inventory, "work": config.GRPC.Work}
+	for label, etcdConfig := range map[string]serveETCD{"intent": config.ETCD, "recovery": config.Recovery.ETCD} {
+		u, err := url.Parse(etcdConfig.Endpoints[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		ports[label] = u.Host
+	}
+	writeServeTestJSON(t, filepath.Join(fixture, "ports.json"), ports)
 }
 
 // Infrastructure-only provisioning: all observations must subsequently come
@@ -136,15 +179,7 @@ func serveTestPersonalNetwork(t *testing.T, ctx context.Context, dir, operator s
 	}
 	writeServeTestJSON(t, filepath.Join(fixture, "operator.json"), blockAuthorityConfig{Intent: config.ETCD, Recovery: config.Recovery})
 	writeServeTestJSON(t, filepath.Join(fixture, "authority-summary.json"), map[string]any{"epoch": config.Recovery.Epoch, "root": config.ETCD.Root})
-	ports := map[string]string{"inventory": inventoryFirstGRPC, "work": config.GRPC.Work}
-	for label, etcdConfig := range map[string]serveETCD{"intent": config.ETCD, "recovery": config.Recovery.ETCD} {
-		u, err := url.Parse(etcdConfig.Endpoints[0])
-		if err != nil {
-			t.Fatal(err)
-		}
-		ports[label] = u.Host
-	}
-	writeServeTestJSON(t, filepath.Join(fixture, "ports.json"), ports)
+	writePersonalNetworkPorts(t, fixture, config)
 	for index, name := range []string{"openwrt", "opnsense"} {
 		target := filepath.Join(fixture, name)
 		if err := os.Mkdir(target, 0700); err != nil {

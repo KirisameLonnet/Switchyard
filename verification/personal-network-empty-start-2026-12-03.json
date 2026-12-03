@@ -1,0 +1,67 @@
+{
+  "taskId": "icsm-1188",
+  "baseline": "0dc4d9b",
+  "environment": "Standing GNS3 personal network, 22 QEMU guests; temporary empty isolated etcd/Ory/PostgreSQL controller with the same browser build as 8445.",
+  "browser": {
+    "verifiedAt": "2026-12-03T06:30:39.395Z",
+    "profile": "empty-personal-network",
+    "tenant": "tenant-a",
+    "etcdRevision": 3,
+    "initialAuthorizationKeys": 4,
+    "tenantDataKeys": 0,
+    "directoryResources": 3,
+    "registeredNodes": 0,
+    "entry": "umi.71114140.js",
+    "bundleSha256": "71029334834ab1e79d4d9a352e6c0095f03a6d0e4042754d6a08aae8d162633a",
+    "installers": [
+      {
+        "platform": "LINUX",
+        "package": "linux-amd64",
+        "sha256": "aa21c59dad69ec60a55d7f891095b3fea92c450ab1abe2d1b1b00a7d48b122cf",
+        "http": 200,
+        "state": "waiting",
+        "cancelled": true
+      },
+      {
+        "platform": "OPENWRT",
+        "package": "linux-amd64",
+        "sha256": "aa21c59dad69ec60a55d7f891095b3fea92c450ab1abe2d1b1b00a7d48b122cf",
+        "http": 200,
+        "state": "waiting",
+        "cancelled": true
+      },
+      {
+        "platform": "OPNSENSE",
+        "package": "freebsd-amd64",
+        "sha256": "f7639b8c161bc4c0813a0dda3e68ce097267c34ad62d1312f9f2e6d895ac13b8",
+        "http": 200,
+        "state": "waiting",
+        "cancelled": true
+      }
+    ],
+    "screenshots": [
+      {
+        "name": "nodes-empty.png",
+        "sha256": "ed426a5b575097a4b48aef40b1fa244bdafeeaaf654e578cbf407eff278e349b"
+      }
+    ]
+  },
+  "firstNativeGuest": {
+    "verifiedAt": "2026-12-03T06:32:10.932Z",
+    "guest": "relay-b",
+    "platform": "Linux",
+    "browserState": "ready",
+    "interfaceHTTP": 200,
+    "interfaceCount": 7,
+    "screenshot": {
+      "name": "linux-onboard-ready.png",
+      "sha256": "d11d20dbaef8761312ff71d549427bad130c3cacdd2705120b384dd585dff03c"
+    }
+  },
+  "testProcedure": "Ordinary browser wizard over the isolated controller. The temporary Linux install used its own state directory and download tmpfs on the existing relay-b guest. The signed inventory came from that guest.",
+  "earlierOPNsenseSuccessors": "verification/opnsense-dns-successor-2026-12-03.json",
+  "limits": [
+    "This run covers empty authority bootstrap, three downloadable native packages, and one Linux onboarding through signed interface collection.",
+    "OpenWrt and OPNsense onboard-to-install, all fifteen client policy operations, and the combined traffic, DNS, import and account journeys were outside this run."
+  ]
+}

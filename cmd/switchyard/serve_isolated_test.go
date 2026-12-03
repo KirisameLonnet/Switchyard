@@ -59,9 +59,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	interfaces, err := net.Interfaces()
 	pid, pidErr := os.ReadFile("/proc/1/comm")
 	mode := os.Getenv("SWITCHYARD_SERVE_TEST_MODE")
+	emptyPersonal := personalEmptyNetworkFixture()
 	browserAccounts := mode == localAccountsServeMode
 	accountAdministration := browserAccounts || consoleDebugMode()
-	if personalNetworkFixture() {
+	if personalNetworkFixture() && !emptyPersonal {
 		inventoryNativeScope = domain.NodeRecoveryScope{TenantID: "tenant-a", NodeID: "dorm-router", NamespaceID: "root"}
 	}
 	if err != nil || !serveTestInterfaces(interfaces, mode) ||
@@ -197,7 +198,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	var meshSigning []ed25519.PrivateKey
 	var inventorySigning ed25519.PrivateKey
 	var inventoryOtherSigning ed25519.PrivateKey
-	if nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == egressTargetServeMode || mode == inventoryConsoleMode {
+	if nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == egressTargetServeMode || mode == inventoryConsoleMode && !emptyPersonal {
 		public, private, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
 			t.Fatal(err)
@@ -325,9 +326,18 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	operator := filepath.Join(dir, "operator.json")
 	writeServeTestJSON(t, operator, authorizeConfig{Intent: intentCfg, Recovery: recovery, PostgresDSN: isolatedBootstrapDSN, BootstrapSocket: isolatedBootstrapSocket})
 	initial := map[string]grantadmin.Change{}
-	for _, tenant := range []string{"tenant-a", "tenant-b", "tenant-control"} {
+	tenants := []string{"tenant-a", "tenant-b", "tenant-control"}
+	if emptyPersonal {
+		tenants = tenants[:1]
+	}
+	for _, tenant := range tenants {
 		change := grantadmin.Change{OperationID: "grant-1", TenantID: tenant, Commit: []commitpolicy.Grant{}, Read: []policy.Grant{}}
-		if tenant != "tenant-b" {
+		if emptyPersonal {
+			change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: tenant, Operation: domain.AuthOperationInventoryNodeList})
+			change.Commit = append(change.Commit,
+				commitpolicy.Grant{Actor: actor, Resource: tenant, Operation: domain.AuthOperationNodeEnrollment},
+				commitpolicy.Grant{Actor: actor, Resource: tenant, Operation: domain.AuthOperationTenantManage})
+		} else if tenant != "tenant-b" {
 			change.Commit = append(change.Commit, commitpolicy.Grant{Actor: actor, Resource: "policy", Operation: commitpolicy.OperationCommitIntent})
 			change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.IntentReadOperation})
 			if mode == "serve-console" || mode == "serve-release" || routedServeMode(mode) || nativeServeMode(mode) {
@@ -415,10 +425,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if mode == inventoryServeMode || nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == egressTargetServeMode || mode == inventoryConsoleMode {
 		config.GRPC.Inventory = inventoryFirstGRPC
 	}
-	if nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == egressTargetServeMode || mode == inventoryConsoleMode {
+	if nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == egressTargetServeMode || mode == inventoryConsoleMode && !emptyPersonal {
 		config.RoutedReceiptNodes = []work.RoutedReceiptPrincipal{{CertificateSHA256: serveTestDigest(machines.authorized.Certificate[0]), Scope: inventoryNativeScope}}
 	}
-	if mode == egressTargetServeMode || mode == inventoryConsoleMode {
+	if mode == egressTargetServeMode || mode == inventoryConsoleMode && !emptyPersonal {
 		config.GRPC.Release = egressTargetFirstGRPC
 		otherScope := inventoryNativeScope
 		otherScope.TenantID = "tenant-b"
@@ -430,6 +440,11 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if personalNetworkFixture() {
 		config.GRPC.Work = "127.0.0.1:8555"
 		config.NodeEnrollment = personalNetworkEnrollment(t, dir)
+	}
+	if emptyPersonal {
+		config.NodeEnrollment.PackageDirectory = "/tmp/console-node-packages"
+		config.NodeEnrollment.BootstrapCAFile = "/tmp/cert.pem"
+	} else if personalNetworkFixture() {
 		config.RoutedCoordinator = []etcd.RoutedResourceScope{
 			{TenantID: "tenant-a", ResourceID: "policy"}, {TenantID: "tenant-a", ResourceID: "company-policy"},
 		}
@@ -609,6 +624,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if mode == inventoryConsoleMode {
 		if meshConsoleFixture() {
 			serveTestMeshConsole(t, ctx, dir, operator, config, authority, intent, pem, machines, initial["tenant-a"], actor, meshSigning)
+			return
+		}
+		if emptyPersonal {
+			serveTestEmptyPersonalNetwork(t, ctx, config, intent)
 			return
 		}
 		if personalNetworkFixture() {
