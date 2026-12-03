@@ -14680,7 +14680,7 @@ tasks:
       epoch: 3
   - id: icsm-1186
     title: 交付既有链路多跳选路与域名分流
-    status: ready
+    status: done
     priority: high
     intent: build
     parent: icsm-937
@@ -14689,7 +14689,7 @@ tasks:
       - icsm-1178
     dependsOn:
       - icsm-1185
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: 9d90ac87@finicky-vampirebat#finicky-vampirebat
@@ -14697,8 +14697,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-12-02T16:37:45.381Z
-      until: 2026-12-03T04:37:45.381Z
-      epoch: 1
+      until: 2026-12-03T12:25:30.401Z
+      epoch: 2
   - id: icsm-1187
     title: 补全控制台资源、导入、账户与排障管理
     status: done
@@ -14725,6 +14725,16 @@ tasks:
       - icsm-1185
       - icsm-1186
       - icsm-1187
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: 9d90ac87@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-03T00:25:38.605Z
+      until: 2026-12-03T12:25:38.605Z
+      epoch: 1
   - id: icsm-1192
     title: Research mature COTS for icsm-1189
     status: ready
