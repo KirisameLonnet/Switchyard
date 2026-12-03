@@ -242,7 +242,13 @@ func (s *Store) routeStageGuardFreshness(ctx context.Context, hold domain.Signed
 			if supportsRearmingPFProtection(artifact) {
 				// A native pending hold can roll back at its deadline even
 				// while the last successful observation is otherwise fresh.
-				checks.expiresAt, _ = time.Parse(time.RFC3339Nano, permit.ExpiresAt)
+				expiry, _ := time.Parse(time.RFC3339Nano, permit.ExpiresAt)
+				issued, _ := time.Parse(time.RFC3339Nano, permit.IssuedAt)
+				checks.protectionEnds = expiry.Truncate(time.Second)
+				if bound := issued.Add(scheduledRouteStageTTL); bound.Before(checks.protectionEnds) {
+					checks.protectionEnds = bound
+				}
+				checks.expiresAt = checks.protectionEnds
 				if !checks.fresh() {
 					return "", checks, ErrRoutedDependency
 				}

@@ -73,7 +73,7 @@ func (s *enrollmentSupervisor) setFreeBSDService(name, args string) {
 	pid := "/var/run/" + name + ".pid"
 	s.definition = "#!/bin/sh\n# PROVIDE: " + name + "\n# REQUIRE: NETWORKING\n# KEYWORD: shutdown\n" +
 		". /etc/rc.subr\nname=" + name + "\nrcvar=" + name + "_enable\npidfile=" + pid +
-		"\ncommand=/usr/sbin/daemon\ncommand_args=\"-r -P " + pid + " " + args + "\"\n" +
+		"\ncommand=/usr/sbin/daemon\ncommand_args=\"-r -S -m 2 -T " + name + " -P " + pid + " " + args + "\"\n" +
 		"load_rc_config \"$name\"\nrun_rc_command \"$1\"\n"
 	s.actions = [][]string{{"/usr/sbin/sysrc", name + "_enable=YES"}, {"/usr/sbin/service", name, "start"}}
 	s.status = []string{"/usr/sbin/service", name, "onestatus"}

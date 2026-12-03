@@ -22,14 +22,18 @@ type routedDependency struct {
 }
 
 type routedDependencyChecks struct {
-	conditions []clientv3.Cmp
-	expiresAt  time.Time
+	conditions     []clientv3.Cmp
+	expiresAt      time.Time
+	protectionEnds time.Time
 }
 
 func (checks *routedDependencyChecks) add(other routedDependencyChecks) {
 	checks.conditions = append(checks.conditions, other.conditions...)
 	if !other.expiresAt.IsZero() && (checks.expiresAt.IsZero() || other.expiresAt.Before(checks.expiresAt)) {
 		checks.expiresAt = other.expiresAt
+	}
+	if !other.protectionEnds.IsZero() && (checks.protectionEnds.IsZero() || other.protectionEnds.Before(checks.protectionEnds)) {
+		checks.protectionEnds = other.protectionEnds
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"time"
@@ -346,6 +347,33 @@ func restoreFailedStagedPF(ctx context.Context, journal *nodeJournal, record opn
 	return errors.Join(err, restoreOPNsensePolicy(recovery, journal, record))
 }
 
+func recoverFailedPFActivation(ctx context.Context, journal *nodeJournal, held opnsensePolicyRecord, failure error) error {
+	retryable := errors.Is(failure, domain.ErrRouteStagePermit) || errors.Is(failure, ErrOPNsenseDeadline) ||
+		errors.Is(failure, context.DeadlineExceeded) || errors.Is(failure, context.Canceled)
+	if !retryable || !time.Now().Before(held.Deadline) || requireOPNsenseWatch(journal) != nil {
+		return restoreFailedStagedPF(ctx, journal, held, failure)
+	}
+	// An activation timeout does not invalidate the signed hold that
+	// downstream stages used. Restore its exact blocks and drain states
+	// before making that hold available for another activation.
+	recovery, stop := context.WithDeadline(context.WithoutCancel(ctx), held.Deadline)
+	defer stop()
+	err := opnsense.WritePolicy(recovery, journal.lock, held.Preparation, true, recovery.Err)
+	if err == nil {
+		err = opnsense.KillPolicyStates(recovery, held.Preparation.Program)
+	}
+	if err == nil {
+		err = recovery.Err()
+	}
+	if err == nil {
+		err = held.save(journal)
+	}
+	if err != nil {
+		return restoreFailedStagedPF(ctx, journal, held, errors.Join(failure, fmt.Errorf("restore staged PF protection: %w", err)))
+	}
+	return failure
+}
+
 func stagedPFSignedReceipt(proof domain.SignedRouteStageReceipt, permit domain.RouteStagePermit, key ed25519.PrivateKey) bool {
 	return proof.Verify(permit, domain.NodeRecoverySigner{Scope: permit.Target.Scope,
 		PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))}) == nil
@@ -362,7 +390,7 @@ func activatePreparedPF(ctx context.Context, journal *nodeJournal, management op
 	}
 	p := record.Preparation
 	devices := opnsenseStagedPolicyDevices(p)
-	readback := func() (string, error) {
+	readback := func(ctx context.Context) (string, error) {
 		digest, err := opnsense.ObservePolicy(ctx, p)
 		if err != nil {
 			return "", err
@@ -378,7 +406,7 @@ func activatePreparedPF(ctx context.Context, journal *nodeJournal, management op
 		if !stagedPFSignedReceipt(old, permit, key) {
 			return empty, domain.ErrRouteStagePermit
 		}
-		digest, err := readback()
+		digest, err := readback(ctx)
 		if err != nil || record.Result.RulesDigest != digest {
 			return empty, errors.Join(ErrOPNsenseNode, err)
 		}
@@ -406,27 +434,38 @@ func activatePreparedPF(ctx context.Context, journal *nodeJournal, management op
 	if err != nil || path != record.Management {
 		return empty, errors.Join(opnsense.ErrManagementPath, err)
 	}
+	held := record
 	record.Phase = "activating"
 	if err := record.save(journal); err != nil {
 		return empty, err
 	}
+	deadline, _ := time.Parse(time.RFC3339Nano, permit.ExpiresAt)
+	if record.Deadline.Before(deadline) {
+		deadline = record.Deadline
+	}
 	verifyActive := func() error {
-		if !time.Now().Before(record.Deadline) {
+		if !time.Now().Before(deadline) {
 			return ErrOPNsenseDeadline
 		}
 		return verify()
 	}
-	apply, stopApply := context.WithDeadline(ctx, record.Deadline)
+	apply, stopApply := context.WithDeadline(ctx, deadline)
 	defer stopApply()
+	restore := func(message string, err error) error {
+		return recoverFailedPFActivation(ctx, journal, held, fmt.Errorf("%s: %w", message, errors.Join(err, apply.Err())))
+	}
 	if err := opnsense.WritePolicy(apply, journal.lock, p, false, verifyActive); err != nil {
-		return empty, restoreFailedStagedPF(ctx, journal, record, err)
+		return empty, restore("activate staged PF policy", err)
 	}
-	digest, err := readback()
+	digest, err := readback(apply)
 	if err != nil {
-		return empty, restoreFailedStagedPF(ctx, journal, record, err)
+		return empty, restore("read back staged PF activation", err)
 	}
-	if err := errors.Join(verifyPreparedPFPaths(ctx, artifact.OPNsense), requireOPNsenseWatch(journal), verifyActive()); err != nil {
-		return empty, restoreFailedStagedPF(ctx, journal, record, err)
+	if err := verifyPreparedPFPaths(apply, artifact.OPNsense); err != nil {
+		return empty, restore("verify staged PF paths", err)
+	}
+	if err := errors.Join(requireOPNsenseWatch(journal), verifyActive()); err != nil {
+		return empty, restore("verify staged PF activation authority", err)
 	}
 	native := opnsenseStagedPolicyPermit(permit, p)
 	expires, _ := time.Parse(time.RFC3339, native.ExpiresAt)
@@ -454,7 +493,7 @@ func activatePreparedPF(ctx context.Context, journal *nodeJournal, management op
 	} else if err == nil {
 		err = ErrOPNsenseDeadline
 	}
-	return empty, restoreFailedStagedPF(ctx, journal, record, err)
+	return empty, restore("record staged PF activation", err)
 }
 
 func verifyPreparedPFProjection(raw []byte, permit domain.RouteStagePermit, record opnsensePolicyRecord, verifiedAt time.Time) (compiler.StagedRouteNodeArtifact, error) {

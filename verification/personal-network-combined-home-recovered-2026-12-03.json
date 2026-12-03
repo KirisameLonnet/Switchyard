@@ -1,0 +1,151 @@
+{
+  "taskId": "icsm-1188",
+  "verifiedAt": "2026-12-03T02:13:06.908Z",
+  "scope": "常驻 GNS3 同一策略从部分安装重新准备并发布，公司 LAN 继续走 Linux 中转到宿舍 WAN，公司 WireGuard 经站点隧道走宿舍家宽，未改动的设备仍走公司 WAN。",
+  "environment": {
+    "qemuGuests": 22,
+    "console": "真实 Chromium、两副本控制器与 Ory 会话",
+    "baseCommit": "4f6b38b",
+    "deployedBuild": "cb11921",
+    "controllerSha256": "3576bf4df59f19f5a3813365ceb0096dc541652f6e7c44eae706f82fc2fa61f0",
+    "opnsenseAgentSha256": "2ee54c5cff730e22c3d439b03e257a891dc93461e3185c29cb070e5ee3415275",
+    "openWrtAgentSha256": "1c44a71c185eef4a80ea9138834e76af1217e70927c8d9de98bcd2feaa0c13b4"
+  },
+  "previousAttempts": {
+    "revision4": {
+      "candidateWrittenAt": "2026-12-03T01:49:44.6993Z",
+      "priorRulesRestoredAt": "2026-12-03T01:49:45.9547Z",
+      "timedOutPermit": {
+        "attempt": 42,
+        "issuedAt": "2026-12-03T01:49:38.48650578Z",
+        "expiresAt": "2026-12-03T01:49:44.962209514Z",
+        "durationMs": 6476
+      }
+    },
+    "revision6": {
+      "installation": "下游与中转激活已确认。OPNsense 等到保护到期仍未取得激活许可。",
+      "opnsenseActivationPermits": []
+    },
+    "revision5": {
+      "activationAuthorityErrorAt": "2026-12-03T02:00:31Z",
+      "timedOutPermit": {
+        "attempt": 47,
+        "issuedAt": "2026-12-03T02:00:15.931483849Z",
+        "expiresAt": "2026-12-03T02:00:30.359518188Z",
+        "durationMs": 14428
+      }
+    }
+  },
+  "browser": {
+    "steps": "接入角色 → 节点与接口 → 核对设备出口路径 → 为策略准备路径 → 策略包 → 确认并下发 → 安装记录",
+    "inputGeneration": "13",
+    "previewHttp": 200,
+    "submission": {
+      "http": 200,
+      "revision": "7",
+      "workId": "work-14dc5103724c6010bb0fde9034fac6ece4b8521fdae090c216c0d2df103e9fb6"
+    },
+    "installationHref": "/installations?tenantId=tenant-a&resourceId=policy-package-f3cbbf9bfacf6077b36027a54828bcb6b6a06e8a6eb6b46e5e489b1a5a538d31&workId=work-14dc5103724c6010bb0fde9034fac6ece4b8521fdae090c216c0d2df103e9fb6&revision=7&planHash=7a609c76018a709381a21dd18f68d9a077a6df06eb11be88760b165dcf93ff80"
+  },
+  "installation": {
+    "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+    "nodes": [
+      {
+        "node": "relay-a",
+        "revision": "7",
+        "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH"
+      },
+      {
+        "node": "openwrt",
+        "revision": "7",
+        "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH"
+      },
+      {
+        "node": "opnsense",
+        "revision": "7",
+        "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH"
+      }
+    ],
+    "activationOrder": [
+      {
+        "node": "openwrt",
+        "state": "confirmed",
+        "observedAt": "2026-12-03T02:10:14.713116189Z"
+      },
+      {
+        "node": "relay-a",
+        "state": "confirmed",
+        "observedAt": "2026-12-03T02:10:38.178363797Z"
+      },
+      {
+        "node": "opnsense",
+        "state": "confirmed",
+        "observedAt": "2026-12-03T02:11:05.540713436Z"
+      }
+    ],
+    "opnsenseActivationPermits": [
+      {
+        "attempt": 50,
+        "issuedAt": "2026-12-03T02:10:44.476795086Z",
+        "expiresAt": "2026-12-03T02:11:08.476795086Z",
+        "durationMs": 24000
+      }
+    ]
+  },
+  "externalTunnel": {
+    "initialTraffic": "三节点确认后 WireGuard 请求超时。OPNsense wg1 入和 wg0 出均捕获七个同一连接的 SYN，OpenWrt 的目标规则及 tun2 转发计数累加。代理节点收到 tun2 流量，但缺少初始模拟配置的入口查表规则。",
+    "baselineRestore": [
+      "BEFORE",
+      "203.0.113.90 from 10.66.20.11 via 198.18.1.1 dev eth2",
+      "cache iif tun2",
+      "AFTER",
+      "203.0.113.90 from 10.66.20.11 dev wg_home table 102",
+      "cache iif tun2",
+      "120:\tfrom all iif tun2 lookup 102"
+    ],
+    "policyResubmitted": false
+  },
+  "traffic": [
+    {
+      "client": "lan-pf-1",
+      "destination": "203.0.113.10",
+      "http": "200",
+      "source": "192.0.2.2",
+      "allowed": true
+    },
+    {
+      "client": "wg-pf-1",
+      "destination": "203.0.113.90",
+      "http": "200",
+      "source": "198.18.1.30",
+      "allowed": true
+    },
+    {
+      "client": "lan-pf-3",
+      "destination": "203.0.113.10",
+      "http": "200",
+      "source": "198.51.100.2",
+      "allowed": true
+    }
+  ],
+  "screenshots": [
+    {
+      "name": "1188-combined-home-install-preview-real-api.png",
+      "sha256": "dd7a68b576776fd5bc1aad017913203faebc0ae569b52c6bf0460114a3d403d3"
+    },
+    {
+      "name": "1188-combined-home-install-steady-installation-real-api.png",
+      "sha256": "b4e43789188d1d95b0d8cd247d8939b6812283d9102d875431ad585e7a0ed540"
+    }
+  ],
+  "limitations": [
+    "本轮由浏览器从已存在的部分安装生成后继版本。版本 4 至 6 仍保留部分安装历史，也未注入版本 7 激活时的超时来单独验证保护恢复分支。",
+    "覆盖三台客户端的 IPv4 流量样本与三节点签名回读。整站功能、从空策略的组合验收与最终设计评审继续跟踪。"
+  ],
+  "restrictedSiteRejectsUnchangedClient": {
+    "client": "lan-pf-3",
+    "destination": "203.0.113.90",
+    "http": "403",
+    "verifiedAt": "2026-12-03T02:13:48.025Z"
+  }
+}

@@ -179,14 +179,13 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 		conditions = append(conditions, protectionReadiness.conditions...)
 	}
 	requestedTTL := lifetime
-	if horizon := deps.expiresAt; !horizon.IsZero() && horizon.Before(now.Add(lifetime)) {
-		lifetime = horizon.Sub(now)
-	}
-	// A scheduled OpenWrt activation rechecks native state and reloads fw4.
-	// Wait for the next signed observations if the current readiness window
-	// would run out in that operation. Manual permits keep their caller's TTL.
-	if stage == domain.ActivateIngress && assignment.Platform == string(compiler.RoutePlatformOpenWrt) &&
-		operationID == scheduledRouteStageID(assignment, target, permit.AttemptFence) && lifetime < 18*time.Second {
+	scheduledActivation := stage == domain.ActivateIngress &&
+		operationID == scheduledRouteStageID(assignment, target, permit.AttemptFence)
+	pfActivation := scheduledActivation && supportsRearmingPFProtection(artifact)
+	lifetime = routeStageExecutionWindow(now, lifetime, deps, pfActivation)
+	// Both native firewall reloads need time to pick up the permit, write
+	// the rules, and report signed readback.
+	if scheduledActivation && (pfActivation || assignment.Platform == string(compiler.RoutePlatformOpenWrt)) && lifetime < 18*time.Second {
 		return empty, ErrRoutedDependency
 	}
 	permit.IssuedAt, permit.ExpiresAt = now.UTC().Format(time.RFC3339Nano), now.Add(lifetime).UTC().Format(time.RFC3339Nano)
@@ -212,6 +211,20 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 		return empty, domain.ErrRouteStagePermit
 	}
 	return permit, nil
+}
+
+func routeStageExecutionWindow(now time.Time, lifetime time.Duration, dependencies routedDependencyChecks, scheduledPF bool) time.Duration {
+	horizon := dependencies.expiresAt
+	if scheduledPF {
+		// Each claim and the final receipt recheck current signed samples.
+		// Renewing a sample does not extend the native rollback deadline.
+		horizon = dependencies.protectionEnds
+		lifetime = min(lifetime, 24*time.Second)
+	}
+	if !horizon.IsZero() {
+		lifetime = min(lifetime, horizon.Sub(now))
+	}
+	return lifetime
 }
 
 func renewablePFProtection(permit domain.RouteStagePermit) bool {
