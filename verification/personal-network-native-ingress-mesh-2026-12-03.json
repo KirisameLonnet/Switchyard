@@ -210,5 +210,111 @@
   "limitations": [
     "覆盖三台 IPv4 客户端，继承既有已安装策略和原生传输。不能作为从空业务策略的组合验收。",
     "浏览器沿用已部署的前端构建；Linux 中转实测先于保留系统默认优先级的额外判定。"
-  ]
+  ],
+  "followUp": {
+    "verifiedAt": "2026-12-03T03:18:29.307Z",
+    "result": "partial",
+    "openWrtAgentSha256": "501fe9caa050905db986bc43326bceef4c3c14abc43024d72bea89326e246ec6",
+    "browser": {
+      "inputGeneration": "15",
+      "previewHttp": 200,
+      "submission": {
+        "http": 200,
+        "revision": "9",
+        "workId": "work-ad89493b7fc7f5135ec4016c5399af31eb6434431f7f381a4857e32d434c8906"
+      },
+      "installationHref": "/installations?tenantId=tenant-a&resourceId=policy-package-f3cbbf9bfacf6077b36027a54828bcb6b6a06e8a6eb6b46e5e489b1a5a538d31&workId=work-ad89493b7fc7f5135ec4016c5399af31eb6434431f7f381a4857e32d434c8906&revision=9&planHash=54612e85bb0359c295cadeeb5b773f4e5ae046d022e400a8da39cf8e6883956d"
+    },
+    "installation": {
+      "phase": "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION",
+      "nodes": [
+        {
+          "node": "relay-a",
+          "revision": "7",
+          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED"
+        },
+        {
+          "node": "openwrt",
+          "revision": "8",
+          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED"
+        },
+        {
+          "node": "opnsense",
+          "revision": "7",
+          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED"
+        }
+      ],
+      "stages": [
+        {
+          "node": "opnsense",
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T03:13:16.365547582Z"
+        },
+        {
+          "node": "relay-a",
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T03:13:21.91783155Z"
+        },
+        {
+          "node": "openwrt",
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T03:16:09.468915059Z"
+        },
+        {
+          "node": "openwrt",
+          "stage": "activate-ingress",
+          "state": "unknown",
+          "observedAt": ""
+        },
+        {
+          "node": "relay-a",
+          "stage": "activate-ingress",
+          "state": "waiting",
+          "observedAt": ""
+        },
+        {
+          "node": "opnsense",
+          "stage": "activate-ingress",
+          "state": "waiting",
+          "observedAt": ""
+        }
+      ]
+    },
+    "traffic": [
+      {
+        "client": "lan-pf-1",
+        "destination": "203.0.113.10",
+        "http": null,
+        "source": null,
+        "expectedSource": "192.0.2.2"
+      },
+      {
+        "client": "wg-pf-1",
+        "destination": "203.0.113.90",
+        "http": "200",
+        "source": "198.18.1.30",
+        "expectedSource": "198.18.1.30"
+      },
+      {
+        "client": "lan-pf-3",
+        "destination": "203.0.113.10",
+        "http": "200",
+        "source": "198.51.100.2",
+        "expectedSource": "198.51.100.2"
+      }
+    ],
+    "screenshots": [
+      {
+        "name": "1188-native-ingress-successor-preview-real-api.png",
+        "sha256": "e4ce5a7f95cdf716e66d110716a79c0f94357fa598a10f2ada0017e81c736a7d"
+      },
+      {
+        "name": "1188-native-ingress-successor-installation-real-api.png",
+        "sha256": "b786b1209610dcafe4ea4155f13d330ec2a37cb05e2c117849e4fe13f085f29e"
+      }
+    ]
+  }
 }

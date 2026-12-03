@@ -124,6 +124,10 @@ func followNodeRouteStagePass(ctx context.Context, receiver v1.RoutedReceiptServ
 			timeout = 35 * time.Second
 		case handler.stage == domain.ActivateIngress:
 			timeout = 24 * time.Second
+		case handler.stage == domain.PrepareReturn && config.platform == "openwrt":
+			// This proof checks native forwarding and the upstream return
+			// receipts in the same attempt.
+			timeout = 14 * time.Second
 		}
 		phase, cancel := context.WithTimeout(ctx, timeout)
 		event := followNodeRouteStage(phase, receiver, config, handler, key)
