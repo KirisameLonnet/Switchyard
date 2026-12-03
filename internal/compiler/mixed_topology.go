@@ -38,6 +38,7 @@ type MeshRouteInput struct {
 	Reports              []MeshNativeReports            `json:"reports"`
 	OpenWrt              *OpenWrtPolicyCapabilities     `json:"-"`
 	PendingOpenWrt       *domain.OpenWrtMeshPreparation `json:"-"`
+	PendingPF            *domain.OPNsenseMeshProbe      `json:"-"`
 	PreparedPF           *OPNsensePolicyCapabilities    `json:"-"`
 	ProposedPFOrigin     bool                           `json:"-"`
 	PreparedPFPathDigest string                         `json:"-"`

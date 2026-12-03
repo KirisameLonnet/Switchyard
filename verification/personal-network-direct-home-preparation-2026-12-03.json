@@ -1,0 +1,96 @@
+{
+  "taskId": "icsm-1188",
+  "verifiedAt": "2026-12-03T01:08:53.468Z",
+  "scope": "常驻 GNS3 的既有策略版本新增一台独立 WireGuard 设备的只读直连家宽预检",
+  "environment": {
+    "qemuGuests": 22,
+    "console": "真实 Chromium、Ory 会话与两副本控制器",
+    "controllerBuild": "cb11890",
+    "controllerSha256": "f2c21533606a382bebb6d7c7ffd1371278e66b69ed532237fa91b776c0937782",
+    "opnsenseAgentSha256": "3c240d0c1c60ba51c043cffb798cb3aed180503a3a38426fbf367fa658df527c"
+  },
+  "confirmedInterfaces": [
+    {
+      "node": "openwrt",
+      "iface": "wg_site",
+      "http": 200
+    },
+    {
+      "node": "opnsense",
+      "iface": "wg1",
+      "http": 200
+    },
+    {
+      "node": "opnsense",
+      "iface": "wg0",
+      "confirmed": true
+    }
+  ],
+  "device": {
+    "name": "公司 WireGuard 1",
+    "ip": "10.66.20.11",
+    "policy": "公司设备跨站出口",
+    "revision": "3",
+    "path": {
+      "choice": "宿舍家宽",
+      "destination": "203.0.113.90",
+      "http": 200,
+      "state": "proposed",
+      "reason": ""
+    },
+    "destinationPort": 80,
+    "protocol": "TCP",
+    "hop": [
+      "公司 OPNsense wg0",
+      "宿舍 OpenWrt wg_site"
+    ],
+    "outlet": "宿舍 OpenWrt tun2"
+  },
+  "signedNativePreparation": [
+    {
+      "node": "opnsense",
+      "state": "prepared",
+      "signature": true
+    },
+    {
+      "node": "openwrt",
+      "state": "prepared",
+      "signature": true
+    }
+  ],
+  "activePF": {
+    "priorLANRulePresent": true,
+    "newWireGuardRulePresent": false
+  },
+  "traffic": {
+    "oldLAN": {
+      "destination": "203.0.113.10",
+      "observedSource": "192.0.2.2",
+      "allowed": true
+    },
+    "newWireGuard": {
+      "destination": "203.0.113.90",
+      "restrictedSiteHttp": 403
+    }
+  },
+  "latestPreparationCalls": [
+    {
+      "http": 200,
+      "state": "preparing",
+      "reason": "ingress-preparation-pending"
+    },
+    {
+      "http": 412,
+      "reason": "TOPOLOGY_PREPARATION_UNAVAILABLE",
+      "code": "unreachable-path",
+      "field": "inventory.witnesses"
+    }
+  ],
+  "readiness": "拟用去返路径已有两端原生证明。正式预览仍需在同一版本取得原有 LAN 与新增 WireGuard 放行的完整配套证明和终端制品。本轮未生成可下发预览或安装记录。",
+  "recordsSha256": {
+    "1188-direct-home-path.json": "f4b0fe52f407241cd1cfc832cfef9df41a75059e722ac814262e82eb3909e470",
+    "1188-direct-home-path-real-api.png": "3ba19753b9f1a8c8b862649762ecc88b0fe6077bef2f6b2f504cdb8dc918c151",
+    "1188-home-preparation-real-api.png": "1aae076789df2b1041ef930ff895ee83939b9fc6506f45c7e0590647ee4b5a06",
+    "1188-direct-preflight-traffic.json": "a07d5a09ca5f174ad1d40b2d6f827d109650f7fc48148ef9b8b2d28159651440"
+  }
+}

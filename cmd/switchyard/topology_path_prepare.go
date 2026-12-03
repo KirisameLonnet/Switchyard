@@ -85,8 +85,13 @@ func attachTopologyPathPreparation(server *khttp.Server, origin string, auth inv
 			if !errors.Is(err, etcd.ErrMeshOpenWrtPreparationRequired) || proof.PendingOpenWrt == nil {
 				return topologyPathError(err)
 			}
-			fallthrough
+			job, err := catalogs.store.StartOpenWrtMeshPreparation(ctx, request, operation, proof)
+			return writeTopologyNativePreparation(ctx, path, job, err, "terminal-preparation-pending")
 		case "preparable":
+			if proof.PendingPF != nil {
+				job, err := catalogs.store.StartOPNsenseMeshPreparation(ctx, request, operation, proof)
+				return writeTopologyNativePreparation(ctx, path, job, err, "ingress-preparation-pending")
+			}
 			job, err := catalogs.store.StartOpenWrtMeshPreparation(ctx, request, operation, proof)
 			return writeTopologyNativePreparation(ctx, path, job, err, "terminal-preparation-pending")
 		default:
@@ -186,6 +191,10 @@ func observedMeshReports(plan compiler.ObservedTopologyPlan, nodes []compiler.Wi
 	}
 	add(plan.ForwardScopes, plan.Witness.Trace.Forward.States, plan.Choice.Forward, plan.ForwardExit.OutgoingID)
 	add(plan.ReturnScopes, plan.Witness.Trace.Return.States, plan.Choice.Return, plan.ReturnExit.OutgoingID)
+	return observedMeshInterfaceReports(nodes, interfaces)
+}
+
+func observedMeshInterfaceReports(nodes []compiler.WireGuardTopologyNode, interfaces map[domain.NodeRecoveryScope]map[string]bool) []compiler.MeshNativeReports {
 	var reports []compiler.MeshNativeReports
 	for _, node := range nodes {
 		wanted := interfaces[node.Signer.Scope]

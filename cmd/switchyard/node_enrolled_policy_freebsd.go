@@ -72,10 +72,27 @@ func enrolledPolicyExecutor(platform domain.NodeEnrollmentPlatform, scope domain
 	model.Scope = destinations
 	prepare := func(ctx context.Context, job domain.PolicyPreparationJob, resolved domain.ResolvedPolicy) ([]byte, string) {
 		if input := job.OPNsenseMesh; input != nil {
-			if options.OPNsenseManagement == nil || !localOPNsensePreparationModel(model, input.Prior.Program.Model) {
+			program := input.Prior.Program
+			if probe := input.Probe; probe != nil {
+				var exits []domain.OPNsensePolicyEgress
+				for _, exit := range model.Egresses {
+					if probe.MatchesEgress(exit) {
+						exits = append(exits, exit)
+					}
+				}
+				if len(exits) != 1 {
+					return nil, "unsupported-capability"
+				}
+				var err error
+				program, err = compiler.OPNsenseMeshProbeProgram(program, *probe, exits[0])
+				if err != nil {
+					return nil, "unsupported-capability"
+				}
+			}
+			if options.OPNsenseManagement == nil || !localOPNsensePreparationModel(model, program.Model) {
 				return nil, "unsupported-capability"
 			}
-			facts, err := agent.PrepareOPNsenseMeshSuccessor(ctx, *input, *options.OPNsenseManagement, key)
+			facts, err := agent.PrepareOPNsenseMeshSuccessor(ctx, *input, program, *options.OPNsenseManagement, key)
 			if errors.Is(err, agent.ErrJournalBusy) {
 				return nil, retryPolicyPreparation
 			}

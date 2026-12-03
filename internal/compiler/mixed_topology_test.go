@@ -385,6 +385,16 @@ func TestMeshAllocationNeedsNoPerHostPreparation(t *testing.T) {
 	if err := ValidateObservations("tenant", MixedRouteReleaseCompilerV3, base); err != nil {
 		t.Fatal("bootstrapping the owned pool with no prepared host pairs failed", err)
 	}
+	unusedNode, unusedPool := cap.Nodes[0], capabilities.MeshPools[0]
+	unusedNode.NodeID, unusedPool.Scope.NodeID = "unused-linux", "unused-linux"
+	unused, err := populateOwnedMeshRoutes("tenant",
+		encode(hostInventory{SchemaVersion: LinuxWireGuardInventorySchema, Complete: true,
+			Ingress: []compileIngress{}, Witnesses: []hostPathWitness{}}),
+		encode(hostCapabilities{SchemaVersion: LinuxWireGuardCapabilitiesSchema, Nodes: []hostNodeCapability{unusedNode}}),
+		[]MeshRouteInput{mesh}, []MeshPathPin{pin}, []LinuxMeshAllocation{unusedPool})
+	if err != nil || len(unused.leases) != 1 || len(unused.automatic) != 0 {
+		t.Fatalf("an unused Linux pool must not require a witness: %v", err)
+	}
 	registered := domain.CompilationInputs{TenantID: "tenant", ResourceID: "mesh-policy", Generation: 1, Inventory: base[1], Capabilities: base[2], Sources: base[3]}
 	prepared, err := PrepareMixedMeshInputs(registered, mesh, stamp)
 	if err != nil {

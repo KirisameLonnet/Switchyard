@@ -106,6 +106,41 @@ func TestProposedOPNsenseOriginIsReadOnly(t *testing.T) {
 	}
 }
 
+func TestOPNsenseOriginProbeRequiresConfirmedDirectLinkAndExactPacket(t *testing.T) {
+	stamp, request, nodes, _ := observedThreeNodeFixture(t, false)
+	a := nodes[0].Catalog.Observations[0].LastObservation.Observation
+	c := nodes[2].Catalog.Observations[0].LastObservation.Observation
+	a.Source.Kind, c.Source.Kind = domain.InventoryOPNsenseConfigd, domain.InventoryOpenWrtNetifd
+	a.Snapshot.Forwarding, c.Snapshot.Forwarding = nil, nil
+	client := &a.Snapshot.Clients.Clients[0]
+	client.CandidateID = domain.InventoryClientFingerprint(a.Scope, a.Source, *client)
+	request.SourceCandidateID = client.CandidateID
+	request.Class.Protocols = []uint16{6}
+	request.Class.Ports = &domain.PortRange{First: 80, Last: 80}
+	a.Snapshot.Interfaces[0].NativeConfigID = "interfaces/opt1"
+	a.Snapshot.Interfaces[0].EgressPaths = []domain.InventoryEgressPath{{Family: "ipv4", NativeDevice: "wg-a", Gateway: "198.18.0.2"}}
+	a.Snapshot.Interfaces[0].WireGuard.Peers[0].PublicKeyDigest = c.Snapshot.Interfaces[0].WireGuard.LocalKeyDigest
+	a.Snapshot.Interfaces[1].NativeConfigID = "interfaces/lan"
+	c.Snapshot.Interfaces[0].WireGuard.Peers[0].PublicKeyDigest = a.Snapshot.Interfaces[0].WireGuard.LocalKeyDigest
+	graph := []WireGuardTopologyNode{confirmTopologyFixture(t, stamp, nodes[0], a), confirmTopologyFixture(t, stamp, nodes[2], c)}
+	role := domain.RoleBindingSubject{TenantID: request.TenantID, NodeID: request.Origin.Scope.NodeID,
+		IngressPointID: a.Scope.IngressPointID, SubjectID: request.SubjectID}
+	candidate, ok := FindOPNsenseMeshOrigin("authority", stamp, request, role, graph)
+	if !ok || candidate.Probe.Source.SubjectID != domain.RoleBindingResourceID(role) ||
+		candidate.Probe.Source.Device != "lan" || candidate.Probe.ExitKey != "opt1" ||
+		candidate.Probe.Gateway.String() != "198.18.0.2" || !candidate.Until.After(stamp) {
+		t.Fatalf("did not propose the exact route and confirmed gateway: %+v", candidate)
+	}
+	if _, err := PlanObservedTopologyPath("authority", stamp, request, graph); err == nil {
+		t.Fatal("route-less adjacency was accepted as signed forwarding evidence")
+	}
+	c.Snapshot.Interfaces[0].WireGuard.Peers[0].AllowedIPs = []netip.Prefix{netip.MustParsePrefix("192.0.2.41/32")}
+	graph[1] = confirmTopologyFixture(t, stamp, nodes[2], c)
+	if _, ok := FindOPNsenseMeshOrigin("authority", stamp, request, role, graph); ok {
+		t.Fatal("proposed a route without source permission on the return peer")
+	}
+}
+
 func observedThreeNodeFixture(t *testing.T, twoTransitInterfaces bool) (time.Time, ObservedTopologyRequest, []WireGuardTopologyNode, []WireGuardTopologyNode) {
 	t.Helper()
 	stamp := time.Unix(1800000000, 0).UTC()

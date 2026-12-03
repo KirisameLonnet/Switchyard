@@ -68,10 +68,6 @@ func populateOwnedMeshRoutes(tenant string, inventory, capabilities json.RawMess
 	if err != nil {
 		return hostObservations{}, err
 	}
-	if len(inputs) == 0 && len(inv.Ingress) == 0 && len(inv.Witnesses) == 0 {
-		leases, err := hostNodeLeases(tenant, caps.Nodes, LinuxWireGuardPlanSchema)
-		return hostObservations{leases: leases, planSchema: LinuxWireGuardPlanSchema}, err
-	}
 	automatic := make(map[RouteScope][]domain.LinuxMeshSlot)
 	for i, input := range inputs {
 		pin := pins[i]
@@ -95,6 +91,13 @@ func populateOwnedMeshRoutes(tenant string, inventory, capabilities json.RawMess
 				return hostObservations{}, err
 			}
 		}
+	}
+	if len(inv.Ingress) == 0 && len(inv.Witnesses) == 0 {
+		// An existing policy can own Linux pools even if no path in this
+		// candidate crosses them. Keep those leases without fabricating
+		// Linux ingress or requiring an unused transit scope.
+		leases, err := hostNodeLeases(tenant, caps.Nodes, LinuxWireGuardPlanSchema)
+		return hostObservations{leases: leases, planSchema: LinuxWireGuardPlanSchema}, err
 	}
 	rawInventory, err := json.Marshal(inv)
 	if err != nil {

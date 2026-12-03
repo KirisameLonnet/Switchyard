@@ -3,6 +3,8 @@ package etcd
 import (
 	"context"
 	"errors"
+	"slices"
+	"time"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
 
@@ -16,13 +18,23 @@ var ErrMeshPFPreparationRequired = errors.New("current native OPNsense mesh prep
 func (s *Store) StartOPNsenseMeshPreparation(ctx context.Context, policy controller.AtomicCommit, operation string, path compiler.MeshRouteInput) (PolicyPreparationView, error) {
 	var empty PolicyPreparationView
 	scope := path.Request.Origin.Scope
-	if policy.ExpectedRevision == 0 || path.BaseRevision != policy.ExpectedRevision || !path.ProposedPFOrigin ||
+	if path.BaseRevision != policy.ExpectedRevision || !path.ProposedPFOrigin && path.PendingPF == nil ||
 		scope.TenantID != policy.TenantID || path.Request.TenantID != policy.TenantID {
 		return empty, controller.ErrInvalidRequest
+	}
+	if policy.ExpectedRevision == 0 {
+		return empty, ErrMeshPFPreparationRequired
 	}
 	pins, err := s.meshPreparationGuards(ctx, policy, scope)
 	if err != nil {
 		return empty, err
+	}
+	if path.PendingPF != nil {
+		probePins, err := s.pinOPNsenseMeshProbe(ctx, path)
+		if err != nil {
+			return empty, err
+		}
+		pins = append(pins, probePins...)
 	}
 	projected, proof, pins, err := s.pinMeshInstalledPreparation(ctx, policy, scope, compiler.RoutePlatformOPNsense, pins)
 	if err != nil {
@@ -31,8 +43,13 @@ func (s *Store) StartOPNsenseMeshPreparation(ctx context.Context, policy control
 	if projected.OPNsense == nil || projected.OPNsense.Native.Policy == nil || len(projected.OPNsense.PreparedPaths) == 0 {
 		return empty, preparationRequired()
 	}
+	prior := *projected.OPNsense.Native.Policy
+	probe := path.PendingPF
+	if probe != nil && path.ProposedPFOrigin && slices.Contains(prior.Program.Model.Sources, probe.Source) {
+		probe = nil // The active local program already owns this source.
+	}
 	input := domain.OPNsenseMeshPreparation{PolicyResourceID: policy.ResourceID, PolicyRevision: policy.ExpectedRevision,
-		Predecessor: proof, Prior: *projected.OPNsense.Native.Policy}
+		Predecessor: proof, Prior: prior, Probe: probe}
 	target := policy
 	target.ResourceID, target.ExpectedRevision = domain.EnrolledPolicyTargetResourceID(scope), 0
 	target.Content, err = compiler.OPNsenseMeshPreparationCandidate(scope, input)
@@ -40,6 +57,46 @@ func (s *Store) StartOPNsenseMeshPreparation(ctx context.Context, policy control
 		return empty, preparationRequired()
 	}
 	return s.startPolicyPreparation(ctx, target, operation, policyPreparationSpec{pf: &input, pins: pins})
+}
+
+func (s *Store) pinOPNsenseMeshProbe(ctx context.Context, path compiler.MeshRouteInput) ([]clientv3.Cmp, error) {
+	if !path.PendingPF.Valid() || path.AuthorityID != s.IdentityAuthority().ID || len(path.Reports) != 2 {
+		return nil, meshEvidenceChanged()
+	}
+	pins, err := s.meshRoleGuards(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	egress, err := s.meshNamedEgressGuards(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	pins = append(pins, egress...)
+	streams := make(map[inventoryStreamKeys]inventoryStream)
+	nodes := make([]compiler.WireGuardTopologyNode, 0, len(path.Reports))
+	for _, report := range path.Reports {
+		signer, signingPins, err := s.activeInventorySigner(ctx, report.Signer.Scope)
+		if err != nil || signer != report.Signer {
+			return nil, meshEvidenceChanged()
+		}
+		current, _, inventoryPins, err := s.meshObservationGuards(ctx, report, streams)
+		if err != nil {
+			return nil, err
+		}
+		nodes = append(nodes, compiler.WireGuardTopologyNode{Signer: signer, Catalog: domain.InventoryCatalogView{
+			Complete: true, AuthorityEpoch: current.AuthorityEpoch, AuthorityGeneration: current.AuthorityGeneration,
+			Observations: current.Observations, InterfaceIdentities: current.InterfaceIdentities,
+		}})
+		pins = append(pins, signingPins...)
+		pins = append(pins, inventoryPins...)
+	}
+	role := domain.RoleBindingSubject{TenantID: path.Request.TenantID, NodeID: path.Request.Origin.Scope.NodeID,
+		IngressPointID: path.OriginIngressPointID, SubjectID: path.Request.SubjectID}
+	candidate, found := compiler.FindOPNsenseMeshOrigin(path.AuthorityID, time.Now().UTC(), path.Request, role, nodes)
+	if !found || candidate.Probe != *path.PendingPF {
+		return nil, meshEvidenceChanged()
+	}
+	return uniqueDevicePolicyGuards(pins), nil
 }
 
 // pinMeshInstalledPreparation supplies the previous program and signed

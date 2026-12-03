@@ -179,7 +179,37 @@ func observedTopologyPathWithProof(ctx context.Context, q inventoryCatalogQuery,
 			pending = pendingOpenWrtTerminal(request, approach, egress)
 		}
 	}
+	var candidate compiler.OPNsenseMeshOriginCandidate
+	var hasCandidate bool
+	if exit.Source.Kind == domain.InventoryOpenWrtNetifd && role.Discovery.Source.Kind == domain.InventoryOPNsenseConfigd &&
+		(err != nil && pending == nil || proof != nil && plan.ForwardOrigin.Model == domain.InventoryForwardingOPNsensePreparedModel) {
+		scope := domain.RoleBindingSubject{TenantID: tenant, NodeID: role.NodeID, IngressPointID: role.IngressPointID, SubjectID: subject}
+		candidate, hasCandidate = compiler.FindOPNsenseMeshOrigin(authority.ID, now, request, scope, nodes)
+	}
 	if err != nil {
+		if hasCandidate {
+			peer, reply := candidate.Link.Peers[0], candidate.Link.Peers[1]
+			if peer.Local.Scope != request.Origin.Scope {
+				peer, reply = reply, peer
+			}
+			if proof != nil {
+				reports := observedMeshInterfaceReports(nodes, map[domain.NodeRecoveryScope]map[string]bool{
+					request.Origin.Scope: {request.Origin.InterfaceID: true, peer.Local.InterfaceID: true},
+					request.Exit.Scope:   {request.Exit.InterfaceID: true, reply.Local.InterfaceID: true},
+				})
+				*proof = compiler.MeshRouteInput{AuthorityID: authority.ID, ObservedAt: now, Request: request, Reports: reports,
+					EgressID: egress.EgressID, EgressRevision: egress.Revision, BaseRevision: proof.BaseRevision,
+					OriginIngressPointID: role.IngressPointID, PendingPF: &candidate.Probe}
+			}
+			hop := func(from, to domain.NodeRecoveryScope) *v1.ObservedTopologyPathHop {
+				return &v1.ObservedTopologyPathHop{FromNodeId: from.NodeID, FromNamespaceId: from.NamespaceID,
+					ToNodeId: to.NodeID, ToNamespaceId: to.NamespaceID, LinkId: candidate.Link.ID}
+			}
+			return &v1.ObservedTopologyPath{State: "preparable", Reason: "ingress-preparation-required",
+				VerifiedUntil: candidate.Until.UTC().Format(time.RFC3339Nano),
+				Forward:       []*v1.ObservedTopologyPathHop{hop(peer.Local.Scope, reply.Local.Scope)},
+				Reply:         []*v1.ObservedTopologyPathHop{hop(reply.Local.Scope, peer.Local.Scope)}}, nil
+		}
 		if pending != nil {
 			if proof != nil {
 				*proof = compiler.MeshRouteInput{AuthorityID: authority.ID, ObservedAt: now, Request: request,
@@ -242,6 +272,11 @@ func observedTopologyPathWithProof(ctx context.Context, q inventoryCatalogQuery,
 		if proof.ProposedPFOrigin {
 			proof.OriginIngressPointID = role.IngressPointID
 			proof.PreparedPFPathDigest = plan.ForwardOrigin.PreparedOPNsense.PreparationDigest
+			facts := plan.ForwardOrigin.PreparedOPNsense
+			if hasCandidate && len(plan.Choice.Forward) == 1 && plan.Choice.Forward[0].LinkID == candidate.Link.ID &&
+				facts.NextHop.Device == candidate.Probe.ExitDevice && facts.NextHop.Destination == candidate.Probe.Gateway {
+				proof.PendingPF = &candidate.Probe
+			}
 		}
 	}
 	return &v1.ObservedTopologyPath{State: state, VerifiedUntil: plan.VerifiedUntil.UTC().Format(time.RFC3339Nano),
@@ -290,7 +325,7 @@ func topologyPathError(err error) error {
 		return kerrors.BadRequest("INVALID_PATH_REQUEST", "A registered device, exit and exact packet selection are required")
 	case errors.Is(err, etcd.ErrPreparationBusy):
 		return kerrors.New(http.StatusTooManyRequests, "TOPOLOGY_PREPARATION_BUSY", "A different native check is already in progress")
-	case errors.Is(err, controller.ErrPlanRejected), errors.Is(err, etcd.ErrMeshOpenWrtPreparationRequired):
+	case errors.Is(err, controller.ErrPlanRejected), errors.Is(err, etcd.ErrMeshOpenWrtPreparationRequired), errors.Is(err, etcd.ErrMeshPFPreparationRequired):
 		return kerrors.New(http.StatusPreconditionFailed, "TOPOLOGY_PREPARATION_UNAVAILABLE", "The selected route does not have matching native preparation").
 			WithMetadata(kerrors.FromError(planerror.Rejected(err)).Metadata)
 	default:

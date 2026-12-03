@@ -140,6 +140,10 @@ func checkPreparedPFNativeBase(ctx context.Context, old opnsensePolicyRecord, p 
 		!reflect.DeepEqual(before.Scope, after.Scope) {
 		return ErrOPNsenseNode
 	}
+	return checkPreparedPFNativeGroup(ctx, old, p)
+}
+
+func checkPreparedPFNativeGroup(ctx context.Context, old opnsensePolicyRecord, p domain.OPNsensePolicyPreparation) error {
 	_, held, err := observePreparedPFGuard(ctx, old)
 	if err != nil {
 		return err
@@ -158,7 +162,7 @@ func checkPreparedPFNativeBase(ctx context.Context, old opnsensePolicyRecord, p 
 // PrepareOPNsenseMeshSuccessor captures a fresh baseline for the currently
 // installed native program under the same lock used for installation.
 func PrepareOPNsenseMeshSuccessor(ctx context.Context, input domain.OPNsenseMeshPreparation,
-	management opnsense.ManagementPath, key ed25519.PrivateKey,
+	program domain.OPNsensePolicyProgram, management opnsense.ManagementPath, key ed25519.PrivateKey,
 ) (domain.OPNsensePolicyPreparation, error) {
 	var empty domain.OPNsensePolicyPreparation
 	permit := input.Predecessor.Receipt.Permit
@@ -179,17 +183,39 @@ func PrepareOPNsenseMeshSuccessor(ctx context.Context, input domain.OPNsenseMesh
 	if err := requireOPNsenseWatch(journal); err != nil {
 		return empty, err
 	}
-	devices := opnsenseStagedPolicyDevices(old.Preparation)
+	devices := opnsenseStagedPolicyDevices(domain.OPNsensePolicyPreparation{Program: program})
 	path, err := opnsense.ObserveManagementPath(ctx, management, devices)
 	if err != nil || path != old.Management {
 		return empty, errors.Join(opnsense.ErrManagementPath, err)
 	}
-	fresh, err := opnsense.PreparePolicy(ctx, old.Preparation.Program)
+	fresh, err := opnsense.PreparePolicy(ctx, program)
 	if err != nil {
 		return empty, err
 	}
-	if err := checkPreparedPFNativeBase(ctx, old, fresh); err != nil {
+	if input.Probe == nil {
+		if !reflect.DeepEqual(program, old.Preparation.Program) {
+			return empty, ErrOPNsenseNode
+		}
+		if err := checkPreparedPFNativeBase(ctx, old, fresh); err != nil {
+			return empty, err
+		}
+		return fresh, nil
+	}
+	if err := checkPreparedPFNativeGroup(ctx, old, fresh); err != nil {
 		return empty, err
+	}
+	found := false
+	for _, rule := range program.Rules {
+		if rule.Action != domain.ActionRoute || rule.SubjectID != input.Probe.Source.SubjectID {
+			continue
+		}
+		if _, err := opnsense.ObservePreparedMeshRoute(ctx, rule, fresh.Digest()); err != nil {
+			return empty, err
+		}
+		found = true
+	}
+	if !found {
+		return empty, ErrOPNsenseNode
 	}
 	return fresh, nil
 }

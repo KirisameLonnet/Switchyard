@@ -3,9 +3,11 @@ package compiler
 import (
 	"encoding/json"
 	"net/netip"
+	"reflect"
 	"strings"
-	"switchyard/internal/domain"
 	"testing"
+
+	"switchyard/internal/domain"
 )
 
 func TestOPNsensePolicyPreservesAllProtocolsScopeAndDistinctClients(t *testing.T) {
@@ -120,6 +122,32 @@ func TestOPNsenseProjectedDeviceDefaultDoesNotEmitImpossibleProtocols(t *testing
 		program.Rules[len(program.Rules)-1].RuleID != "projected-device-default" ||
 		program.Rules[len(program.Rules)-1].Protocol != nil {
 		t.Fatalf("expected one exact TCP pass and broad source-specific fallback blocks, got %d rules", len(program.Rules))
+	}
+}
+
+func TestOPNsenseMeshProbeRetainsInstalledSourcesAndRules(t *testing.T) {
+	model, policy := opnsensePolicyFixture()
+	source, exit := model.Sources[1], model.Egresses[1]
+	model.Sources, model.Egresses = model.Sources[:1], model.Egresses[:1]
+	policy.Rules = policy.Rules[:1]
+	prior, err := CompileOPNsensePolicyProgram(model.TenantID, policy, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := domain.OPNsenseMeshProbe{Source: source, ExitKey: exit.Gateway.InterfaceKey,
+		ExitDevice: exit.Gateway.Device, Gateway: exit.Gateway.NextHop,
+		Destination: netip.MustParseAddr("203.0.113.90"), Protocol: 6, Port: 80}
+	program, err := OPNsenseMeshProbeProgram(prior, probe, exit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(program.Model.Sources) != 2 || len(program.Model.Egresses) != 2 ||
+		!reflect.DeepEqual(program.Rules[:len(prior.Rules)], prior.Rules) ||
+		program.Model.Lease != prior.Model.Lease || !reflect.DeepEqual(program.Model.Scope, prior.Model.Scope) {
+		t.Fatalf("native preflight changed the prior program: %+v", program)
+	}
+	if _, err := OPNsenseMeshProbeProgram(program, probe, exit); err == nil {
+		t.Fatal("a second preflight could overlap an existing managed source")
 	}
 }
 

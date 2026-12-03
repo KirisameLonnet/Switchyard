@@ -155,7 +155,8 @@ export function TopologyPathCheck({ tenantId, resources, initialNode, initialSub
       <InlineStateBanner status={finding.state === 'observed' ? 'confirmed' : 'pending'}
         title={needsPreparation ? '已确认隧道链路，待核对节点配置' : finding.state === 'proposed' ? '已核对拟用路径' : '已核对当前路由'}
         actions={checkedFlow && editablePolicies.length > 0 ? <Button onClick={() => setPreparing(true)}>为策略准备路径</Button> : undefined}>
-        {needsPreparation && '下一步会核对出口设备的路由配置。'}
+        {needsPreparation && (finding.reason === 'ingress-preparation-required' ?
+          '下一步会核对设备所在路由器的转发和回程。' : '下一步会核对出口设备的路由配置。')}
       </InlineStateBanner>
       <dl className="sy-detail-list">
         <div><dt>去程</dt><dd>{path(finding.forward)}</dd></div>
