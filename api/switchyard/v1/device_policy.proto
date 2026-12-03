@@ -49,6 +49,15 @@ message DevicePolicyState {
   string namespace_id = 7;
   DevicePolicyTrafficScope traffic_scope = 8;
   bool target_verification_available = 9;
+  bool mesh_managed = 10;
+  DevicePolicyMeshContext mesh = 11;
+}
+
+message DevicePolicyMeshContext {
+  string resource_id = 1;
+  string name = 2;
+  uint64 revision = 3;
+  bool can_prepare = 4;
 }
 
 message DevicePolicyTrafficScope {

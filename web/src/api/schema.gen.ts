@@ -1483,6 +1483,12 @@ export interface components {
             revision?: string;
             planHash?: string;
         };
+        "switchyard.v1.DevicePolicyMeshContext": {
+            resourceId?: string;
+            name?: string;
+            revision?: string;
+            canPrepare?: boolean;
+        };
         "switchyard.v1.DevicePolicyPreview": {
             preparationId?: string;
             targetResourceId?: string;
@@ -1501,6 +1507,8 @@ export interface components {
             namespaceId?: string;
             trafficScope?: components["schemas"]["switchyard.v1.DevicePolicyTrafficScope"];
             targetVerificationAvailable?: boolean;
+            meshManaged?: boolean;
+            mesh?: components["schemas"]["switchyard.v1.DevicePolicyMeshContext"];
         };
         "switchyard.v1.DevicePolicyTargetRegistration": {
             registrationId?: string;
@@ -2254,6 +2262,7 @@ export interface components {
             reason?: string;
             /** Format: uint32 */
             count?: number;
+            references?: components["schemas"]["switchyard.v1.NodeRetirementReference"][];
         };
         "switchyard.v1.NodeRetirementPreview": {
             tenantId?: string;
@@ -2262,6 +2271,11 @@ export interface components {
             canRetire?: boolean;
             blockers?: components["schemas"]["switchyard.v1.NodeRetirementBlocker"][];
             planDigest?: string;
+        };
+        "switchyard.v1.NodeRetirementReference": {
+            kind?: string;
+            id?: string;
+            name?: string;
         };
         "switchyard.v1.NodeRetirementResult": {
             tenantId?: string;

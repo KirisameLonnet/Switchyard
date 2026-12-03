@@ -77,6 +77,8 @@ type DevicePolicyState struct {
 	NamespaceId                 string                    `protobuf:"bytes,7,opt,name=namespace_id,json=namespaceId,proto3" json:"namespace_id,omitempty"`
 	TrafficScope                *DevicePolicyTrafficScope `protobuf:"bytes,8,opt,name=traffic_scope,json=trafficScope,proto3" json:"traffic_scope,omitempty"`
 	TargetVerificationAvailable bool                      `protobuf:"varint,9,opt,name=target_verification_available,json=targetVerificationAvailable,proto3" json:"target_verification_available,omitempty"`
+	MeshManaged                 bool                      `protobuf:"varint,10,opt,name=mesh_managed,json=meshManaged,proto3" json:"mesh_managed,omitempty"`
+	Mesh                        *DevicePolicyMeshContext  `protobuf:"bytes,11,opt,name=mesh,proto3" json:"mesh,omitempty"`
 	unknownFields               protoimpl.UnknownFields
 	sizeCache                   protoimpl.SizeCache
 }
@@ -174,6 +176,88 @@ func (x *DevicePolicyState) GetTargetVerificationAvailable() bool {
 	return false
 }
 
+func (x *DevicePolicyState) GetMeshManaged() bool {
+	if x != nil {
+		return x.MeshManaged
+	}
+	return false
+}
+
+func (x *DevicePolicyState) GetMesh() *DevicePolicyMeshContext {
+	if x != nil {
+		return x.Mesh
+	}
+	return nil
+}
+
+type DevicePolicyMeshContext struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ResourceId    string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Revision      uint64                 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
+	CanPrepare    bool                   `protobuf:"varint,4,opt,name=can_prepare,json=canPrepare,proto3" json:"can_prepare,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DevicePolicyMeshContext) Reset() {
+	*x = DevicePolicyMeshContext{}
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DevicePolicyMeshContext) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DevicePolicyMeshContext) ProtoMessage() {}
+
+func (x *DevicePolicyMeshContext) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DevicePolicyMeshContext.ProtoReflect.Descriptor instead.
+func (*DevicePolicyMeshContext) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *DevicePolicyMeshContext) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+func (x *DevicePolicyMeshContext) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *DevicePolicyMeshContext) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *DevicePolicyMeshContext) GetCanPrepare() bool {
+	if x != nil {
+		return x.CanPrepare
+	}
+	return false
+}
+
 type DevicePolicyTrafficScope struct {
 	state                  protoimpl.MessageState `protogen:"open.v1"`
 	InternetDestinations   []string               `protobuf:"bytes,1,rep,name=internet_destinations,json=internetDestinations,proto3" json:"internet_destinations,omitempty"`
@@ -185,7 +269,7 @@ type DevicePolicyTrafficScope struct {
 
 func (x *DevicePolicyTrafficScope) Reset() {
 	*x = DevicePolicyTrafficScope{}
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[2]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -197,7 +281,7 @@ func (x *DevicePolicyTrafficScope) String() string {
 func (*DevicePolicyTrafficScope) ProtoMessage() {}
 
 func (x *DevicePolicyTrafficScope) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[2]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -210,7 +294,7 @@ func (x *DevicePolicyTrafficScope) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DevicePolicyTrafficScope.ProtoReflect.Descriptor instead.
 func (*DevicePolicyTrafficScope) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{2}
+	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *DevicePolicyTrafficScope) GetInternetDestinations() []string {
@@ -247,7 +331,7 @@ type PrepareDevicePolicyRequest struct {
 
 func (x *PrepareDevicePolicyRequest) Reset() {
 	*x = PrepareDevicePolicyRequest{}
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[3]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -259,7 +343,7 @@ func (x *PrepareDevicePolicyRequest) String() string {
 func (*PrepareDevicePolicyRequest) ProtoMessage() {}
 
 func (x *PrepareDevicePolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[3]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -272,7 +356,7 @@ func (x *PrepareDevicePolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrepareDevicePolicyRequest.ProtoReflect.Descriptor instead.
 func (*PrepareDevicePolicyRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{3}
+	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *PrepareDevicePolicyRequest) GetSubject() *RoleBindingSubject {
@@ -321,7 +405,7 @@ type DevicePolicyBatchRow struct {
 
 func (x *DevicePolicyBatchRow) Reset() {
 	*x = DevicePolicyBatchRow{}
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[4]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -333,7 +417,7 @@ func (x *DevicePolicyBatchRow) String() string {
 func (*DevicePolicyBatchRow) ProtoMessage() {}
 
 func (x *DevicePolicyBatchRow) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[4]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -346,7 +430,7 @@ func (x *DevicePolicyBatchRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DevicePolicyBatchRow.ProtoReflect.Descriptor instead.
 func (*DevicePolicyBatchRow) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{4}
+	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *DevicePolicyBatchRow) GetSubject() *RoleBindingSubject {
@@ -381,7 +465,7 @@ type PrepareDevicePolicyBatchRequest struct {
 
 func (x *PrepareDevicePolicyBatchRequest) Reset() {
 	*x = PrepareDevicePolicyBatchRequest{}
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[5]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -393,7 +477,7 @@ func (x *PrepareDevicePolicyBatchRequest) String() string {
 func (*PrepareDevicePolicyBatchRequest) ProtoMessage() {}
 
 func (x *PrepareDevicePolicyBatchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[5]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -406,7 +490,7 @@ func (x *PrepareDevicePolicyBatchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrepareDevicePolicyBatchRequest.ProtoReflect.Descriptor instead.
 func (*PrepareDevicePolicyBatchRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{5}
+	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *PrepareDevicePolicyBatchRequest) GetRows() []*DevicePolicyBatchRow {
@@ -441,7 +525,7 @@ type GetDevicePolicyPreviewRequest struct {
 
 func (x *GetDevicePolicyPreviewRequest) Reset() {
 	*x = GetDevicePolicyPreviewRequest{}
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[6]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -453,7 +537,7 @@ func (x *GetDevicePolicyPreviewRequest) String() string {
 func (*GetDevicePolicyPreviewRequest) ProtoMessage() {}
 
 func (x *GetDevicePolicyPreviewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[6]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -466,7 +550,7 @@ func (x *GetDevicePolicyPreviewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDevicePolicyPreviewRequest.ProtoReflect.Descriptor instead.
 func (*GetDevicePolicyPreviewRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{6}
+	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetDevicePolicyPreviewRequest) GetTenantId() string {
@@ -504,7 +588,7 @@ type DevicePolicyPreview struct {
 
 func (x *DevicePolicyPreview) Reset() {
 	*x = DevicePolicyPreview{}
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[7]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -516,7 +600,7 @@ func (x *DevicePolicyPreview) String() string {
 func (*DevicePolicyPreview) ProtoMessage() {}
 
 func (x *DevicePolicyPreview) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[7]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -529,7 +613,7 @@ func (x *DevicePolicyPreview) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DevicePolicyPreview.ProtoReflect.Descriptor instead.
 func (*DevicePolicyPreview) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{7}
+	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *DevicePolicyPreview) GetPreparationId() string {
@@ -587,7 +671,7 @@ type SubmitDevicePolicyRequest struct {
 
 func (x *SubmitDevicePolicyRequest) Reset() {
 	*x = SubmitDevicePolicyRequest{}
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[8]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -599,7 +683,7 @@ func (x *SubmitDevicePolicyRequest) String() string {
 func (*SubmitDevicePolicyRequest) ProtoMessage() {}
 
 func (x *SubmitDevicePolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[8]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -612,7 +696,7 @@ func (x *SubmitDevicePolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitDevicePolicyRequest.ProtoReflect.Descriptor instead.
 func (*SubmitDevicePolicyRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{8}
+	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *SubmitDevicePolicyRequest) GetTenantId() string {
@@ -662,7 +746,7 @@ type DevicePolicyInstallation struct {
 
 func (x *DevicePolicyInstallation) Reset() {
 	*x = DevicePolicyInstallation{}
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[9]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -674,7 +758,7 @@ func (x *DevicePolicyInstallation) String() string {
 func (*DevicePolicyInstallation) ProtoMessage() {}
 
 func (x *DevicePolicyInstallation) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[9]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -687,7 +771,7 @@ func (x *DevicePolicyInstallation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DevicePolicyInstallation.ProtoReflect.Descriptor instead.
 func (*DevicePolicyInstallation) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{9}
+	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *DevicePolicyInstallation) GetResourceId() string {
@@ -728,7 +812,7 @@ type StartDevicePolicyTargetRequest struct {
 
 func (x *StartDevicePolicyTargetRequest) Reset() {
 	*x = StartDevicePolicyTargetRequest{}
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[10]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -740,7 +824,7 @@ func (x *StartDevicePolicyTargetRequest) String() string {
 func (*StartDevicePolicyTargetRequest) ProtoMessage() {}
 
 func (x *StartDevicePolicyTargetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[10]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -753,7 +837,7 @@ func (x *StartDevicePolicyTargetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartDevicePolicyTargetRequest.ProtoReflect.Descriptor instead.
 func (*StartDevicePolicyTargetRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{10}
+	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *StartDevicePolicyTargetRequest) GetSubject() *RoleBindingSubject {
@@ -782,7 +866,7 @@ type GetDevicePolicyTargetRequest struct {
 
 func (x *GetDevicePolicyTargetRequest) Reset() {
 	*x = GetDevicePolicyTargetRequest{}
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[11]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -794,7 +878,7 @@ func (x *GetDevicePolicyTargetRequest) String() string {
 func (*GetDevicePolicyTargetRequest) ProtoMessage() {}
 
 func (x *GetDevicePolicyTargetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[11]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -807,7 +891,7 @@ func (x *GetDevicePolicyTargetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDevicePolicyTargetRequest.ProtoReflect.Descriptor instead.
 func (*GetDevicePolicyTargetRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{11}
+	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetDevicePolicyTargetRequest) GetTenantId() string {
@@ -850,7 +934,7 @@ type DevicePolicyTargetRegistration struct {
 
 func (x *DevicePolicyTargetRegistration) Reset() {
 	*x = DevicePolicyTargetRegistration{}
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[12]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -862,7 +946,7 @@ func (x *DevicePolicyTargetRegistration) String() string {
 func (*DevicePolicyTargetRegistration) ProtoMessage() {}
 
 func (x *DevicePolicyTargetRegistration) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[12]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -875,7 +959,7 @@ func (x *DevicePolicyTargetRegistration) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DevicePolicyTargetRegistration.ProtoReflect.Descriptor instead.
 func (*DevicePolicyTargetRegistration) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{12}
+	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *DevicePolicyTargetRegistration) GetRegistrationId() string {
@@ -917,7 +1001,7 @@ type ListDevicePolicyEgressesRequest struct {
 
 func (x *ListDevicePolicyEgressesRequest) Reset() {
 	*x = ListDevicePolicyEgressesRequest{}
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[13]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -929,7 +1013,7 @@ func (x *ListDevicePolicyEgressesRequest) String() string {
 func (*ListDevicePolicyEgressesRequest) ProtoMessage() {}
 
 func (x *ListDevicePolicyEgressesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[13]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -942,7 +1026,7 @@ func (x *ListDevicePolicyEgressesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDevicePolicyEgressesRequest.ProtoReflect.Descriptor instead.
 func (*ListDevicePolicyEgressesRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{13}
+	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ListDevicePolicyEgressesRequest) GetTenantId() string {
@@ -977,7 +1061,7 @@ type DevicePolicyEgressOption struct {
 
 func (x *DevicePolicyEgressOption) Reset() {
 	*x = DevicePolicyEgressOption{}
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[14]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -989,7 +1073,7 @@ func (x *DevicePolicyEgressOption) String() string {
 func (*DevicePolicyEgressOption) ProtoMessage() {}
 
 func (x *DevicePolicyEgressOption) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[14]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1002,7 +1086,7 @@ func (x *DevicePolicyEgressOption) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DevicePolicyEgressOption.ProtoReflect.Descriptor instead.
 func (*DevicePolicyEgressOption) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{14}
+	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *DevicePolicyEgressOption) GetEgressId() string {
@@ -1037,7 +1121,7 @@ type DevicePolicyEgressCatalog struct {
 
 func (x *DevicePolicyEgressCatalog) Reset() {
 	*x = DevicePolicyEgressCatalog{}
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[15]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1049,7 +1133,7 @@ func (x *DevicePolicyEgressCatalog) String() string {
 func (*DevicePolicyEgressCatalog) ProtoMessage() {}
 
 func (x *DevicePolicyEgressCatalog) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_device_policy_proto_msgTypes[15]
+	mi := &file_switchyard_v1_device_policy_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1062,7 +1146,7 @@ func (x *DevicePolicyEgressCatalog) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DevicePolicyEgressCatalog.ProtoReflect.Descriptor instead.
 func (*DevicePolicyEgressCatalog) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{15}
+	return file_switchyard_v1_device_policy_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *DevicePolicyEgressCatalog) GetTenantId() string {
@@ -1092,7 +1176,7 @@ const file_switchyard_v1_device_policy_proto_rawDesc = "" +
 	"\n" +
 	"!switchyard/v1/device_policy.proto\x12\rswitchyard.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a switchyard/v1/role_binding.proto\"\\\n" +
 	"\x17OpenDevicePolicyRequest\x12A\n" +
-	"\asubject\x18\x01 \x01(\v2!.switchyard.v1.RoleBindingSubjectB\x04\xe2A\x01\x02R\asubject\"\x8d\x04\n" +
+	"\asubject\x18\x01 \x01(\v2!.switchyard.v1.RoleBindingSubjectB\x04\xe2A\x01\x02R\asubject\"\xec\x04\n" +
 	"\x11DevicePolicyState\x12;\n" +
 	"\asubject\x18\x01 \x01(\v2!.switchyard.v1.RoleBindingSubjectR\asubject\x123\n" +
 	"\x15preparation_available\x18\x02 \x01(\bR\x14preparationAvailable\x12#\n" +
@@ -1102,7 +1186,17 @@ const file_switchyard_v1_device_policy_proto_rawDesc = "" +
 	"\finstallation\x18\x06 \x01(\v2'.switchyard.v1.DevicePolicyInstallationR\finstallation\x12!\n" +
 	"\fnamespace_id\x18\a \x01(\tR\vnamespaceId\x12L\n" +
 	"\rtraffic_scope\x18\b \x01(\v2'.switchyard.v1.DevicePolicyTrafficScopeR\ftrafficScope\x12B\n" +
-	"\x1dtarget_verification_available\x18\t \x01(\bR\x1btargetVerificationAvailable\"\xbd\x01\n" +
+	"\x1dtarget_verification_available\x18\t \x01(\bR\x1btargetVerificationAvailable\x12!\n" +
+	"\fmesh_managed\x18\n" +
+	" \x01(\bR\vmeshManaged\x12:\n" +
+	"\x04mesh\x18\v \x01(\v2&.switchyard.v1.DevicePolicyMeshContextR\x04mesh\"\x8b\x01\n" +
+	"\x17DevicePolicyMeshContext\x12\x1f\n" +
+	"\vresource_id\x18\x01 \x01(\tR\n" +
+	"resourceId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
+	"\brevision\x18\x03 \x01(\x04R\brevision\x12\x1f\n" +
+	"\vcan_prepare\x18\x04 \x01(\bR\n" +
+	"canPrepare\"\xbd\x01\n" +
 	"\x18DevicePolicyTrafficScope\x123\n" +
 	"\x15internet_destinations\x18\x01 \x03(\tR\x14internetDestinations\x123\n" +
 	"\x15internal_destinations\x18\x02 \x03(\tR\x14internalDestinations\x127\n" +
@@ -1197,61 +1291,63 @@ func file_switchyard_v1_device_policy_proto_rawDescGZIP() []byte {
 	return file_switchyard_v1_device_policy_proto_rawDescData
 }
 
-var file_switchyard_v1_device_policy_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_switchyard_v1_device_policy_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_switchyard_v1_device_policy_proto_goTypes = []any{
 	(*OpenDevicePolicyRequest)(nil),         // 0: switchyard.v1.OpenDevicePolicyRequest
 	(*DevicePolicyState)(nil),               // 1: switchyard.v1.DevicePolicyState
-	(*DevicePolicyTrafficScope)(nil),        // 2: switchyard.v1.DevicePolicyTrafficScope
-	(*PrepareDevicePolicyRequest)(nil),      // 3: switchyard.v1.PrepareDevicePolicyRequest
-	(*DevicePolicyBatchRow)(nil),            // 4: switchyard.v1.DevicePolicyBatchRow
-	(*PrepareDevicePolicyBatchRequest)(nil), // 5: switchyard.v1.PrepareDevicePolicyBatchRequest
-	(*GetDevicePolicyPreviewRequest)(nil),   // 6: switchyard.v1.GetDevicePolicyPreviewRequest
-	(*DevicePolicyPreview)(nil),             // 7: switchyard.v1.DevicePolicyPreview
-	(*SubmitDevicePolicyRequest)(nil),       // 8: switchyard.v1.SubmitDevicePolicyRequest
-	(*DevicePolicyInstallation)(nil),        // 9: switchyard.v1.DevicePolicyInstallation
-	(*StartDevicePolicyTargetRequest)(nil),  // 10: switchyard.v1.StartDevicePolicyTargetRequest
-	(*GetDevicePolicyTargetRequest)(nil),    // 11: switchyard.v1.GetDevicePolicyTargetRequest
-	(*DevicePolicyTargetRegistration)(nil),  // 12: switchyard.v1.DevicePolicyTargetRegistration
-	(*ListDevicePolicyEgressesRequest)(nil), // 13: switchyard.v1.ListDevicePolicyEgressesRequest
-	(*DevicePolicyEgressOption)(nil),        // 14: switchyard.v1.DevicePolicyEgressOption
-	(*DevicePolicyEgressCatalog)(nil),       // 15: switchyard.v1.DevicePolicyEgressCatalog
-	(*RoleBindingSubject)(nil),              // 16: switchyard.v1.RoleBindingSubject
-	(*RoleBindingConfig)(nil),               // 17: switchyard.v1.RoleBindingConfig
+	(*DevicePolicyMeshContext)(nil),         // 2: switchyard.v1.DevicePolicyMeshContext
+	(*DevicePolicyTrafficScope)(nil),        // 3: switchyard.v1.DevicePolicyTrafficScope
+	(*PrepareDevicePolicyRequest)(nil),      // 4: switchyard.v1.PrepareDevicePolicyRequest
+	(*DevicePolicyBatchRow)(nil),            // 5: switchyard.v1.DevicePolicyBatchRow
+	(*PrepareDevicePolicyBatchRequest)(nil), // 6: switchyard.v1.PrepareDevicePolicyBatchRequest
+	(*GetDevicePolicyPreviewRequest)(nil),   // 7: switchyard.v1.GetDevicePolicyPreviewRequest
+	(*DevicePolicyPreview)(nil),             // 8: switchyard.v1.DevicePolicyPreview
+	(*SubmitDevicePolicyRequest)(nil),       // 9: switchyard.v1.SubmitDevicePolicyRequest
+	(*DevicePolicyInstallation)(nil),        // 10: switchyard.v1.DevicePolicyInstallation
+	(*StartDevicePolicyTargetRequest)(nil),  // 11: switchyard.v1.StartDevicePolicyTargetRequest
+	(*GetDevicePolicyTargetRequest)(nil),    // 12: switchyard.v1.GetDevicePolicyTargetRequest
+	(*DevicePolicyTargetRegistration)(nil),  // 13: switchyard.v1.DevicePolicyTargetRegistration
+	(*ListDevicePolicyEgressesRequest)(nil), // 14: switchyard.v1.ListDevicePolicyEgressesRequest
+	(*DevicePolicyEgressOption)(nil),        // 15: switchyard.v1.DevicePolicyEgressOption
+	(*DevicePolicyEgressCatalog)(nil),       // 16: switchyard.v1.DevicePolicyEgressCatalog
+	(*RoleBindingSubject)(nil),              // 17: switchyard.v1.RoleBindingSubject
+	(*RoleBindingConfig)(nil),               // 18: switchyard.v1.RoleBindingConfig
 }
 var file_switchyard_v1_device_policy_proto_depIdxs = []int32{
-	16, // 0: switchyard.v1.OpenDevicePolicyRequest.subject:type_name -> switchyard.v1.RoleBindingSubject
-	16, // 1: switchyard.v1.DevicePolicyState.subject:type_name -> switchyard.v1.RoleBindingSubject
-	17, // 2: switchyard.v1.DevicePolicyState.binding:type_name -> switchyard.v1.RoleBindingConfig
-	9,  // 3: switchyard.v1.DevicePolicyState.installation:type_name -> switchyard.v1.DevicePolicyInstallation
-	2,  // 4: switchyard.v1.DevicePolicyState.traffic_scope:type_name -> switchyard.v1.DevicePolicyTrafficScope
-	16, // 5: switchyard.v1.PrepareDevicePolicyRequest.subject:type_name -> switchyard.v1.RoleBindingSubject
-	17, // 6: switchyard.v1.PrepareDevicePolicyRequest.binding:type_name -> switchyard.v1.RoleBindingConfig
-	16, // 7: switchyard.v1.DevicePolicyBatchRow.subject:type_name -> switchyard.v1.RoleBindingSubject
-	17, // 8: switchyard.v1.DevicePolicyBatchRow.binding:type_name -> switchyard.v1.RoleBindingConfig
-	4,  // 9: switchyard.v1.PrepareDevicePolicyBatchRequest.rows:type_name -> switchyard.v1.DevicePolicyBatchRow
-	16, // 10: switchyard.v1.StartDevicePolicyTargetRequest.subject:type_name -> switchyard.v1.RoleBindingSubject
-	14, // 11: switchyard.v1.DevicePolicyEgressCatalog.egresses:type_name -> switchyard.v1.DevicePolicyEgressOption
-	0,  // 12: switchyard.v1.DevicePolicyService.OpenDevicePolicy:input_type -> switchyard.v1.OpenDevicePolicyRequest
-	3,  // 13: switchyard.v1.DevicePolicyService.PrepareDevicePolicy:input_type -> switchyard.v1.PrepareDevicePolicyRequest
-	5,  // 14: switchyard.v1.DevicePolicyService.PrepareDevicePolicyBatch:input_type -> switchyard.v1.PrepareDevicePolicyBatchRequest
-	6,  // 15: switchyard.v1.DevicePolicyService.GetDevicePolicyPreview:input_type -> switchyard.v1.GetDevicePolicyPreviewRequest
-	10, // 16: switchyard.v1.DevicePolicyService.StartDevicePolicyTarget:input_type -> switchyard.v1.StartDevicePolicyTargetRequest
-	13, // 17: switchyard.v1.DevicePolicyService.ListDevicePolicyEgresses:input_type -> switchyard.v1.ListDevicePolicyEgressesRequest
-	11, // 18: switchyard.v1.DevicePolicyService.GetDevicePolicyTarget:input_type -> switchyard.v1.GetDevicePolicyTargetRequest
-	8,  // 19: switchyard.v1.DevicePolicyService.SubmitDevicePolicy:input_type -> switchyard.v1.SubmitDevicePolicyRequest
-	1,  // 20: switchyard.v1.DevicePolicyService.OpenDevicePolicy:output_type -> switchyard.v1.DevicePolicyState
-	7,  // 21: switchyard.v1.DevicePolicyService.PrepareDevicePolicy:output_type -> switchyard.v1.DevicePolicyPreview
-	7,  // 22: switchyard.v1.DevicePolicyService.PrepareDevicePolicyBatch:output_type -> switchyard.v1.DevicePolicyPreview
-	7,  // 23: switchyard.v1.DevicePolicyService.GetDevicePolicyPreview:output_type -> switchyard.v1.DevicePolicyPreview
-	12, // 24: switchyard.v1.DevicePolicyService.StartDevicePolicyTarget:output_type -> switchyard.v1.DevicePolicyTargetRegistration
-	15, // 25: switchyard.v1.DevicePolicyService.ListDevicePolicyEgresses:output_type -> switchyard.v1.DevicePolicyEgressCatalog
-	12, // 26: switchyard.v1.DevicePolicyService.GetDevicePolicyTarget:output_type -> switchyard.v1.DevicePolicyTargetRegistration
-	9,  // 27: switchyard.v1.DevicePolicyService.SubmitDevicePolicy:output_type -> switchyard.v1.DevicePolicyInstallation
-	20, // [20:28] is the sub-list for method output_type
-	12, // [12:20] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	17, // 0: switchyard.v1.OpenDevicePolicyRequest.subject:type_name -> switchyard.v1.RoleBindingSubject
+	17, // 1: switchyard.v1.DevicePolicyState.subject:type_name -> switchyard.v1.RoleBindingSubject
+	18, // 2: switchyard.v1.DevicePolicyState.binding:type_name -> switchyard.v1.RoleBindingConfig
+	10, // 3: switchyard.v1.DevicePolicyState.installation:type_name -> switchyard.v1.DevicePolicyInstallation
+	3,  // 4: switchyard.v1.DevicePolicyState.traffic_scope:type_name -> switchyard.v1.DevicePolicyTrafficScope
+	2,  // 5: switchyard.v1.DevicePolicyState.mesh:type_name -> switchyard.v1.DevicePolicyMeshContext
+	17, // 6: switchyard.v1.PrepareDevicePolicyRequest.subject:type_name -> switchyard.v1.RoleBindingSubject
+	18, // 7: switchyard.v1.PrepareDevicePolicyRequest.binding:type_name -> switchyard.v1.RoleBindingConfig
+	17, // 8: switchyard.v1.DevicePolicyBatchRow.subject:type_name -> switchyard.v1.RoleBindingSubject
+	18, // 9: switchyard.v1.DevicePolicyBatchRow.binding:type_name -> switchyard.v1.RoleBindingConfig
+	5,  // 10: switchyard.v1.PrepareDevicePolicyBatchRequest.rows:type_name -> switchyard.v1.DevicePolicyBatchRow
+	17, // 11: switchyard.v1.StartDevicePolicyTargetRequest.subject:type_name -> switchyard.v1.RoleBindingSubject
+	15, // 12: switchyard.v1.DevicePolicyEgressCatalog.egresses:type_name -> switchyard.v1.DevicePolicyEgressOption
+	0,  // 13: switchyard.v1.DevicePolicyService.OpenDevicePolicy:input_type -> switchyard.v1.OpenDevicePolicyRequest
+	4,  // 14: switchyard.v1.DevicePolicyService.PrepareDevicePolicy:input_type -> switchyard.v1.PrepareDevicePolicyRequest
+	6,  // 15: switchyard.v1.DevicePolicyService.PrepareDevicePolicyBatch:input_type -> switchyard.v1.PrepareDevicePolicyBatchRequest
+	7,  // 16: switchyard.v1.DevicePolicyService.GetDevicePolicyPreview:input_type -> switchyard.v1.GetDevicePolicyPreviewRequest
+	11, // 17: switchyard.v1.DevicePolicyService.StartDevicePolicyTarget:input_type -> switchyard.v1.StartDevicePolicyTargetRequest
+	14, // 18: switchyard.v1.DevicePolicyService.ListDevicePolicyEgresses:input_type -> switchyard.v1.ListDevicePolicyEgressesRequest
+	12, // 19: switchyard.v1.DevicePolicyService.GetDevicePolicyTarget:input_type -> switchyard.v1.GetDevicePolicyTargetRequest
+	9,  // 20: switchyard.v1.DevicePolicyService.SubmitDevicePolicy:input_type -> switchyard.v1.SubmitDevicePolicyRequest
+	1,  // 21: switchyard.v1.DevicePolicyService.OpenDevicePolicy:output_type -> switchyard.v1.DevicePolicyState
+	8,  // 22: switchyard.v1.DevicePolicyService.PrepareDevicePolicy:output_type -> switchyard.v1.DevicePolicyPreview
+	8,  // 23: switchyard.v1.DevicePolicyService.PrepareDevicePolicyBatch:output_type -> switchyard.v1.DevicePolicyPreview
+	8,  // 24: switchyard.v1.DevicePolicyService.GetDevicePolicyPreview:output_type -> switchyard.v1.DevicePolicyPreview
+	13, // 25: switchyard.v1.DevicePolicyService.StartDevicePolicyTarget:output_type -> switchyard.v1.DevicePolicyTargetRegistration
+	16, // 26: switchyard.v1.DevicePolicyService.ListDevicePolicyEgresses:output_type -> switchyard.v1.DevicePolicyEgressCatalog
+	13, // 27: switchyard.v1.DevicePolicyService.GetDevicePolicyTarget:output_type -> switchyard.v1.DevicePolicyTargetRegistration
+	10, // 28: switchyard.v1.DevicePolicyService.SubmitDevicePolicy:output_type -> switchyard.v1.DevicePolicyInstallation
+	21, // [21:29] is the sub-list for method output_type
+	13, // [13:21] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_switchyard_v1_device_policy_proto_init() }
@@ -1260,16 +1356,16 @@ func file_switchyard_v1_device_policy_proto_init() {
 		return
 	}
 	file_switchyard_v1_role_binding_proto_init()
-	file_switchyard_v1_device_policy_proto_msgTypes[3].OneofWrappers = []any{}
 	file_switchyard_v1_device_policy_proto_msgTypes[4].OneofWrappers = []any{}
 	file_switchyard_v1_device_policy_proto_msgTypes[5].OneofWrappers = []any{}
+	file_switchyard_v1_device_policy_proto_msgTypes[6].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_switchyard_v1_device_policy_proto_rawDesc), len(file_switchyard_v1_device_policy_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   16,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"math"
+	"slices"
 	"strings"
 
 	"go.etcd.io/etcd/api/v3/mvccpb"
@@ -41,7 +42,8 @@ func (s *Store) nodeRetirementReferences(ctx context.Context, node domain.NodeRe
 	unverified := func() ([]domain.NodeRetirementBlocker, []clientv3.Cmp, error) {
 		return []domain.NodeRetirementBlocker{{Reason: "references-unverified", Count: 1}}, nil, nil
 	}
-	var history, roles uint32
+	var history uint32
+	var roles []string
 	var size int
 	resources := map[string]bool{}
 	for i, prefix := range prefixes {
@@ -72,7 +74,7 @@ func (s *Store) nodeRetirementReferences(ctx context.Context, node domain.NodeRe
 						return unverified()
 					}
 					if registration.Subject.NodeID == node.NodeID {
-						roles++
+						roles = append(roles, registration.Subject.SubjectID)
 					}
 				}
 			case 2:
@@ -126,9 +128,16 @@ func (s *Store) nodeRetirementReferences(ctx context.Context, node domain.NodeRe
 			}
 		}
 	}
+	slices.Sort(roles)
+	ids := make([]string, 0, len(resources))
+	for id := range resources {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
 	var blockers []domain.NodeRetirementBlocker
-	for _, blocker := range []domain.NodeRetirementBlocker{{Reason: "native-history", Count: history}, {Reason: "registered-roles", Count: roles},
-		{Reason: "resource-references", Count: uint32(len(resources))}} {
+	for _, blocker := range []domain.NodeRetirementBlocker{{Reason: "native-history", Count: history},
+		{Reason: "registered-roles", Count: uint32(len(roles)), IDs: roles},
+		{Reason: "resource-references", Count: uint32(len(ids)), IDs: ids}} {
 		if blocker.Count != 0 {
 			blockers = append(blockers, blocker)
 		}

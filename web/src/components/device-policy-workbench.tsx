@@ -186,7 +186,15 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
   }
 
   const before = availablePolicies.find(resource => resource.resourceId === state?.binding?.policy?.resourceId);
-  const footer = released ? <div className="sy-binding-footer"><Button type="primary" onClick={onClose}>完成</Button></div> :
+  const mesh = state?.mesh;
+  const meshPolicyURL = mesh?.resourceId ? '/policies?' + new URLSearchParams({ tenantId: subject.tenantId, resourceId: mesh.resourceId }) : undefined;
+  const meshPathURL = mesh?.canPrepare && mesh.resourceId ? '/nodes?' + new URLSearchParams({ tenantId: subject.tenantId,
+    view: 'links', nodeId: subject.nodeId, subjectId: subject.subjectId, policyId: mesh.resourceId,
+    source: item.observedAddresses?.[0]?.split('/')[0] ?? '' }) + '#device-exit-path' : undefined;
+  const footer = state?.meshManaged ? <div className="sy-binding-footer">
+    <Button onClick={onClose}>关闭</Button>
+    {meshPathURL && <Button type="primary" href={meshPathURL}>前往配置路径</Button>}
+  </div> : released ? <div className="sy-binding-footer"><Button type="primary" onClick={onClose}>完成</Button></div> :
     <PlanHashFooter state={planState} stage={review ? 'confirm' : 'configure'} previewDisabled={locked || !canPreview}
       previewLoading={busy === 'preview'} submitLabel="确认并下发" onPreview={() => { setReview(undefined); void prepare(); }}
       onSubmit={() => void submit()} onBack={resetReview} onCancel={onClose} onRetrySameKey={() => void submit()} onAbandon={onClose} />;
@@ -194,11 +202,20 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
     onClose={locked ? undefined : onClose} closable={!locked} maskClosable={!locked} keyboard={!locked}>
     <div className="sy-binding-flow">
       <div className="sy-binding-identity"><div><strong>{title}</strong><span>{nodeName} · {item.observedAddresses?.[0]?.split('/')[0] || subject.ingressPointId}</span></div></div>
-      {!released && <Steps size="small" current={review ? 1 : 0} items={[{ title: '配置' }, { title: '确认变更' }]} />}
+      {!released && !state?.meshManaged && <Steps size="small" current={review ? 1 : 0} items={[{ title: '配置' }, { title: '确认变更' }]} />}
       {planState === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">重试会沿用本次提交。</InlineStateBanner>}
       {problem !== undefined && <InlineStateBanner status={planState === 'conflict409' ? 'stale' : 'unknown'}
         title={planState === 'conflict409' ? '配置已更新，你的选择已保留。请重新预览。' : controlMessage(problem)} />}
-      {released ? <InlineStateBanner status="pending" title="已提交下发" /> : review ? <>
+      {state?.meshManaged ? <>
+        <InlineStateBanner status="config_only" title={meshPathURL ? '此节点当前由跨站路径策略统一管理' : '此节点的策略需由租户管理员调整'}>
+          {meshPathURL ? '前往「既有链路」为这台设备选择出口并核对路径，然后从策略包预览下发。' : '请联系租户管理员为这台设备调整路径。'}
+        </InlineStateBanner>
+        <dl className="sy-detail-list">
+          <div><dt>管理方式</dt><dd>跨站路径策略</dd></div>
+          {mesh && <div><dt>当前策略</dt><dd>{mesh.name || '跨站路径策略'} · 版本 {mesh.revision}
+            {meshPolicyURL && <Button type="link" href={meshPolicyURL}>查看策略</Button>}</dd></div>}
+        </dl>
+      </> : released ? <InlineStateBanner status="pending" title="已提交下发" /> : review ? <>
         <div className="sy-binding-compare">
           <section><span>变更前</span><strong>{state?.binding?.managed ? before?.alias || '已绑定策略' : '设备原有规则'}</strong></section>
           <span className="sy-binding-compare-arrow" aria-hidden="true"><ArrowRightOutlined /></span>

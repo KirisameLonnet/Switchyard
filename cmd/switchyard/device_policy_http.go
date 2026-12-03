@@ -179,16 +179,24 @@ func (s devicePolicyBrowser) open(ctx khttp.Context) error {
 	if err != nil {
 		return devicePolicyError(err)
 	}
-	_, destinations, err := s.findTarget(ctx, actor, scope)
+	meshManaged, mesh, err := s.deviceMeshContext(ctx, actor, scope, subject)
 	if err != nil {
 		return devicePolicyError(err)
 	}
-	if _, err := s.authz.AuthorizeCommit(ctx, actor, subject.TenantID, domain.RoleBindingResourceID(subject)); err != nil {
-		destinations = nil
+	var destinations *domain.LinuxBlockScope
+	if !meshManaged {
+		_, destinations, err = s.findTarget(ctx, actor, scope)
+		if err != nil {
+			return devicePolicyError(err)
+		}
+		if _, err := s.authz.AuthorizeCommit(ctx, actor, subject.TenantID, domain.RoleBindingResourceID(subject)); err != nil {
+			destinations = nil
+		}
 	}
 	config := domain.RoleBindingIntent{SchemaVersion: domain.RoleBindingIntentVersion, Subject: subject}
-	output := &v1.DevicePolicyState{Subject: in.Subject, NodeRevision: current.NodeRevision, NamespaceId: scope.NamespaceID, PreparationAvailable: destinations != nil}
-	if destinations == nil {
+	output := &v1.DevicePolicyState{Subject: in.Subject, NodeRevision: current.NodeRevision, NamespaceId: scope.NamespaceID,
+		PreparationAvailable: destinations != nil, MeshManaged: meshManaged, Mesh: mesh}
+	if destinations == nil && !meshManaged {
 		output.TargetVerificationAvailable = s.targetVerificationAvailable(ctx, actor, scope)
 	}
 	if destinations != nil {
@@ -206,6 +214,48 @@ func (s devicePolicyBrowser) open(ctx khttp.Context) error {
 	}
 	output.Binding = binding.DevicePolicyBindingConfig(config)
 	return ctx.Result(http.StatusOK, output)
+}
+
+func (s devicePolicyBrowser) deviceMeshContext(ctx context.Context, actor string, scope domain.NodeRecoveryScope,
+	subject domain.RoleBindingSubject,
+) (bool, *v1.DevicePolicyMeshContext, error) {
+	role := domain.RoleBindingResourceID(subject)
+	grant, err := s.authz.AuthorizeIntentRead(ctx, actor, scope.TenantID, role)
+	if err != nil {
+		return false, nil, err
+	}
+	fence, err := observedTopologyFence(grant, actor, scope.TenantID, role, controller.IntentReadOperation)
+	if err != nil {
+		return false, nil, err
+	}
+	owner, managed, err := s.store.DeviceMeshOwner(ctx, controller.AtomicCommit{TenantID: scope.TenantID, ResourceID: role,
+		ActorID: actor, AuthorizationFence: fence}, scope)
+	if err != nil || !managed || owner == "" {
+		return managed, nil, err
+	}
+	grant, err = s.authz.AuthorizeIntentRead(ctx, actor, scope.TenantID, owner)
+	if errors.Is(err, controller.ErrForbidden) {
+		return true, nil, nil
+	}
+	if err != nil {
+		return true, nil, err
+	}
+	ownerFence, err := observedTopologyFence(grant, actor, scope.TenantID, owner, controller.IntentReadOperation)
+	if err != nil || ownerFence != fence {
+		return true, nil, controller.ErrAuthorizationChanged
+	}
+	row, found, err := s.store.LookupPolicyPackage(ctx, controller.AtomicIntentRead{TenantID: scope.TenantID,
+		ResourceID: owner, AuthorizationFence: fence})
+	if err != nil || !found || row.PublishedRevision == 0 {
+		return true, nil, err
+	}
+	mesh := &v1.DevicePolicyMeshContext{ResourceId: owner, Name: row.Name, Revision: row.PublishedRevision}
+	if !row.Archived {
+		if target, err := s.authorizedTarget(ctx, actor, scope.TenantID, owner); err == nil && target.AuthorizationFence == fence {
+			mesh.CanPrepare = true
+		}
+	}
+	return true, mesh, nil
 }
 
 func (s devicePolicyBrowser) readDeviceSummary(work binding.WorkReader) binding.DeviceSummaryReader {

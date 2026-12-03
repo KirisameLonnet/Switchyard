@@ -55,6 +55,13 @@ message RetireNodeRequest {
 message NodeRetirementBlocker {
   string reason = 1;
   uint32 count = 2;
+  repeated NodeRetirementReference references = 3;
+}
+
+message NodeRetirementReference {
+  string kind = 1;
+  string id = 2;
+  string name = 3;
 }
 
 message NodeRetirementPreview {

@@ -147,6 +147,10 @@ designDescriptions:
 
           节点、接口与候选出口：NODES/INTERFACES 清单保留原生属性、来源版本、时间及 fresh/stale/unknown、可见性和独立身份确认。确认操作使用 POST /v1/inventory/interface:confirm，固定原 observationSha256、当前 expectedRevision 与单一 operationId；操作主体只来自会话。EGRESSES 清单还须明确来源编译 resourceId，返回的 inputGeneration/inputDigest、角色、候选、地址族、原生配置键、网关和 leaseId 作为冻结依据。候选不是稳定出口对象，frozenAvailability、链路 up 或最近上报都不作为当前可达/已安装保证。不同来源或接入点的相同名称保持独立，不通过前端字符串匹配自动纳管。
 
+          接入角色打开上网策略时，若节点已经由跨站路径发布统一管理，后端依据实际命名空间所有者返回管理方式。仅当操作者通过相应策略的读取授权才返回名称、版本和入口。拥有策略提交授权的会话可从设备直接进入既有链路，带入当前节点、设备及其观测地址，路径准备使用该策略资源。目标仍由服务端按同一所有权与现行授权核对，打开抽屉或跳转不改变已发布策略。
+
+          节点退出管理打开时自动检查业务引用，按解除业务引用、收回设备规则、确认退出呈现阶段。第一阶段列出会话授权可见且与该节点检查一致的设备、策略和出口，并可直达相应入口。设备侧历史与业务引用独立呈现，尚无清理确认时保持待处理状态。明确未核对设备清理的停用结果使用中性状态，不能显示设备规则已收回。
+
 
           对象库：GET /v1/object-library 通过 tenantId/libraryId 返回精确配置、revision、contentDigest 和派生 resourceId。结构化编辑 addressGroups 的稳定组/成员 ID，成员恰好选择 CIDR 前缀或同库 groupId；ruleSources 固定 sourceId/groupId/upstreamVersion/upstreamSha256，不允许用任意文本提交为已导入来源。新增、删除、引用错误及循环由正式 :preview 校验，预览展示 before/after、逐组 changes、sourceGeneration/sourceSnapshotDigest 与配置效果。:submit 返回 Work 和新修订，更新库不自动改写已引用的策略；域名、服务、角色组和出口组尚无正式编辑能力时不能丢弃字段后假装保存。来源登记仍为受控运维命令。授权资源目录为 object-library 返回从已核验来源登记解析出的 libraryId 与当前 revision；未发布且来源已登记时可选择并创建，登记缺失或不可核验时标为 unavailable。GET /v1/object-library/sources?tenantId&libraryId 按同一对象库精确 intent:read 授权返回 sourceGeneration 与已登记 sourceId/groupId/upstreamVersion/upstreamSha256、格式、导入时间及前缀数，不返回前缀内容或接受浏览器伪造来源。读取绑定活动授权与来源代次，目录与点读均不授予后续提交权限。历史对象版本选择仍需相应后端能力。
 

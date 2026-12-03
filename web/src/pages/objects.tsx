@@ -22,13 +22,21 @@ export default function ObjectsPage() {
   const [locked, setLocked] = useState(false);
   const [problem, setProblem] = useState<unknown>();
   const request = useRef<AbortController>();
+  const initialLibrary = useRef(new URLSearchParams(location.search).get('libraryId'));
   useEffect(() => { void refresh(); return () => request.current?.abort(); }, []);
   async function refresh() {
     request.current?.abort(); const abort = new AbortController(); request.current = abort;
     setSelected(undefined); setProblem(undefined); setDirectory(old => ({ ...old, resources: [], loading: true }));
     try {
-      const result = await readConsoleDirectory(new URLSearchParams(location.search).get('tenantId') ?? '', abort.signal);
-      if (!abort.signal.aborted) setDirectory(result);
+      const tenant = new URLSearchParams(location.search).get('tenantId') ?? '';
+      const result = await readConsoleDirectory(tenant, abort.signal);
+      if (!abort.signal.aborted) {
+        setDirectory(result);
+        const id = initialLibrary.current;
+        initialLibrary.current = null;
+        if (id && result.tenantId === tenant) setSelected(result.resources.find(resource => resource.kind === 'object-library' &&
+          resource.libraryId === id && ['ready', 'unpublished'].includes(resource.availability ?? '')));
+      }
     } catch (error) {
       if (abort.signal.aborted) return;
       setDirectory(old => ({ ...old, resources: [], loading: false, problem: error }));

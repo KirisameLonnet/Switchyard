@@ -28,7 +28,9 @@ const reasons: Record<string, string> = {
 const protocols = [{ label: 'TCP', value: 6 }, { label: 'UDP', value: 17 },
   { label: 'ICMP', value: 1 }, { label: 'ICMPv6', value: 58 }];
 
-export function TopologyPathCheck({ tenantId, resources, initialNode }: { tenantId: string; resources: ConsoleResource[]; initialNode?: string }) {
+export function TopologyPathCheck({ tenantId, resources, initialNode, initialSubject, initialSource, initialPolicy }: {
+  tenantId: string; resources: ConsoleResource[]; initialNode?: string; initialSubject?: string; initialSource?: string; initialPolicy?: string;
+}) {
   const nodes = resources.filter(resource => resource.kind === 'node' && resource.operations.includes('inventory.list-subjects'));
   const exits = resources.filter(resource => resource.kind === 'egress-target' && resource.availability === 'registered' &&
     resource.egressId && resource.operations.includes('intent.get-current'));
@@ -63,11 +65,17 @@ export function TopologyPathCheck({ tenantId, resources, initialNode }: { tenant
     setLoading(true);
     void readInventoryRows({ kind: 'subjects', tenantId, nodeId }, abort.signal).then(rows => {
       if (abort.signal.aborted) return;
-      setSubjects(rows.flatMap(row => row.subject?.registeredClient && row.subject.observedAddresses?.length ? [row.subject] : []));
+      const found = rows.flatMap(row => row.subject?.registeredClient && row.subject.observedAddresses?.length ? [row.subject] : []);
+      setSubjects(found);
+      if (nodeId === initialNode && initialSubject) {
+        const device = found.find(row => row.subjectId === initialSubject);
+        setSubjectId(device?.subjectId);
+        setSource(device?.observedAddresses?.find(address => address.split('/')[0] === initialSource) ?? device?.observedAddresses?.[0]);
+      }
     }).catch(error => { if (!abort.signal.aborted) report(error); })
       .finally(() => { if (!abort.signal.aborted) setLoading(false); });
     return () => abort.abort();
-  }, [tenantId, nodeId]);
+  }, [tenantId, nodeId, initialNode, initialSubject, initialSource]);
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
     if (finding?.state !== 'observed' && finding?.state !== 'proposed' && finding?.state !== 'preparable') return;
@@ -115,9 +123,10 @@ export function TopologyPathCheck({ tenantId, resources, initialNode }: { tenant
   const needsPreparation = finding?.state === 'preparable';
   const editablePolicies = resources.filter(item => item.kind === 'policy' && item.revision !== undefined &&
     (item.availability === 'ready' || item.availability === 'unpublished') && item.operations.includes('commit-intent'));
+  const owner = nodeId === initialNode && subjectId === initialSubject ? editablePolicies.find(item => item.resourceId === initialPolicy) : undefined;
   const hasPath = needsPreparation || finding?.state === 'observed' || finding?.state === 'proposed';
 
-  return <section className="sy-surface sy-install-detail">
+  return <section id="device-exit-path" className="sy-surface sy-install-detail">
     <h2>核对设备出口路径</h2>
     {!exits.length || !nodes.length ? <InlineStateBanner status="pending" title={exits.length ? '暂无可查询设备的节点' : '暂无可核对的稳定出口'} /> :
       <Form layout="vertical" requiredMark={false} className="sy-dns-query" onFinish={() => void check()}>
@@ -154,17 +163,18 @@ export function TopologyPathCheck({ tenantId, resources, initialNode }: { tenant
         {finding.verifiedUntil && <div><dt>回报有效至</dt><dd>{new Date(finding.verifiedUntil).toLocaleTimeString('zh-CN')}</dd></div>}
       </dl>
     </div>}
-    {preparing && checkedFlow && <TopologyPathPreparation flow={checkedFlow} expired={expired} policies={editablePolicies}
+    {preparing && checkedFlow && <TopologyPathPreparation flow={checkedFlow} expired={expired} policies={owner ? [owner] : editablePolicies}
+      initialPolicy={owner?.resourceId}
       forward={path(finding?.forward)} reply={path(finding?.reply)} onClose={() => setPreparing(false)}
       onRecheck={() => void check()} />}
   </section>;
 }
 
-function TopologyPathPreparation({ flow, expired, policies, forward, reply, onClose, onRecheck }: {
+function TopologyPathPreparation({ flow, expired, policies, initialPolicy, forward, reply, onClose, onRecheck }: {
   flow: PathQuery; expired: boolean; policies: ConsoleResource[]; forward: string; reply: string;
-  onClose: () => void; onRecheck: () => void;
+  initialPolicy?: string; onClose: () => void; onRecheck: () => void;
 }) {
-  const [policyId, setPolicyId] = useState<string>();
+  const [policyId, setPolicyId] = useState(initialPolicy);
   const [review, setReview] = useState(false);
   const [ready, setReady] = useState<string>();
   const [busy, setBusy] = useState(false);

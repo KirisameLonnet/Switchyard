@@ -77,7 +77,8 @@ export default function InventoryPage() {
   const openFromLink = useRef(new URLSearchParams(location.search).get('show') === 'policy');
   const [initial] = useState(() => {
     const params = new URLSearchParams(location.search);
-    return Object.fromEntries(['tenantId', 'nodeId', 'roleId', 'ingressPointId', 'applyPolicyId'].map(key => [key, params.get(key)?.slice(0, 1024) ?? '']));
+    return Object.fromEntries(['tenantId', 'nodeId', 'roleId', 'ingressPointId', 'applyPolicyId', 'subjectId', 'source', 'policyId']
+      .map(key => [key, params.get(key)?.slice(0, 1024) ?? '']));
   });
   useEffect(() => {
     const timer = setInterval(() => setClock(Date.now()), 1000);
@@ -372,7 +373,11 @@ export default function InventoryPage() {
     {!roles && auxiliary && !directory.loading && !directory.problem && (auxiliary === 'links' ?
       <div key={directory.tenantId}>
         <NodeTopology tenantId={directory.tenantId} nodes={directory.resources} />
-        <TopologyPathCheck tenantId={directory.tenantId} resources={directory.resources} initialNode={initial.nodeId} />
+        <TopologyPathCheck tenantId={directory.tenantId} resources={directory.resources}
+          initialNode={!initial.tenantId || directory.tenantId === initial.tenantId ? initial.nodeId : undefined}
+          initialSubject={directory.tenantId === initial.tenantId ? initial.subjectId : undefined}
+          initialSource={directory.tenantId === initial.tenantId ? initial.source : undefined}
+          initialPolicy={directory.tenantId === initial.tenantId ? initial.policyId : undefined} />
       </div> :
       <DNSDiagnostic key={directory.tenantId} tenantId={directory.tenantId} resources={directory.resources} initialNode={initial.nodeId} />)}
     {(!auxiliary || roles) && <>
@@ -424,7 +429,7 @@ export default function InventoryPage() {
         onNext={() => void load(result.query, result.page.nextPageToken, [...result.previousTokens, result.token], result)} />
     </>}
     </div>
-    {retiring && <NodeRetirement node={retiring} onSessionExpired={() => { clear(); location.replace('/login'); }}
+    {retiring && <NodeRetirement node={retiring} fresh={nodeObservations[retiring.nodeId ?? '']?.fresh} onSessionExpired={() => { clear(); location.replace('/login'); }}
       onClose={refresh => { setRetiring(undefined); if (refresh) { setNotice('已更新节点状态'); void search({ tenantId: directory.tenantId }); } }} />}
     {nativeNode && <NativePolicyImport tenantId={directory.tenantId} fixedNode={nativeNode} resources={directory.resources}
       onClose={() => setNativeNode(undefined)} onAccessLost={() => { clear(); location.replace('/login'); }} />}

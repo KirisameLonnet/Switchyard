@@ -11,6 +11,7 @@ var (
 type NodeRetirementBlocker struct {
 	Reason string
 	Count  uint32
+	IDs    []string
 }
 
 type NodeRetirementPreview struct {

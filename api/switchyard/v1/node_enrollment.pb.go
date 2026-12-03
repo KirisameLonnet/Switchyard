@@ -211,9 +211,10 @@ func (x *RetireNodeRequest) GetOperationId() string {
 }
 
 type NodeRetirementBlocker struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Reason        string                 `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"`
-	Count         uint32                 `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	state         protoimpl.MessageState     `protogen:"open.v1"`
+	Reason        string                     `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"`
+	Count         uint32                     `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	References    []*NodeRetirementReference `protobuf:"bytes,3,rep,name=references,proto3" json:"references,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -262,6 +263,73 @@ func (x *NodeRetirementBlocker) GetCount() uint32 {
 	return 0
 }
 
+func (x *NodeRetirementBlocker) GetReferences() []*NodeRetirementReference {
+	if x != nil {
+		return x.References
+	}
+	return nil
+}
+
+type NodeRetirementReference struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	Name          string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NodeRetirementReference) Reset() {
+	*x = NodeRetirementReference{}
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NodeRetirementReference) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NodeRetirementReference) ProtoMessage() {}
+
+func (x *NodeRetirementReference) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NodeRetirementReference.ProtoReflect.Descriptor instead.
+func (*NodeRetirementReference) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_node_enrollment_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *NodeRetirementReference) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *NodeRetirementReference) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *NodeRetirementReference) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
 type NodeRetirementPreview struct {
 	state         protoimpl.MessageState   `protogen:"open.v1"`
 	TenantId      string                   `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
@@ -276,7 +344,7 @@ type NodeRetirementPreview struct {
 
 func (x *NodeRetirementPreview) Reset() {
 	*x = NodeRetirementPreview{}
-	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[3]
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -288,7 +356,7 @@ func (x *NodeRetirementPreview) String() string {
 func (*NodeRetirementPreview) ProtoMessage() {}
 
 func (x *NodeRetirementPreview) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[3]
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -301,7 +369,7 @@ func (x *NodeRetirementPreview) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeRetirementPreview.ProtoReflect.Descriptor instead.
 func (*NodeRetirementPreview) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_node_enrollment_proto_rawDescGZIP(), []int{3}
+	return file_switchyard_v1_node_enrollment_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *NodeRetirementPreview) GetTenantId() string {
@@ -359,7 +427,7 @@ type NodeRetirementResult struct {
 
 func (x *NodeRetirementResult) Reset() {
 	*x = NodeRetirementResult{}
-	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[4]
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -371,7 +439,7 @@ func (x *NodeRetirementResult) String() string {
 func (*NodeRetirementResult) ProtoMessage() {}
 
 func (x *NodeRetirementResult) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[4]
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -384,7 +452,7 @@ func (x *NodeRetirementResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeRetirementResult.ProtoReflect.Descriptor instead.
 func (*NodeRetirementResult) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_node_enrollment_proto_rawDescGZIP(), []int{4}
+	return file_switchyard_v1_node_enrollment_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *NodeRetirementResult) GetTenantId() string {
@@ -435,7 +503,7 @@ type CreateNodeEnrollmentRequest struct {
 
 func (x *CreateNodeEnrollmentRequest) Reset() {
 	*x = CreateNodeEnrollmentRequest{}
-	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[5]
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -447,7 +515,7 @@ func (x *CreateNodeEnrollmentRequest) String() string {
 func (*CreateNodeEnrollmentRequest) ProtoMessage() {}
 
 func (x *CreateNodeEnrollmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[5]
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -460,7 +528,7 @@ func (x *CreateNodeEnrollmentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateNodeEnrollmentRequest.ProtoReflect.Descriptor instead.
 func (*CreateNodeEnrollmentRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_node_enrollment_proto_rawDescGZIP(), []int{5}
+	return file_switchyard_v1_node_enrollment_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *CreateNodeEnrollmentRequest) GetTenantId() string {
@@ -513,7 +581,7 @@ type CreateNodeEnrollmentResponse struct {
 
 func (x *CreateNodeEnrollmentResponse) Reset() {
 	*x = CreateNodeEnrollmentResponse{}
-	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[6]
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -525,7 +593,7 @@ func (x *CreateNodeEnrollmentResponse) String() string {
 func (*CreateNodeEnrollmentResponse) ProtoMessage() {}
 
 func (x *CreateNodeEnrollmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[6]
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -538,7 +606,7 @@ func (x *CreateNodeEnrollmentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateNodeEnrollmentResponse.ProtoReflect.Descriptor instead.
 func (*CreateNodeEnrollmentResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_node_enrollment_proto_rawDescGZIP(), []int{6}
+	return file_switchyard_v1_node_enrollment_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *CreateNodeEnrollmentResponse) GetEnrollment() *NodeEnrollmentView {
@@ -588,7 +656,7 @@ type NodeEnrollmentPackage struct {
 
 func (x *NodeEnrollmentPackage) Reset() {
 	*x = NodeEnrollmentPackage{}
-	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[7]
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -600,7 +668,7 @@ func (x *NodeEnrollmentPackage) String() string {
 func (*NodeEnrollmentPackage) ProtoMessage() {}
 
 func (x *NodeEnrollmentPackage) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[7]
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -613,7 +681,7 @@ func (x *NodeEnrollmentPackage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeEnrollmentPackage.ProtoReflect.Descriptor instead.
 func (*NodeEnrollmentPackage) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_node_enrollment_proto_rawDescGZIP(), []int{7}
+	return file_switchyard_v1_node_enrollment_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *NodeEnrollmentPackage) GetOs() string {
@@ -654,7 +722,7 @@ type GetNodeEnrollmentRequest struct {
 
 func (x *GetNodeEnrollmentRequest) Reset() {
 	*x = GetNodeEnrollmentRequest{}
-	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[8]
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -666,7 +734,7 @@ func (x *GetNodeEnrollmentRequest) String() string {
 func (*GetNodeEnrollmentRequest) ProtoMessage() {}
 
 func (x *GetNodeEnrollmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[8]
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -679,7 +747,7 @@ func (x *GetNodeEnrollmentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetNodeEnrollmentRequest.ProtoReflect.Descriptor instead.
 func (*GetNodeEnrollmentRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_node_enrollment_proto_rawDescGZIP(), []int{8}
+	return file_switchyard_v1_node_enrollment_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *GetNodeEnrollmentRequest) GetTenantId() string {
@@ -706,7 +774,7 @@ type CancelNodeEnrollmentRequest struct {
 
 func (x *CancelNodeEnrollmentRequest) Reset() {
 	*x = CancelNodeEnrollmentRequest{}
-	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[9]
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -718,7 +786,7 @@ func (x *CancelNodeEnrollmentRequest) String() string {
 func (*CancelNodeEnrollmentRequest) ProtoMessage() {}
 
 func (x *CancelNodeEnrollmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[9]
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -731,7 +799,7 @@ func (x *CancelNodeEnrollmentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelNodeEnrollmentRequest.ProtoReflect.Descriptor instead.
 func (*CancelNodeEnrollmentRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_node_enrollment_proto_rawDescGZIP(), []int{9}
+	return file_switchyard_v1_node_enrollment_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *CancelNodeEnrollmentRequest) GetTenantId() string {
@@ -766,7 +834,7 @@ type NodeEnrollmentView struct {
 
 func (x *NodeEnrollmentView) Reset() {
 	*x = NodeEnrollmentView{}
-	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[10]
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -778,7 +846,7 @@ func (x *NodeEnrollmentView) String() string {
 func (*NodeEnrollmentView) ProtoMessage() {}
 
 func (x *NodeEnrollmentView) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[10]
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -791,7 +859,7 @@ func (x *NodeEnrollmentView) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeEnrollmentView.ProtoReflect.Descriptor instead.
 func (*NodeEnrollmentView) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_node_enrollment_proto_rawDescGZIP(), []int{10}
+	return file_switchyard_v1_node_enrollment_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *NodeEnrollmentView) GetEnrollmentId() string {
@@ -872,7 +940,7 @@ type RedeemNodeEnrollmentRequest struct {
 
 func (x *RedeemNodeEnrollmentRequest) Reset() {
 	*x = RedeemNodeEnrollmentRequest{}
-	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[11]
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -884,7 +952,7 @@ func (x *RedeemNodeEnrollmentRequest) String() string {
 func (*RedeemNodeEnrollmentRequest) ProtoMessage() {}
 
 func (x *RedeemNodeEnrollmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[11]
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -897,7 +965,7 @@ func (x *RedeemNodeEnrollmentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RedeemNodeEnrollmentRequest.ProtoReflect.Descriptor instead.
 func (*RedeemNodeEnrollmentRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_node_enrollment_proto_rawDescGZIP(), []int{11}
+	return file_switchyard_v1_node_enrollment_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *RedeemNodeEnrollmentRequest) GetTenantId() string {
@@ -958,7 +1026,7 @@ type RotateNodeCredentialRequest struct {
 
 func (x *RotateNodeCredentialRequest) Reset() {
 	*x = RotateNodeCredentialRequest{}
-	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[12]
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -970,7 +1038,7 @@ func (x *RotateNodeCredentialRequest) String() string {
 func (*RotateNodeCredentialRequest) ProtoMessage() {}
 
 func (x *RotateNodeCredentialRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[12]
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -983,7 +1051,7 @@ func (x *RotateNodeCredentialRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateNodeCredentialRequest.ProtoReflect.Descriptor instead.
 func (*RotateNodeCredentialRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_node_enrollment_proto_rawDescGZIP(), []int{12}
+	return file_switchyard_v1_node_enrollment_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *RotateNodeCredentialRequest) GetCsrDer() []byte {
@@ -1010,7 +1078,7 @@ type NodeCredential struct {
 
 func (x *NodeCredential) Reset() {
 	*x = NodeCredential{}
-	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[13]
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1022,7 +1090,7 @@ func (x *NodeCredential) String() string {
 func (*NodeCredential) ProtoMessage() {}
 
 func (x *NodeCredential) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[13]
+	mi := &file_switchyard_v1_node_enrollment_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1035,7 +1103,7 @@ func (x *NodeCredential) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeCredential.ProtoReflect.Descriptor instead.
 func (*NodeCredential) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_node_enrollment_proto_rawDescGZIP(), []int{13}
+	return file_switchyard_v1_node_enrollment_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *NodeCredential) GetTenantId() string {
@@ -1116,10 +1184,17 @@ const file_switchyard_v1_node_enrollment_proto_rawDesc = "" +
 	"\fnamespace_id\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\vnamespaceId\x12%\n" +
 	"\vplan_digest\x18\x04 \x01(\tB\x04\xe2A\x01\x02R\n" +
 	"planDigest\x12'\n" +
-	"\foperation_id\x18\x05 \x01(\tB\x04\xe2A\x01\x02R\voperationId\"E\n" +
+	"\foperation_id\x18\x05 \x01(\tB\x04\xe2A\x01\x02R\voperationId\"\x8d\x01\n" +
 	"\x15NodeRetirementBlocker\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x12\x14\n" +
-	"\x05count\x18\x02 \x01(\rR\x05count\"\xf2\x01\n" +
+	"\x05count\x18\x02 \x01(\rR\x05count\x12F\n" +
+	"\n" +
+	"references\x18\x03 \x03(\v2&.switchyard.v1.NodeRetirementReferenceR\n" +
+	"references\"Q\n" +
+	"\x17NodeRetirementReference\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\"\xf2\x01\n" +
 	"\x15NodeRetirementPreview\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x17\n" +
 	"\anode_id\x18\x02 \x01(\tR\x06nodeId\x12!\n" +
@@ -1228,50 +1303,52 @@ func file_switchyard_v1_node_enrollment_proto_rawDescGZIP() []byte {
 }
 
 var file_switchyard_v1_node_enrollment_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_switchyard_v1_node_enrollment_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_switchyard_v1_node_enrollment_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_switchyard_v1_node_enrollment_proto_goTypes = []any{
 	(NodeEnrollmentPlatform)(0),          // 0: switchyard.v1.NodeEnrollmentPlatform
 	(*PreviewNodeRetirementRequest)(nil), // 1: switchyard.v1.PreviewNodeRetirementRequest
 	(*RetireNodeRequest)(nil),            // 2: switchyard.v1.RetireNodeRequest
 	(*NodeRetirementBlocker)(nil),        // 3: switchyard.v1.NodeRetirementBlocker
-	(*NodeRetirementPreview)(nil),        // 4: switchyard.v1.NodeRetirementPreview
-	(*NodeRetirementResult)(nil),         // 5: switchyard.v1.NodeRetirementResult
-	(*CreateNodeEnrollmentRequest)(nil),  // 6: switchyard.v1.CreateNodeEnrollmentRequest
-	(*CreateNodeEnrollmentResponse)(nil), // 7: switchyard.v1.CreateNodeEnrollmentResponse
-	(*NodeEnrollmentPackage)(nil),        // 8: switchyard.v1.NodeEnrollmentPackage
-	(*GetNodeEnrollmentRequest)(nil),     // 9: switchyard.v1.GetNodeEnrollmentRequest
-	(*CancelNodeEnrollmentRequest)(nil),  // 10: switchyard.v1.CancelNodeEnrollmentRequest
-	(*NodeEnrollmentView)(nil),           // 11: switchyard.v1.NodeEnrollmentView
-	(*RedeemNodeEnrollmentRequest)(nil),  // 12: switchyard.v1.RedeemNodeEnrollmentRequest
-	(*RotateNodeCredentialRequest)(nil),  // 13: switchyard.v1.RotateNodeCredentialRequest
-	(*NodeCredential)(nil),               // 14: switchyard.v1.NodeCredential
+	(*NodeRetirementReference)(nil),      // 4: switchyard.v1.NodeRetirementReference
+	(*NodeRetirementPreview)(nil),        // 5: switchyard.v1.NodeRetirementPreview
+	(*NodeRetirementResult)(nil),         // 6: switchyard.v1.NodeRetirementResult
+	(*CreateNodeEnrollmentRequest)(nil),  // 7: switchyard.v1.CreateNodeEnrollmentRequest
+	(*CreateNodeEnrollmentResponse)(nil), // 8: switchyard.v1.CreateNodeEnrollmentResponse
+	(*NodeEnrollmentPackage)(nil),        // 9: switchyard.v1.NodeEnrollmentPackage
+	(*GetNodeEnrollmentRequest)(nil),     // 10: switchyard.v1.GetNodeEnrollmentRequest
+	(*CancelNodeEnrollmentRequest)(nil),  // 11: switchyard.v1.CancelNodeEnrollmentRequest
+	(*NodeEnrollmentView)(nil),           // 12: switchyard.v1.NodeEnrollmentView
+	(*RedeemNodeEnrollmentRequest)(nil),  // 13: switchyard.v1.RedeemNodeEnrollmentRequest
+	(*RotateNodeCredentialRequest)(nil),  // 14: switchyard.v1.RotateNodeCredentialRequest
+	(*NodeCredential)(nil),               // 15: switchyard.v1.NodeCredential
 }
 var file_switchyard_v1_node_enrollment_proto_depIdxs = []int32{
-	3,  // 0: switchyard.v1.NodeRetirementPreview.blockers:type_name -> switchyard.v1.NodeRetirementBlocker
-	0,  // 1: switchyard.v1.CreateNodeEnrollmentRequest.platform:type_name -> switchyard.v1.NodeEnrollmentPlatform
-	11, // 2: switchyard.v1.CreateNodeEnrollmentResponse.enrollment:type_name -> switchyard.v1.NodeEnrollmentView
-	8,  // 3: switchyard.v1.CreateNodeEnrollmentResponse.packages:type_name -> switchyard.v1.NodeEnrollmentPackage
-	0,  // 4: switchyard.v1.NodeEnrollmentView.platform:type_name -> switchyard.v1.NodeEnrollmentPlatform
-	0,  // 5: switchyard.v1.RedeemNodeEnrollmentRequest.platform:type_name -> switchyard.v1.NodeEnrollmentPlatform
-	6,  // 6: switchyard.v1.NodeEnrollmentService.CreateNodeEnrollment:input_type -> switchyard.v1.CreateNodeEnrollmentRequest
-	9,  // 7: switchyard.v1.NodeEnrollmentService.GetNodeEnrollment:input_type -> switchyard.v1.GetNodeEnrollmentRequest
-	10, // 8: switchyard.v1.NodeEnrollmentService.CancelNodeEnrollment:input_type -> switchyard.v1.CancelNodeEnrollmentRequest
-	12, // 9: switchyard.v1.NodeBootstrapService.RedeemNodeEnrollment:input_type -> switchyard.v1.RedeemNodeEnrollmentRequest
-	13, // 10: switchyard.v1.NodeBootstrapService.RotateNodeCredential:input_type -> switchyard.v1.RotateNodeCredentialRequest
-	1,  // 11: switchyard.v1.NodeRetirementService.PreviewNodeRetirement:input_type -> switchyard.v1.PreviewNodeRetirementRequest
-	2,  // 12: switchyard.v1.NodeRetirementService.RetireNode:input_type -> switchyard.v1.RetireNodeRequest
-	7,  // 13: switchyard.v1.NodeEnrollmentService.CreateNodeEnrollment:output_type -> switchyard.v1.CreateNodeEnrollmentResponse
-	11, // 14: switchyard.v1.NodeEnrollmentService.GetNodeEnrollment:output_type -> switchyard.v1.NodeEnrollmentView
-	11, // 15: switchyard.v1.NodeEnrollmentService.CancelNodeEnrollment:output_type -> switchyard.v1.NodeEnrollmentView
-	14, // 16: switchyard.v1.NodeBootstrapService.RedeemNodeEnrollment:output_type -> switchyard.v1.NodeCredential
-	14, // 17: switchyard.v1.NodeBootstrapService.RotateNodeCredential:output_type -> switchyard.v1.NodeCredential
-	4,  // 18: switchyard.v1.NodeRetirementService.PreviewNodeRetirement:output_type -> switchyard.v1.NodeRetirementPreview
-	5,  // 19: switchyard.v1.NodeRetirementService.RetireNode:output_type -> switchyard.v1.NodeRetirementResult
-	13, // [13:20] is the sub-list for method output_type
-	6,  // [6:13] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	4,  // 0: switchyard.v1.NodeRetirementBlocker.references:type_name -> switchyard.v1.NodeRetirementReference
+	3,  // 1: switchyard.v1.NodeRetirementPreview.blockers:type_name -> switchyard.v1.NodeRetirementBlocker
+	0,  // 2: switchyard.v1.CreateNodeEnrollmentRequest.platform:type_name -> switchyard.v1.NodeEnrollmentPlatform
+	12, // 3: switchyard.v1.CreateNodeEnrollmentResponse.enrollment:type_name -> switchyard.v1.NodeEnrollmentView
+	9,  // 4: switchyard.v1.CreateNodeEnrollmentResponse.packages:type_name -> switchyard.v1.NodeEnrollmentPackage
+	0,  // 5: switchyard.v1.NodeEnrollmentView.platform:type_name -> switchyard.v1.NodeEnrollmentPlatform
+	0,  // 6: switchyard.v1.RedeemNodeEnrollmentRequest.platform:type_name -> switchyard.v1.NodeEnrollmentPlatform
+	7,  // 7: switchyard.v1.NodeEnrollmentService.CreateNodeEnrollment:input_type -> switchyard.v1.CreateNodeEnrollmentRequest
+	10, // 8: switchyard.v1.NodeEnrollmentService.GetNodeEnrollment:input_type -> switchyard.v1.GetNodeEnrollmentRequest
+	11, // 9: switchyard.v1.NodeEnrollmentService.CancelNodeEnrollment:input_type -> switchyard.v1.CancelNodeEnrollmentRequest
+	13, // 10: switchyard.v1.NodeBootstrapService.RedeemNodeEnrollment:input_type -> switchyard.v1.RedeemNodeEnrollmentRequest
+	14, // 11: switchyard.v1.NodeBootstrapService.RotateNodeCredential:input_type -> switchyard.v1.RotateNodeCredentialRequest
+	1,  // 12: switchyard.v1.NodeRetirementService.PreviewNodeRetirement:input_type -> switchyard.v1.PreviewNodeRetirementRequest
+	2,  // 13: switchyard.v1.NodeRetirementService.RetireNode:input_type -> switchyard.v1.RetireNodeRequest
+	8,  // 14: switchyard.v1.NodeEnrollmentService.CreateNodeEnrollment:output_type -> switchyard.v1.CreateNodeEnrollmentResponse
+	12, // 15: switchyard.v1.NodeEnrollmentService.GetNodeEnrollment:output_type -> switchyard.v1.NodeEnrollmentView
+	12, // 16: switchyard.v1.NodeEnrollmentService.CancelNodeEnrollment:output_type -> switchyard.v1.NodeEnrollmentView
+	15, // 17: switchyard.v1.NodeBootstrapService.RedeemNodeEnrollment:output_type -> switchyard.v1.NodeCredential
+	15, // 18: switchyard.v1.NodeBootstrapService.RotateNodeCredential:output_type -> switchyard.v1.NodeCredential
+	5,  // 19: switchyard.v1.NodeRetirementService.PreviewNodeRetirement:output_type -> switchyard.v1.NodeRetirementPreview
+	6,  // 20: switchyard.v1.NodeRetirementService.RetireNode:output_type -> switchyard.v1.NodeRetirementResult
+	14, // [14:21] is the sub-list for method output_type
+	7,  // [7:14] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_switchyard_v1_node_enrollment_proto_init() }
@@ -1285,7 +1362,7 @@ func file_switchyard_v1_node_enrollment_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_switchyard_v1_node_enrollment_proto_rawDesc), len(file_switchyard_v1_node_enrollment_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   14,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   3,
 		},

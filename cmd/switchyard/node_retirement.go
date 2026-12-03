@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	kerrors "github.com/go-kratos/kratos/v2/errors"
@@ -43,7 +44,11 @@ func attachNodeRetirement(server *khttp.Server, origin string, auth inventory.Au
 		}
 		blockers := make([]*v1.NodeRetirementBlocker, 0, len(preview.Blockers))
 		for _, blocker := range preview.Blockers {
-			blockers = append(blockers, &v1.NodeRetirementBlocker{Reason: blocker.Reason, Count: blocker.Count})
+			references, err := nodeRetirementVisibleReferences(ctx, authz, store, scope, actor, fence, blocker)
+			if err != nil {
+				return nodeRetirementError(err)
+			}
+			blockers = append(blockers, &v1.NodeRetirementBlocker{Reason: blocker.Reason, Count: blocker.Count, References: references})
 		}
 		return ctx.Result(http.StatusOK, &v1.NodeRetirementPreview{TenantId: scope.TenantID, NodeId: scope.NodeID, NamespaceId: scope.NamespaceID,
 			CanRetire: preview.PlanDigest != "" && len(blockers) == 0, Blockers: blockers, PlanDigest: preview.PlanDigest})
@@ -80,6 +85,103 @@ func attachNodeRetirement(server *khttp.Server, origin string, auth inventory.Au
 	server.Handle(previewPath, guard)
 	server.Handle(retirePath, guard)
 	return nil
+}
+
+func nodeRetirementVisibleReferences(ctx context.Context, authz *authorizer.Authorizer, store *etcd.Store, scope domain.NodeRecoveryScope,
+	actor string, fence domain.AuthFencePreconditions, blocker domain.NodeRetirementBlocker,
+) ([]*v1.NodeRetirementReference, error) {
+	const displayLimit = 5
+	var items []*v1.NodeRetirementReference
+	if blocker.Reason == "registered-roles" {
+		query := domain.InventoryCatalogQuery{Kind: domain.InventoryCatalogSubjects, TenantID: scope.TenantID, NodeID: scope.NodeID}
+		grant, err := authz.AuthorizeInventoryCatalog(ctx, actor, query)
+		if errors.Is(err, controller.ErrForbidden) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		authorized, err := observedTopologyFence(grant, actor, scope.TenantID, scope.NodeID, domain.AuthOperationInventorySubjectList)
+		if err != nil || authorized != fence {
+			return nil, controller.ErrAuthorizationChanged
+		}
+		view, err := store.ListInventoryCatalog(ctx, query, actor, fence)
+		if err != nil {
+			return nil, err
+		}
+		for _, subject := range view.Subjects {
+			if len(items) == displayLimit {
+				break
+			}
+			if !slices.Contains(blocker.IDs, subject.SubjectID) {
+				continue
+			}
+			name := subject.ObservedName
+			if subject.Alias != nil && *subject.Alias != "" {
+				name = *subject.Alias
+			}
+			if name == "" && len(subject.ObservedAddresses) > 0 {
+				name = subject.ObservedAddresses[0]
+			}
+			if name != "" {
+				items = append(items, &v1.NodeRetirementReference{Kind: "device", Id: subject.SubjectID, Name: name})
+			}
+		}
+		return items, nil
+	}
+	if blocker.Reason != "resource-references" {
+		return nil, nil
+	}
+	for _, id := range blocker.IDs[:min(len(blocker.IDs), 4*displayLimit)] {
+		if len(items) == displayLimit {
+			break
+		}
+		grant, err := authz.AuthorizeIntentRead(ctx, actor, scope.TenantID, id)
+		if errors.Is(err, controller.ErrForbidden) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		authorized, err := observedTopologyFence(grant, actor, scope.TenantID, id, controller.IntentReadOperation)
+		if err != nil || authorized != fence {
+			return nil, controller.ErrAuthorizationChanged
+		}
+		read := controller.AtomicIntentRead{TenantID: scope.TenantID, ResourceID: id, AuthorizationFence: fence}
+		var item *v1.NodeRetirementReference
+		switch {
+		case domain.IsEgressTargetResourceID(id):
+			row, found, err := store.LookupEgressRegistration(ctx, read, nil)
+			if err != nil {
+				return nil, err
+			}
+			if found {
+				item = &v1.NodeRetirementReference{Kind: "egress", Id: row.EgressID, Name: row.Name}
+			}
+		case domain.IsObjectLibraryResourceID(id):
+			row, found, err := store.LookupObjectLibraryMetadata(ctx, read)
+			if err != nil {
+				return nil, err
+			}
+			if found {
+				item = &v1.NodeRetirementReference{Kind: "object-library", Id: row.LibraryID, Name: row.Name}
+			}
+		case domain.IsEnrolledPolicyTargetResourceID(id), domain.IsRoleBindingResourceID(id):
+			continue // Already links to the affected node's device list.
+		default:
+			row, found, err := store.LookupPolicyPackage(ctx, read)
+			if err != nil {
+				return nil, err
+			}
+			if found && row.Name != "" {
+				item = &v1.NodeRetirementReference{Kind: "policy", Id: id, Name: row.Name}
+			}
+		}
+		if item != nil {
+			items = append(items, item)
+		}
+	}
+	return items, nil
 }
 
 func authorizeNodeRetirement(ctx context.Context, authz *authorizer.Authorizer, actor string, scope domain.NodeRecoveryScope) (domain.AuthFencePreconditions, error) {

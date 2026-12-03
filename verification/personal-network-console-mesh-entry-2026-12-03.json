@@ -1,0 +1,49 @@
+{
+  "taskId": "icsm-1188",
+  "verifiedAt": "2026-12-03T00:52:20.316Z",
+  "environment": {
+    "lab": "personal-network",
+    "qemuGuests": 22,
+    "console": "真实 Chromium、Ory 会话与常驻两副本控制器",
+    "controllerSha256": "26f5536dce13c712fecc156c118694abb7fe97660ca8f96f504400a3f8d6f6d1"
+  },
+  "homeEgress": {
+    "interfaceConfirmationHttp": 200,
+    "registrationHttp": 200,
+    "name": "宿舍家宽",
+    "node": "宿舍 OpenWrt",
+    "nativeInterface": "tun2",
+    "gateway": "172.19.0.10",
+    "routingTable": 10004,
+    "appliesNativeChanges": false
+  },
+  "companyWireGuard": {
+    "openHttp": 200,
+    "owner": "公司设备跨站出口",
+    "ownerRevision": "3",
+    "nodeDeviceAndAddressPrefilled": true,
+    "candidateEgress": "宿舍家宽",
+    "destination": "203.0.113.90:80/TCP",
+    "pathCheckHttp": 200,
+    "pathState": "unavailable",
+    "pathReason": "forward-path-unverified",
+    "observedUnderlay": "已验收的中转到宿舍链路对端仅允许宿舍 WAN 探测地址 203.0.113.10/32，宿舍向该中转仅允许已验收公司 LAN 源。已有公司到宿舍的独立隧道覆盖公司 WireGuard 网段，但尚无此设备到家宽站点的可核对去程路径。",
+    "submitted": false
+  },
+  "nodeRetirement": {
+    "checkedOnOpen": true,
+    "previewHttp": 200,
+    "registeredDeviceNamesShown": 5,
+    "namedReferences": ["公司中转隧道", "公司设备跨站出口"],
+    "namedEgressOpenedItsActualDetail": true,
+    "retirementAvailable": false,
+    "scope": "仅覆盖实际业务引用、阶段显示及授权直达，设备侧收回规则和撤销已使用节点的身份未执行。"
+  },
+  "recordsSha256": {
+    "browserResult": "7d166d82ff8c86a46a020ba50b70fbf1ef23d6dcd89e24a1ccbfe0d14323526c",
+    "meshOwnerScreenshot": "12909b2bf4ff0c827a44fff2aae17f5506cdbfa8e3d14dc4c8e9f0e5b9e2e4ec",
+    "wireGuardPathScreenshot": "69b6c47b7d63153e06b1b888696ff53e1b643ee51c81b1d916e0f4019e93428a",
+    "retirementReferencesScreenshot": "89fa92a2e1bbae5c41b9c610db09c4f1c4145aa9615c38b8a45612692d86717a",
+    "homeRegistration": "4b1163a59ca0f8f5d423cf7f3c94fc20784107826e8e021879607caf7fb8e65d"
+  }
+}
