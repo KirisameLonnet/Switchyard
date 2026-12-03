@@ -2627,6 +2627,71 @@
         "qemuAfter": 22,
         "standingConsoleHTTP": "200"
       }
+    },
+    "secondCandidate": {
+      "candidateCommit": "24bcac9d2eef9c9c61ac7d0c037fc0460b51c5e4",
+      "latestCrossBuildSha256": {
+        "switchyard-freebsd-amd64": "3033bd53fb43bf6d4b95d843946c37f77b70e5e766f5f2ddd76220c0c07a83a5",
+        "switchyard-linux-amd64": "7bccf25331134dfb1961b5e042525cea410bb2b2866f9bc11703a2025ddf48b9"
+      },
+      "result": "stopped-before-business-acceptance",
+      "repairBudgetUsed": 2,
+      "initialBusinessDataKeyCount": 0,
+      "nodeBinaryEvidence": "Built cross-platform packages and recorded SHA-256. By instruction, stopped before enrollment or installation.",
+      "makeCheckExit": 0,
+      "makeCheckLog": "/var/tmp/swy1188-rehearsal-check.U8NqXm/make-check.log",
+      "openWrtPreflight": {
+        "result": "passed",
+        "tun2": "UP, LOWER_UP; native transport ready; on-link peer responded",
+        "ipv4Table": 22000,
+        "defaultNextHop": "172.19.0.10",
+        "personallabSha256": "49a5454a93366820edc4799fa759e3b3717067c234db573aecdfaeedd14626cc",
+        "birdReady": true,
+        "targetVerification": "not-run"
+      },
+      "gatewayDNS": {
+        "result": "failed",
+        "classification": "product",
+        "listeners": [
+          "tcp4 :53 (Unbound)",
+          "tcp6 :53 (Unbound)",
+          "udp4 :53 (Unbound)",
+          "udp6 :53 (Unbound)"
+        ],
+        "pfManagedDNSRedirects": 0,
+        "unboundForwardingDeclarationsObserved": 0,
+        "clientDualStackPort53Result": "not-run",
+        "reason": "OPNsense 的产品部署仅管理 Dnsmasq ipset include 与 PF 地址集合，未配置将网关 UDP/TCP 53 上的客户端 DNS 查询交给分流解析器的 PF rdr 或 Unbound 转发。",
+        "source": [
+          "internal/platform/opnsense/dnsmasq_pf.go:29",
+          "internal/platform/opnsense/dnsmasq_pf.go:130",
+          "internal/platform/opnsense/dnsmasq_pf_transition_freebsd.go:179"
+        ],
+        "portBypassTestRun": false
+      },
+      "otherScenarios": "本候选在开跑前按总监要求停止，首轮业务证据保留原适用范围。",
+      "logs": {
+        "preflight": "/var/tmp/swy1188-final-run.mSmFpz/rehearsal-second-preflight.json",
+        "controller": "/var/tmp/swy1188-final-run.mSmFpz/controller.log",
+        "crossBuildSHA256": "/var/tmp/swy1188-final-run.mSmFpz/latest-cross-build.sha256",
+        "cleanup": "/var/tmp/swy1188-final-run.mSmFpz/cleanup.json"
+      },
+      "officialScreenshots": false,
+      "agyReview": "not-requested",
+      "icsm1188": {
+        "status": "blocked",
+        "blockedBy": [
+          "icsm-1202",
+          "icsm-1203",
+          "icsm-1204"
+        ]
+      },
+      "cleanup": {
+        "projectId": "e12e20b1-3a58-49ee-a6c8-594d413b70f2",
+        "projectRemoved": true,
+        "qemuAfter": 22,
+        "standingConsoleHTTP": "200"
+      }
     }
   }
 }
