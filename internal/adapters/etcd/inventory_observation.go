@@ -60,6 +60,7 @@ func (r inventoryNodeBootRecord) time() time.Time {
 
 type inventoryStream struct {
 	current    *mvccpb.KeyValue
+	wireGuard  *mvccpb.KeyValue
 	last       domain.SignedInventoryObservation
 	nodeBoot   inventoryNodeBootRecord
 	conditions []clientv3.Cmp
@@ -129,6 +130,11 @@ func (s *Store) recordInventoryObservation(ctx context.Context, signer domain.No
 		}
 		digest := digestBytes(raw)
 		writes := []clientv3.Op{clientv3.OpPut(keys.current, string(raw)), clientv3.OpPut(keys.watermark, digest)}
+		wireGuard := projectWireGuardCensus(obs, signer, stream.nodeBoot)
+		if stream.wireGuard == nil || !bytes.Equal(stream.wireGuard.Value, wireGuard) {
+			key := wireGuardCensusKey(s.root, obs.Scope, obs.Source)
+			writes = append(writes, clientv3.OpPut(key, string(wireGuard)))
+		}
 		marker := inventoryBootRecord{BootID: obs.BootID, PreviousBootID: obs.PreviousBootID, FirstObservationDigest: digest}
 		if stream.current == nil || obs.BootID != stream.last.Observation.BootID {
 			boot := keys.boot(obs.BootID)
@@ -166,11 +172,12 @@ func (s *Store) readInventoryStream(ctx context.Context, keys inventoryStreamKey
 	var empty inventoryStream
 	reply, err := s.txn(ctx).Then(clientv3.OpGet(keys.current), clientv3.OpGet(keys.watermark), clientv3.OpGet(keys.nodeBoot),
 		clientv3.OpGet(keys.bootPrefix, clientv3.WithPrefix(), clientv3.WithLimit(1), clientv3.WithKeysOnly()),
-		clientv3.OpGet(keys.nodeHistory, clientv3.WithPrefix(), clientv3.WithLimit(1), clientv3.WithKeysOnly())).Commit()
+		clientv3.OpGet(keys.nodeHistory, clientv3.WithPrefix(), clientv3.WithLimit(1), clientv3.WithKeysOnly()),
+		clientv3.OpGet(wireGuardCensusKey(s.root, scope, source))).Commit()
 	if err != nil {
 		return empty, err
 	}
-	rows, err := transactionReads(reply.Responses, 5)
+	rows, err := transactionReads(reply.Responses, 6)
 	if err != nil {
 		return empty, ErrInventoryState
 	}
@@ -220,7 +227,7 @@ func (s *Store) readInventoryStream(ctx context.Context, keys inventoryStreamKey
 		}
 		conditions = append(conditions, recordCondition(streamBoot, bootRows[1]))
 	}
-	return inventoryStream{current: current, last: last, nodeBoot: nodeBoot, conditions: conditions}, nil
+	return inventoryStream{current: current, wireGuard: rows[5], last: last, nodeBoot: nodeBoot, conditions: conditions}, nil
 }
 
 func decodeInventoryNodeBoot(row *mvccpb.KeyValue) (inventoryNodeBootRecord, bool) {

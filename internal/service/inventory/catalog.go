@@ -176,11 +176,11 @@ func projectInventoryCatalog(q domain.InventoryCatalogQuery, view domain.Invento
 			}
 			registrations[subject.Discovery.CandidateID] = subject
 		}
-		for _, view := range view.Observations {
-			if view.LastObservation == nil || view.Freshness != domain.InventoryFresh && view.Freshness != domain.InventoryStale {
+		for _, observed := range view.Observations {
+			if observed.LastObservation == nil || observed.Freshness != domain.InventoryFresh && observed.Freshness != domain.InventoryStale {
 				return inconsistent()
 			}
-			proof := view.LastObservation
+			proof := observed.LastObservation
 			o := proof.Observation
 			if o.Scope.TenantID != q.TenantID || o.Scope.NodeID != q.NodeID || q.NamespaceID != "" && o.Scope.NamespaceID != q.NamespaceID || !o.Scope.Valid() || !o.Source.Valid() {
 				return inconsistent()
@@ -193,7 +193,7 @@ func projectInventoryCatalog(q domain.InventoryCatalogQuery, view domain.Invento
 			sum := sha256.Sum256(raw)
 			metadata := inventoryMetadata(o, hex.EncodeToString(sum[:]))
 			freshness := v1.InventoryFreshness_INVENTORY_FRESHNESS_STALE
-			if view.Freshness == domain.InventoryFresh && o.FreshAt(now) {
+			if observed.Freshness == domain.InventoryFresh && o.FreshAt(now) {
 				freshness = v1.InventoryFreshness_INVENTORY_FRESHNESS_FRESH
 			}
 			// Empty complete observations also fence the page. Their sequence or
@@ -217,6 +217,9 @@ func projectInventoryCatalog(q domain.InventoryCatalogQuery, view domain.Invento
 					if client.CandidateID != domain.InventoryClientFingerprint(o.Scope, o.Source, client) {
 						return inconsistent()
 					}
+					if view.TransitClients[client.CandidateID] {
+						continue
+					}
 					id := catalogID("client", q.TenantID, q.NodeID, o.Scope.NamespaceID, o.Scope.IngressPointID, string(o.Source.Kind), o.Source.NativeKey, client.CandidateID)
 					row := &v1.InventoryDiscoveredClient{Observation: metadata, Freshness: freshness, Interface: inventoryInterface(byID[client.InterfaceID]), Candidate: inventoryClient(client)}
 					var alias *string
@@ -236,7 +239,7 @@ func projectInventoryCatalog(q domain.InventoryCatalogQuery, view domain.Invento
 			for _, item := range o.Snapshot.Interfaces {
 				id := catalogID("interface", q.TenantID, q.NodeID, o.Scope.NamespaceID, o.Scope.IngressPointID, string(o.Source.Kind), o.Source.NativeKey, item.InterfaceID)
 				ref := domain.InventoryInterfaceReference{Scope: o.Scope, Source: o.Source, InterfaceID: item.InterfaceID}
-				identity, err := projectInventoryIdentity(ref, view, identities[ref.Digest()].Confirmation, now)
+				identity, err := projectInventoryIdentity(ref, observed, identities[ref.Digest()].Confirmation, now)
 				if err != nil {
 					return inconsistent()
 				}

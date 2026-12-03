@@ -126,6 +126,7 @@ type InventoryCatalogView struct {
 	InterfaceIdentities map[string]InventoryInterfaceIdentityView
 	ObservationSigner   *NodeRecoverySigner
 	Subjects            []InventoryCatalogSubject
+	TransitClients      map[string]bool
 	Egresses            []InventoryEgressCandidate
 	InputGeneration     uint64
 	InputDigest         string

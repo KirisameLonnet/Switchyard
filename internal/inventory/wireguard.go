@@ -33,7 +33,7 @@ func ParseWireGuardEvidence(publicKeys, allowedIPs, handshakes []byte) (map[stri
 		if row[1] == "(none)" {
 			continue
 		}
-		digest, err := wireGuardKeyDigest(row[1])
+		digest, err := WireGuardKeyDigest(row[1])
 		if err != nil {
 			return nil, err
 		}
@@ -45,7 +45,7 @@ func ParseWireGuardEvidence(publicKeys, allowedIPs, handshakes []byte) (map[stri
 		if len(row) != 3 || result[row[0]] == nil {
 			return nil, ErrWireGuardEvidence
 		}
-		digest, err := wireGuardKeyDigest(row[1])
+		digest, err := WireGuardKeyDigest(row[1])
 		stamp, stampErr := strconv.ParseInt(row[2], 10, 64)
 		k := key{row[0], digest}
 		if _, duplicate := stamps[k]; duplicate || err != nil || stampErr != nil || stamp < 0 {
@@ -59,7 +59,7 @@ func ParseWireGuardEvidence(publicKeys, allowedIPs, handshakes []byte) (map[stri
 			return nil, ErrWireGuardEvidence
 		}
 		info := result[row[0]]
-		digest, err := wireGuardKeyDigest(row[1])
+		digest, err := WireGuardKeyDigest(row[1])
 		k := key{row[0], digest}
 		stamp, found := stamps[k]
 		prefixes, prefixErr := parseWireGuardAllowedIPs(row[2:])
@@ -92,7 +92,8 @@ func wireGuardRows(raw []byte) [][]string {
 	return rows
 }
 
-func wireGuardKeyDigest(raw string) (string, error) {
+// WireGuardKeyDigest converts a native public key into its inventory identity.
+func WireGuardKeyDigest(raw string) (string, error) {
 	var zero [32]byte
 	key, err := base64.StdEncoding.Strict().DecodeString(raw)
 	if err != nil || len(key) != len(zero) || slices.Equal(key, zero[:]) {

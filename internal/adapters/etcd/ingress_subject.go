@@ -152,7 +152,11 @@ func (s *Store) pinDiscoveredClient(ctx context.Context, subject IngressSubjectR
 	}
 	for _, candidate := range o.Snapshot.Clients.Clients {
 		if candidate.CandidateID == r.CandidateID && candidate.CandidateID == domain.InventoryClientFingerprint(scope, r.Source, candidate) && candidate.Visibility == domain.SubjectIndividual && candidate.State != "conflict" {
-			return append(stream.conditions, identityChecks...), nil
+			peerChecks, err := s.pinWireGuardClient(ctx, o, candidate)
+			if err != nil {
+				return nil, err
+			}
+			return append(append(stream.conditions, identityChecks...), peerChecks...), nil
 		}
 	}
 	return nil, domain.ErrInventoryObservation

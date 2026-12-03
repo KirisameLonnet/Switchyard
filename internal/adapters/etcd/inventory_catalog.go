@@ -70,6 +70,7 @@ func (s *Store) listInventoryCatalog(ctx context.Context, q domain.InventoryCata
 	switch q.Kind {
 	case domain.InventoryCatalogClients:
 		reads = append(reads, catalogRangeRead(subjectPrefix), catalogRangeRead(clientPrefix), catalogRangeRead(aliasPrefix))
+		reads = append(reads, catalogRangeRead(wireGuardCensusPrefix(s.root, q.TenantID)), catalogRangeRead(nodeEnrollmentPrefix(s.root, q.TenantID)))
 	case domain.InventoryCatalogSubjects:
 		reads = append(reads, catalogRangeRead(aliasPrefix), catalogRangeRead(nodePrefix), catalogRangeRead(clientPrefix))
 	}
@@ -197,10 +198,29 @@ func (s *Store) listInventoryCatalog(ctx context.Context, q domain.InventoryCata
 				return empty, err
 			}
 			applyCatalogObservedClients(view.Subjects, view.Observations)
+			projected, err := catalogRangeRows(reply.Responses[6].GetResponseRange(), &size)
+			if err != nil {
+				return empty, err
+			}
+			identities, err := catalogRangeRows(reply.Responses[7].GetResponseRange(), &size)
+			if err != nil {
+				return empty, err
+			}
+			peers, err := s.wireGuardCensus(q.TenantID, projected, identities)
+			if err != nil {
+				return empty, err
+			}
 			view.Complete = false
+			view.TransitClients = make(map[string]bool)
 			for _, o := range view.Observations {
 				if o.LastObservation != nil && o.LastObservation.Observation.Snapshot.Clients != nil {
 					view.Complete = true
+					obs := o.LastObservation.Observation
+					for _, candidate := range obs.Snapshot.Clients.Clients {
+						if peers.isTransit(obs, candidate) {
+							view.TransitClients[candidate.CandidateID] = true
+						}
+					}
 				}
 			}
 		}

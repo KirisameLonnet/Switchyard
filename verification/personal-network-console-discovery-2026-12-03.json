@@ -1,0 +1,22 @@
+{
+  "taskId": "icsm-1188",
+  "verifiedAt": "2026-12-03T00:35:54.166Z",
+  "environment": {
+    "lab": "personal-network",
+    "qemuGuests": 22,
+    "console": "真实 Chromium、Ory 会话与常驻控制器",
+    "controllerSha256": "cfacc86524c95b4f8441a853b263e41f2b83bcf75b9d25977c8ed0294ce172b5"
+  },
+  "before": "OpenWrt 将节点间中转 WireGuard 对端列入设备清单，出现 4 个 WireGuard 候选。",
+  "browserRegistration": [
+    {"node": "公司 OPNsense", "lan": 5, "wireGuard": 2, "alreadyRegistered": 1, "registeredInThisRun": 6},
+    {"node": "宿舍 OpenWrt", "lan": 5, "wireGuard": 3, "alreadyRegistered": 1, "registeredInThisRun": 7}
+  ],
+  "registrationResponses": {"http200": 13, "other": 0},
+  "recordsSha256": {
+    "browserRegistration": "bc907b401b3a202626e8c733949373dea274d81723a90d755c4369795b77f39b",
+    "registeredOPNsenseScreenshot": "5243550b607f02c4eb427ab7c75287dbfe141aedfa77066f3b513cfe700e1818",
+    "registeredOpenWrtScreenshot": "bff753233c9a0d26fd5db60b72614a4096ea00dcad4b470a54f5068030b80ad1"
+  },
+  "scope": "常驻已有拓扑的两侧发现、组内批量登记与角色列表。叶子设备没有复用中转对端身份。已有两条角色登记保留。此次只覆盖设备发现与登记，业务策略的从空白联合验收仍在 icsm-1188。"
+}
