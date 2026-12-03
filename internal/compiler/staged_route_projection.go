@@ -101,16 +101,45 @@ func StagedRouteReleaseActivations(raw []byte, tenant, hash string) ([]StagedRou
 	return steps, nil
 }
 
-// PublishedMeshPins returns the paths present in a verified release artifact.
-func PublishedMeshPins(raw []byte, tenant, hash string) ([]MeshPathPin, error) {
+// PublishedMeshDeviceRoutes returns the desired paths and the exact role
+// identities whose native ingress rules this release withdraws. Older PF
+// releases identify them by their tenant-reserved ingress subject IDs.
+func PublishedMeshDeviceRoutes(raw []byte, tenant, hash string) ([]MeshPathPin, map[RouteScope][]string, error) {
 	release, err := verifyMixedRouteArtifactV2(raw, tenant, hash)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if release.SchemaVersion != MixedRoutePlanSchemaV3 {
-		return nil, ErrInvalidPlan
+		return nil, nil, ErrInvalidPlan
 	}
-	return release.IR.Mesh, nil
+	return release.IR.Mesh, withdrawnMeshRoles(release.OPNsense), nil
+}
+
+func withdrawnMeshRoles(plans []OPNsenseStagedPlan) map[RouteScope][]string {
+	withdrawn := make(map[RouteScope][]string)
+	for _, plan := range plans {
+		p := plan.Native.Policy
+		if p == nil {
+			continue
+		}
+		prior := p.WithdrawFrom
+		if p.Removal != nil {
+			prior = &p.Removal.Predecessor
+		}
+		if prior == nil {
+			continue
+		}
+		scope := plan.Native.scope()
+		for _, source := range prior.Model.Sources {
+			if slices.Contains(p.Program.Model.Sources, source) ||
+				p.MeshLocal != nil && slices.Contains(p.MeshLocal.Program.Model.Sources, source) ||
+				slices.Contains(withdrawn[scope], source.SubjectID) {
+				continue
+			}
+			withdrawn[scope] = append(withdrawn[scope], source.SubjectID)
+		}
+	}
+	return withdrawn
 }
 
 func StagedWithdrawalProtectionSteps(raw []byte, tenant, hash string) ([]StagedRouteStep, error) {

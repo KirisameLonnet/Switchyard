@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"reflect"
+	"slices"
 
 	"switchyard/internal/domain"
 )
@@ -88,12 +89,45 @@ func OPNsensePolicyProtectionProgram(p domain.OPNsensePolicyPreparation) (domain
 		}
 		program = p.Removal.Predecessor
 	}
-	return OPNsensePolicyBlockingProgram(program)
+	return scopedOPNsenseMeshProtection(program, p.MeshLocal)
 }
 
 func OPNsensePolicyTransitionProtection(p domain.OPNsensePolicyPreparation) (domain.OPNsensePolicyProgram, error) {
 	if p.WithdrawFrom != nil {
-		return OPNsensePolicyBlockingProgram(*p.WithdrawFrom)
+		return scopedOPNsenseMeshProtection(*p.WithdrawFrom, p.MeshLocal)
 	}
 	return OPNsensePolicyProtectionProgram(p)
+}
+
+func scopedOPNsenseMeshProtection(program domain.OPNsensePolicyProgram, baseline *domain.OPNsenseMeshLocalBaseline) (domain.OPNsensePolicyProgram, error) {
+	if baseline == nil || len(baseline.Program.Model.Sources) == 0 {
+		return OPNsensePolicyBlockingProgram(program)
+	}
+	affected := OPNsenseMeshAffectedProgram(program, baseline)
+	if len(affected.Model.Sources) == 0 {
+		return baseline.Program, nil
+	}
+	protection, err := OPNsensePolicyBlockingProgram(affected)
+	if err != nil {
+		return domain.OPNsensePolicyProgram{}, err
+	}
+	protection.Model = program.Model
+	protection.Rules = append(slices.Clone(baseline.Program.Rules), protection.Rules...)
+	return protection, nil
+}
+
+// OPNsenseMeshAffectedProgram selects the sources whose states may be
+// drained during mesh protection in a shared native group.
+func OPNsenseMeshAffectedProgram(program domain.OPNsensePolicyProgram, baseline *domain.OPNsenseMeshLocalBaseline) domain.OPNsensePolicyProgram {
+	if baseline == nil {
+		return program
+	}
+	local := baseline.Program
+	program.Model.Sources = slices.DeleteFunc(slices.Clone(program.Model.Sources), func(source domain.OPNsensePolicySource) bool {
+		return slices.Contains(local.Model.Sources, source)
+	})
+	program.Rules = slices.DeleteFunc(slices.Clone(program.Rules), func(rule domain.OPNsensePolicyRule) bool {
+		return isOPNsenseLocalRule(local, rule)
+	})
+	return program
 }

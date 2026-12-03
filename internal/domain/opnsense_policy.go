@@ -43,6 +43,7 @@ type OPNsenseDNSResolver struct {
 type OPNsenseDNSPolicy struct {
 	Groups     []DNSDomainGroup   `json:"groups"`
 	Conditions []DNSRuleCondition `json:"conditions"`
+	ScopedMesh bool               `json:"scopedMesh,omitempty"`
 }
 
 type OPNsenseDNSBaseline struct {
@@ -78,23 +79,44 @@ type OPNsensePolicyProgram struct {
 	Rules         []OPNsensePolicyRule `json:"rules"`
 	DNS           *OPNsenseDNSPolicy   `json:"dns,omitempty"`
 }
+
+// OPNsenseMeshLocalBaseline names the installed device-policy rules that a
+// mesh program must carry forward in the same native group.
+type OPNsenseMeshLocalBaseline struct {
+	Installation SignedOPNsenseInstallation `json:"installation"`
+	Program      OPNsensePolicyProgram      `json:"program"`
+}
+
+func (b OPNsenseMeshLocalBaseline) ValidFor(scope NodeRecoveryScope) bool {
+	i := b.Installation.Installation
+	p := i.Permit
+	m := b.Program.Model
+	return i.SchemaVersion == OPNsenseReceiptVersion && b.Installation.Signature != "" &&
+		proofDigest(i.RulesDigest) && proofDigest(i.ManagementDigest) && i.AuthorityID != "" &&
+		p.NodeRecoveryScope == scope && p.ReleaseResourceID == EnrolledPolicyTargetResourceID(scope) &&
+		p.TargetRevision != 0 && p.InputGeneration != 0 && p.NodeFence != 0 && proofDigest(p.ArtifactDigest) &&
+		m.TenantID == scope.TenantID && m.NodeID == scope.NodeID && m.NamespaceID == scope.NamespaceID &&
+		b.Program.SchemaVersion == OPNsensePolicyVersion
+}
+
 type OPNsensePolicyPreparation struct {
-	SchemaVersion         string                 `json:"schemaVersion"`
-	Program               OPNsensePolicyProgram  `json:"program"`
-	OriginalRows          []string               `json:"originalRows"`
-	CandidateGroupDigest  string                 `json:"candidateGroupSha256"`
-	ProtectionGroupDigest string                 `json:"protectionGroupSha256"`
-	GroupBeforeDigest     string                 `json:"groupBeforeSha256"`
-	ExternalModelDigest   string                 `json:"externalModelSha256"`
-	NativeUnmanagedDigest string                 `json:"nativeUnmanagedSha256"`
-	NativeBeforeDigest    string                 `json:"nativeBeforeSha256"`
-	NativeBaselineDigest  string                 `json:"nativeBaselineSha256,omitempty"`
-	NativeCandidateDigest string                 `json:"nativeCandidateSha256"`
-	PathDigest            string                 `json:"pathSha256"`
-	Removal               *OPNsensePolicyRemoval `json:"removal,omitempty"`
-	DNS                   *OPNsenseDNSChange     `json:"dns,omitempty"`
-	WithdrawFrom          *OPNsensePolicyProgram `json:"withdrawFrom,omitempty"`
-	TransitionGroupDigest string                 `json:"transitionGroupSha256,omitempty"`
+	SchemaVersion         string                     `json:"schemaVersion"`
+	Program               OPNsensePolicyProgram      `json:"program"`
+	OriginalRows          []string                   `json:"originalRows"`
+	CandidateGroupDigest  string                     `json:"candidateGroupSha256"`
+	ProtectionGroupDigest string                     `json:"protectionGroupSha256"`
+	GroupBeforeDigest     string                     `json:"groupBeforeSha256"`
+	ExternalModelDigest   string                     `json:"externalModelSha256"`
+	NativeUnmanagedDigest string                     `json:"nativeUnmanagedSha256"`
+	NativeBeforeDigest    string                     `json:"nativeBeforeSha256"`
+	NativeBaselineDigest  string                     `json:"nativeBaselineSha256,omitempty"`
+	NativeCandidateDigest string                     `json:"nativeCandidateSha256"`
+	PathDigest            string                     `json:"pathSha256"`
+	Removal               *OPNsensePolicyRemoval     `json:"removal,omitempty"`
+	DNS                   *OPNsenseDNSChange         `json:"dns,omitempty"`
+	MeshLocal             *OPNsenseMeshLocalBaseline `json:"meshLocal,omitempty"`
+	WithdrawFrom          *OPNsensePolicyProgram     `json:"withdrawFrom,omitempty"`
+	TransitionGroupDigest string                     `json:"transitionGroupSha256,omitempty"`
 }
 
 // IngressProtectionDigest denotes the group applied before the downstream

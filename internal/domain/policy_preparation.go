@@ -73,6 +73,12 @@ func (job PolicyPreparationJob) LiveAt(now time.Time) bool {
 
 func (job PolicyPreparationJob) Valid() bool {
 	batch, hasDevicePolicy := job.DevicePolicyDeployment()
+	var meshBase uint64
+	if job.OPNsenseMesh != nil {
+		meshBase = job.OPNsenseMesh.LocalRevision()
+	} else if job.OpenWrtMesh != nil && job.OpenWrtMesh.LocalNeutral != nil {
+		meshBase = job.OpenWrtMesh.LocalNeutral.Installation.Permit.TargetRevision
+	}
 	if job.DevicePolicyChange != nil && job.DevicePolicyBatch != nil ||
 		len(job.OpenWrtDNSAdditionalGroups) >= DNSRuntimeGroupLimit ||
 		len(job.OpenWrtDNSAdditionalGroups) != 0 && job.OpenWrtDNSGroup == nil ||
@@ -81,10 +87,11 @@ func (job PolicyPreparationJob) Valid() bool {
 		len(job.OPNsenseDNSGroups) != 0 && (job.OpenWrtDNSGroup != nil || hasDevicePolicy || len(job.DevicePolicy) != 0) ||
 		hasDevicePolicy && (!batch.Valid() || batch.Scope != job.Scope || len(job.DevicePolicy) == 0) ||
 		job.Admission != nil && (!(hasDevicePolicy || job.IsMesh()) || !job.Admission.ValidFor(job.Scope)) ||
-		job.IsMesh() && (job.BaseRevision != 0 || hasDevicePolicy || len(job.DevicePolicy) != 0 ||
+		job.IsMesh() && (job.BaseRevision != meshBase || hasDevicePolicy || len(job.DevicePolicy) != 0 ||
 			job.OpenWrtDNSGroup != nil || len(job.OPNsenseDNSGroups) != 0 || job.Admission == nil ||
 			job.ResourceID != EnrolledPolicyTargetResourceID(job.Scope) || job.OpenWrtMesh != nil && job.OPNsenseMesh != nil) ||
 		job.OpenWrtMesh != nil && (!job.OpenWrtMesh.Valid() || job.Admission.Platform != NodeEnrollmentOpenWrt ||
+			job.OpenWrtMesh.LocalNeutral != nil && job.OpenWrtMesh.LocalNeutral.Installation.Scope() != job.Scope ||
 			job.OpenWrtMesh.Predecessor != nil && job.OpenWrtMesh.Predecessor.Receipt.Permit.Target.Scope != job.Scope) ||
 		job.OPNsenseMesh != nil && (!job.OPNsenseMesh.ValidFor(job.Scope) || job.Admission.Platform != NodeEnrollmentOPNsense) {
 		return false
@@ -117,6 +124,8 @@ func (r PolicyPreparationResult) matches(job PolicyPreparationJob) bool {
 		return len(r.Capabilities) == 0
 	case PolicyPreparationOpenWrtForwarding:
 		return job.OpenWrtMesh != nil && len(r.Capabilities) == 0
+	case PolicyPreparationOpenWrtSourceOccupied:
+		return job.OpenWrtMesh != nil && job.OpenWrtMesh.LocalSources != 0 && !job.OpenWrtMesh.RetireTerminal && len(r.Capabilities) == 0
 	default:
 		return false
 	}

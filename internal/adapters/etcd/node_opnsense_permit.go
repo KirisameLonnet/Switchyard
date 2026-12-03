@@ -296,6 +296,7 @@ func (s *Store) readOPNsenseAssignment(ctx context.Context, req OPNsensePlanRequ
 	var dependencies routedDependencyChecks
 	unconfirmed := false
 	if !confirmed {
+		conditions = append(conditions, recordCondition(routeStageAssignmentKey(root, p.NodeRecoveryScope), nil))
 		baseline, initial, err := s.opnsenseActivationConditions(ctx, p)
 		if err != nil {
 			return empty, ErrOPNsensePermit

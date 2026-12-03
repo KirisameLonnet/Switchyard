@@ -437,8 +437,8 @@ func MeshPolicyDisplayName(inputs domain.CompilationInputs) string {
 func decodeMixedMeshCapabilities(snapshot domain.Snapshot) (mixedMeshCapabilities, error) {
 	var frozen mixedMeshCapabilities
 	if !decodeCanonicalArtifact(snapshot.Content, &frozen) || frozen.SchemaVersion != MixedRouteCapabilitiesSchemaV3 ||
-		len(frozen.Mesh) == 0 && len(frozen.MeshPools) == 0 || len(frozen.MeshPools) > MaxPathTraceStates ||
-		(frozen.RetireRevision != 0) != (len(frozen.RetiringLinux) != 0) ||
+		len(frozen.Mesh) == 0 && len(frozen.MeshPools) == 0 && frozen.RetireRevision == 0 || len(frozen.MeshPools) > MaxPathTraceStates ||
+		frozen.RetireRevision == 0 && len(frozen.RetiringLinux) != 0 ||
 		frozen.RetireRevision != 0 && (len(frozen.Mesh)+len(frozen.LinuxDNS) != 0 || len(frozen.RetiringLinux) > MaxPathTraceStates) {
 		return mixedMeshCapabilities{}, ErrUnverifiedPath
 	}
@@ -489,7 +489,7 @@ func readMixedV3Observations(tenant string, byKind map[domain.SnapshotKind]domai
 	if decodeBlockSnapshot(sections[domain.SnapshotInventory], shape, &inventory) != nil || inventory.SchemaVersion != MixedRouteInventorySchemaV2 {
 		return hostObservations{}, opnsenseObservations{}, nil, ErrUnverifiedPath
 	}
-	if len(data.MeshPools) != 0 {
+	if len(data.MeshPools) != 0 || directPreparedAppliancePaths(pins) || data.RetireRevision != 0 && len(data.RetiringLinux) == 0 {
 		host, err := populateOwnedMeshRoutes(tenant, inventory.Linux, capabilities.Linux, data.Mesh, pins, data.MeshPools)
 		host.dns = capabilities.LinuxDNS
 		return host, observedPF, pins, err
@@ -547,6 +547,20 @@ func PrepareMixedMeshInputs(inputs domain.CompilationInputs, path MeshRouteInput
 	if err != nil {
 		return domain.CompilationInputs{}, CompileDiagnostic{Code: "unreachable-path", Field: "capabilities.mesh",
 			NodeID: path.Request.Origin.Scope.NodeID, Details: "current signed reports cannot reproduce the selected path"}
+	}
+	if version == MixedRouteReleaseCompilerV3 && !newPin.directPreparedAppliances() {
+		if len(data.MeshPools) != 0 {
+			if err := addSignedMeshPools(inputs.TenantID, &data, newPin, path); err != nil {
+				return domain.CompilationInputs{}, err
+			}
+		} else if len(data.Mesh) != 0 && len(data.PreparedPF) != 0 && len(data.OpenWrt) != 0 {
+			priorPins, err := meshPathPins(inputs.TenantID, data.Mesh)
+			if err == nil && directPreparedAppliancePaths(priorPins) {
+				if err := addSignedMeshPools(inputs.TenantID, &data, newPin, path); err != nil {
+					return domain.CompilationInputs{}, err
+				}
+			}
+		}
 	}
 	openWrtChanged := false
 	if path.OpenWrt != nil {
@@ -754,7 +768,7 @@ func ValidateMixedMeshPreparation(inputs domain.CompilationInputs) error {
 				p := plan.Preparation
 				reply := slices.Index(pin.Return, scope)
 				matched := false
-				for j := range p.Candidate.Paths {
+				for j := plan.OpenWrtMeshFirstRoute(); j < len(p.Candidate.Paths); j++ {
 					if matchesStagedOpenWrtRoute(p, j, pin, i, reply) {
 						matched = true
 						break

@@ -139,6 +139,11 @@ func startTopologyPathPreparation(ctx khttp.Context, catalogs inventoryCatalogQu
 			Details: "the existing path cannot supply the terminal ingress configuration"}))
 	}
 	job, err := catalogs.store.StartOpenWrtMeshPreparation(ctx, request, operation, needed.Path)
+	if err == nil && job.State == "failed" && job.FailureCode == domain.PolicyPreparationOpenWrtSourceOccupied {
+		return planerror.Rejected(controller.RejectCompilation(compiler.CompileDiagnostic{
+			Code: domain.PolicyPreparationOpenWrtSourceOccupied, NodeID: job.NodeID, Field: "source." + needed.Path.Request.SubjectID,
+		}))
+	}
 	return writeTopologyNativePreparation(ctx, path, job, err, "terminal-preparation-pending")
 }
 

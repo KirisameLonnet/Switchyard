@@ -22,7 +22,11 @@ func (s *Store) StartOPNsenseMeshPreparation(ctx context.Context, policy control
 		scope.TenantID != policy.TenantID || path.Request.TenantID != policy.TenantID {
 		return empty, controller.ErrInvalidRequest
 	}
-	pins, err := s.meshPreparationGuards(ctx, policy, scope)
+	var sources []domain.OPNsensePolicySource
+	if path.PendingPF != nil {
+		sources = []domain.OPNsensePolicySource{path.PendingPF.Source}
+	}
+	pins, err := s.pinMeshPolicyForPreparation(ctx, policy, scope, nil)
 	if err != nil {
 		return empty, err
 	}
@@ -40,6 +44,49 @@ func (s *Store) StartOPNsenseMeshPreparation(ctx context.Context, policy control
 	target := policy
 	target.ResourceID, target.ExpectedRevision = domain.EnrolledPolicyTargetResourceID(scope), 0
 	input := domain.OPNsenseMeshPreparation{PolicyResourceID: policy.ResourceID, PolicyRevision: policy.ExpectedRevision, Probe: path.PendingPF}
+	var expectedLocal *domain.OPNsenseMeshLocalBaseline
+	if projected.OPNsense != nil && projected.OPNsense.Native.Policy != nil {
+		expectedLocal = projected.OPNsense.Native.Policy.MeshLocal
+	}
+	ownerPins, local, err := s.pinMeshNativeTargetBasis(ctx, policy, scope, sources, expectedLocal)
+	if err != nil {
+		return empty, err
+	}
+	pins = append(pins, ownerPins...)
+	if local != nil {
+		target.ExpectedRevision = local.receipt.Installation.Permit.TargetRevision
+		if policy.ExpectedRevision == 0 {
+			input.InitialLocal, input.InitialTemplate, input.Prior = &local.receipt, &local.template, local.preparation
+		}
+	}
+	if domain.IsManagedPolicyPackageID(policy.ResourceID) && len(path.WithdrawPF) == 0 {
+		draft, err := s.readPolicyPackage(ctx, controller.AtomicIntentRead{
+			TenantID: policy.TenantID, ResourceID: policy.ResourceID, AuthorizationFence: policy.AuthorizationFence,
+		})
+		if err != nil {
+			return empty, err
+		}
+		if draft.snapshot == nil || draft.Record.Archived || draft.Record.PublishedRevision != policy.ExpectedRevision {
+			return empty, controller.ErrRevisionConflict
+		}
+		condition, err := compiler.OPNsenseMeshDNSCondition(domain.Snapshot{Kind: domain.SnapshotIntent,
+			Version: "mesh-pf-draft", Content: draft.Record.Draft, Digest: draft.Record.DraftDigest}, path)
+		if err != nil {
+			return empty, controller.RejectCompilation(err)
+		}
+		pins = append(pins, recordCondition(draft.metadataKey, draft.snapshot), recordCondition(draft.archiveKey, nil))
+		if condition.RuleID != "" {
+			group, pin, err := s.authorizedDNSDomainGroup(ctx, policy, condition.Groups[0])
+			if err != nil {
+				return empty, err
+			}
+			class := path.Request.Class
+			input.DNS = &domain.OPNsenseMeshDNSSelection{IngressPointID: path.OriginIngressPointID, Source: class.Source.First,
+				Destination: class.Destination.First, Protocol: uint8(class.Protocols[0]), Port: class.Ports.First,
+				RuleID: condition.RuleID, Group: group}
+			pins = append(pins, pin)
+		}
+	}
 	if policy.ExpectedRevision == 0 {
 		if projected.OPNsense != nil || path.PendingPF == nil || len(path.WithdrawPF) != 0 {
 			return empty, preparationRequired()
@@ -51,7 +98,7 @@ func (s *Store) StartOPNsenseMeshPreparation(ctx context.Context, policy control
 		return s.startPolicyPreparation(ctx, target, operation, policyPreparationSpec{pf: &input, pins: pins})
 	}
 	if projected.OPNsense == nil || projected.OPNsense.Native.Policy == nil ||
-		len(projected.OPNsense.PreparedPaths) == 0 && projected.OPNsense.Native.Policy.Removal == nil {
+		len(projected.OPNsense.PreparedPaths) == 0 && !compiler.OPNsensePolicyWithdrawsMesh(*projected.OPNsense.Native.Policy) {
 		return empty, preparationRequired()
 	}
 	prior := *projected.OPNsense.Native.Policy

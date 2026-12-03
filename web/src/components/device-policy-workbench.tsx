@@ -296,8 +296,8 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
               <dd><HashChip label="Rule ID" value={rule.ruleId!} /></dd></div>)}
         </dl> }]} />}
       </> : state?.meshManaged ? <>
-        {publishedPaths.length === 0 && <InlineStateBanner status={mesh?.paths ? 'config_only' : 'unknown'}
-          title={mesh?.paths ? '这台设备未指定跨站出口' : '暂时无法读取这台设备的跨站路径'} />}
+        {publishedPaths.length === 0 && <InlineStateBanner status={mesh?.paths ? 'pending' : 'unknown'}
+          title={mesh?.paths ? '已提交撤下，等待设备确认' : '暂时无法读取这台设备的跨站路径'} />}
         {mesh && <dl className="sy-detail-list">
           <div><dt>{publishedPaths.length ? '已发布策略' : '节点策略'}</dt><dd>
             {meshPolicyURL ? <a href={meshPolicyURL}>{mesh.name || '跨站路径策略'}</a> : mesh.name || '跨站路径策略'} · 版本 {mesh.revision}

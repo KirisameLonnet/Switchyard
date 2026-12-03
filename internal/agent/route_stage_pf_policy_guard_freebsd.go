@@ -150,7 +150,7 @@ func changePreparedPFGuard(ctx context.Context, journal *nodeJournal, record opn
 			return err
 		}
 		if target {
-			if err := opnsense.KillPolicyStates(ctx, p.Program); err != nil {
+			if err := opnsense.KillMeshPolicyStates(ctx, p.Program, p.MeshLocal); err != nil {
 				return err
 			}
 		} else if err := verifyPreparedPFPaths(ctx, artifact.OPNsense); err != nil {
@@ -183,7 +183,7 @@ func restoreStagedPFGuard(ctx context.Context, journal *nodeJournal, record opns
 	if err := opnsense.WritePolicy(ctx, journal.lock, p, true, ctx.Err); err != nil {
 		return err
 	}
-	if err := opnsense.KillPolicyStates(ctx, p.Program); err != nil {
+	if err := opnsense.KillMeshPolicyStates(ctx, p.Program, p.MeshLocal); err != nil {
 		return err
 	}
 	if _, err := opnsense.ObserveMeshPolicyProtection(ctx, p); err != nil {

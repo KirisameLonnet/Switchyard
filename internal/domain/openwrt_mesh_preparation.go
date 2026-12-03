@@ -6,6 +6,7 @@ import (
 )
 
 const PolicyPreparationOpenWrtForwarding = "openwrt-forwarding-zone-unavailable"
+const PolicyPreparationOpenWrtSourceOccupied = "ownership-conflict"
 
 // OpenWrtMeshPreparation is the exact terminal that an already observed
 // upstream path requires. The OpenWrt node rechecks it using netifd and fw4.
@@ -30,6 +31,12 @@ type OpenWrtMeshPreparation struct {
 	PreservePriorRoutes bool                      `json:"preservePriorRoutes,omitempty"`
 	WithdrawSources     []MeshDeviceSource        `json:"withdrawSources,omitempty"`
 	RetireTerminal      bool                      `json:"retireTerminal,omitempty"`
+	// Keep the neutral handoff field on the wire. With LocalSources set,
+	// the same kind of receipt identifies a still-active local deployment.
+	LocalNeutral   *SignedOpenWrtRoutedInstallation `json:"localNeutral,omitempty"`
+	SealedTemplate []byte                           `json:"sealedTemplate,omitempty"`
+	LocalSources   uint32                           `json:"localSources,omitempty"`
+	LocalRoutes    uint32                           `json:"localRoutes,omitempty"`
 }
 
 type MeshDeviceSource struct {
@@ -42,6 +49,18 @@ func (p OpenWrtMeshPreparation) Valid() bool {
 		p.PolicyResourceID != "" && (!inventoryID(p.PolicyResourceID) || p.PolicyRevision == math.MaxUint64) ||
 		(p.Predecessor != nil) != (p.Prior != nil) {
 		return false
+	}
+	if (p.LocalNeutral != nil) != (len(p.SealedTemplate) != 0) ||
+		p.LocalSources != 0 && p.LocalNeutral == nil || p.LocalRoutes != 0 && p.LocalSources == 0 {
+		return false
+	}
+	if p.LocalNeutral != nil {
+		i := p.LocalNeutral.Installation
+		if p.LocalNeutral.Signature == "" || i.SchemaVersion != OpenWrtPolicyReceiptVersion ||
+			i.Permit.Platform != InitialBlockOpenWrtPolicy || i.Permit.TargetRevision == 0 ||
+			i.Permit.ReleaseResourceID != EnrolledPolicyTargetResourceID(i.Scope()) || !proofDigest(i.Permit.ArtifactDigest) {
+			return false
+		}
 	}
 	if p.Predecessor != nil {
 		old := p.Predecessor.Receipt.Permit

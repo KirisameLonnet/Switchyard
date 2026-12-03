@@ -15,6 +15,7 @@ import (
 type DeviceMeshRelease struct {
 	WorkID, PlanHash string
 	Paths            []compiler.MeshPathPin
+	WithdrawnRoles   map[compiler.RouteScope][]string
 }
 
 // ReadDeviceMeshRelease pins the current policy and its immutable release.
@@ -56,7 +57,7 @@ func (s *Store) ReadDeviceMeshRelease(ctx context.Context, request controller.At
 	if !ok {
 		return empty, controller.ErrOutcomeUnknown
 	}
-	paths, err := compiler.PublishedMeshPins(raw, request.TenantID, work.PlanHash)
+	paths, withdrawn, err := compiler.PublishedMeshDeviceRoutes(raw, request.TenantID, work.PlanHash)
 	if err != nil {
 		return empty, controller.ErrOutcomeUnknown
 	}
@@ -66,7 +67,7 @@ func (s *Store) ReadDeviceMeshRelease(ctx context.Context, request controller.At
 			return empty, err
 		}
 	}
-	return DeviceMeshRelease{WorkID: version.WorkID, PlanHash: work.PlanHash, Paths: paths}, nil
+	return DeviceMeshRelease{WorkID: version.WorkID, PlanHash: work.PlanHash, Paths: paths, WithdrawnRoles: withdrawn}, nil
 }
 
 // DeviceMeshOwner resolves the same immutable namespace owner used by

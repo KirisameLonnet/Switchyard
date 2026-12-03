@@ -26,12 +26,15 @@ func ValidOPNsenseDNSResolver(model domain.OPNsensePolicyModel) bool {
 	return p != nil && model.RemovalOf == "" && validDNSResolver(p.Scope) &&
 		p.Scope.Node == (domain.NodeRecoveryScope{TenantID: model.TenantID, NodeID: model.NodeID, NamespaceID: model.NamespaceID}) &&
 		validLinuxInterface(p.IngressDevice) && p.IngressDevice != "lo0" && p.IdleTimeoutSeconds >= 60 && p.IdleTimeoutSeconds <= 86400 &&
-		len(model.Sources) != 0 && !slices.ContainsFunc(model.Sources, func(s domain.OPNsensePolicySource) bool { return s.Device != p.IngressDevice })
+		slices.ContainsFunc(model.Sources, func(s domain.OPNsensePolicySource) bool { return s.Device == p.IngressDevice })
 }
 
 func validOPNsenseDNSPolicy(model domain.OPNsensePolicyModel, dns *domain.OPNsenseDNSPolicy) bool {
 	if !ValidOPNsenseDNSResolver(model) || len(dns.Groups) == 0 || len(dns.Groups) > domain.DNSRuntimeGroupLimit ||
-		len(dns.Conditions) == 0 || len(dns.Conditions) > maxOPNsenseDNSRules {
+		len(dns.Conditions) == 0 || len(dns.Conditions) > maxOPNsenseDNSRules ||
+		!dns.ScopedMesh && slices.ContainsFunc(model.Sources, func(s domain.OPNsensePolicySource) bool {
+			return s.Device != model.DNSResolver.IngressDevice
+		}) {
 		return false
 	}
 	groups := make(map[domain.DNSGroupVersion]bool, len(dns.Groups))
@@ -74,12 +77,24 @@ func validOPNsenseDNSChange(p domain.OPNsensePolicyPreparation) bool {
 	m := p.Program.Model
 	dns := p.DNS
 	target := p.Program.DNS
+	priorModel := m
+	prior := p.WithdrawFrom
+	if p.Removal != nil {
+		prior = &p.Removal.Predecessor
+	}
+	if prior != nil {
+		priorModel = prior.Model
+		if !reflect.DeepEqual(priorModel.DNSResolver, m.DNSResolver) || prior.DNS != nil && dns == nil ||
+			dns != nil && !reflect.DeepEqual(prior.DNS, dns.Previous) {
+			return false
+		}
+	}
 	if dns == nil {
 		return target == nil && !slices.ContainsFunc(p.Program.Rules, func(r domain.OPNsensePolicyRule) bool { return r.DNSAlias != "" })
 	}
-	if p.Removal != nil || dns.Previous == nil && target == nil || !ValidOPNsenseDNSResolver(m) ||
+	if dns.Previous == nil && target == nil ||
 		!validPathDigest(dns.Native.BaselineSHA256) || !validPathDigest(dns.Native.ExternalSHA256) ||
-		!validOPNsenseDNSBaseline(m, dns.Previous, dns.Native.CurrentIncludeSHA256) ||
+		!validOPNsenseDNSBaseline(priorModel, dns.Previous, dns.Native.CurrentIncludeSHA256) ||
 		!validOPNsenseDNSBaseline(m, target, dns.Native.CandidateIncludeSHA256) {
 		return false
 	}
@@ -104,12 +119,31 @@ func validOPNsenseDNSChange(p domain.OPNsensePolicyPreparation) bool {
 	}
 	found := false
 	for _, r := range p.Program.Rules {
-		if r.DNSAlias != byRule[r.RuleID] || target != nil && r.DNSAlias == "" && (r.RuleID != "" || r.Action != domain.ActionBlock) {
+		wantAlias := byRule[r.RuleID]
+		if target != nil && target.ScopedMesh && r.Device != m.DNSResolver.IngressDevice {
+			wantAlias = ""
+		}
+		if r.DNSAlias != wantAlias || target != nil && !target.ScopedMesh && r.DNSAlias == "" && (r.RuleID != "" || r.Action != domain.ActionBlock) {
 			return false
 		}
 		found = found || r.DNSAlias != ""
 	}
 	return found == (target != nil)
+}
+
+// A withdrawal may keep the enrolled resolver declaration after its last
+// matching source leaves. Only the signed predecessor can justify this.
+func validOPNsensePreparedDNSResolver(p domain.OPNsensePolicyPreparation) bool {
+	model := p.Program.Model
+	if model.DNSResolver == nil || ValidOPNsenseDNSResolver(model) {
+		return true
+	}
+	prior := p.WithdrawFrom
+	if p.Removal != nil {
+		prior = &p.Removal.Predecessor
+	}
+	return p.Program.DNS == nil && prior != nil && ValidOPNsenseDNSResolver(prior.Model) &&
+		reflect.DeepEqual(prior.Model.DNSResolver, model.DNSResolver)
 }
 
 func validOPNsenseDNSBaseline(m domain.OPNsensePolicyModel, profile *domain.OPNsenseDNSPolicy, digest string) bool {
@@ -188,10 +222,16 @@ func OPNsenseDNSAliasIdentity(scope domain.DNSResolverScope, group domain.DNSGro
 func CompileOPNsenseDNSPolicyProgram(analysis domain.IntentAnalysis, model domain.OPNsensePolicyModel,
 	resolver domain.DNSResolverScope, ingressDevice string,
 ) (domain.OPNsensePolicyProgram, error) {
+	return compileOPNsenseDNSPolicyProgram(analysis, model, resolver, ingressDevice, false)
+}
+
+func compileOPNsenseDNSPolicyProgram(analysis domain.IntentAnalysis, model domain.OPNsensePolicyModel,
+	resolver domain.DNSResolverScope, ingressDevice string, scopedMesh bool,
+) (domain.OPNsensePolicyProgram, error) {
 	var empty domain.OPNsensePolicyProgram
 	policy := analysis.Resolved.Policy
 	rules, err := orderedPolicyRules(policy)
-	if err != nil || len(rules) == 0 || len(rules) > maxOPNsenseDNSRules || len(analysis.DNSConditions) != len(rules) ||
+	if err != nil || len(rules) == 0 || len(rules) > maxOPNsenseDNSRules || !scopedMesh && len(analysis.DNSConditions) != len(rules) ||
 		policy.Default.Kind != domain.ActionBlock || !validDNSResolver(resolver) || resolver.Node.TenantID != model.TenantID ||
 		resolver.Node.NodeID != model.NodeID || resolver.Node.NamespaceID != model.NamespaceID || analysis.Resolved.TenantID != model.TenantID {
 		return empty, ErrInvalidPlan
@@ -219,7 +259,7 @@ func CompileOPNsenseDNSPolicyProgram(analysis domain.IntentAnalysis, model domai
 	result.Rules = nil
 	for _, rule := range rules {
 		alias := aliases[rule.ID]
-		if alias == "" || rule.Action.Kind != domain.ActionRoute || len(rule.Action.Alternatives) != 0 {
+		if alias == "" && !scopedMesh || alias != "" && rule.Action.Kind != domain.ActionRoute || len(rule.Action.Alternatives) != 0 {
 			return empty, ErrInvalidPlan
 		}
 		// Partition each rule separately. The native membership test, rather

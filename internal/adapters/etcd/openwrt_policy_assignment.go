@@ -198,6 +198,7 @@ func (s *Store) recordOpenWrtPolicyInstallation(ctx context.Context, i domain.Op
 		return false, domain.ErrOpenWrtRoutedReceipt
 	}
 	conditions := append(a.conditions, recordCondition(history, nil))
+	conditions = append(conditions, recordCondition(routeStageAssignmentKey(s.root, i.Scope()), nil))
 	written, err := s.txn(ctx).If(conditions...).Then(clientv3.OpPut(history, string(raw)), clientv3.OpPut(watermark, string(raw))).Commit()
 	return err == nil && !written.Succeeded, err
 }

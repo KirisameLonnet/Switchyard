@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"math"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -180,28 +181,40 @@ func (s *Store) pinSealedDevicePolicyTarget(ctx context.Context, r controller.At
 	return append(pins, recordCondition(historical, input)), true, nil
 }
 
-// An enrolled node's unused seal can be assigned to a verified mesh plan.
-// Both the independent workspace and the mixed plan compare the mesh
-// owner key during publication, so only one of them can claim the node.
-func (s *Store) pinMeshNativeTarget(ctx context.Context, request controller.AtomicCommit, scope domain.NodeRecoveryScope) ([]clientv3.Cmp, error) {
+func (s *Store) pinMeshNativeTarget(ctx context.Context, request controller.AtomicCommit, scope domain.NodeRecoveryScope, sources ...domain.OPNsensePolicySource) ([]clientv3.Cmp, error) {
+	pins, _, err := s.pinMeshNativeTargetBasis(ctx, request, scope, sources, nil)
+	return pins, err
+}
+
+type independentPFBasis struct {
+	preparation domain.OPNsensePolicyPreparation
+	receipt     domain.SignedOPNsenseInstallation
+	template    domain.OPNsensePolicyPreparation
+}
+
+// A mesh preparation for a new PF source may adopt the last confirmed
+// local rules. At publication the candidate must name that exact baseline.
+func (s *Store) pinMeshNativeTargetBasis(ctx context.Context, request controller.AtomicCommit, scope domain.NodeRecoveryScope,
+	sources []domain.OPNsensePolicySource, expected *domain.OPNsenseMeshLocalBaseline,
+) ([]clientv3.Cmp, *independentPFBasis, error) {
 	target := request
 	target.ResourceID, target.ExpectedRevision = domain.EnrolledPolicyTargetResourceID(scope), 0
 	auth, err := authorizer.New(s)
 	if err != nil {
-		return nil, controller.ErrAuthorizationUnknown
+		return nil, nil, controller.ErrAuthorizationUnknown
 	}
 	if err := useDevicePolicyGrant(ctx, auth.AuthorizeCommit, target, target.ResourceID, controller.CommitIntentOperation); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := useDevicePolicyGrant(ctx, auth.AuthorizeIntentRead, target, target.ResourceID, controller.IntentReadOperation); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	pins, owned, err := s.pinSealedDevicePolicyTarget(ctx, target, scope, false)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !owned {
-		return nil, ErrDevicePolicyTargetOccupied
+		return nil, nil, ErrDevicePolicyTargetOccupied
 	}
 	keys := keysFor(s.root, target, 0, "")
 	empty := []string{keys.current, keys.identity, devicePolicyWorkspaceKey(s.root, scope), devicePolicyOwnerKey(keys)}
@@ -213,18 +226,113 @@ func (s *Store) pinMeshNativeTarget(ctx context.Context, request controller.Atom
 	reads = append(reads, clientv3.OpGet(sealKey))
 	rows, err := s.readAuthorizedWorkRanges(ctx, target, keys, pins, reads)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if _, valid := decodeDevicePolicyTargetOwner(oneWorkListRow(rows[len(empty)]), scope); !valid {
-		return nil, ErrDevicePolicyTargetOccupied
+		return nil, nil, ErrDevicePolicyTargetOccupied
+	}
+	if current := oneWorkListRow(rows[0]); current != nil && (len(sources) != 0 || expected != nil) {
+		local, checks, err := s.pinIndependentPFSourceBasis(ctx, target, scope, current, sources)
+		if err != nil {
+			return nil, nil, err
+		}
+		if expected != nil && (!reflect.DeepEqual(expected.Program, local.preparation.Program) ||
+			!reflect.DeepEqual(expected.Installation, local.receipt)) {
+			return nil, nil, controller.ErrPlanConflict
+		}
+		return append(pins, checks...), &local, nil
+	}
+	if expected != nil {
+		return nil, nil, controller.ErrPlanConflict
 	}
 	for i, key := range empty {
 		if oneWorkListRow(rows[i]) != nil {
-			return nil, ErrDevicePolicyTargetOccupied
+			return nil, nil, ErrDevicePolicyTargetOccupied
 		}
 		pins = append(pins, recordCondition(key, nil))
 	}
-	return pins, nil
+	return pins, nil, nil
+}
+
+func (s *Store) pinIndependentPFSourceBasis(ctx context.Context, target controller.AtomicCommit, scope domain.NodeRecoveryScope,
+	current *mvccpb.KeyValue, sources []domain.OPNsensePolicySource,
+) (independentPFBasis, []clientv3.Cmp, error) {
+	var empty independentPFBasis
+	keys := keysFor(s.root, target, 0, "")
+	state, err := s.readAuthorityScope(ctx, target, keys, nil, false)
+	if err != nil {
+		return empty, nil, err
+	}
+	if state.currentKV == nil || state.currentKV.ModRevision != current.ModRevision || !state.currentPublished {
+		return empty, nil, controller.ErrRevisionConflict
+	}
+	inputs, checks, err := s.readCompilationScope(ctx, target, keys, state.current.Revision)
+	if err != nil {
+		return empty, nil, err
+	}
+	var local compiler.OPNsensePolicyCapabilities
+	if !s.devicePolicyMatchesActivePublication(ctx, target, state, inputs) ||
+		json.Unmarshal(inputs.Capabilities.Content, &local) != nil || !compiler.ValidOPNsensePolicyPreparation(local.Preparation) {
+		return empty, nil, controller.ErrOutcomeUnknown
+	}
+	for _, source := range sources {
+		if slices.ContainsFunc(local.Preparation.Program.Model.Sources, func(bound domain.OPNsensePolicySource) bool {
+			return compiler.OPNsensePolicySourcesOverlap(bound, source)
+		}) {
+			// The selected role was already authorized by the topology path
+			// request. Never disclose the competing device or its policy.
+			return empty, nil, controller.RejectCompilation(compiler.CompileDiagnostic{
+				Code: "ownership-conflict", NodeID: scope.NodeID, Field: "source." + source.SubjectID,
+			})
+		}
+	}
+	unconfirmed := controller.RejectCompilation(compiler.CompileDiagnostic{
+		Code: "native-preparation-required", NodeID: scope.NodeID, Field: "capabilities.nativePredecessor",
+	})
+	scoped, err := s.enrolledOPNsensePolicyStore(ctx, scope, target.ResourceID, "", false)
+	if err != nil {
+		return empty, nil, err
+	}
+	_, watermark := opnsenseReceiptKeys(s.root, scope, "")
+	checks = append(checks, recordCondition(keys.current, current))
+	templateKey := inputGenerationKey(inputsKey(keys), 1)
+	reply, err := scoped.txn(ctx).If(checks...).Then(clientv3.OpGet(watermark), clientv3.OpGet(templateKey)).Commit()
+	if err != nil || !reply.Succeeded {
+		return empty, nil, controller.ErrRevisionConflict
+	}
+	rows, err := transactionReads(reply.Responses, 2)
+	if err != nil {
+		return empty, nil, controller.ErrOutcomeUnknown
+	}
+	receipt, verified := decodeOPNsenseReceipt(rows[0], scoped.writer.head, scope)
+	permit := receipt.Installation.Permit
+	if !verified || permit.ReleaseResourceID != target.ResourceID || permit.ReleaseWorkID != state.current.WorkID ||
+		permit.TargetRevision != state.current.Revision || permit.InputGeneration != inputs.Generation {
+		return empty, nil, unconfirmed
+	}
+	history, err := scoped.opnsenseReceiptHistory(ctx, permit, rows[0], watermark)
+	if err != nil {
+		return empty, nil, unconfirmed
+	}
+	released, err := scoped.pinRoutedRelease(ctx, opnsensePublicationKeys(s.root, permit), permit.TargetRevision,
+		permit.InputGeneration, scope.TenantID, target.ResourceID, permit.ReleaseWorkID, permit.PlanHash, permit.ArtifactDigest)
+	if err != nil {
+		return empty, nil, unconfirmed
+	}
+	native, err := compiler.ProjectOPNsenseRouteArtifact(released.raw, scope.TenantID, scope.NodeID, scope.NamespaceID, permit.PlanHash)
+	if err != nil || native.Plan.Policy == nil || !reflect.DeepEqual(*native.Plan.Policy, local.Preparation) {
+		return empty, nil, unconfirmed
+	}
+	baseline, err := decodeCompilationInputs(rows[1], scope.TenantID, target.ResourceID)
+	var template compiler.OPNsensePolicyCapabilities
+	if err != nil || json.Unmarshal(baseline.Capabilities.Content, &template) != nil ||
+		!compiler.ValidOPNsensePolicyPreparation(template.Preparation) {
+		return empty, nil, unconfirmed
+	}
+	checks = append(checks, history, recordCondition(watermark, rows[0]), recordCondition(templateKey, rows[1]))
+	checks = append(checks, scoped.enrollment.guards...)
+	checks = append(checks, released.conditions...)
+	return independentPFBasis{local.Preparation, receipt, template.Preparation}, uniqueDevicePolicyGuards(checks), nil
 }
 
 // A sealed target can be used by its resource or an authorized v3 mixed

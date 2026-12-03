@@ -161,6 +161,11 @@ func ActivateOpenWrtRouteIngress(ctx context.Context, management openwrt.Managem
 		return empty, errors.Join(domain.ErrRouteStagePermit, err)
 	}
 	plan := *artifact.OpenWrt
+	if previous.Phase == "verified" && previous.Stage == nil && plan.MeshLocalNeutral != nil {
+		if err := verifyLocalOpenWrtCheckpoint(ctx, previous, *plan.MeshLocalNeutral, plan.MeshLocalActive, signer); err != nil {
+			return empty, err
+		}
+	}
 	checked := 0
 	for _, pin := range permit.Prerequisites {
 		if pin.Identity.Scope != permit.Target.Scope {

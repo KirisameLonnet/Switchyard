@@ -14,7 +14,7 @@ func PrepareMixedMeshRetirementInputs(inputs domain.CompilationInputs, revision 
 	pf []OPNsensePolicyCapabilities, openWrt []OpenWrtPolicyCapabilities,
 ) (domain.CompilationInputs, error) {
 	data, err := decodeMixedMeshCapabilities(inputs.Capabilities)
-	if err != nil || revision == 0 || len(linux) == 0 || len(pf) != 1 || len(openWrt) == 0 {
+	if err != nil || revision == 0 || len(pf) != 1 || len(openWrt) == 0 {
 		return domain.CompilationInputs{}, ErrInvalidPlan
 	}
 	data.Mesh, data.LinuxDNS = nil, nil
@@ -71,13 +71,13 @@ func lowerRetiringLinux(programs []domain.LinuxRoutedProgram) ([]LinuxStagedPlan
 func (graph mixedStageGraph) addMeshRetirement(release mixedRouteCompilationV2) error {
 	retiring := release.IR.MeshRetirement != 0
 	if retiring && (release.SchemaVersion != MixedRoutePlanSchemaV3 || len(release.IR.Mesh) != 0 ||
-		len(release.IR.Policy.Policy.Rules) != 0 || len(release.Linux) == 0 ||
+		len(release.IR.Policy.Policy.Rules) != 0 ||
 		len(release.OPNsense) != 1 || len(release.OpenWrt) == 0) {
 		return ErrInvalidPlan
 	}
 	var origin RouteScope
 	for _, plan := range release.OPNsense {
-		removes := plan.Native.Policy != nil && plan.Native.Policy.Removal != nil
+		removes := plan.Native.Policy != nil && OPNsensePolicyWithdrawsMesh(*plan.Native.Policy)
 		if removes != retiring {
 			return ErrInvalidPlan
 		}
@@ -99,7 +99,7 @@ func (graph mixedStageGraph) addMeshRetirement(release mixedRouteCompilationV2) 
 		}
 	}
 	for _, plan := range release.OpenWrt {
-		if (plan.Model.RemovalOf != "") != retiring {
+		if OpenWrtPolicyWithdrawsMesh(plan) != retiring {
 			return ErrInvalidPlan
 		}
 		if retiring {

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/netip"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -103,8 +104,11 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 		}
 		for _, plan := range result.OPNsense {
 			scope := plan.Native.scope()
-			if len(managed[scope.NodeID]) != 0 || !validStagedPreparedPFPolicy(tenant, resolved.Policy, pins, plan) {
+			if len(managed[scope.NodeID]) != 0 || !validStagedPreparedPFPolicy(tenant, resolved.Policy, analysis.DNSConditions, pins, plan) {
 				return empty, mixedPathDiagnostic(scope, "the prepared PF program does not match the policy at this origin")
+			}
+			if dns := plan.Native.Policy.Program.DNS; dns != nil {
+				result.IR.PFDNSConditions = append(result.IR.PFDNSConditions, dns.Conditions...)
 			}
 			managed[scope.NodeID] = []RouteScope{scope}
 		}
@@ -121,7 +125,7 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 		}
 	}
 	var linux []LinuxHostNativePlan
-	if result.IR.MeshRetirement == 0 {
+	if result.IR.MeshRetirement == 0 && (len(host.ingresses) != 0 || !result.nativeOnlyMesh()) {
 		linux, err = lowerHostPlansWithWitnesses(host, resolved.Policy, nil,
 			func(scope compileNodeScope, witness domain.PathWitnessInput, trace domain.PathTraceResult) error {
 				local := RouteScope{scope.node, scope.namespace}
@@ -132,7 +136,7 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 			return empty, err
 		}
 	}
-	if len(linux)+len(result.Linux) == 0 || schema == MixedRoutePlanSchemaV2 && len(pfScopes) == 0 ||
+	if len(linux)+len(result.Linux) == 0 && !result.nativeOnlyMesh() || schema == MixedRoutePlanSchemaV2 && len(pfScopes) == 0 ||
 		schema == MixedRoutePlanSchemaV3 && len(pins) == 0 && result.IR.MeshRetirement == 0 ||
 		len(linux)+len(result.Linux)+len(pfScopes)+len(result.OPNsense)+len(result.OpenWrt) > maxPlanSteps/len(mixedActivationStages) {
 		return empty, ErrInvalidPlan
@@ -213,7 +217,28 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 		return empty, err
 	}
 	if schema == MixedRoutePlanSchemaV3 {
-		if err := bindLinuxMeshDNS(analysis, byKind[domain.SnapshotCapabilities], pins, result.Linux); err != nil {
+		linuxAnalysis := analysis
+		linuxAnalysis.DNSConditions = slices.DeleteFunc(slices.Clone(analysis.DNSConditions), func(condition domain.DNSRuleCondition) bool {
+			if !slices.ContainsFunc(result.IR.PFDNSConditions, func(bound domain.DNSRuleCondition) bool {
+				return reflect.DeepEqual(condition, bound)
+			}) {
+				return false
+			}
+			// Transit rules follow the PF selection. A conditional rule
+			// used by a separate Linux ingress still needs its own resolver.
+			for _, plan := range result.Linux {
+				for _, route := range plan.Program.Routes {
+					if route.RuleID == condition.RuleID {
+						hop, err := meshDNSRouteHop(plan.scope(), route, pins)
+						if err != nil || hop == 0 {
+							return false
+						}
+					}
+				}
+			}
+			return true
+		})
+		if err := bindLinuxMeshDNS(linuxAnalysis, byKind[domain.SnapshotCapabilities], pins, result.Linux); err != nil {
 			return empty, err
 		}
 	}

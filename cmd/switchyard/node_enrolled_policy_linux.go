@@ -55,6 +55,9 @@ func enrolledPolicyExecutor(platform domain.NodeEnrollmentPlatform, scope domain
 			if errors.Is(err, openwrt.ErrMeshForwarding) {
 				return nil, domain.PolicyPreparationOpenWrtForwarding
 			}
+			if errors.Is(err, compiler.ErrOpenWrtMeshSourceOccupied) {
+				return nil, domain.PolicyPreparationOpenWrtSourceOccupied
+			}
 			if err != nil || facts.Model.Lease != *lease {
 				fmt.Fprintln(os.Stderr, "node OpenWrt terminal preflight failed:", err)
 				return nil, "native-preflight-failed"

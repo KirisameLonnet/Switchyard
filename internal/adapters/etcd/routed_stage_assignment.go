@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"slices"
+	"reflect"
 	"strconv"
 
 	"go.etcd.io/etcd/api/v3/mvccpb"
@@ -128,6 +128,10 @@ func (s *Store) AssignRouteStages(ctx context.Context, scope domain.NodeRecovery
 		return empty, ErrRouteStageAssignment
 	}
 	wanted.ProjectedArtifactDigest = digestBytes(projected)
+	var sharedPF *domain.OPNsenseMeshLocalBaseline
+	if artifact.OPNsense != nil && artifact.OPNsense.Native.Policy != nil {
+		sharedPF = artifact.OPNsense.Native.Policy.MeshLocal
+	}
 	for range routeStageCompareAttempts {
 		currentKey := routeStageAssignmentKey(s.root, scope)
 		view, err := s.txn(ctx).If(publication.conditions...).Then(clientv3.OpGet(currentKey)).Commit()
@@ -162,6 +166,15 @@ func (s *Store) AssignRouteStages(ctx context.Context, scope domain.NodeRecovery
 		}
 		watermarkKey := routeStageConfirmedKey(s.root, scope)
 		names = append(names, watermarkKey)
+		if artifact.OpenWrt != nil {
+			_, watermark := openWrtRoutedReceiptKeys(s.root, scope, "")
+			names = append(names, blockPermitKey(s.root, scope.TenantID, scope.NodeID, scope.NamespaceID), watermark)
+			if neutral := artifact.OpenWrt.MeshLocalNeutral; neutral != nil {
+				permit := neutral.Installation.Permit
+				history, _ := openWrtRoutedReceiptKeys(s.root, scope, permit.OperationID)
+				names = append(names, blockAssignmentKey(s.root, permit), history)
+			}
+		}
 		checks := append([]clientv3.Cmp(nil), publication.conditions...)
 		checks = append(checks, recordCondition(currentKey, current))
 		view, err = s.txn(ctx).If(checks...).Then(routedDependencyReads(names)...).Commit()
@@ -172,8 +185,42 @@ func (s *Store) AssignRouteStages(ctx context.Context, scope domain.NodeRecovery
 			continue
 		}
 		rows, err := transactionReads(view.Responses, len(names))
-		if err != nil || slices.ContainsFunc(rows[2:6], func(row *mvccpb.KeyValue) bool { return row != nil }) {
+		if err != nil || rows[2] != nil || rows[3] != nil {
 			return empty, ErrRouteStageAssignment
+		}
+		if sharedPF == nil {
+			if rows[4] != nil || rows[5] != nil {
+				return empty, ErrRouteStageAssignment
+			}
+		} else {
+			proof, valid := decodeOPNsenseReceipt(rows[5], s.writer.head, scope)
+			legacy, validPermit := decodeOPNsenseRecord(rows[4], scope)
+			if platform != string(compiler.RoutePlatformOPNsense) || !valid || !validPermit ||
+				!reflect.DeepEqual(proof, sharedPF.Installation) || !reflect.DeepEqual(legacy.Permit, proof.Installation.Permit) ||
+				legacy.Artifact.Plan.Policy == nil || !reflect.DeepEqual(legacy.Artifact.Plan.Policy.Program, sharedPF.Program) {
+				return empty, ErrRouteStageAssignment
+			}
+			history, err := s.opnsenseReceiptHistory(ctx, proof.Installation.Permit, rows[5], names[5])
+			if err != nil {
+				return empty, ErrRouteStageAssignment
+			}
+			checks = append(checks, history)
+		}
+		if artifact.OpenWrt != nil {
+			if neutral := artifact.OpenWrt.MeshLocalNeutral; neutral == nil {
+				if rows[7] != nil || rows[8] != nil {
+					return empty, ErrRouteStageAssignment
+				}
+			} else {
+				var proof domain.SignedOpenWrtRoutedInstallation
+				var legacy domain.InitialBlockPermit
+				if rows[7] != nil || !durableAuthRecord(rows[8], maxRoutedReceipt) || decode(rows[8].Value, &proof) != nil ||
+					!validOpenWrtRoutedReceipt(proof, s.writer.head, scope) || proof != *neutral ||
+					!durableAuthRecord(rows[9], 8<<10) || !immutableKV(rows[9]) || decode(rows[9].Value, &legacy) != nil ||
+					legacy != neutral.Installation.Permit || !immutableKV(rows[10]) || !sameDurableAssignment(rows[8], rows[10]) {
+					return empty, ErrRouteStageAssignment
+				}
+			}
 		}
 		for i, key := range names {
 			checks = append(checks, recordCondition(key, rows[i]))

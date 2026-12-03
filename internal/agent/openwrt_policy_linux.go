@@ -82,10 +82,39 @@ func (r openWrtPolicyRecord) succeeds(old openWrtPolicyRecord) bool {
 		b.Candidate.Program.RemovalOf != compiler.OpenWrtPolicyProgramDigest(old.Plan.Preparation.Candidate.Program)) {
 		return false
 	}
+	sameRelease := (r.Stage == nil) == (old.Stage == nil) && p.ReleaseResourceID == q.ReleaseResourceID && p.PreviousRevision == q.TargetRevision
+	fromLocal := r.Stage != nil && r.Stage.Permit.Assignment.Fence == 1 && p.PreviousRevision == 0 &&
+		r.Plan.MeshLocalNeutral != nil && matchesLocalOpenWrtCheckpoint(old, *r.Plan.MeshLocalNeutral, r.Plan.MeshLocalActive)
 	return old.Phase == "verified" && old.Result != nil && p.TenantID == q.TenantID && p.NodeID == q.NodeID && p.NamespaceID == q.NamespaceID && p.LeaseID == q.LeaseID &&
-		(r.Stage == nil) == (old.Stage == nil) &&
-		p.ReleaseResourceID == q.ReleaseResourceID && p.PreviousRevision == q.TargetRevision && p.Epoch == q.Epoch && r.Management == old.Management &&
+		(sameRelease || fromLocal) && p.Epoch == q.Epoch && r.Management == old.Management &&
 		b.Expected.DefinitionsDigest == old.Result.Rules.DefinitionsDigest && b.PriorForwardDigest == old.Result.Rules.ForwardDigest && b.PriorClassifierDigest == old.Result.Rules.ClassifierDigest
+}
+
+func matchesLocalOpenWrtCheckpoint(old openWrtPolicyRecord, proof domain.SignedOpenWrtRoutedInstallation, local *domain.OpenWrtPolicyCandidate) bool {
+	i := proof.Installation
+	if old.Phase != "verified" || old.Stage != nil || old.Result == nil || old.Permit != i.Permit ||
+		local == nil && old.Plan.Model.RemovalOf == "" ||
+		local != nil && (old.Plan.Model.RemovalOf != "" || !reflect.DeepEqual(old.Plan.Preparation.Candidate, *local)) {
+		return false
+	}
+	rules := old.Result.Rules
+	return i.SchemaVersion == domain.OpenWrtPolicyReceiptVersion && i.ManagementDigest == old.Management &&
+		i.ForwardDigest == rules.ForwardDigest && i.ClassifierDigest == rules.ClassifierDigest && i.DefinitionsDigest == rules.DefinitionsDigest &&
+		i.ForwardJumpDigest == rules.ForwardJumpDigest && i.ClassifierJumpDigest == rules.ClassifierJumpDigest &&
+		i.RoutingDigest == old.Result.RoutingDigest && i.ReplyDigest == old.Result.ReplyDigest
+}
+
+func verifyLocalOpenWrtCheckpoint(ctx context.Context, old openWrtPolicyRecord, proof domain.SignedOpenWrtRoutedInstallation,
+	local *domain.OpenWrtPolicyCandidate, signer domain.NodeRecoverySigner,
+) error {
+	if !matchesLocalOpenWrtCheckpoint(old, proof, local) || proof.Verify(proof.Installation.AuthorityID, signer) != nil {
+		return domain.ErrOpenWrtRoutedReceipt
+	}
+	readback, err := openwrt.ObservePolicyTransition(ctx, old.Plan.Preparation)
+	if err != nil || readback != old.Result.Rules {
+		return errors.Join(openwrt.ErrFW4RoutedReadback, err)
+	}
+	return nil
 }
 func (r openWrtPolicyRecord) save(j *nodeJournal) error {
 	if !r.valid() {
@@ -169,7 +198,8 @@ func applyOpenWrtPolicyLocked(ctx context.Context, m openwrt.ManagementPath, a O
 		return empty, ErrOpenWrtOperation
 	}
 	r, err := readOpenWrtPolicyRecord(j)
-	if err != nil || r.Phase != "" && r.Phase != "restored" && (stage == nil) != (r.Stage == nil) {
+	fromLocal := stage != nil && a.Plan.MeshLocalNeutral != nil && matchesLocalOpenWrtCheckpoint(r, *a.Plan.MeshLocalNeutral, a.Plan.MeshLocalActive)
+	if err != nil || r.Phase != "" && r.Phase != "restored" && (stage == nil) != (r.Stage == nil) && !fromLocal {
 		return empty, errors.Join(ErrOpenWrtOperation, err)
 	}
 	verify := func(ctx context.Context) error {
@@ -235,7 +265,7 @@ func applyOpenWrtPolicyLocked(ctx context.Context, m openwrt.ManagementPath, a O
 	}
 	next := openWrtPolicyRecord{Version: "switchyard.openwrt-policy-journal.v2", Phase: "activating", Permit: a.Permit, Plan: a.Plan,
 		Management: digest, BootID: boot, PreparedAt: now, Deadline: deadline, Stage: stage}
-	if a.Permit.PreviousRevision != 0 {
+	if a.Permit.PreviousRevision != 0 || fromLocal {
 		if !next.succeeds(r) {
 			return empty, ErrOpenWrtOperation
 		}

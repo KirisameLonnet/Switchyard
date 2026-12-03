@@ -15,10 +15,11 @@ const (
 )
 
 type mixedRouteIR struct {
-	Policy          domain.ResolvedPolicy `json:"resolvedPolicy"`
-	LinuxPlanSchema string                `json:"linuxPlanSchema"`
-	Mesh            []MeshPathPin         `json:"mesh,omitempty"`
-	MeshRetirement  uint64                `json:"meshRetirementRevision,string,omitempty"`
+	Policy          domain.ResolvedPolicy     `json:"resolvedPolicy"`
+	LinuxPlanSchema string                    `json:"linuxPlanSchema"`
+	Mesh            []MeshPathPin             `json:"mesh,omitempty"`
+	MeshRetirement  uint64                    `json:"meshRetirementRevision,string,omitempty"`
+	PFDNSConditions []domain.DNSRuleCondition `json:"pfDnsConditions,omitempty"`
 }
 
 type mixedRouteCompilation struct {

@@ -60,13 +60,10 @@ func describeMeshDeviceWithdrawal(pins []compiler.MeshPathPin, scope domain.Node
 	}
 	result := meshDeviceWithdrawal{remaining: uint32(len(others)), terminals: make(map[compiler.RouteScope][]domain.MeshDeviceSource)}
 	for _, pin := range removed {
+		if len(pin.Forward) < 2 || len(pin.Return) < 2 || pin.Terminal != compiler.RoutePlatformOpenWrt || !pin.PreparedPFOrigin.Valid() {
+			return result, false
+		}
 		terminal := pin.Forward[len(pin.Forward)-1]
-		if pin.Terminal != compiler.RoutePlatformOpenWrt || !pin.PreparedPFOrigin.Valid() {
-			return result, false
-		}
-		if len(retained) == 0 && len(pin.Forward) < 3 {
-			return result, false
-		}
 		if len(retained) != 0 && (!slices.ContainsFunc(retained, func(other compiler.MeshPathPin) bool {
 			return other.Forward[0] == origin && other.PreparedPFOrigin.Valid()
 		}) || !slices.ContainsFunc(retained, func(other compiler.MeshPathPin) bool {

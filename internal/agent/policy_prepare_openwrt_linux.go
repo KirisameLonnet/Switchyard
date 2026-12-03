@@ -19,6 +19,12 @@ import (
 func PrepareOpenWrtPolicyCandidate(ctx context.Context, intent domain.ResolvedPolicy, model compiler.OpenWrtPolicyModel,
 	nativeLeases []domain.OpenWrtPolicyRouteLease, previousDNS *domain.OpenWrtDNSPolicy,
 ) (compiler.OpenWrtPolicyCapabilities, error) {
+	return prepareOpenWrtPolicyCandidate(ctx, intent, model, nativeLeases, previousDNS, nil)
+}
+
+func prepareOpenWrtPolicyCandidate(ctx context.Context, intent domain.ResolvedPolicy, model compiler.OpenWrtPolicyModel,
+	nativeLeases []domain.OpenWrtPolicyRouteLease, previousDNS *domain.OpenWrtDNSPolicy, local *domain.OpenWrtPolicyCandidate,
+) (compiler.OpenWrtPolicyCapabilities, error) {
 	var empty compiler.OpenWrtPolicyCapabilities
 	if ctx == nil || model.OwnerTenant != intent.TenantID || !model.Lease.Valid() {
 		return empty, openwrt.ErrFW4RoutedPlan
@@ -37,7 +43,7 @@ func PrepareOpenWrtPolicyCandidate(ctx context.Context, intent domain.ResolvedPo
 	}
 	model.ForwardingBaseDigest = anchor.Forward.ActiveChainDigest
 	model.ClassifierBaseDigest = anchor.ClassifierDigest
-	program, err := compiler.CompileOpenWrtPolicyProgram(intent.TenantID, intent.Policy, model)
+	program, err := compiler.CompileOpenWrtMeshPolicyProgram(intent.TenantID, intent.Policy, model, local)
 	if err != nil {
 		return empty, err
 	}
@@ -45,7 +51,7 @@ func PrepareOpenWrtPolicyCandidate(ctx context.Context, intent domain.ResolvedPo
 	if err := unix.Stat("/proc/1/ns/net", &namespace); err != nil {
 		return empty, domain.ErrNativeRouteScope
 	}
-	candidate, err := openWrtCandidateUsingLeases(program, uint64(namespace.Dev), namespace.Ino, nativeLeases)
+	candidate, err := openWrtCandidateUsingLeases(program, uint64(namespace.Dev), namespace.Ino, nativeLeases, local)
 	if err != nil {
 		return empty, err
 	}
@@ -57,8 +63,10 @@ func PrepareOpenWrtPolicyCandidate(ctx context.Context, intent domain.ResolvedPo
 	return compiler.OpenWrtPolicyCapabilities{SchemaVersion: compiler.OpenWrtPolicyCapabilitiesSchema, Model: model, Preparation: preparation}, nil
 }
 
-func openWrtCandidateUsingLeases(program domain.OpenWrtPolicyProgram, device, inode uint64, leases []domain.OpenWrtPolicyRouteLease) (domain.OpenWrtPolicyCandidate, error) {
-	candidate, err := compiler.BuildOpenWrtPolicyCandidateUsingLeases(program, device, inode, leases)
+func openWrtCandidateUsingLeases(program domain.OpenWrtPolicyProgram, device, inode uint64,
+	leases []domain.OpenWrtPolicyRouteLease, local *domain.OpenWrtPolicyCandidate,
+) (domain.OpenWrtPolicyCandidate, error) {
+	candidate, err := compiler.BuildOpenWrtMeshPolicyCandidateUsingLeases(program, device, inode, leases, local)
 	switch {
 	case errors.Is(err, compiler.ErrOpenWrtPolicyEgressLease):
 		return candidate, errors.Join(openwrt.ErrRoutedLease, err)

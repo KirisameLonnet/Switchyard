@@ -1,0 +1,305 @@
+{
+  "task": "icsm-1188",
+  "acceptance": "icsm-1178",
+  "status": "incomplete",
+  "recordedAt": "2026-12-03T10:42:00.448304+00:00",
+  "browserRun": {
+    "baseCommit": "43a97308b419b9c6d4040cb12cc9a251b05dddd7",
+    "branch": "swy-1188-coexist",
+    "initial": {
+      "authorityRevision": 3,
+      "initialAuthorizationKeys": 4,
+      "mode": "empty-personal-network",
+      "tenantDataKeys": 0,
+      "tenantId": "tenant-a"
+    },
+    "chromium": "Playwright Chromium",
+    "liveBinarySha256": {
+      "/tmp/switchyard": "d5bf505ae2732d98a8a9a8fdc0d600c4fed223289ce81db7a2f4efb36470d0b2",
+      "/tmp/console-node-packages/switchyard-linux-amd64": "d5bf505ae2732d98a8a9a8fdc0d600c4fed223289ce81db7a2f4efb36470d0b2",
+      "/tmp/console-node-packages/switchyard-freebsd-amd64": "7b11a21550eeaa52290e17f95791ac5bb1936e6df2a002fc2e50686e2b1c083b",
+      "/umi.71114140.js": "71029334834ab1e79d4d9a352e6c0095f03a6d0e4042754d6a08aae8d162633a"
+    },
+    "includesLatestBackendChanges": false,
+    "nodes": [
+      {
+        "alias": "company-router",
+        "platform": "OPNsense",
+        "nodeId": "node-bad7ad4cc8a864bbf22765b3e02f0afe904c0109fea8fb7982d5dec0d0764506",
+        "http": 200,
+        "state": "ready"
+      },
+      {
+        "alias": "dorm-router",
+        "platform": "OpenWrt",
+        "nodeId": "node-0d8ace42533058172b97c0ad166deb77d49357cac8600663e6e224e516b307d5",
+        "http": 200,
+        "state": "ready"
+      },
+      {
+        "alias": "relay-a",
+        "platform": "Linux",
+        "nodeId": "node-dc894ed826f4c42c5615e99c1f51a8edf5ad896613eeec69fb43d40555541c87",
+        "http": 200,
+        "state": "ready"
+      }
+    ],
+    "registeredRoles": [
+      {
+        "node": "company-router",
+        "registered": 7,
+        "lan": 5,
+        "wireguard": 2
+      },
+      {
+        "node": "dorm-router",
+        "registered": 8,
+        "lan": 5,
+        "wireguard": 3
+      }
+    ],
+    "screenshots": [
+      {
+        "route": "login",
+        "http": 200,
+        "file": "/var/tmp/swy1188-ebj5OZ/overview-login.png",
+        "entry": "/umi.71114140.js",
+        "sha256": "0e4efd2dd51975bb66aad008f69526dfa364f48be18b70d438f83ce4b1c5b0b4"
+      },
+      {
+        "route": "subjects",
+        "http": 200,
+        "file": "/var/tmp/swy1188-ebj5OZ/overview-subjects.png",
+        "entry": "/umi.71114140.js",
+        "sha256": "edd72198bc44771341d01c23c186149c91e69a2e298aee614481d5d67418505a"
+      },
+      {
+        "route": "policies",
+        "http": 200,
+        "file": "/var/tmp/swy1188-ebj5OZ/overview-policies.png",
+        "entry": "/umi.71114140.js",
+        "sha256": "f2df2dbb430d198f71ff884fe8284a78f0bee43002965602316cb2cb8f3714ed"
+      },
+      {
+        "route": "installations",
+        "http": 200,
+        "file": "/var/tmp/swy1188-ebj5OZ/overview-installations.png",
+        "entry": "/umi.71114140.js",
+        "sha256": "9482dfd784c6acc88a02dffb356e0037c3be1b8a3a767c571880d099446c7410"
+      },
+      {
+        "route": "nodes",
+        "http": 200,
+        "file": "/var/tmp/swy1188-ebj5OZ/overview-nodes.png",
+        "entry": "/umi.71114140.js",
+        "sha256": "b1e1fc423005c954349812e8139cbcb7452cb49a3b32399410db9938dc00651f"
+      },
+      {
+        "route": "objects",
+        "http": 200,
+        "file": "/var/tmp/swy1188-ebj5OZ/overview-objects.png",
+        "entry": "/umi.71114140.js",
+        "sha256": "efc8501e4c0bbccd02abed9a7a2bac453af74dc0c0e6a947e402084601892aaf"
+      },
+      {
+        "route": "egresses",
+        "http": 200,
+        "file": "/var/tmp/swy1188-ebj5OZ/overview-egresses.png",
+        "entry": "/umi.71114140.js",
+        "sha256": "ab880c9c5cb09ab1dfbaa1af0f22aafe550d88048363529213aff18e1789b624"
+      },
+      {
+        "route": "audit",
+        "http": 200,
+        "file": "/var/tmp/swy1188-ebj5OZ/overview-audit.png",
+        "entry": "/umi.71114140.js",
+        "sha256": "7b6b81c7d00d0fdad15617502b18b44819bd5ffbfca942c0419eed7b90de6bb3"
+      },
+      {
+        "route": "settings",
+        "http": 200,
+        "file": "/var/tmp/swy1188-ebj5OZ/overview-settings.png",
+        "entry": "/umi.71114140.js",
+        "sha256": "6ac2bec574c3bf337134249468de06cd4776d0ab8385c7064e37e369693beb5a"
+      }
+    ]
+  },
+  "localBindings": {
+    "status": "blocked",
+    "baselineHTTP": [
+      {
+        "node": "lan-pf-2",
+        "label": "icsm1188-lan-pf-2-before",
+        "serialCode": 0,
+        "status": "HTTP/1.1 200 OK",
+        "body": "{\"alerts\":0,\"allowed\":true,\"at\":\"2026-12-03T10:22:07.571914682Z\",\"request\":\"/icsm1188-lan-pf-2-before\",\"service\":\"domestic\",\"source\":\"198.51.100.2\"}",
+        "exitCode": "0"
+      }
+    ],
+    "latestRequests": [
+      {
+        "method": "POST",
+        "path": "/v1/device-policy:open",
+        "status": 503,
+        "body": {
+          "code": 503,
+          "reason": "DEVICE_POLICY_UNAVAILABLE",
+          "message": "Device policy is temporarily unavailable",
+          "metadata": {}
+        }
+      }
+    ],
+    "failure": {
+      "stage": "binding company-router 10.64.20.12 bind",
+      "reason": "locator.waitFor: Timeout 50000ms exceeded.",
+      "visible": "设置上网策略\nlan-pf-2\ncompany-router · 10.64.20.12\n1配置\n2确认变更\n结果暂时无法确认，请稍后重试。\n取消\n预览变更 →"
+    },
+    "signedConfirmedWorks": [],
+    "issue": "icsm-1217"
+  },
+  "directHomePath": {
+    "status": "not-published",
+    "observedEgressRegistration": {
+      "http": 200,
+      "nativeInterface": "tun2",
+      "name": "验收宿舍家宽"
+    },
+    "observedPathCheck": {
+      "http": 200,
+      "state": "unavailable",
+      "reason": "forward-path-unverified"
+    },
+    "lastBrowserAttempt": {
+      "stage": "login",
+      "reason": "locator.fill: Timeout 20000ms exceeded."
+    },
+    "signedConfirmedWorks": []
+  },
+  "nativeImport": {
+    "status": "read-only-review-complete",
+    "catalogs": [
+      {
+        "alias": "company-router",
+        "source": "OPNsense · PF",
+        "snapshot": "顺序\t类型\t条件\t导入\n\n顺序\n\t\n类型\n\t\n条件\n\t\n导入\n\n1\t防火墙规则\t来源 10.64.20.15/32 · 目的 203.0.113.20/32\t可复制\n2\t防火墙规则\t—\t仅查看\n3\t防火墙规则\t—\t仅查看\n4\t防火墙规则\t—\t仅查看\n5\t防火墙规则\t—\t仅查看\n6\t防火墙规则\tUDP\t仅查看",
+        "file": "/var/tmp/swy1188-ebj5OZ/1188-native-0.png"
+      },
+      {
+        "alias": "dorm-router",
+        "source": "OpenWrt · UCI",
+        "snapshot": "顺序\t类型\t条件\t导入\n\n顺序\n\t\n类型\n\t\n条件\n\t\n导入\n\n1\t策略路由\t来源 10.64.10.15/32 · 目的 0.0.0.0/0\t可复制\n2\t策略路由\t目的 0.0.0.0/0\t仅查看\n3\t策略路由\t目的 10.64.20.0/24 / 目的 10.66.20.0/24\t仅查看\n4\t策略路由\t目的 0.0.0.0/0\t仅查看\n5\t策略路由\t目的 10.64.20.0/24 / 目的 10.66.20.0/24\t仅查看\n6\t策略路由\t目的 0.0.0.0/0\t仅查看\n7\t策略路由\t目的 10.64.20.0/24 / 目的 10.66.20.0/24\t仅查看\n8\t策略路由\t目的 0.0.0.0/0\t仅查看\n9\t策略路由\t目的 10.64.20.0/24 / 目的 10.66.20.0/24\t仅查看",
+        "file": "/var/tmp/swy1188-ebj5OZ/1188-native-1.png"
+      },
+      {
+        "alias": "dorm-router",
+        "source": "BIRD",
+        "snapshot": "顺序\t类型\t条件\t导入\n\n顺序\n\t\n类型\n\t\n条件\n\t\n导入\n\n1\t静态路由\t目的 198.51.100.0/24\t可复制\n2\t静态路由\t目的 203.0.113.10/32\t可复制\n3\t静态路由\t目的 0.0.0.0/0\t可复制\n4\t静态路由\t目的 203.0.113.90/32\t可复制",
+        "file": "/var/tmp/swy1188-ebj5OZ/1188-native-2.png"
+      }
+    ],
+    "readyResponses": 3,
+    "copyPublishAndTrafficConfirmed": false
+  },
+  "remaining": [
+    "排除本轮设备策略入口 HTTP 503，保留一条已签名的本地绑定，验证其与跨站策略同时生效",
+    "验证公司 LAN 和 WireGuard 经宿舍家宽上网，保留另一台设备的本地策略",
+    "验证两组多跳出口和断链恢复",
+    "补齐经授权的 PF 解析器声明与 IPv6 终端租约，并验证同轮双栈 DNS 实包",
+    "完成原生规则复制导入、流量和恢复，并补齐同轮治理",
+    "接通跨站发布之后的独立策略写入与共同的原生部署代次",
+    "在最终构建上重跑原验收并交 agy 集中评审"
+  ],
+  "openIssues": [
+    {
+      "task": "icsm-1202",
+      "finding": "首次跨站发布可组合已签名的独立策略。已有跨站发布的节点仍缺少独立策略写入和共用物理代次，不能解除阶段协调器的独占写入保护。",
+      "source": [
+        "internal/adapters/etcd/device_policy_target_owner.go",
+        "internal/adapters/etcd/routed_stage_assignment.go",
+        "internal/adapters/etcd/enrolled_policy_execution.go"
+      ]
+    },
+    {
+      "task": "icsm-1217",
+      "finding": "浏览器打开已登记 OPNsense 客户端的策略工作台返回 HTTP 503，未产生 Work。控制器出现 commit outcome unknown 和 commit authorization unknown，具体失败的读取阶段尚未定位。",
+      "source": [
+        "/var/tmp/swy1188-ebj5OZ/browser-bind.json",
+        "/var/tmp/swy1188-ebj5OZ/controller.log"
+      ]
+    },
+    {
+      "task": "icsm-1218",
+      "finding": "OPNsense 默认接入缺少经授权的 Dnsmasq/PF 解析器身份、代次及过期能力声明。代码已支持携带该声明的签名 PF 跨站准备。",
+      "source": [
+        "cmd/switchyard/node_enrolled_policy_auto_freebsd.go",
+        "cmd/switchyard/node_enrolled_policy_freebsd.go"
+      ]
+    },
+    {
+      "task": "icsm-1219",
+      "finding": "OpenWrt 自动接入生成 IPv4 出口和回程租约，未能提供同轮双栈所需的 IPv6 终端签名准备。",
+      "source": [
+        "cmd/switchyard/node_enrolled_policy_auto_linux.go"
+      ]
+    }
+  ],
+  "implementationChecks": {
+    "targetedCompilerAndRealEtcd": "passed",
+    "targetedLog": "/var/tmp/swy1188-ebj5OZ/final-targeted.log",
+    "firstMakeCheck": {
+      "result": "failed",
+      "reason": "隔离 etcd 请求超时",
+      "log": "/var/tmp/swy1188-ebj5OZ/make-check.log"
+    },
+    "latestMakeCheck": {
+      "result": "passed",
+      "log": "/var/tmp/swy1188-ebj5OZ/make-check-latest.log",
+      "exitCode": 0
+    },
+    "latestCrossBuildSha256": {
+      "switchyard-freebsd-amd64": "78b10fca595f475ffda4af7df81dd4a860cddc80e37d535833d0a836c4e8bb6e",
+      "switchyard-linux-amd64": "9a572d37f63dcc012f79f925486dc6350217e9bdcdebdcae92295fd798809a76"
+    },
+    "latestCrossBuildInstalledInThisRun": false,
+    "withdrawalCandidate": {
+      "baseCommit": "43a97308b419b9c6d4040cb12cc9a251b05dddd7",
+      "committed": false,
+      "sourceDiffSha256": "798cdf7a64ce624abf92d98949aa131f98a42936ec62c16d1bfbc316b858b1bc",
+      "sourceDiffScope": "cmd, internal, web/src and spec; tracked binary diff and untracked source files",
+      "crossBuildSha256": {
+        "switchyard-freebsd-amd64": "2b16dd31056bd38ed6b8193a1f82731606c664a8ca1a530c3eccbc049382c158",
+        "switchyard-linux-amd64": "70dda89ba586fa32de2ed37ce3724058e6d7648a278fbabe7e07b5f4d86db469"
+      },
+      "installedInGns3": false,
+      "targetedCompilerAndRealEtcd": {
+        "exitCode": 0,
+        "log": "/var/tmp/swy1188-ebj5OZ/withdrawal-targeted.log"
+      },
+      "makeCheck": {
+        "exitCode": 0,
+        "log": "/var/tmp/swy1188-ebj5OZ/make-check-withdrawal.log"
+      }
+    }
+  },
+  "logs": {
+    "browserBinding": "/var/tmp/swy1188-ebj5OZ/browser-bind.json",
+    "topology": "/var/tmp/swy1188-ebj5OZ/browser-mesh.json",
+    "nativeCatalogs": "/var/tmp/swy1188-ebj5OZ/browser-native-catalogs.json"
+  },
+  "cleanup": {
+    "project": "Switchyard 1188 isolated ebj5OZ",
+    "projectId": "e168c9a8-0548-411a-baaa-e412c9be1f68",
+    "services": [
+      "isolated relay inventory",
+      "isolated relay intent",
+      "isolated relay recovery",
+      "isolated relay work",
+      "temporary controller",
+      "personal_network_lab"
+    ],
+    "projectRemoved": true,
+    "temporaryNodeBridgeRemoved": true,
+    "runningQemuAfter": 22,
+    "standingConsoleHTTP": "200"
+  }
+}

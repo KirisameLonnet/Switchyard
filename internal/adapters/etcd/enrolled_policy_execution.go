@@ -172,6 +172,17 @@ func (s *Store) PollEnrolledDevicePolicyInstall(ctx context.Context, scope domai
 	if err != nil {
 		return nil, err
 	}
+	if scoped.enrollment.platform == domain.NodeEnrollmentOPNsense || scoped.enrollment.platform == domain.NodeEnrollmentOpenWrt {
+		key := routeStageAssignmentKey(s.root, scope)
+		result, err := scoped.txn(ctx).Then(clientv3.OpGet(key)).Commit()
+		if err != nil {
+			return nil, err
+		}
+		rows, err := transactionReads(result.Responses, 1)
+		if err != nil || rows[0] != nil {
+			return nil, err
+		}
+	}
 	if operation == "" && resource == domain.EnrolledPolicyTargetResourceID(scope) {
 		if _, err := scoped.ReconcileRoutedResource(ctx, RoutedResourceScope{TenantID: scope.TenantID, ResourceID: resource}); err != nil {
 			return nil, err

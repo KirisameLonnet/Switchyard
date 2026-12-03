@@ -32,7 +32,7 @@ func TestOpenWrtPolicyPreparationReusesOwnedIngressAndEgressLeases(t *testing.T)
 		Destination: addr("203.0.113.64"), DestinationLast: addr("203.0.113.127"), Mark: 0x20000, Mask: 0xff0000,
 		Table: 10001, LookupPriority: 80, TerminalPriority: 81}
 	program := domain.OpenWrtPolicyProgram{Lease: lease, Routing: domain.LinuxRoutedProgram{Routes: []domain.LinuxRouteSelection{selection}}}
-	candidate, err := openWrtCandidateUsingLeases(program, 4, 4026531840, []domain.OpenWrtPolicyRouteLease{lan, tunnel, tunnel})
+	candidate, err := openWrtCandidateUsingLeases(program, 4, 4026531840, []domain.OpenWrtPolicyRouteLease{lan, tunnel, tunnel}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,12 +43,12 @@ func TestOpenWrtPolicyPreparationReusesOwnedIngressAndEgressLeases(t *testing.T)
 		packet.Source != selection.Source || packet.Destination != selection.Destination || packet.DestinationLast.Addr != selection.DestinationLast {
 		t.Fatalf("next draft substituted an old device, packet interval, or interface: %+v", row)
 	}
-	if _, err := openWrtCandidateUsingLeases(program, 4, 4026531840, []domain.OpenWrtPolicyRouteLease{lan}); !errors.Is(err, openwrt.ErrRoutedLease) {
+	if _, err := openWrtCandidateUsingLeases(program, 4, 4026531840, []domain.OpenWrtPolicyRouteLease{lan}, nil); !errors.Is(err, openwrt.ErrRoutedLease) {
 		t.Fatalf("accepted an unapproved egress: %v", err)
 	}
 	ambiguous := lan
 	ambiguous.IngressNetwork = "other_lan"
-	if _, err := openWrtCandidateUsingLeases(program, 4, 4026531840, []domain.OpenWrtPolicyRouteLease{lan, ambiguous, tunnel}); !errors.Is(err, openwrt.ErrRoutedReply) {
+	if _, err := openWrtCandidateUsingLeases(program, 4, 4026531840, []domain.OpenWrtPolicyRouteLease{lan, ambiguous, tunnel}, nil); !errors.Is(err, openwrt.ErrRoutedReply) {
 		t.Fatalf("accepted ambiguous ingress mapping: %v", err)
 	}
 }

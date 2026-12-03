@@ -13,7 +13,7 @@ func verifyMixedRouteArtifactV2(raw []byte, tenant, hash string) (mixedRouteComp
 		!validStagedReleaseVersion(candidate) ||
 		candidate.IR.Policy.TenantID != tenant || candidate.IR.Policy.Policy.Default == nil ||
 		candidate.IR.Policy.Policy.Default.Kind != domain.ActionBlock || !IsLinuxHostPlan(candidate.IR.LinuxPlanSchema) ||
-		candidate.PlanHash != hash || len(candidate.Linux) == 0 ||
+		candidate.PlanHash != hash || len(candidate.Linux) == 0 && !candidate.nativeOnlyMesh() ||
 		len(candidate.Linux)+len(candidate.OPNsense)+len(candidate.OpenWrt) > maxPlanSteps/len(mixedActivationStages) {
 		return empty, ErrInvalidPlan
 	}
@@ -53,7 +53,7 @@ func verifyMixedRouteArtifactV2(raw []byte, tenant, hash string) (mixedRouteComp
 			return empty, ErrInvalidPlan
 		}
 		if plan.Native.Policy != nil && (candidate.SchemaVersion != MixedRoutePlanSchemaV3 ||
-			!validStagedPreparedPFPolicy(tenant, candidate.IR.Policy.Policy, candidate.IR.Mesh, plan) ||
+			!validStagedPreparedPFPolicy(tenant, candidate.IR.Policy.Policy, candidate.IR.PFDNSConditions, candidate.IR.Mesh, plan) ||
 			slices.ContainsFunc(candidate.Linux, func(linux LinuxStagedPlan) bool { return linux.scope().NodeID == plan.Native.NodeID })) {
 			return empty, ErrInvalidPlan
 		}
@@ -81,6 +81,14 @@ func verifyMixedRouteArtifactV2(raw []byte, tenant, hash string) (mixedRouteComp
 }
 
 func checkStagedMixedNative(candidate mixedRouteCompilationV2, native mixedRouteCompilation, tenant string) error {
+	if len(candidate.Linux) == 0 && candidate.nativeOnlyMesh() {
+		// Both appliance plans are checked against the pinned classes by
+		// their own validators. There are no Linux or legacy PF witnesses.
+		if len(native.Linux)+len(native.OPNsense) > 0 {
+			return ErrInvalidPlan
+		}
+		return nil
+	}
 	if candidate.IR.MeshRetirement == 0 {
 		return checkMixedRoutePlans(native, tenant)
 	}
@@ -90,6 +98,37 @@ func checkStagedMixedNative(candidate mixedRouteCompilationV2, native mixedRoute
 		}
 	}
 	return nil
+}
+
+func (r mixedRouteCompilationV2) nativeOnlyMesh() bool {
+	if r.SchemaVersion != MixedRoutePlanSchemaV3 || len(r.OPNsense) == 0 || len(r.OpenWrt) == 0 {
+		return false
+	}
+	if r.IR.MeshRetirement != 0 {
+		return len(r.IR.Mesh) == 0
+	}
+	return directPreparedAppliancePaths(r.IR.Mesh)
+}
+
+// StagedPFDomainGroups returns the exact groups carried by verified PF
+// preparations so the publishing transaction can recheck access to them.
+func StagedPFDomainGroups(raw []byte, tenant, hash string) ([]domain.DNSDomainGroup, error) {
+	release, err := verifyMixedRouteArtifactV2(raw, tenant, hash)
+	if err != nil {
+		return nil, err
+	}
+	var groups []domain.DNSDomainGroup
+	for _, plan := range release.OPNsense {
+		if plan.Native.Policy == nil || plan.Native.Policy.Program.DNS == nil {
+			continue
+		}
+		for _, group := range plan.Native.Policy.Program.DNS.Groups {
+			if !slices.ContainsFunc(groups, func(existing domain.DNSDomainGroup) bool { return existing.Version == group.Version }) {
+				groups = append(groups, group)
+			}
+		}
+	}
+	return groups, nil
 }
 
 func validStagedReleaseVersion(candidate mixedRouteCompilationV2) bool {

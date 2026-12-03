@@ -25,7 +25,12 @@ func ObserveBlankPolicyTarget(ctx context.Context, probe domain.OPNsensePolicyPr
 	if !compiler.NeutralOPNsenseDevicePolicyAnchor(probe.Model.Lease, before.Rows) {
 		return empty, ErrPolicyTargetOccupied
 	}
-	p, err := PreparePolicy(ctx, probe)
+	var p domain.OPNsensePolicyPreparation
+	if probe.DNS != nil {
+		p, err = PreparePolicyDNS(ctx, probe, nil)
+	} else {
+		p, err = PreparePolicy(ctx, probe)
+	}
 	if err != nil {
 		return empty, err
 	}

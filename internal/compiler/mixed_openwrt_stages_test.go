@@ -1,6 +1,7 @@
 package compiler
 
 import (
+	"crypto/ed25519"
 	"encoding/json"
 	"net/netip"
 	"slices"
@@ -11,31 +12,53 @@ import (
 )
 
 func TestMixedV3BindsOpenWrtTerminalToPreparedNativePolicy(t *testing.T) {
-	testMixedV3BindsOpenWrtTerminal(t, false, false, false)
+	testMixedV3BindsOpenWrtTerminal(t, mixedApplianceFixtureOptions{})
 }
 
 func TestMixedV3BindsThreeNativePlatformsInOnePublication(t *testing.T) {
-	testMixedV3BindsOpenWrtTerminal(t, true, false, false)
+	testMixedV3BindsOpenWrtTerminal(t, mixedApplianceFixtureOptions{pfOrigin: true})
 }
 
 func TestMixedV3BindsPreparedPFOriginInOnePublication(t *testing.T) {
-	testMixedV3BindsOpenWrtTerminal(t, true, true, false)
+	testMixedV3BindsOpenWrtTerminal(t, mixedApplianceFixtureOptions{pfOrigin: true, proposedPF: true})
 }
 
 func TestMixedV3BindsPreparedPFWithScopedDevicePolicySubject(t *testing.T) {
-	testMixedV3BindsOpenWrtTerminal(t, true, true, true)
+	testMixedV3BindsOpenWrtTerminal(t, mixedApplianceFixtureOptions{pfOrigin: true, proposedPF: true, scopedSubject: true})
 }
 
-func testMixedV3BindsOpenWrtTerminal(t *testing.T, pfOrigin, proposedPF, scopedSubject bool) {
+func TestInitialMixedV3CompilesDirectAppliancePath(t *testing.T) {
+	testMixedV3BindsOpenWrtTerminal(t, mixedApplianceFixtureOptions{pfOrigin: true, proposedPF: true, scopedSubject: true, direct: true})
+}
+
+func TestInitialMixedV3RetainsLocalPFProtection(t *testing.T) {
+	testMixedV3BindsOpenWrtTerminal(t, mixedApplianceFixtureOptions{pfOrigin: true, proposedPF: true, scopedSubject: true, direct: true, local: true})
+}
+
+func TestMixedV3BindsPFResolverToPreparedIngress(t *testing.T) {
+	testMixedV3BindsOpenWrtTerminal(t, mixedApplianceFixtureOptions{pfOrigin: true, proposedPF: true, scopedSubject: true, direct: true, dns: true})
+}
+
+type mixedApplianceFixtureOptions struct {
+	pfOrigin, proposedPF, scopedSubject, direct, dns, local bool
+}
+
+func testMixedV3BindsOpenWrtTerminal(t *testing.T, options mixedApplianceFixtureOptions) {
 	t.Helper()
+	pfOrigin, proposedPF, scopedSubject, direct := options.pfOrigin, options.proposedPF, options.scopedSubject, options.direct
 	stamp, request, nodes, _ := observedThreeNodeFixture(t, true)
 	request.Class.Protocols = []uint16{17}
 	request.Class.Ports = &domain.PortRange{First: 4443, Last: 4443}
 	var prepared OPNsensePolicyCapabilities
 	var originPoint string
+	var dnsCondition domain.DNSRuleCondition
 	if pfOrigin {
 		o := nodes[0].Catalog.Observations[0].LastObservation.Observation
 		o.Source.Kind = domain.InventoryOPNsenseConfigd
+		if direct {
+			peer := observationTopologyKey(nodes[2])
+			o.Snapshot.Interfaces[0].WireGuard.Peers[0].PublicKeyDigest = peer
+		}
 		client := &o.Snapshot.Clients.Clients[0]
 		client.CandidateID = domain.InventoryClientFingerprint(o.Scope, o.Source, *client)
 		request.SourceCandidateID = client.CandidateID
@@ -59,6 +82,12 @@ func testMixedV3BindsOpenWrtTerminal(t *testing.T, pfOrigin, proposedPF, scopedS
 				})
 			}
 			p, path := preparedPFMeshFixture(t, native, gateway, facts)
+			if options.local {
+				p, path = preparePFMeshWithLocalFixture(t, p, path, o.Scope.NodeRecoveryScope)
+			}
+			if options.dns {
+				p, path, dnsCondition = preparePFMeshDNSFixture(t, p, path, o.Scope)
+			}
 			prepared, proposal = p, path
 		}
 		for i := range o.Snapshot.Forwarding {
@@ -78,6 +107,9 @@ func testMixedV3BindsOpenWrtTerminal(t *testing.T, pfOrigin, proposedPF, scopedS
 	}
 	observation := nodes[2].Catalog.Observations[0].LastObservation.Observation
 	observation.Source.Kind = domain.InventoryOpenWrtNetifd
+	if direct {
+		observation.Snapshot.Interfaces[0].WireGuard.Peers[0].PublicKeyDigest = observationTopologyKey(nodes[0])
+	}
 	for i := range observation.Snapshot.Forwarding {
 		row := &observation.Snapshot.Forwarding[i]
 		row.Model = domain.InventoryForwardingOpenWrtTerminalModel
@@ -86,6 +118,9 @@ func testMixedV3BindsOpenWrtTerminal(t *testing.T, pfOrigin, proposedPF, scopedS
 		}
 	}
 	nodes[2] = confirmTopologyFixture(t, stamp, nodes[2], observation)
+	if direct {
+		nodes = []WireGuardTopologyNode{nodes[0], nodes[2]}
+	}
 	mesh := MeshRouteInput{AuthorityID: "authority", ObservedAt: stamp, EgressID: "mesh-exit", Request: request, OriginIngressPointID: originPoint}
 	for _, node := range nodes {
 		mesh.Reports = append(mesh.Reports, MeshNativeReports{Signer: node.Signer, AuthorityEpoch: node.Catalog.AuthorityEpoch,
@@ -107,7 +142,19 @@ func testMixedV3BindsOpenWrtTerminal(t *testing.T, pfOrigin, proposedPF, scopedS
 		}
 	}
 	snapshots := meshReleaseFixture(t, mesh, pin, proof)
-	analysis, err := AnalyzeIntentSnapshot("tenant", snapshots[0])
+	if options.dns {
+		var intent intentDocument
+		if err := json.Unmarshal(snapshots[0].Content, &intent); err != nil {
+			t.Fatal(err)
+		}
+		intent.Rules[0].Match.DestinationDomainGroups = dnsCondition.Groups
+		raw, err := json.Marshal(intent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		snapshots[0].Content, snapshots[0].Digest = raw, policyDigest(raw)
+	}
+	analysis, err := AnalyzePolicyDraftSnapshot("tenant", snapshots[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,6 +178,10 @@ func testMixedV3BindsOpenWrtTerminal(t *testing.T, pfOrigin, proposedPF, scopedS
 	mesh.OpenWrt = &openWrt
 	if proposedPF {
 		mesh.PreparedPF = &prepared
+	}
+	if direct {
+		checkDirectAppliancePublication(t, mesh, snapshots[0], options.dns)
+		return
 	}
 	attached, err := PrepareMixedMeshInputs(inputs, mesh, stamp)
 	if err != nil || ValidateMixedMeshPreparation(attached) != nil {
@@ -211,6 +262,164 @@ func testMixedV3BindsOpenWrtTerminal(t *testing.T, pfOrigin, proposedPF, scopedS
 	if _, _, err := CompileArtifact("tenant", MixedRouteReleaseCompilerV3, snapshots); err == nil {
 		t.Fatal("a different OpenWrt native preparation reached publication")
 	}
+}
+
+func observationTopologyKey(node WireGuardTopologyNode) string {
+	return node.Catalog.Observations[0].LastObservation.Observation.Snapshot.Interfaces[0].WireGuard.LocalKeyDigest
+}
+
+func checkDirectAppliancePublication(t *testing.T, mesh MeshRouteInput, intent domain.Snapshot, dns bool) {
+	t.Helper()
+	if !dns {
+		for _, name := range []string{"OPNsense", "OpenWrt"} {
+			t.Run("missing "+name+" preparation", func(t *testing.T) {
+				input := mesh
+				if name == "OPNsense" {
+					input.PreparedPF = nil
+				} else {
+					input.OpenWrt = nil
+				}
+				if _, err := PrepareInitialMixedMeshInputs("tenant", "mesh-policy", input, input.ObservedAt); err == nil {
+					t.Fatalf("first deployment accepted without %s preparation", name)
+				}
+			})
+		}
+	}
+	inputs, err := PrepareInitialMixedMeshInputs("tenant", "mesh-policy", mesh, mesh.ObservedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inputs.Generation != 1 {
+		t.Fatalf("first input generation = %d", inputs.Generation)
+	}
+	if err := ValidateMixedMeshPreparation(inputs); err != nil {
+		t.Fatal(err)
+	}
+	raw, hash, err := CompileArtifact("tenant", MixedRouteReleaseCompilerV3,
+		[]domain.Snapshot{intent, inputs.Inventory, inputs.Capabilities, inputs.Sources})
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps, err := StagedRouteReleaseSteps(raw, "tenant", hash)
+	if err != nil || len(steps) != 8 {
+		t.Fatalf("expected two appliance deployments: %+v %v", steps, err)
+	}
+	var activation []RoutePlatform
+	for _, step := range steps {
+		if step.Step.Stage != domain.ActivateIngress {
+			continue
+		}
+		activation = append(activation, step.Scope.Platform)
+		projection, err := ProjectStagedRouteNodeArtifact(raw, "tenant", step.Scope, hash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		projected, _, err := VerifyStagedRouteNodeArtifact(projection, "tenant", step.Scope, domain.ActivateIngress, hash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if dns && step.Scope.Platform == RoutePlatformOPNsense {
+			p := projected.OPNsense.Native.Policy
+			if p.DNS == nil || p.Program.DNS == nil || p.Program.Rules[0].DNSAlias == "" {
+				t.Fatal("resolver transition or ordered PF condition was lost in projection")
+			}
+			bad := *projected.OPNsense
+			bad.PreparedPaths = slices.Clone(bad.PreparedPaths)
+			pin := MeshPathPin{SubjectID: mesh.Request.SubjectID, OriginIngressPointID: "other-ingress", EgressID: mesh.EgressID, Forward: []RouteScope{bad.Native.scope()}, PreparedPFOrigin: bad.PreparedPaths[0]}
+			analysis, err := AnalyzePolicyDraftSnapshot("tenant", intent)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if validStagedPreparedPFPolicy("tenant", analysis.Resolved.Policy, analysis.DNSConditions, []MeshPathPin{pin}, bad) {
+				t.Fatal("another ingress reused the DNS preparation")
+			}
+		}
+		if step.Scope.Platform == RoutePlatformOPNsense && mesh.PreparedPF.Preparation.MeshLocal != nil {
+			p := *projected.OPNsense.Native.Policy
+			protected, err := OPNsensePolicyProtectionProgram(p)
+			local := p.MeshLocal.Program
+			if err != nil || !slices.ContainsFunc(protected.Rules, func(rule domain.OPNsensePolicyRule) bool {
+				return rule.Action == domain.ActionRoute && isOPNsenseLocalRule(local, rule)
+			}) || slices.ContainsFunc(protected.Rules, func(rule domain.OPNsensePolicyRule) bool {
+				return rule.Action == domain.ActionRoute && !isOPNsenseLocalRule(local, rule)
+			}) {
+				t.Fatalf("the ingress hold changed the local route or left the mesh route open: %v", err)
+			}
+		}
+	}
+	if !slices.Equal(activation, []RoutePlatform{RoutePlatformOpenWrt, RoutePlatformOPNsense}) {
+		t.Fatalf("activation order = %v", activation)
+	}
+}
+
+func preparePFMeshWithLocalFixture(t *testing.T, caps OPNsensePolicyCapabilities, facts domain.InventoryOPNsensePreparedPath, scope domain.NodeRecoveryScope) (OPNsensePolicyCapabilities, domain.InventoryOPNsensePreparedPath) {
+	t.Helper()
+	p := caps.Preparation
+	model := p.Program.Model
+	model.Sources = []domain.OPNsensePolicySource{{SubjectID: "bound-local", InterfaceKey: "opt2", Device: "lan2", Source: netip.MustParsePrefix("192.0.2.43/32")}}
+	model.Egresses = []domain.OPNsensePolicyEgress{{ID: "local-exit", Gateway: domain.OPNsenseGateway{
+		Name: "WAN", InterfaceKey: "wan", Device: "wan", NextHop: netip.MustParseAddr("198.51.100.1"),
+	}, MinimumMTU: 1500}}
+	program, err := CompileOPNsensePolicyProgram(scope.TenantID, domain.Policy{
+		Default: &domain.Action{Kind: domain.ActionRoute, Egress: "local-exit"},
+	}, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, private, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof, err := domain.SignOPNsenseInstallation(domain.OPNsenseInstallation{
+		SchemaVersion: domain.OPNsenseReceiptVersion, AuthorityID: "authority",
+		Permit: domain.OPNsensePlanPermit{NodeRecoveryScope: scope, ReleaseResourceID: domain.EnrolledPolicyTargetResourceID(scope),
+			TargetRevision: 1, InputGeneration: 2, NodeFence: 1, ArtifactDigest: strings.Repeat("a", 64)},
+		RulesDigest: strings.Repeat("b", 64), ManagementDigest: strings.Repeat("c", 64),
+	}, private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.MeshLocal = &domain.OPNsenseMeshLocalBaseline{Installation: proof, Program: program}
+	p.Program.Model.Sources = append(p.Program.Model.Sources, program.Model.Sources...)
+	p.Program.Model.Egresses = append(p.Program.Model.Egresses, program.Model.Egresses...)
+	p.Program.Rules = append(p.Program.Rules, program.Rules...)
+	p.NativeCandidateDigest = policyDigest(RenderOPNsensePolicy(p.Program))
+	caps.Preparation = p
+	facts.PreparationDigest = p.Digest()
+	return caps, facts
+}
+
+func preparePFMeshDNSFixture(t *testing.T, caps OPNsensePolicyCapabilities, facts domain.InventoryOPNsensePreparedPath, scope domain.InventoryObservationScope) (OPNsensePolicyCapabilities, domain.InventoryOPNsensePreparedPath, domain.DNSRuleCondition) {
+	t.Helper()
+	p := caps.Preparation
+	model := p.Program.Model
+	model.DNSResolver = &domain.OPNsenseDNSResolver{Scope: domain.DNSResolverScope{
+		Node: scope.NodeRecoveryScope, IngressPointID: scope.IngressPointID, ResolverID: "resolver", Generation: 1,
+	}, IngressDevice: "lan", IdleTimeoutSeconds: 300}
+	matcher, err := NewDNSDomainMatcher(domain.DNSDomainGroup{Version: domain.DNSGroupVersion{TenantID: "tenant", LibraryID: "library", GroupID: "example", Revision: 1},
+		Include: []domain.DNSDomainPattern{{Kind: domain.DNSSuffix, Name: "example.test"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	group := matcher.Group()
+	condition := domain.DNSRuleCondition{RuleID: "via-c", Groups: []domain.DNSGroupVersion{group.Version}}
+	flow := p.Program.Rules[0]
+	p.Program.Model = model
+	p.Program, err = BindOPNsenseMeshDNS(p.Program, &domain.OPNsenseMeshDNSSelection{
+		IngressPointID: scope.IngressPointID, Source: flow.Source.Addr(), Destination: flow.Destinations[0].Addr(),
+		Protocol: *flow.Protocol, Port: flow.Ports.First, RuleID: condition.RuleID, Group: group,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := strings.Repeat("b", 64)
+	p.DNS = &domain.OPNsenseDNSChange{Native: domain.OPNsenseDNSBaseline{
+		BaselineSHA256: digest, CandidateIncludeSHA256: digest, ExternalSHA256: digest,
+	}}
+	p.NativeCandidateDigest = policyDigest(RenderOPNsensePolicy(p.Program))
+	facts.RuleUUID, facts.PreparationDigest = p.Program.Rules[0].UUID, p.Digest()
+	caps.Preparation = p
+	return caps, facts, condition
 }
 
 func preparedPFMeshFixture(t *testing.T, request ObservedTopologyRequest, gateway domain.OPNsenseGateway, facts domain.InventoryOPNsensePath) (OPNsensePolicyCapabilities, domain.InventoryOPNsensePreparedPath) {

@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/netip"
 	"reflect"
 	"slices"
@@ -9,6 +10,8 @@ import (
 
 	"switchyard/internal/domain"
 )
+
+var ErrOpenWrtMeshSourceOccupied = errors.New("OpenWrt mesh ingress overlaps an installed local source")
 
 func OpenWrtMeshIntent(tenant string, p domain.OpenWrtMeshPreparation) ([]byte, error) {
 	if !p.Valid() || !validPlanID(tenant) {
@@ -49,7 +52,10 @@ func exactOpenWrtTerminalRetirement(p domain.OpenWrtMeshPreparation) bool {
 	if old.RemovalOf != "" || old.DNS != nil || p.Prior.DNS != nil || len(old.Routing.Routes) == 0 {
 		return false
 	}
-	sources := old.Routing.ManagedSources
+	if uint64(p.LocalSources) >= uint64(len(old.Routing.ManagedSources)) {
+		return false
+	}
+	sources := old.Routing.ManagedSources[p.LocalSources:]
 	if len(sources) != len(p.WithdrawSources) {
 		return false
 	}
@@ -70,9 +76,9 @@ func exactOpenWrtTerminalRetirement(p domain.OpenWrtMeshPreparation) bool {
 func ProjectOpenWrtMeshTerminalRetirement(job domain.PolicyPreparationJob) (OpenWrtPolicyModel, error) {
 	p := job.OpenWrtMesh
 	var template OpenWrtPolicyCapabilities
-	if p == nil || !p.Valid() || !exactOpenWrtTerminalRetirement(*p) || job.BaseRevision != 0 ||
+	if p == nil || !p.Valid() || !exactOpenWrtTerminalRetirement(*p) ||
 		p.Predecessor.Receipt.Permit.Target.Scope != job.Scope ||
-		!decodeCanonicalArtifact(job.Baseline.Capabilities.Content, &template) ||
+		!decodeOpenWrtMeshTemplate(job, &template) ||
 		!validOpenWrtPolicyCapabilities(job.Scope.TenantID, template) || template.Bootstrap == nil {
 		return OpenWrtPolicyModel{}, ErrInvalidPlan
 	}
@@ -81,8 +87,16 @@ func ProjectOpenWrtMeshTerminalRetirement(job domain.PolicyPreparationJob) (Open
 		model.DNS != nil || !reflect.DeepEqual(old.Scope, model.Scope) {
 		return OpenWrtPolicyModel{}, ErrInvalidPlan
 	}
+	local, err := OpenWrtMeshLocalCandidate(job)
+	if err != nil {
+		return OpenWrtPolicyModel{}, err
+	}
 	model.Sources, model.Egresses = []domain.LinuxForwardBlock{}, []OpenWrtPolicyEgress{}
-	model.RemovalOf = OpenWrtPolicyProgramDigest(old)
+	if local == nil {
+		model.RemovalOf = OpenWrtPolicyProgramDigest(old)
+	} else {
+		model.Sources = slices.Clone(local.Program.Routing.ManagedSources)
+	}
 	return model, nil
 }
 
@@ -101,12 +115,18 @@ func retainedOpenWrtMeshRoutes(p domain.OpenWrtMeshPreparation) ([]int, error) {
 	if !ValidOpenWrtPolicyPreparation(*old) || old.DNS != nil || old.Candidate.Program.DNS != nil {
 		return nil, ErrInvalidPlan
 	}
+	if uint64(p.LocalSources) > uint64(len(old.Candidate.Program.Routing.ManagedSources)) ||
+		uint64(p.LocalRoutes) > uint64(len(old.Candidate.Program.Routing.Routes)) {
+		return nil, ErrInvalidPlan
+	}
+	meshSources := old.Candidate.Program.Routing.ManagedSources[p.LocalSources:]
+	meshRoutes := old.Candidate.Program.Routing.Routes[p.LocalRoutes:]
 	removed := make(map[domain.MeshDeviceSource]bool, len(p.WithdrawSources))
 	for _, source := range p.WithdrawSources {
 		if removed[source] || source == (domain.MeshDeviceSource{SubjectID: p.SubjectID, Address: p.Source}) ||
-			!slices.ContainsFunc(old.Candidate.Program.Routing.ManagedSources, func(known domain.LinuxForwardBlock) bool {
+			!slices.ContainsFunc(meshSources, func(known domain.LinuxForwardBlock) bool {
 				return source.SubjectID == known.SubjectID && exactMeshDeviceAddress(known.Source, source.Address)
-			}) || !slices.ContainsFunc(old.Candidate.Program.Routing.Routes, func(route domain.LinuxRouteSelection) bool {
+			}) || !slices.ContainsFunc(meshRoutes, func(route domain.LinuxRouteSelection) bool {
 			return source.SubjectID == route.SubjectID && route.Source == source.Address && route.LastSource() == source.Address
 		}) {
 			return nil, ErrInvalidPlan
@@ -115,7 +135,8 @@ func retainedOpenWrtMeshRoutes(p domain.OpenWrtMeshPreparation) ([]int, error) {
 	}
 	var indexes []int
 	selected := false
-	for i, route := range old.Candidate.Program.Routing.Routes {
+	for i, route := range meshRoutes {
+		i += int(p.LocalRoutes)
 		if openWrtMeshPacketMatches(p, route) {
 			if route.SubjectID != p.SubjectID {
 				return nil, ErrInvalidPlan
@@ -158,11 +179,11 @@ func ProjectOpenWrtMeshTerminal(job domain.PolicyPreparationJob, device string, 
 	var empty OpenWrtPolicyModel
 	var lease domain.OpenWrtPolicyRouteLease
 	p := job.OpenWrtMesh
-	if p == nil || !p.Valid() || !validLinuxInterface(device) || reply != reply.Masked() || !reply.Contains(p.Source) || job.BaseRevision != 0 {
+	if p == nil || !p.Valid() || !validLinuxInterface(device) || reply != reply.Masked() || !reply.Contains(p.Source) {
 		return empty, lease, ErrInvalidPlan
 	}
 	var template OpenWrtPolicyCapabilities
-	if !decodeCanonicalArtifact(job.Baseline.Capabilities.Content, &template) ||
+	if !decodeOpenWrtMeshTemplate(job, &template) ||
 		!validOpenWrtPolicyCapabilities(job.Scope.TenantID, template) || template.Bootstrap == nil ||
 		template.Model.NodeID != job.Scope.NodeID || template.Model.NamespaceID != job.Scope.NamespaceID ||
 		template.Model.DNS != nil {
@@ -212,6 +233,52 @@ func ProjectOpenWrtMeshTerminal(job domain.PolicyPreparationJob, device string, 
 	return model, lease, nil
 }
 
+func decodeOpenWrtMeshTemplate(job domain.PolicyPreparationJob, template *OpenWrtPolicyCapabilities) bool {
+	if job.OpenWrtMesh.LocalNeutral == nil {
+		return job.BaseRevision == 0 && decodeCanonicalArtifact(job.Baseline.Capabilities.Content, template)
+	}
+	_, err := OpenWrtMeshLocalCandidate(job)
+	return err == nil && decodeCanonicalArtifact(job.OpenWrtMesh.SealedTemplate, template)
+}
+
+// OpenWrtMeshLocalCandidate derives the local rules and path leases from the
+// installed device-policy artifact. The receipt and prior artifact are pinned
+// by the store and verified against the node journal before any write.
+func OpenWrtMeshLocalCandidate(job domain.PolicyPreparationJob) (*domain.OpenWrtPolicyCandidate, error) {
+	p := job.OpenWrtMesh
+	if p == nil || !p.Valid() {
+		return nil, ErrInvalidPlan
+	}
+	if p.LocalNeutral == nil {
+		return nil, nil
+	}
+	proof := p.LocalNeutral.Installation
+	var local OpenWrtPolicyCapabilities
+	if proof.Scope() != job.Scope || proof.Permit.TargetRevision != job.BaseRevision ||
+		!decodeCanonicalArtifact(job.Baseline.Capabilities.Content, &local) || !validOpenWrtPolicyCapabilities(job.Scope.TenantID, local) ||
+		local.Model.NamespaceID != job.Scope.NamespaceID || local.Model.NodeID != job.Scope.NodeID ||
+		local.Bootstrap != nil || local.MeshLocalNeutral != nil || local.MeshLocalActive != nil || local.MeshRetirementOf != "" ||
+		local.Preparation.CandidateDefinitionsDigest != proof.DefinitionsDigest {
+		return nil, ErrInvalidPlan
+	}
+	if p.LocalSources == 0 {
+		if local.Model.RemovalOf == "" {
+			return nil, ErrInvalidPlan
+		}
+		return nil, nil
+	}
+	candidate := local.Preparation.Candidate
+	if local.Model.RemovalOf != "" || candidate.Program.DNS != nil || candidate.PreviousDNS != nil || local.Preparation.DNS != nil ||
+		uint64(p.LocalSources) != uint64(len(candidate.Program.Routing.ManagedSources)) ||
+		uint64(p.LocalRoutes) != uint64(len(candidate.Paths)) {
+		return nil, ErrInvalidPlan
+	}
+	if p.Prior != nil && !retainsOpenWrtLocalCandidate(p.Prior.Candidate, candidate) {
+		return nil, ErrInvalidPlan
+	}
+	return &candidate, nil
+}
+
 // ProjectOpenWrtMeshTerminalProgram adds the selected host class to the
 // classes the signed predecessor was serving in this native lease.
 func ProjectOpenWrtMeshTerminalProgram(job domain.PolicyPreparationJob, device string, reply netip.Prefix) (OpenWrtPolicyModel, []domain.OpenWrtPolicyRouteLease, error) {
@@ -220,6 +287,10 @@ func ProjectOpenWrtMeshTerminalProgram(job domain.PolicyPreparationJob, device s
 		return OpenWrtPolicyModel{}, nil, err
 	}
 	p := *job.OpenWrtMesh
+	local, err := OpenWrtMeshLocalCandidate(job)
+	if err != nil {
+		return OpenWrtPolicyModel{}, nil, err
+	}
 	indexes, err := retainedOpenWrtMeshRoutes(p)
 	if err != nil {
 		return OpenWrtPolicyModel{}, nil, err
@@ -232,7 +303,7 @@ func ProjectOpenWrtMeshTerminalProgram(job domain.PolicyPreparationJob, device s
 		if !reflect.DeepEqual(model.Scope, old.Scope) {
 			return OpenWrtPolicyModel{}, nil, ErrInvalidPlan
 		}
-		for _, source := range old.Routing.ManagedSources {
+		for _, source := range old.Routing.ManagedSources[p.LocalSources:] {
 			withdrawn := slices.ContainsFunc(p.WithdrawSources, func(removed domain.MeshDeviceSource) bool {
 				return removed.SubjectID == source.SubjectID && exactMeshDeviceAddress(source.Source, removed.Address)
 			})
@@ -257,8 +328,132 @@ func ProjectOpenWrtMeshTerminalProgram(job domain.PolicyPreparationJob, device s
 		paths = append(paths, p.Prior.Candidate.Paths[i])
 	}
 	slices.SortFunc(sources, func(a, b domain.LinuxForwardBlock) int { return a.Source.Addr().Compare(b.Source.Addr()) })
+	if local != nil {
+		installed := local.Program.Routing.ManagedSources
+		for _, source := range sources {
+			if slices.ContainsFunc(installed, func(existing domain.LinuxForwardBlock) bool {
+				return openWrtSourceOverlap(source, existing)
+			}) {
+				return OpenWrtPolicyModel{}, nil, ErrOpenWrtMeshSourceOccupied
+			}
+		}
+		sources = append(slices.Clone(installed), sources...)
+		paths = append(slices.Clone(local.Paths), paths...)
+	}
 	model.Sources, model.Egresses = sources, exits
 	return model, paths, nil
+}
+
+func openWrtSourceOverlap(a, b domain.LinuxForwardBlock) bool {
+	return a.Interface == b.Interface && a.Source.Overlaps(b.Source)
+}
+
+// CompileOpenWrtMeshPolicyProgram keeps the exact installed local source and
+// route order in the same fw4 program, ahead of the newly compiled mesh rules
+// for disjoint sources. The shared scope must retain the local bypass rules.
+func CompileOpenWrtMeshPolicyProgram(tenant string, policy domain.Policy, model OpenWrtPolicyModel,
+	local *domain.OpenWrtPolicyCandidate,
+) (domain.OpenWrtPolicyProgram, error) {
+	if local == nil {
+		return CompileOpenWrtPolicyProgram(tenant, policy, model)
+	}
+	installed := local.Program
+	localSources := installed.Routing.ManagedSources
+	if tenant != model.OwnerTenant || installed.Lease != model.Lease || installed.RemovalOf != "" ||
+		installed.Routing.NodeID != model.NodeID || installed.Routing.NamespaceID != model.NamespaceID ||
+		installed.Routing.NFTVersion != model.NFTVersion || !reflect.DeepEqual(installed.Scope, model.Scope) ||
+		installed.DNS != nil || model.DNS != nil || model.RemovalOf != "" || len(localSources) == 0 ||
+		len(model.Sources) < len(localSources) || !slices.Equal(model.Sources[:len(localSources)], localSources) {
+		return domain.OpenWrtPolicyProgram{}, ErrInvalidPlan
+	}
+	model.Sources = model.Sources[len(localSources):]
+	for _, source := range model.Sources {
+		if slices.ContainsFunc(localSources, func(existing domain.LinuxForwardBlock) bool {
+			return openWrtSourceOverlap(source, existing)
+		}) {
+			return domain.OpenWrtPolicyProgram{}, ErrOpenWrtMeshSourceOccupied
+		}
+	}
+	if len(model.Sources) == 0 {
+		if policy.Default == nil || policy.Default.Kind != domain.ActionBlock || len(policy.Rules) != 0 || len(model.Egresses) != 0 {
+			return domain.OpenWrtPolicyProgram{}, ErrInvalidPlan
+		}
+		installed.Routing.Forwarding.BaseDigest = model.ForwardingBaseDigest
+		installed.Routing.Prerouting.BaseDigest = model.ClassifierBaseDigest
+		return installed, ValidateOpenWrtPolicy(installed)
+	}
+	mesh, err := CompileOpenWrtPolicyProgram(tenant, policy, model)
+	if err != nil {
+		return domain.OpenWrtPolicyProgram{}, err
+	}
+	mesh.Routing.ManagedSources = append(slices.Clone(localSources), mesh.Routing.ManagedSources...)
+	mesh.Routing.Routes = append(slices.Clone(installed.Routing.Routes), mesh.Routing.Routes...)
+	if len(mesh.Routing.Routes) > maxHostRoutePairs {
+		return domain.OpenWrtPolicyProgram{}, ErrPolicyClassLimit
+	}
+	return mesh, ValidateOpenWrtPolicy(mesh)
+}
+
+func retainsOpenWrtLocalCandidate(next, local domain.OpenWrtPolicyCandidate) bool {
+	newProgram, oldProgram := next.Program, local.Program
+	if newProgram.Lease != oldProgram.Lease || oldProgram.RemovalOf != "" || newProgram.RemovalOf != "" ||
+		oldProgram.DNS != nil || newProgram.DNS != nil || !reflect.DeepEqual(newProgram.Scope, oldProgram.Scope) ||
+		next.NamespaceDevice != local.NamespaceDevice || next.NamespaceInode != local.NamespaceInode ||
+		newProgram.Routing.NodeID != oldProgram.Routing.NodeID || newProgram.Routing.NamespaceID != oldProgram.Routing.NamespaceID ||
+		newProgram.Routing.NFTVersion != oldProgram.Routing.NFTVersion || local.PreviousDNS != nil ||
+		len(local.Paths) != len(oldProgram.Routing.Routes) || len(next.Paths) < len(local.Paths) ||
+		len(newProgram.Routing.Routes) < len(oldProgram.Routing.Routes) ||
+		len(newProgram.Routing.ManagedSources) < len(oldProgram.Routing.ManagedSources) ||
+		!slices.Equal(newProgram.Routing.ManagedSources[:len(oldProgram.Routing.ManagedSources)], oldProgram.Routing.ManagedSources) ||
+		len(oldProgram.Routing.Routes) != 0 && !reflect.DeepEqual(newProgram.Routing.Routes[:len(oldProgram.Routing.Routes)], oldProgram.Routing.Routes) ||
+		len(local.Paths) != 0 && !reflect.DeepEqual(next.Paths[:len(local.Paths)], local.Paths) {
+		return false
+	}
+	for _, source := range newProgram.Routing.ManagedSources[len(oldProgram.Routing.ManagedSources):] {
+		if slices.ContainsFunc(oldProgram.Routing.ManagedSources, func(existing domain.LinuxForwardBlock) bool {
+			return openWrtSourceOverlap(source, existing)
+		}) {
+			return false
+		}
+	}
+	return true
+}
+
+// BuildOpenWrtMeshPolicyCandidateUsingLeases checks the new leases separately
+// so matching ingress prefixes on the same interface cannot replace the
+// exact lease already protecting a different local source.
+func BuildOpenWrtMeshPolicyCandidateUsingLeases(program domain.OpenWrtPolicyProgram, device, inode uint64,
+	leases []domain.OpenWrtPolicyRouteLease, local *domain.OpenWrtPolicyCandidate,
+) (domain.OpenWrtPolicyCandidate, error) {
+	if local == nil {
+		return BuildOpenWrtPolicyCandidateUsingLeases(program, device, inode, leases)
+	}
+	var empty domain.OpenWrtPolicyCandidate
+	start := len(local.Paths)
+	if len(program.Routing.Routes) < start || len(leases) < start || start != 0 && !reflect.DeepEqual(leases[:start], local.Paths) {
+		return empty, ErrOpenWrtPolicyIngressLease
+	}
+	mesh := program
+	mesh.Routing.Routes = mesh.Routing.Routes[start:]
+	candidate, err := BuildOpenWrtPolicyCandidateUsingLeases(mesh, device, inode, leases[start:])
+	if err != nil {
+		return empty, err
+	}
+	candidate.Program = program
+	candidate.Paths = append(slices.Clone(local.Paths), candidate.Paths...)
+	if !retainsOpenWrtLocalCandidate(candidate, *local) {
+		return empty, ErrOpenWrtPolicyIngressLease
+	}
+	return candidate, nil
+}
+
+// OpenWrtMeshFirstRoute is the count of installed local routes prepended to
+// the candidate. Callers use it when checking mesh-only forwarding evidence.
+func (plan OpenWrtPolicyCapabilities) OpenWrtMeshFirstRoute() int {
+	if plan.MeshLocalActive != nil {
+		return len(plan.MeshLocalActive.Paths)
+	}
+	return 0
 }
 
 func ValidateOpenWrtMeshPreparation(job domain.PolicyPreparationJob, raw []byte) bool {
@@ -268,23 +463,37 @@ func ValidateOpenWrtMeshPreparation(job domain.PolicyPreparationJob, raw []byte)
 	}
 	var actual, baseline OpenWrtPolicyCapabilities
 	if !decodeCanonicalArtifact(raw, &actual) || !actual.EnrolledExecutionVerified || !validStagedOpenWrtPolicy(job.Scope.TenantID, actual) ||
-		!decodeCanonicalArtifact(job.Baseline.Capabilities.Content, &baseline) {
+		!decodeOpenWrtMeshTemplate(job, &baseline) || !reflect.DeepEqual(actual.MeshLocalNeutral, p.LocalNeutral) {
+		return false
+	}
+	local, err := OpenWrtMeshLocalCandidate(job)
+	if err != nil || !reflect.DeepEqual(actual.MeshLocalActive, local) {
+		return false
+	}
+	var retires string
+	if p.RetireTerminal && local != nil {
+		retires = OpenWrtPolicyProgramDigest(p.Prior.Candidate.Program)
+	}
+	if actual.MeshRetirementOf != retires {
 		return false
 	}
 	record := actual.Preparation
 	var model OpenWrtPolicyModel
 	var leases []domain.OpenWrtPolicyRouteLease
-	var err error
 	if p.RetireTerminal {
 		model, err = ProjectOpenWrtMeshTerminalRetirement(job)
+		if local != nil {
+			leases = local.Paths
+		}
 	} else {
-		index := slices.IndexFunc(record.Candidate.Program.Routing.Routes, func(route domain.LinuxRouteSelection) bool {
+		start := actual.OpenWrtMeshFirstRoute()
+		index := slices.IndexFunc(record.Candidate.Program.Routing.Routes[start:], func(route domain.LinuxRouteSelection) bool {
 			return openWrtMeshPacketMatches(*p, route) && route.SubjectID == p.SubjectID && route.EgressID == p.EgressID
 		})
 		if index < 0 {
 			return false
 		}
-		path := record.Candidate.Paths[index].Path
+		path := record.Candidate.Paths[start+index].Path
 		reply := path.Reply.IPv4
 		if p.Source.Is6() {
 			reply = path.Reply.IPv6
@@ -303,9 +512,20 @@ func ValidateOpenWrtMeshPreparation(job domain.PolicyPreparationJob, raw []byte)
 		}
 		model.ForwardingBaseDigest = record.Expected.ActiveChainDigest
 		model.ClassifierBaseDigest = record.ClassifierDigest
-	} else if record.Expected.DefinitionsDigest != baseline.Preparation.Expected.DefinitionsDigest ||
-		!NeutralOpenWrtPolicyDefinitions(model.Lease, record.OriginalDefinitions) {
-		return false
+	} else {
+		expected := baseline.Preparation.Expected.DefinitionsDigest
+		if p.LocalNeutral != nil {
+			i := p.LocalNeutral.Installation
+			expected = i.DefinitionsDigest
+			if record.PriorForwardDigest != i.ForwardDigest || record.PriorClassifierDigest != i.ClassifierDigest {
+				return false
+			}
+			model.ForwardingBaseDigest = record.Expected.ActiveChainDigest
+			model.ClassifierBaseDigest = record.ClassifierDigest
+		}
+		if record.Expected.DefinitionsDigest != expected || local == nil && !NeutralOpenWrtPolicyDefinitions(model.Lease, record.OriginalDefinitions) {
+			return false
+		}
 	}
 	if !reflect.DeepEqual(actual.Model, model) {
 		return false
@@ -314,10 +534,10 @@ func ValidateOpenWrtMeshPreparation(job domain.PolicyPreparationJob, raw []byte)
 	if err != nil {
 		return false
 	}
-	program, err := CompileOpenWrtPolicyProgram(job.Scope.TenantID, intent.Policy, model)
+	program, err := CompileOpenWrtMeshPolicyProgram(job.Scope.TenantID, intent.Policy, model, local)
 	if err != nil || !reflect.DeepEqual(program, record.Candidate.Program) {
 		return false
 	}
-	candidate, err := BuildOpenWrtPolicyCandidateUsingLeases(program, record.Candidate.NamespaceDevice, record.Candidate.NamespaceInode, leases)
+	candidate, err := BuildOpenWrtMeshPolicyCandidateUsingLeases(program, record.Candidate.NamespaceDevice, record.Candidate.NamespaceInode, leases, local)
 	return err == nil && reflect.DeepEqual(candidate.Paths, record.Candidate.Paths)
 }

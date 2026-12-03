@@ -9,12 +9,43 @@ import (
 // activated program and its durable proof. PolicyRevision is the published
 // revision, which can be ahead of this node's last confirmed activation.
 type OPNsenseMeshPreparation struct {
-	PolicyResourceID string                    `json:"policyResourceId"`
-	PolicyRevision   uint64                    `json:"policyRevision"`
-	Predecessor      SignedRouteStageReceipt   `json:"predecessor"`
-	Prior            OPNsensePolicyPreparation `json:"prior"`
-	Probe            *OPNsenseMeshProbe        `json:"probe,omitempty"`
-	WithdrawSources  []OPNsensePolicySource    `json:"withdrawSources,omitempty"`
+	PolicyResourceID string                      `json:"policyResourceId"`
+	PolicyRevision   uint64                      `json:"policyRevision"`
+	Predecessor      SignedRouteStageReceipt     `json:"predecessor"`
+	Prior            OPNsensePolicyPreparation   `json:"prior"`
+	Probe            *OPNsenseMeshProbe          `json:"probe,omitempty"`
+	WithdrawSources  []OPNsensePolicySource      `json:"withdrawSources,omitempty"`
+	DNS              *OPNsenseMeshDNSSelection   `json:"dns,omitempty"`
+	InitialLocal     *SignedOPNsenseInstallation `json:"initialLocal,omitempty"`
+	InitialTemplate  *OPNsensePolicyPreparation  `json:"initialTemplate,omitempty"`
+}
+
+func (p OPNsenseMeshPreparation) LocalRevision() uint64 {
+	if p.InitialLocal != nil {
+		return p.InitialLocal.Installation.Permit.TargetRevision
+	}
+	if p.Prior.MeshLocal != nil {
+		return p.Prior.MeshLocal.Installation.Installation.Permit.TargetRevision
+	}
+	return 0
+}
+
+// OPNsenseMeshDNSSelection binds the authorized group version to an exact
+// probe. Resolver identity is taken from the enrolled, signed node template.
+type OPNsenseMeshDNSSelection struct {
+	IngressPointID string         `json:"ingressPointId"`
+	Source         netip.Addr     `json:"source"`
+	Destination    netip.Addr     `json:"destination"`
+	Protocol       uint8          `json:"protocol"`
+	Port           uint16         `json:"port"`
+	RuleID         string         `json:"ruleId"`
+	Group          DNSDomainGroup `json:"group"`
+}
+
+func (p OPNsenseMeshDNSSelection) valid(tenant string) bool {
+	return inventoryID(p.IngressPointID) && inventoryID(p.RuleID) && p.Group.Version.TenantID == tenant &&
+		forwardingHost(p.Source) && forwardingHost(p.Destination) && p.Source.BitLen() == p.Destination.BitLen() &&
+		p.Source != p.Destination && (p.Protocol == 6 || p.Protocol == 17) && p.Port != 0
 }
 
 // OPNsenseMeshProbe is an exact additional route to check without changing
@@ -58,19 +89,30 @@ func (p OPNsenseMeshProbe) MatchesRule(rule OPNsensePolicyRule) bool {
 }
 
 func (p OPNsenseMeshPreparation) ValidFor(scope NodeRecoveryScope) bool {
+	if p.DNS != nil && (!p.DNS.valid(scope.TenantID) || len(p.WithdrawSources) != 0 || p.Probe != nil &&
+		(p.DNS.Source != p.Probe.Source.Source.Addr() || p.DNS.Destination != p.Probe.Destination ||
+			p.DNS.Protocol != p.Probe.Protocol || p.DNS.Port != p.Probe.Port)) {
+		return false
+	}
 	if p.PolicyRevision == 0 {
-		return inventoryID(scope.TenantID) && inventoryID(scope.NodeID) && inventoryID(scope.NamespaceID) &&
-			inventoryID(p.PolicyResourceID) && p.Probe != nil && p.Probe.Valid() &&
-			len(p.WithdrawSources) == 0 && reflect.DeepEqual(p.Predecessor, SignedRouteStageReceipt{}) &&
-			reflect.DeepEqual(p.Prior, OPNsensePolicyPreparation{})
+		if !inventoryID(scope.TenantID) || !inventoryID(scope.NodeID) || !inventoryID(scope.NamespaceID) ||
+			!inventoryID(p.PolicyResourceID) || p.Probe == nil || !p.Probe.Valid() ||
+			len(p.WithdrawSources) != 0 || !reflect.DeepEqual(p.Predecessor, SignedRouteStageReceipt{}) {
+			return false
+		}
+		if p.InitialLocal != nil {
+			return p.InitialTemplate != nil && (OPNsenseMeshLocalBaseline{Installation: *p.InitialLocal, Program: p.Prior.Program}).ValidFor(scope) &&
+				p.Prior.MeshLocal == nil
+		}
+		return p.InitialTemplate == nil && reflect.DeepEqual(p.Prior, OPNsensePolicyPreparation{})
 	}
 	active := p.Predecessor.Receipt.Permit
 	model := p.Prior.Program.Model
-	return inventoryID(p.PolicyResourceID) &&
+	return p.InitialLocal == nil && p.InitialTemplate == nil && inventoryID(p.PolicyResourceID) &&
 		active.Valid() && active.Target.Scope == scope && active.Target.Platform == "opnsense" &&
 		active.Target.Stage == ActivateIngress && active.Assignment.Release.ResourceID == p.PolicyResourceID &&
 		active.Assignment.Release.Revision <= p.PolicyRevision &&
 		model.TenantID == scope.TenantID && model.NodeID == scope.NodeID && model.NamespaceID == scope.NamespaceID &&
-		(p.Prior.Removal == nil || p.Probe != nil) && p.Prior.DNS == nil && p.Prior.Program.DNS == nil &&
+		(p.Prior.Removal == nil || p.Probe != nil) &&
 		(p.Probe == nil || len(p.WithdrawSources) == 0 && p.Probe.Valid())
 }

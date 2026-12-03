@@ -723,3 +723,30 @@ options:
     catalog: https://ant.design/
     related:
       - icsm-1187
+  - id: icsm-1211
+    title: 复用 etcd 事务与既有阶段协调器
+    status: open
+    description: 复用 etcd Compare 事务及现有节点执行链支持按源归属与单节点序列。同一 PF/fw4 挂接继续由厂商工具执行。
+    kind: cots
+    catalog: etcd v3.6 事务与仓库现有平台适配器
+    cost: 沿用既有依赖与部署，无额外运行服务
+    related:
+      - icsm-1202
+  - id: icsm-1212
+    title: 复用既有 WireGuard 原生路径和 PF/fw4 签名准备
+    status: open
+    description: 直连使用现有 WireGuard 与两个平台原生准备，复用已验证的阶段协议。
+    kind: cots
+    catalog: 仓库既有 WireGuard 拓扑、OPNsense PF 与 OpenWrt fw4
+    cost: 无新增依赖或平台
+    related:
+      - icsm-1203
+  - id: icsm-1213
+    title: 复用 Dnsmasq Firewall Alias IPset 与 PF
+    status: open
+    description: 沿用既有 OPNsense 原生解析器适配器、规则与进程回读恢复，组合到阶段制品。
+    kind: cots
+    catalog: https://docs.opnsense.org/manual/dnsmasq.html#firewall-alias-ipset
+    cost: 沿用现有 Dnsmasq/PF，递归链仍由当前 Unbound 配置承担
+    related:
+      - icsm-1204

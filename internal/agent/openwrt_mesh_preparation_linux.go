@@ -26,9 +26,13 @@ func PrepareOpenWrtMeshTerminal(ctx context.Context, job domain.PolicyPreparatio
 	if p == nil || !p.Valid() {
 		return empty, domain.ErrPolicyPreparation
 	}
+	local, err := compiler.OpenWrtMeshLocalCandidate(job)
+	if err != nil {
+		return empty, err
+	}
 	var previous openWrtPolicyRecord
 	var journal *nodeJournal
-	if p.Predecessor != nil {
+	if p.Predecessor != nil || p.LocalNeutral != nil {
 		if len(key) != ed25519.PrivateKeySize {
 			return empty, domain.ErrRouteStagePermit
 		}
@@ -41,10 +45,17 @@ func PrepareOpenWrtMeshTerminal(ctx context.Context, job domain.PolicyPreparatio
 		previous, err = readOpenWrtPolicyRecord(journal)
 		signer := domain.NodeRecoverySigner{Scope: job.Scope,
 			PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))}
-		if err != nil || previous.Phase != "verified" || previous.Stage == nil || previous.Stage.Proof == nil ||
-			!reflect.DeepEqual(*previous.Stage.Proof, *p.Predecessor) ||
-			p.Predecessor.Verify(previous.Stage.Permit, signer) != nil || !reflect.DeepEqual(previous.Plan.Preparation, *p.Prior) {
+		if err != nil || previous.Phase != "verified" {
 			return empty, domain.ErrRouteStagePermit
+		}
+		if p.Predecessor != nil {
+			if previous.Stage == nil || previous.Stage.Proof == nil || !reflect.DeepEqual(*previous.Stage.Proof, *p.Predecessor) ||
+				p.Predecessor.Verify(previous.Stage.Permit, signer) != nil || !reflect.DeepEqual(previous.Plan.Preparation, *p.Prior) ||
+				!reflect.DeepEqual(previous.Plan.MeshLocalNeutral, p.LocalNeutral) || !reflect.DeepEqual(previous.Plan.MeshLocalActive, local) {
+				return empty, domain.ErrRouteStagePermit
+			}
+		} else if err := verifyLocalOpenWrtCheckpoint(ctx, previous, *p.LocalNeutral, local, signer); err != nil {
+			return empty, err
 		}
 	}
 	if p.RetireTerminal {
@@ -52,9 +63,18 @@ func PrepareOpenWrtMeshTerminal(ctx context.Context, job domain.PolicyPreparatio
 		if err != nil {
 			return empty, err
 		}
-		result, err := PrepareOpenWrtPolicyCandidate(ctx, intent, model, nil, nil)
+		var leases []domain.OpenWrtPolicyRouteLease
+		if local != nil {
+			leases = local.Paths
+		}
+		result, err := prepareOpenWrtPolicyCandidate(ctx, intent, model, leases, nil, local)
 		if err != nil {
 			return empty, err
+		}
+		result.MeshLocalNeutral = p.LocalNeutral
+		result.MeshLocalActive = local
+		if local != nil {
+			result.MeshRetirementOf = compiler.OpenWrtPolicyProgramDigest(p.Prior.Candidate.Program)
 		}
 		return verifyOpenWrtMeshPreparation(ctx, journal, management, previous, result)
 	}
@@ -126,13 +146,15 @@ func PrepareOpenWrtMeshTerminal(ctx context.Context, job domain.PolicyPreparatio
 	if leases[0].Path.Native.Egress != exit.Name {
 		return empty, openwrt.ErrRoutedLease
 	}
-	result, err := PrepareOpenWrtPolicyCandidate(ctx, intent, model, leases, nil)
+	result, err := prepareOpenWrtPolicyCandidate(ctx, intent, model, leases, nil, local)
 	if err != nil {
 		return empty, err
 	}
 	if !peerOK() {
 		return empty, openwrt.ErrRoutedReply
 	}
+	result.MeshLocalNeutral = p.LocalNeutral
+	result.MeshLocalActive = local
 	return verifyOpenWrtMeshPreparation(ctx, journal, management, previous, result)
 }
 

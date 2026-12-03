@@ -25,6 +25,13 @@ func (s *Store) pinNativePolicyPublication(ctx context.Context, request controll
 	if json.Unmarshal(artifact, &header) != nil {
 		return nil, controller.ErrPlanRejected
 	}
+	if header.SchemaVersion == compiler.MixedRoutePlanSchemaV3 {
+		groups, err := compiler.StagedPFDomainGroups(artifact, tenant, planHash)
+		if err != nil {
+			return nil, controller.ErrPlanRejected
+		}
+		return s.pinPolicyDNSGroups(ctx, request, groups, nil)
+	}
 	if header.SchemaVersion == compiler.OPNsensePolicyReleaseSchema {
 		plans, err := compiler.OPNsenseRouteReleasePlans(artifact, tenant, planHash)
 		if err != nil || len(plans) != 1 || plans[0].Policy == nil {
