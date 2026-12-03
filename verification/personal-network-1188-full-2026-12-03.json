@@ -206,17 +206,17 @@
     "验证两组多跳出口和断链恢复",
     "补齐经授权的 PF 解析器声明与 IPv6 终端租约，并验证同轮双栈 DNS 实包",
     "完成原生规则复制导入、流量和恢复，并补齐同轮治理",
-    "接通跨站发布之后的独立策略写入与共同的原生部署代次",
+    "在最终同轮验收中用同一跨站策略连续发布两个版本，再解绑其中一台设备。逐次核对签名确认、出口与 HTTP 实测",
     "在最终构建上重跑原验收并交 agy 集中评审"
   ],
   "openIssues": [
     {
-      "task": "icsm-1202",
-      "finding": "首次跨站发布可组合已签名的独立策略。已有跨站发布的节点仍缺少独立策略写入和共用物理代次，不能解除阶段协调器的独占写入保护。",
+      "task": "icsm-1226",
+      "finding": "同节点的独立策略先发布、跨站策略后发布已在正向共存验收中通过。反向独立下发的共享部署续代由 icsm-1226 单独交付。",
       "source": [
-        "internal/adapters/etcd/device_policy_target_owner.go",
-        "internal/adapters/etcd/routed_stage_assignment.go",
-        "internal/adapters/etcd/enrolled_policy_execution.go"
+        "internal/adapters/etcd/node_opnsense_permit.go:222",
+        "internal/adapters/etcd/routed_stage_assignment.go:155",
+        "internal/domain/routed_stage_predecessor.go:22"
       ]
     },
     {

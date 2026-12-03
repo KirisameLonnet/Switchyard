@@ -15259,3 +15259,11 @@ tasks:
     lifecycle: cancelled
     readiness: ready
     notes: 复用现有 etcd/WireGuard/PF/fw4/Dnsmasq 组件，不引入新 COTS
+  - id: icsm-1226
+    title: 跨站发布后复用同一原生部署代次写入独立设备策略
+    status: ready
+    priority: medium
+    intent: build
+    description: 独立后续设计，不纳入 icsm-1188 的依赖或验收。复现：公司接入的 10.64.20.13/32 先发布跨站策略，OPNsense 与 OpenWrt 已签名，家宽 HTTP 200。随后同 OPNsense 的 10.64.20.12/32 复核返回 registered，但 /v1/device-policy:open 仍返回 preparationAvailable=false，未创建独立 Work。登记层已按源区分，重叠返回 409 且只显示请求人的源。原生独立 PF 与 mesh 使用不同的许可、前序和回执，需在同一个经签名的节点部署续代中合成，保留独立策略和跨站策略的公开修订、现有链路及已授权源的行为。定位：internal/adapters/etcd/node_opnsense_permit.go:222、internal/adapters/etcd/routed_stage_assignment.go:155、internal/domain/routed_stage_predecessor.go:22。证据：verification/personal-network-1188-full-2026-12-03.json 的 crossSiteThenLocalSourceOwnershipFix。
+    source:
+      - icsm-1202
