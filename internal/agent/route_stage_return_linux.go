@@ -41,6 +41,9 @@ func (e RoutedExecutor) observeLinuxRouteReturn(ctx context.Context, artifact co
 		return "", linuxroute.ErrReturnPath
 	}
 	if plan.Return == nil && len(plan.MeshReturn) == 0 {
+		if plan.RetireMesh {
+			return e.observeLinuxRouteEgress(ctx, artifact)
+		}
 		if plan.Program.DevicePolicy == nil || len(plan.Program.Routes) != 0 {
 			return "", linuxroute.ErrReturnPath
 		}

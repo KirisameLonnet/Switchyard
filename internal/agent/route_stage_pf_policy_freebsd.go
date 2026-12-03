@@ -58,7 +58,7 @@ func (r opnsensePolicyRecord) validStage() bool {
 		return true
 	}
 	protect := r.Stage.Protection
-	if !validStagedPFPolicyPermit(protect, domain.ProtectIngress) || r.Preparation.Removal != nil || r.Preparation.DNS != nil {
+	if !validStagedPFPolicyPermit(protect, domain.ProtectIngress) || r.Preparation.DNS != nil {
 		return false
 	}
 	if r.Stage.Activation == nil {
@@ -95,7 +95,9 @@ func validStagedPFRollback(assignment domain.RouteStageAssignment, previous *opn
 func opnsenseStagedPolicyDevices(p domain.OPNsensePolicyPreparation) map[string]bool {
 	devices := make(map[string]bool, len(p.Program.Model.Sources)+len(p.Program.Model.Egresses))
 	model := p.Program.Model
-	if p.WithdrawFrom != nil {
+	if p.Removal != nil {
+		model = p.Removal.Predecessor.Model
+	} else if p.WithdrawFrom != nil {
 		model = p.WithdrawFrom.Model
 	}
 	for _, source := range model.Sources {
@@ -138,8 +140,12 @@ func checkPreparedPFPredecessor(ctx context.Context, old opnsensePolicyRecord, p
 }
 
 func checkPreparedPFNativeBase(ctx context.Context, old opnsensePolicyRecord, p domain.OPNsensePolicyPreparation) error {
-	if p.WithdrawFrom != nil {
-		if !reflect.DeepEqual(*p.WithdrawFrom, old.Preparation.Program) {
+	replaced := p.WithdrawFrom
+	if p.Removal != nil {
+		replaced = &p.Removal.Predecessor
+	}
+	if replaced != nil {
+		if !reflect.DeepEqual(*replaced, old.Preparation.Program) {
 			return ErrOPNsenseNode
 		}
 		return checkPreparedPFNativeGroup(ctx, old, p)
@@ -214,25 +220,33 @@ func PrepareOPNsenseMeshSuccessor(ctx context.Context, input domain.OPNsenseMesh
 	if err := requireOPNsenseWatch(journal); err != nil {
 		return empty, err
 	}
-	var withdrawFrom *domain.OPNsensePolicyProgram
+	draft := domain.OPNsensePolicyPreparation{Program: program}
 	if len(input.WithdrawSources) != 0 {
 		expected, err := compiler.OPNsenseMeshWithdrawalProgram(old.Preparation.Program, input.WithdrawSources)
 		if err != nil || !reflect.DeepEqual(expected, program) {
 			return empty, ErrOPNsenseNode
 		}
-		withdrawFrom = &old.Preparation.Program
+		if program.Model.RemovalOf != "" {
+			removal, err := compiler.OPNsenseMeshRemoval(old.Preparation, program)
+			if err != nil {
+				return empty, err
+			}
+			draft.Removal = &removal
+		} else {
+			draft.WithdrawFrom = &old.Preparation.Program
+		}
 	}
-	devices := opnsenseStagedPolicyDevices(domain.OPNsensePolicyPreparation{Program: program, WithdrawFrom: withdrawFrom})
+	devices := opnsenseStagedPolicyDevices(draft)
 	path, err := opnsense.ObserveManagementPath(ctx, management, devices)
 	if err != nil || path != old.Management {
 		return empty, errors.Join(opnsense.ErrManagementPath, err)
 	}
-	fresh, err := opnsense.PrepareMeshPolicy(ctx, program, withdrawFrom)
+	fresh, err := opnsense.PrepareMeshPolicy(ctx, draft)
 	if err != nil {
 		return empty, err
 	}
 	if input.Probe == nil {
-		if withdrawFrom == nil && !reflect.DeepEqual(program, old.Preparation.Program) {
+		if len(input.WithdrawSources) == 0 && !reflect.DeepEqual(program, old.Preparation.Program) {
 			return empty, ErrOPNsenseNode
 		}
 		if err := checkPreparedPFNativeBase(ctx, old, fresh); err != nil {
@@ -297,7 +311,8 @@ func protectPreparedPF(ctx context.Context, journal *nodeJournal, management *op
 	var previous *opnsensePolicyRecord
 	switch record.Phase {
 	case "", "restored", "verified":
-		if successor := permit.Assignment.PredecessorDigest != ""; successor != (record.Phase == "verified") || !successor && p.WithdrawFrom != nil {
+		if successor := permit.Assignment.PredecessorDigest != ""; successor != (record.Phase == "verified") ||
+			!successor && (p.WithdrawFrom != nil || p.Removal != nil) {
 			return ErrOPNsenseNode
 		} else if successor {
 			if err := checkPreparedPFPredecessor(ctx, record, permit, p, path, key); err != nil {
@@ -306,7 +321,7 @@ func protectPreparedPF(ctx context.Context, journal *nodeJournal, management *op
 			old := record
 			previous = &old
 		}
-		fresh, err := opnsense.PrepareMeshPolicy(ctx, p.Program, p.WithdrawFrom)
+		fresh, err := opnsense.PrepareMeshPolicy(ctx, p)
 		if err != nil || opnsensePolicyPreparationMismatch(fresh, p) != "" {
 			return errors.Join(ErrOPNsenseNode, err)
 		}

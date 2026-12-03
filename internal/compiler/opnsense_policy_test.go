@@ -183,10 +183,12 @@ func TestOPNsenseMeshWithdrawalPreservesRetainedRulesAndBoundsProtection(t *test
 		t.Fatal("accepted a withdrawal that changed a retained rule")
 	}
 	removed.InterfaceKey = "other"
-	for _, invalid := range [][]domain.OPNsensePolicySource{{removed}, model.Sources} {
-		if _, err := OPNsenseMeshWithdrawalProgram(prior, invalid); err == nil {
-			t.Fatal("accepted an unrelated source or a complete native retirement")
-		}
+	if _, err := OPNsenseMeshWithdrawalProgram(prior, []domain.OPNsensePolicySource{removed}); err == nil {
+		t.Fatal("accepted an unrelated source")
+	}
+	retired, err := OPNsenseMeshWithdrawalProgram(prior, model.Sources)
+	if err != nil || !OPNsensePolicyRemovalMatches(retired, prior) || len(retired.Rules) != 0 {
+		t.Fatalf("the final withdrawal must restore the neutral lease: %v", err)
 	}
 }
 

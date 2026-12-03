@@ -29,6 +29,7 @@ type OpenWrtMeshPreparation struct {
 	Prior               *OpenWrtPolicyPreparation `json:"prior,omitempty"`
 	PreservePriorRoutes bool                      `json:"preservePriorRoutes,omitempty"`
 	WithdrawSources     []MeshDeviceSource        `json:"withdrawSources,omitempty"`
+	RetireTerminal      bool                      `json:"retireTerminal,omitempty"`
 }
 
 type MeshDeviceSource struct {
@@ -37,20 +38,9 @@ type MeshDeviceSource struct {
 }
 
 func (p OpenWrtMeshPreparation) Valid() bool {
-	minMTU := uint32(68)
-	if p.Source.Is6() {
-		minMTU = 1280
-	}
-	if !inventoryID(p.SubjectID) || !IsRegisteredEgressID(p.EgressID) ||
-		!inventoryID(p.IngressNetwork) || !inventoryID(p.EgressNetwork) || p.IngressNetwork == p.EgressNetwork ||
-		!proofDigest(p.PeerDigest) || p.Table < 256 || p.Source == p.Destination || p.Protocol != 6 && p.Protocol != 17 ||
-		p.MaxPacketBytes != 0 && (p.MaxPacketBytes < minMTU || p.MaxPacketBytes > 65535) ||
-		p.PolicyResourceID == "" && p.PolicyRevision != 0 ||
-		p.PolicyResourceID != "" && (!inventoryID(p.PolicyResourceID) || p.PolicyRevision == math.MaxUint64) {
-		return false
-	}
-	if (p.Predecessor != nil) != (p.Prior != nil) || p.PreservePriorRoutes && p.Prior == nil ||
-		len(p.WithdrawSources) != 0 && !p.PreservePriorRoutes {
+	if p.PolicyResourceID == "" && p.PolicyRevision != 0 ||
+		p.PolicyResourceID != "" && (!inventoryID(p.PolicyResourceID) || p.PolicyRevision == math.MaxUint64) ||
+		(p.Predecessor != nil) != (p.Prior != nil) {
 		return false
 	}
 	if p.Predecessor != nil {
@@ -59,6 +49,26 @@ func (p OpenWrtMeshPreparation) Valid() bool {
 			old.Assignment.Release.ResourceID != p.PolicyResourceID || old.Assignment.Release.Revision > p.PolicyRevision {
 			return false
 		}
+	}
+	if p.RetireTerminal {
+		return p.Prior != nil && len(p.WithdrawSources) != 0 && !p.PreservePriorRoutes &&
+			p.SubjectID == "" && p.EgressID == "" && p.IngressNetwork == "" && p.EgressNetwork == "" && p.PeerDigest == "" &&
+			p.Source == (netip.Addr{}) && p.Destination == (netip.Addr{}) && p.Gateway == (netip.Addr{}) &&
+			p.Table == 0 && p.Protocol == 0 && p.Port == 0 && p.MaxPacketBytes == 0 && !p.VerifyFW4Forwarding
+	}
+	minMTU := uint32(68)
+	if p.Source.Is6() {
+		minMTU = 1280
+	}
+	if !inventoryID(p.SubjectID) || !IsRegisteredEgressID(p.EgressID) ||
+		!inventoryID(p.IngressNetwork) || !inventoryID(p.EgressNetwork) || p.IngressNetwork == p.EgressNetwork ||
+		!proofDigest(p.PeerDigest) || p.Table < 256 || p.Source == p.Destination || p.Protocol != 6 && p.Protocol != 17 ||
+		p.MaxPacketBytes != 0 && (p.MaxPacketBytes < minMTU || p.MaxPacketBytes > 65535) {
+		return false
+	}
+	if p.PreservePriorRoutes && p.Prior == nil ||
+		len(p.WithdrawSources) != 0 && !p.PreservePriorRoutes {
+		return false
 	}
 	for _, address := range []netip.Addr{p.Source, p.Destination, p.Gateway} {
 		if !address.IsGlobalUnicast() || address.Is4In6() || address.Zone() != "" || address.BitLen() != p.Source.BitLen() {

@@ -333,6 +333,19 @@ func sameOPNsensePolicyTarget(previous, next domain.OPNsensePlanPermit) bool {
 	return reflect.DeepEqual(previous, next)
 }
 func restoreOPNsensePolicy(ctx context.Context, j *nodeJournal, r opnsensePolicyRecord) error {
+	if r.Stage != nil && r.Preparation.Removal != nil {
+		// Downstream nodes may already have removed this path. Never
+		// restore its old route-to passes after the hold was authorized.
+		if _, err := opnsense.ObserveMeshPolicyTransition(ctx, r.Preparation); err != nil {
+			if err := opnsense.ProtectMeshPolicyTransition(ctx, j.lock, r.Preparation, ctx.Err); err != nil {
+				return err
+			}
+		}
+		r.Phase, r.Result = "protecting", nil
+		r.Stage = &opnsensePolicyStage{Protection: r.Stage.Protection}
+		r.Permit = opnsenseStagedPolicyPermit(r.Stage.Protection, r.Preparation)
+		return r.save(j)
+	}
 	r.Phase = "restoring"
 	r.Result = nil
 	if r.Stage != nil {

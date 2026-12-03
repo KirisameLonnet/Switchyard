@@ -610,5 +610,200 @@
       "recoveredObservation": "2026-12-03T04:38:04.567270846Z",
       "configurationSha256BeforeAndAfter": "a155e5113e70687eecffbf47330f8fdf560f901329810d42e92862711b69c6c6"
     }
+  },
+  "lastDeviceWithdrawal": {
+    "verifiedAt": "2026-12-03T05:16:31.098Z",
+    "scope": "沿用同一套 22 台 QEMU 的 GNS3，真实 Chromium 从接入角色撤下公司接入策略中的最后一台 LAN 设备，继续查询同一次提交的安装记录。",
+    "browser": {
+      "previousRevision": "10",
+      "previousDeviceCount": 1,
+      "revision": "11",
+      "preparation": [
+        {
+          "route": "/v1/topology-path:prepareWithdrawal",
+          "http": 200,
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "generation": "0"
+        },
+        {
+          "route": "/v1/topology-path:prepareWithdrawal",
+          "http": 200,
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "generation": "0"
+        },
+        {
+          "route": "/v1/topology-path:prepareWithdrawal",
+          "http": 200,
+          "state": "proposed",
+          "reason": "",
+          "generation": "18"
+        },
+        {
+          "route": "/v1/intent:preview",
+          "http": 200
+        },
+        {
+          "route": "/v1/intent:submit",
+          "http": 200
+        }
+      ],
+      "workId": "work-1ab6824d638d1e171b4516ec3eafb4066bf2c5e1c43a2f3b00c4be24529b1a78",
+      "installationHref": "/installations?tenantId=tenant-a&resourceId=policy-package-f3cbbf9bfacf6077b36027a54828bcb6b6a06e8a6eb6b46e5e489b1a5a538d31&workId=work-1ab6824d638d1e171b4516ec3eafb4066bf2c5e1c43a2f3b00c4be24529b1a78&revision=11&planHash=9b5455c2874074a34f5952852e32e6b3785b7f7747a9de0ce783d426edd6636c"
+    },
+    "environment": {
+      "qemuGuests": 22,
+      "controllerSha256": "5954305941f6211c348fb590b60848615b761810786fed1cfd84caf0ccf3461e",
+      "opnsenseAgentSha256": "7ff26906c70da9741ea1e4224fb2a4cbc96cac1aa2ad0862d3fc8812e1023fe1",
+      "relayAgentSha256": "ce71f0e5fa2ce282cdbccf3d8307dba29c1b335d197e4c8de7e58cbd68cfc2e8",
+      "openWrtAgentSha256": "cbf8ef34de5066e66df791f0161f4b09c82aa1e293699ad367d12986bca719d4"
+    },
+    "installation": {
+      "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+      "nodes": [
+        {
+          "node": "relay-a",
+          "revision": "11",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "health": "ROLE_BINDING_NATIVE_HEALTH_FRESH"
+        },
+        {
+          "node": "openwrt",
+          "revision": "11",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "health": "ROLE_BINDING_NATIVE_HEALTH_FRESH"
+        },
+        {
+          "node": "opnsense",
+          "revision": "11",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "health": "ROLE_BINDING_NATIVE_HEALTH_FRESH"
+        }
+      ],
+      "stages": [
+        {
+          "node": "opnsense",
+          "stage": "prepare-egress",
+          "state": "confirmed"
+        },
+        {
+          "node": "opnsense",
+          "stage": "prepare-return",
+          "state": "confirmed"
+        },
+        {
+          "node": "relay-a",
+          "stage": "prepare-return",
+          "state": "confirmed"
+        },
+        {
+          "node": "relay-a",
+          "stage": "protect-ingress",
+          "state": "confirmed"
+        },
+        {
+          "node": "relay-a",
+          "stage": "prepare-egress",
+          "state": "confirmed"
+        },
+        {
+          "node": "openwrt",
+          "stage": "prepare-return",
+          "state": "confirmed"
+        },
+        {
+          "node": "openwrt",
+          "stage": "protect-ingress",
+          "state": "confirmed"
+        },
+        {
+          "node": "openwrt",
+          "stage": "prepare-egress",
+          "state": "confirmed"
+        },
+        {
+          "node": "opnsense",
+          "stage": "protect-ingress",
+          "state": "confirmed"
+        },
+        {
+          "node": "relay-a",
+          "stage": "activate-ingress",
+          "state": "confirmed"
+        },
+        {
+          "node": "openwrt",
+          "stage": "activate-ingress",
+          "state": "confirmed"
+        },
+        {
+          "node": "opnsense",
+          "stage": "activate-ingress",
+          "state": "confirmed"
+        }
+      ]
+    },
+    "nativeResources": {
+      "checkedAt": "2026-12-03T05:16:31.670Z",
+      "linux": {
+        "classifier": 0,
+        "forwarding": 0,
+        "policyRoutingRules": 0,
+        "policyRouteTable50100": 0
+      },
+      "openWrt": {
+        "classifier": 0,
+        "forwarding": 0
+      },
+      "opnsense": {
+        "oldLabels": 0
+      }
+    },
+    "traffic": [
+      {
+        "node": "lan-pf-1",
+        "ip": "203.0.113.10",
+        "code": 0,
+        "http": "200",
+        "source": "198.51.100.2",
+        "allowed": true
+      },
+      {
+        "node": "wg-pf-1",
+        "ip": "203.0.113.90",
+        "code": 1,
+        "http": "403"
+      },
+      {
+        "node": "lan-pf-3",
+        "ip": "203.0.113.10",
+        "code": 0,
+        "http": "200",
+        "source": "198.51.100.2",
+        "allowed": true
+      }
+    ],
+    "screenshots": [
+      {
+        "name": "1188-last-withdrawal-scope-real-api.png",
+        "sha256": "5394c564604a6d5dc4eed72620b270a64d744a62c3cd3d2eda183241417cd4d3"
+      },
+      {
+        "name": "1188-last-withdrawal-confirm-real-api.png",
+        "sha256": "df0902fa54edabbbb95f34068d5851cf860830af84081e9cd37af04a9622d9b5"
+      },
+      {
+        "name": "1188-last-withdrawal-installation-real-api.png",
+        "sha256": "6d8f050347c1a0b87bfed3299d018f55b59c4612891153f246c8fe10ee3d9229"
+      },
+      {
+        "name": "1188-last-withdrawal-devices-real-api.png",
+        "sha256": "d225a1c7de69f130bafa4704711fa490b51b7f369de7bb9c2b1129bb5a530cb4"
+      }
+    ],
+    "limitations": [
+      "本次核对 OPNsense 入口经 Linux 中转至 OpenWrt 的策略。基线沿用已签名的版本 10。"
+    ]
   }
 }

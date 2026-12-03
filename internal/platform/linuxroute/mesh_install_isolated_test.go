@@ -97,9 +97,30 @@ func TestOwnedMeshEgressInstallsAndRollsBackOnlyItsSlots(t *testing.T) {
 	if err := install(true, failRecord, allow); err != nil {
 		t.Fatal("exact replay changed or rejected confirmed resources", err)
 	}
+	retire := func(auth func(context.Context) error) error {
+		return RetireOwnedMeshEgress(t.Context(), uint64(ns.Dev), ns.Ino, program, []domain.LinuxMeshSlot{slot}, pool, auth)
+	}
+	verifyCount = 1
+	if err := retire(expire); err == nil || !strings.Contains(ip("rule", "show"), "10001:") ||
+		strings.Contains(ip("rule", "show"), "10000:") {
+		t.Fatal("interrupted retirement must remove the lookup first and retain the terminal rule")
+	}
+	if err := retire(allow); err != nil || strings.Contains(ip("rule", "show"), "10001:") {
+		t.Fatal("retirement did not resume from its exact partial state", err)
+	}
+	if err := retire(allow); err != nil {
+		t.Fatal("retirement did not accept already absent resources", err)
+	}
+	if err := install(true, func() error { return nil }, allow); err != nil {
+		t.Fatal("the same owned slot could not be reinstalled", err)
+	}
 	ip("route", "replace", "203.0.113.80/32", "via", "198.51.100.3", "dev", "exit", "table", "50000")
 	if err := install(true, failRecord, allow); err == nil || !strings.Contains(ip("route", "show", "table", "50000"), "198.51.100.3") {
 		t.Fatal("retry took ownership of replacement route")
 	}
-	t.Log("confirmed mark lookup, exclusivity, rollback and preservation of a foreign replacement in the real Linux kernel")
+	if err := retire(allow); err == nil || !strings.Contains(ip("route", "show", "table", "50000"), "198.51.100.3") ||
+		!strings.Contains(ip("rule", "show"), "10000:") {
+		t.Fatal("retirement modified the lease after a foreign route replacement")
+	}
+	t.Log("confirmed mark lookup, exclusivity, rollback, resumed retirement and preservation of a foreign replacement in the real Linux kernel")
 }

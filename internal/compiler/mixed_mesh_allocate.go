@@ -164,6 +164,12 @@ func meshSlotForRoute(route domain.LinuxRouteSelection) domain.LinuxMeshSlot {
 }
 
 func (plan LinuxStagedPlan) validMeshEgress(version string) bool {
+	if plan.RetireMesh {
+		return plan.validMeshRetirement(version)
+	}
+	if plan.Program.MeshRetirementOf != "" {
+		return false
+	}
 	for _, route := range plan.Program.Routes {
 		if route.MeshOwned != slices.Contains(plan.MeshEgress, meshSlotForRoute(route)) {
 			return false
@@ -227,7 +233,7 @@ func MeshReservationScopes(raw []byte, tenant, hash string) ([]MeshEgressScope, 
 		}
 	}
 	for _, plan := range verified.OPNsense {
-		if len(plan.PreparedPaths) != 0 && plan.Native.Policy != nil {
+		if plan.Native.Policy != nil && (len(plan.PreparedPaths) != 0 || plan.Native.Policy.Removal != nil) {
 			add(plan.Native.NodeID, plan.Native.NamespaceID)
 		}
 	}

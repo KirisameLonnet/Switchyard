@@ -66,6 +66,7 @@ func intersectRoutedGuardsWithComment(target domain.LinuxRoutedProgram, guard ro
 		return empty, ErrRoutedProgram
 	}
 	program := target
+	program.MeshRetirementOf = ""
 	program.Routes = make([]domain.LinuxRouteSelection, 0, len(target.Routes))
 	program.ManagedSources = append([]domain.LinuxForwardBlock{}, target.ManagedSources...)
 	managed := make(map[nativeSourceKey]bool, len(program.ManagedSources))

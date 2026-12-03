@@ -139,8 +139,22 @@ func PreparePolicyRemoval(ctx context.Context, program domain.OPNsensePolicyProg
 	return preparePolicy(ctx, program, &removal, nil, nil)
 }
 
-func PrepareMeshPolicy(ctx context.Context, program domain.OPNsensePolicyProgram, withdrawFrom *domain.OPNsensePolicyProgram) (domain.OPNsensePolicyPreparation, error) {
-	return preparePolicy(ctx, program, nil, nil, withdrawFrom)
+func PrepareMeshPolicy(ctx context.Context, expected domain.OPNsensePolicyPreparation) (domain.OPNsensePolicyPreparation, error) {
+	if removal := expected.Removal; removal != nil {
+		if !compiler.OPNsensePolicyRemovalMatches(expected.Program, removal.Predecessor) {
+			return domain.OPNsensePolicyPreparation{}, ErrPolicy
+		}
+		if _, err := policyActiveRules(ctx, removal.Predecessor); err != nil {
+			guard, err := compiler.OPNsensePolicyProtectionProgram(expected)
+			if err != nil {
+				return domain.OPNsensePolicyPreparation{}, err
+			}
+			if _, err := policyActiveRules(ctx, guard, removal.Predecessor); err != nil {
+				return domain.OPNsensePolicyPreparation{}, err
+			}
+		}
+	}
+	return preparePolicy(ctx, expected.Program, expected.Removal, nil, expected.WithdrawFrom)
 }
 
 func preparePolicy(ctx context.Context, program domain.OPNsensePolicyProgram, removal *domain.OPNsensePolicyRemoval, dns *domain.OPNsenseDNSChange, withdrawFrom *domain.OPNsensePolicyProgram) (domain.OPNsensePolicyPreparation, error) {
@@ -603,7 +617,14 @@ func RestorePolicy(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPr
 		return err
 	}
 	if p.Removal != nil {
-		if _, err := policyActiveRules(ctx, p.Removal.Predecessor); err != nil {
+		restored := p.Removal.Predecessor
+		if p.GroupBeforeDigest == p.ProtectionGroupDigest {
+			restored, err = compiler.OPNsensePolicyProtectionProgram(p)
+			if err != nil {
+				return err
+			}
+		}
+		if _, err := policyActiveRules(ctx, restored); err != nil {
 			return err
 		}
 		return verifyPolicyUnmanaged(ctx, p)

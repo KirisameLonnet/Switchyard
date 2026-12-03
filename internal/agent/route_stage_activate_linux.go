@@ -18,6 +18,7 @@ import (
 	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
 	"switchyard/internal/platform/linuxnft"
+	"switchyard/internal/platform/linuxroute"
 )
 
 const linuxActivationSchema = "switchyard.linux-activate-ingress-checkpoint.v2"
@@ -47,15 +48,17 @@ type linuxActivationReadback struct {
 	ClassifierDigest string `json:"classifierSha256"`
 	ObservedAt       string `json:"observedAt"`
 	DNSDigest        string `json:"dnsSha256,omitempty"`
+	RetiredMesh      string `json:"retiredMeshSha256,omitempty"`
 }
 
 type linuxActivationRecord struct {
-	Intent      linuxActivationIntent           `json:"intent"`
-	Signature   string                          `json:"signature"`
-	Readback    *linuxActivationReadback        `json:"readback,omitempty"`
-	Receipt     *domain.SignedRouteStageReceipt `json:"receipt,omitempty"`
-	Restoring   bool                            `json:"restoring,omitempty"`
-	Compensated bool                            `json:"compensated,omitempty"`
+	Intent            linuxActivationIntent           `json:"intent"`
+	Signature         string                          `json:"signature"`
+	Readback          *linuxActivationReadback        `json:"readback,omitempty"`
+	Receipt           *domain.SignedRouteStageReceipt `json:"receipt,omitempty"`
+	Restoring         bool                            `json:"restoring,omitempty"`
+	Compensated       bool                            `json:"compensated,omitempty"`
+	RetirementStarted bool                            `json:"retirementStarted,omitempty"`
 }
 
 // ActivateLinuxRouteIngress installs both leased chains in one kernel
@@ -137,7 +140,7 @@ func (e RoutedExecutor) ActivateLinuxRouteIngress(ctx context.Context, permit do
 		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, key, err)
 	}
 	if !active.Prerouting.Installed || !active.Forwarding.Installed {
-		if record.Receipt != nil {
+		if record.Receipt != nil || record.RetirementStarted {
 			return empty, ErrRoutedActivationUncertain
 		}
 		if dns != nil {
@@ -162,12 +165,46 @@ func (e RoutedExecutor) ActivateLinuxRouteIngress(ctx context.Context, permit do
 	if err := dns.verify(ctx); err != nil {
 		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, key, err)
 	}
-	at := time.Now().UTC()
 	if err := verify(); err != nil {
 		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, key, err)
 	}
 	if err := linuxnft.ConfirmRoutedGeneration(ctx, e.Leases, active.Generation); err != nil {
 		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, key, err)
+	}
+	retired := ""
+	if artifact.Linux.RetireMesh {
+		prior, digest, err := e.linuxMeshRetirement(journal, permit, key)
+		if err != nil || compiler.LinuxRoutedProgramDigest(prior.Program) != artifact.Linux.Program.MeshRetirementOf {
+			return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, key, errors.Join(ErrJournal, err))
+		}
+		lease := e.Leases.Prerouting
+		if record.Receipt != nil {
+			if record.Readback.RetiredMesh != digest {
+				return empty, ErrJournal
+			}
+			err = linuxroute.VerifyRetiredMeshEgress(ctx, lease.Device, lease.Inode, prior.Program, prior.MeshEgress, *e.MeshRoutePool)
+		} else {
+			if !record.RetirementStarted {
+				record.RetirementStarted = true
+				if err := journal.writeRecord(file, routeStageJournalLimit, record); err != nil {
+					return empty, errors.Join(ErrRoutedActivationUncertain, err)
+				}
+			}
+			err = linuxroute.RetireOwnedMeshEgress(ctx, lease.Device, lease.Inode, prior.Program, prior.MeshEgress, *e.MeshRoutePool,
+				func(ctx context.Context) error {
+					if err := confirmLinuxProtectionAuthorization(ctx, permit, raw, authorize); err != nil {
+						return err
+					}
+					return linuxnft.ConfirmRoutedGeneration(ctx, e.Leases, active.Generation)
+				})
+		}
+		if err != nil {
+			return empty, errors.Join(ErrRoutedActivationUncertain, err)
+		}
+		if err := verify(); err != nil {
+			return empty, err
+		}
+		retired = digest
 	}
 	if record.Receipt != nil {
 		if !record.Readback.matches(active) {
@@ -179,7 +216,7 @@ func (e RoutedExecutor) ActivateLinuxRouteIngress(ctx context.Context, permit do
 		return *record.Receipt, nil
 	}
 	record.Readback = &linuxActivationReadback{GuardDigest: active.Forwarding.Digest, ClassifierDigest: active.Prerouting.Digest,
-		ObservedAt: at.Format(time.RFC3339Nano)}
+		ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), RetiredMesh: retired}
 	if record.Intent.DNS != nil {
 		record.Readback.DNSDigest = record.Intent.DNS.CandidateSHA256
 	}
@@ -211,6 +248,12 @@ func (e RoutedExecutor) startLinuxActivation(ctx context.Context, journal *nodeJ
 	artifact compiler.StagedRouteNodeArtifact, permit domain.RouteStagePermit, key ed25519.PrivateKey,
 ) (linuxActivationRecord, error) {
 	var empty linuxActivationRecord
+	if artifact.Linux.RetireMesh {
+		prior, _, err := e.linuxMeshRetirement(journal, permit, key)
+		if err != nil || compiler.LinuxRoutedProgramDigest(prior.Program) != artifact.Linux.Program.MeshRetirementOf {
+			return empty, errors.Join(ErrJournal, err)
+		}
+	}
 	hold, egress, back, err := e.pinnedLinuxActivationPreparations(journal, permit, key)
 	if err != nil {
 		return empty, err
@@ -313,7 +356,7 @@ func (e RoutedExecutor) observeLinuxActivationHold(ctx context.Context, intent l
 func (e RoutedExecutor) rejectLinuxActivation(ctx context.Context, journal *nodeJournal, file string, record *linuxActivationRecord,
 	artifact compiler.StagedRouteNodeArtifact, key ed25519.PrivateKey, cause error,
 ) error {
-	if record.Intent.BatchID == "" || record.Receipt != nil {
+	if record.Intent.BatchID == "" || record.Receipt != nil || record.RetirementStarted {
 		return cause
 	}
 	return errors.Join(cause, e.compensateLinuxActivation(ctx, journal, file, record, artifact, key))
@@ -322,6 +365,9 @@ func (e RoutedExecutor) rejectLinuxActivation(ctx context.Context, journal *node
 func (e RoutedExecutor) compensateLinuxActivation(ctx context.Context, journal *nodeJournal, file string, record *linuxActivationRecord,
 	artifact compiler.StagedRouteNodeArtifact, key ed25519.PrivateKey,
 ) error {
+	if record.RetirementStarted {
+		return ErrRoutedActivationUncertain
+	}
 	rollback, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
 	defer cancel()
 	intent := record.Intent
@@ -394,7 +440,7 @@ func (e RoutedExecutor) activationArtifactMatches(artifact compiler.StagedRouteN
 		return false
 	}
 	program := artifact.Linux.Program
-	return program.GuardNextHop && (len(program.Routes) > 0 || program.DevicePolicy != nil) &&
+	return program.GuardNextHop && (len(program.Routes) > 0 || program.DevicePolicy != nil || artifact.Linux.RetireMesh) &&
 		stageLeaseMatchesChain(e.Leases.Prerouting, program.Prerouting) && stageLeaseMatchesChain(e.Leases.Forwarding, program.Forwarding)
 }
 

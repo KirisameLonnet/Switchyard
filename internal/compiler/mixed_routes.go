@@ -18,6 +18,7 @@ type mixedRouteIR struct {
 	Policy          domain.ResolvedPolicy `json:"resolvedPolicy"`
 	LinuxPlanSchema string                `json:"linuxPlanSchema"`
 	Mesh            []MeshPathPin         `json:"mesh,omitempty"`
+	MeshRetirement  uint64                `json:"meshRetirementRevision,string,omitempty"`
 }
 
 type mixedRouteCompilation struct {

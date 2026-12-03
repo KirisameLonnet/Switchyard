@@ -57,7 +57,7 @@ func (e RoutedExecutor) RecoverExpiredLinuxActivation(ctx context.Context, scope
 	if err != nil || !exists {
 		return false, errors.Join(ErrJournal, err)
 	}
-	if record.Receipt != nil {
+	if record.Receipt != nil || record.RetirementStarted {
 		return false, nil
 	}
 	if err := checkRouteAuthorityFence(journal, permit.Assignment, key); err != nil {

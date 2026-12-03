@@ -176,6 +176,75 @@ func rollbackMeshAdds(ctx context.Context, applied []meshNativeCommand, cause er
 }
 
 func inspectOwnedMeshSlots(ctx context.Context, desired []MeshLeaseProgram, owned bool) ([]meshNativeCommand, error) {
+	return inspectMeshSlots(ctx, desired, owned, false)
+}
+
+// RetireOwnedMeshEgress deletes the exact previously installed resources.
+// The caller must have durably replaced the classifier and verified the
+// owner journal. A retry accepts resources already removed by this attempt.
+func RetireOwnedMeshEgress(ctx context.Context, device, inode uint64, program domain.LinuxRoutedProgram, slots []domain.LinuxMeshSlot,
+	pool domain.LinuxMeshPool, authorize func(context.Context) error,
+) error {
+	if ctx == nil || authorize == nil {
+		return ErrMeshLease
+	}
+	retired, err := MeshLeasePrograms(program, slots, pool)
+	if err != nil {
+		return err
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if !routeNamespaceMatches(device, inode) {
+		return ErrScope
+	}
+	var present []meshNativeCommand
+	if err := inventory.ObserveStableLocalRouting(ctx, func() error {
+		present, err = inspectMeshSlots(ctx, retired, true, true)
+		return err
+	}); err != nil {
+		return err
+	}
+	// Stop lookups before deleting their routes. Keep the terminal rule
+	// until last so residual marks cannot fall through the old table.
+	for _, command := range slices.Backward(present) {
+		if err := authorize(ctx); err != nil {
+			return err
+		}
+		if err := executeMeshIP(ctx, command, "del"); err != nil {
+			return err
+		}
+	}
+	return inventory.ObserveStableLocalRouting(ctx, func() error {
+		residual, err := inspectMeshSlots(ctx, retired, true, true)
+		if err != nil || len(residual) != 0 {
+			return ErrMeshLease
+		}
+		return nil
+	})
+}
+
+func VerifyRetiredMeshEgress(ctx context.Context, device, inode uint64, program domain.LinuxRoutedProgram, slots []domain.LinuxMeshSlot,
+	pool domain.LinuxMeshPool,
+) error {
+	retired, err := MeshLeasePrograms(program, slots, pool)
+	if err != nil {
+		return err
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if !routeNamespaceMatches(device, inode) {
+		return ErrScope
+	}
+	return inventory.ObserveStableLocalRouting(ctx, func() error {
+		present, err := inspectMeshSlots(ctx, retired, true, true)
+		if err != nil || len(present) != 0 {
+			return ErrMeshLease
+		}
+		return nil
+	})
+}
+
+func inspectMeshSlots(ctx context.Context, desired []MeshLeaseProgram, owned, retire bool) ([]meshNativeCommand, error) {
 	rules, err := inventory.ObserveLocalRules(ctx)
 	if err != nil {
 		return nil, ErrMeshLease
@@ -184,29 +253,29 @@ func inspectOwnedMeshSlots(ctx context.Context, desired []MeshLeaseProgram, owne
 	if err != nil {
 		return nil, ErrMeshLease
 	}
-	var missing []meshNativeCommand
+	var commands []meshNativeCommand
 	for _, plan := range desired {
 		lookup, terminal, err := inspectMeshRules(rules.Rules, plan, owned)
 		if err != nil {
 			return nil, err
 		}
-		present, err := inspectMeshRoutes(routes.Routes, plan, owned)
+		present, err := inspectMeshRoutes(routes.Routes, plan, owned, retire)
 		if err != nil {
 			return nil, err
 		}
-		if !terminal {
-			missing = append(missing, meshNativeArgs(plan, nil, true))
+		if terminal == retire {
+			commands = append(commands, meshNativeArgs(plan, nil, true))
 		}
 		for i, path := range plan.Paths {
-			if !present[i] {
-				missing = append(missing, meshNativeArgs(plan, &path, false))
+			if present[i] == retire {
+				commands = append(commands, meshNativeArgs(plan, &path, false))
 			}
 		}
-		if !lookup {
-			missing = append(missing, meshNativeArgs(plan, nil, false))
+		if lookup == retire {
+			commands = append(commands, meshNativeArgs(plan, nil, false))
 		}
 	}
-	return missing, nil
+	return commands, nil
 }
 
 func inspectMeshRules(rules []inventory.LinuxRuleObservation, desired MeshLeaseProgram, owned bool) (bool, bool, error) {
@@ -236,15 +305,17 @@ func inspectMeshRules(rules []inventory.LinuxRuleObservation, desired MeshLeaseP
 	return lookup, terminal, nil
 }
 
-func inspectMeshRoutes(routes []inventory.LocalRoute, desired MeshLeaseProgram, owned bool) ([]bool, error) {
+func inspectMeshRoutes(routes []inventory.LocalRoute, desired MeshLeaseProgram, owned, retire bool) ([]bool, error) {
 	present := make([]bool, len(desired.Paths))
 	indices := make(map[int]int, len(desired.Paths))
-	for i, path := range desired.Paths {
-		iface, err := net.InterfaceByName(path.Interface)
-		if err != nil || iface.Flags&net.FlagUp == 0 {
-			return nil, ErrMeshLease
+	if !retire {
+		for i, path := range desired.Paths {
+			iface, err := net.InterfaceByName(path.Interface)
+			if err != nil || iface.Flags&net.FlagUp == 0 {
+				return nil, ErrMeshLease
+			}
+			indices[i] = iface.Index
 		}
-		indices[i] = iface.Index
 	}
 	for _, route := range routes {
 		if route.Table != desired.Slot.Table {
@@ -257,7 +328,17 @@ func inspectMeshRoutes(routes []inventory.LocalRoute, desired MeshLeaseProgram, 
 		index := slices.IndexFunc(desired.Paths, func(path MeshLeasePath) bool {
 			return path.Destination == route.Destination && path.Gateway == route.Gateway
 		})
-		if index < 0 || present[index] || indices[index] != int(route.OutputIfIndex) {
+		if index < 0 || present[index] {
+			return nil, ErrMeshLease
+		}
+		if retire {
+			iface, err := net.InterfaceByName(desired.Paths[index].Interface)
+			if err != nil {
+				return nil, ErrMeshLease
+			}
+			indices[index] = iface.Index
+		}
+		if indices[index] != int(route.OutputIfIndex) {
 			return nil, ErrMeshLease
 		}
 		present[index] = true

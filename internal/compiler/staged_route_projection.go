@@ -120,7 +120,7 @@ func StagedWithdrawalProtectionSteps(raw []byte, tenant, hash string) ([]StagedR
 	}
 	var protections []StagedRouteStep
 	for _, plan := range release.OPNsense {
-		if plan.Native.Policy == nil || plan.Native.Policy.WithdrawFrom == nil {
+		if plan.Native.Policy == nil || plan.Native.Policy.WithdrawFrom == nil && plan.Native.Policy.Removal == nil {
 			continue
 		}
 		scope := StagedRouteScope{RouteScope: plan.Native.scope(), Platform: RoutePlatformOPNsense}
@@ -228,7 +228,7 @@ func (candidate StagedRouteNodeArtifact) programDigest(tenant string, scope Stag
 			return "", ErrInvalidPlan
 		}
 		if candidate.Inputs.CompilerVersion == LinuxDevicePolicyReleaseCompiler {
-			if !validLinuxDeviceStage(*candidate.Linux) {
+			if candidate.Linux.RetireMesh || !validLinuxDeviceStage(*candidate.Linux) {
 				return "", ErrInvalidPlan
 			}
 		} else if candidate.Linux.Program.DevicePolicy != nil || len(candidate.Linux.PrerequisiteScopes) != 0 || len(candidate.Linux.ExistingSNAT) != 0 ||

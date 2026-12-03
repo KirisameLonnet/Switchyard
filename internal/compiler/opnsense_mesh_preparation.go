@@ -33,7 +33,7 @@ func OPNsenseMeshWithdrawalProgram(prior domain.OPNsensePolicyProgram, sources [
 	model := prior.Model
 	if prior.SchemaVersion != domain.OPNsensePolicyVersion || !validOPNsensePolicyScope(model.TenantID, model) ||
 		model.RemovalOf != "" || model.DNSResolver != nil || prior.DNS != nil ||
-		len(sources) == 0 || len(sources) >= len(model.Sources) || len(prior.Rules) > MaxOPNsensePolicyRules ||
+		len(sources) == 0 || len(sources) > len(model.Sources) || len(prior.Rules) > MaxOPNsensePolicyRules ||
 		len(RenderOPNsensePolicy(prior)) == 0 {
 		return empty, domain.ErrPolicyPreparation
 	}
@@ -43,6 +43,11 @@ func OPNsenseMeshWithdrawalProgram(prior domain.OPNsensePolicyProgram, sources [
 			return empty, domain.ErrPolicyPreparation
 		}
 		removed[source] = true
+	}
+	if len(removed) == len(model.Sources) {
+		model.Sources, model.Egresses = []domain.OPNsensePolicySource{}, []domain.OPNsensePolicyEgress{}
+		model.RemovalOf = OPNsensePolicyProgramDigest(prior)
+		return compileOPNsensePolicyRemoval(model.TenantID, model)
 	}
 	result := prior
 	result.Model.Sources = slices.DeleteFunc(slices.Clone(model.Sources), func(source domain.OPNsensePolicySource) bool {
@@ -60,6 +65,28 @@ func OPNsenseMeshWithdrawalProgram(prior domain.OPNsensePolicyProgram, sources [
 		return empty, domain.ErrPolicyPreparation
 	}
 	return result, nil
+}
+
+// OPNsenseMeshRemoval binds the neutral lease anchor to the installed
+// predecessor. The anchor is already part of the signed native group.
+func OPNsenseMeshRemoval(prior domain.OPNsensePolicyPreparation, candidate domain.OPNsensePolicyProgram) (domain.OPNsensePolicyRemoval, error) {
+	var empty domain.OPNsensePolicyRemoval
+	if !OPNsensePolicyRemovalMatches(candidate, prior.Program) {
+		return empty, domain.ErrPolicyPreparation
+	}
+	anchor := ""
+	for _, row := range prior.OriginalRows {
+		if NeutralOPNsenseDevicePolicyAnchor(prior.Program.Model.Lease, []string{row}) {
+			if anchor != "" {
+				return empty, domain.ErrPolicyPreparation
+			}
+			anchor = row
+		}
+	}
+	if anchor == "" {
+		return empty, domain.ErrPolicyPreparation
+	}
+	return domain.OPNsensePolicyRemoval{Predecessor: prior.Program, AnchorRow: anchor}, nil
 }
 
 func validOPNsenseWithdrawalPreparation(p domain.OPNsensePolicyPreparation) bool {
@@ -133,6 +160,7 @@ func ValidateOPNsenseMeshPreparation(job domain.PolicyPreparationJob, raw []byte
 	p, old := capability.Preparation, job.OPNsenseMesh.Prior
 	expected := old.Program
 	var predecessor *domain.OPNsensePolicyProgram
+	var removal *domain.OPNsensePolicyRemoval
 	if probe := job.OPNsenseMesh.Probe; probe != nil {
 		exits := p.Program.Model.Egresses
 		i := slices.IndexFunc(exits, probe.MatchesEgress)
@@ -151,9 +179,18 @@ func ValidateOPNsenseMeshPreparation(job domain.PolicyPreparationJob, raw []byte
 		if err != nil {
 			return false
 		}
-		predecessor = &old.Program
+		if expected.Model.RemovalOf != "" {
+			paired, err := OPNsenseMeshRemoval(old, expected)
+			if err != nil {
+				return false
+			}
+			removal = &paired
+		} else {
+			predecessor = &old.Program
+		}
 	}
-	return reflect.DeepEqual(p.Program, expected) && reflect.DeepEqual(p.WithdrawFrom, predecessor) && p.ExternalModelDigest == old.ExternalModelDigest &&
+	return reflect.DeepEqual(p.Program, expected) && reflect.DeepEqual(p.WithdrawFrom, predecessor) &&
+		reflect.DeepEqual(p.Removal, removal) && p.ExternalModelDigest == old.ExternalModelDigest &&
 		p.NativeUnmanagedDigest == old.NativeUnmanagedDigest &&
 		(p.GroupBeforeDigest == old.CandidateGroupDigest || p.GroupBeforeDigest == old.ProtectionGroupDigest)
 }

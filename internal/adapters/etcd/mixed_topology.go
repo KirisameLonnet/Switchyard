@@ -18,6 +18,9 @@ import (
 )
 
 func (s *Store) meshPublicationGuards(ctx context.Context, inputs domain.CompilationInputs, expected *uint64) ([]clientv3.Cmp, error) {
+	if revision := compiler.MixedMeshRetirementRevision(inputs.Capabilities); revision != 0 && (expected == nil || revision != *expected) {
+		return nil, meshEvidenceChanged()
+	}
 	mesh, err := compiler.MixedMeshPublicationInputs(inputs.TenantID, inputs.Capabilities, time.Now())
 	if err != nil {
 		return nil, controller.RejectCompilation(err)

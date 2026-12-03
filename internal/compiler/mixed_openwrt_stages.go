@@ -36,8 +36,9 @@ func separateStagedOpenWrtNodes(release mixedRouteCompilationV2) bool {
 }
 
 func validStagedOpenWrtPolicy(tenant string, plan OpenWrtPolicyCapabilities) bool {
-	return plan.Bootstrap == nil && plan.Model.NamespaceID == "root" && plan.Model.RemovalOf == "" &&
-		len(plan.Preparation.Candidate.Program.Routing.Routes) != 0 && validOpenWrtPolicyCapabilities(tenant, plan)
+	return plan.Bootstrap == nil && plan.Model.NamespaceID == "root" &&
+		(len(plan.Preparation.Candidate.Program.Routing.Routes) != 0 || plan.Model.RemovalOf != "") &&
+		validOpenWrtPolicyCapabilities(tenant, plan)
 }
 
 func validStagedOpenWrtPolicies(tenant string, policy domain.Policy, pins []MeshPathPin, plans []OpenWrtPolicyCapabilities) bool {
@@ -47,11 +48,19 @@ func validStagedOpenWrtPolicies(tenant string, policy domain.Policy, pins []Mesh
 			return false
 		}
 		seen[plan.Model.NodeID] = true
+		scope := plan.scope()
+		if plan.Model.RemovalOf != "" {
+			if slices.ContainsFunc(pins, func(pin MeshPathPin) bool {
+				return slices.Contains(pin.Forward, scope) || slices.Contains(pin.Return, scope)
+			}) {
+				return false
+			}
+			continue
+		}
 		program, err := CompileOpenWrtPolicyProgram(tenant, policy, plan.Model)
 		if err != nil || !matchesOpenWrtMeshProgram(program, plan.Preparation.Candidate.Program) {
 			return false
 		}
-		scope := plan.scope()
 		hits := make([]bool, len(program.Routing.Routes))
 		for _, pin := range pins {
 			forward := slices.Index(pin.Forward, scope)

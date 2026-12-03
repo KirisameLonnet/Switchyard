@@ -77,6 +77,9 @@ func observePreparedPFGuardReceipt(ctx context.Context, journal *nodeJournal, re
 func changePreparedPFGuard(ctx context.Context, journal *nodeJournal, record opnsensePolicyRecord, management opnsense.ManagementPath,
 	permit domain.RouteStagePermit, key ed25519.PrivateKey, action string, authorize OPNsenseGuardChangeAuthorizer,
 ) (string, error) {
+	if record.Preparation.Removal != nil {
+		return "", domain.ErrRouteStagePermit
+	}
 	proof := *record.Stage.Activation
 	if !stagedPFSignedReceipt(proof, permit, key) {
 		return "", domain.ErrRouteStagePermit

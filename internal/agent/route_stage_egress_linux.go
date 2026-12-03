@@ -38,6 +38,10 @@ func (e RoutedExecutor) observeLinuxRouteEgress(ctx context.Context, artifact co
 	if plan == nil || !stageLeaseMatchesChain(prerouting, plan.Program.Prerouting) || !stageLeaseMatchesChain(forwarding, plan.Program.Forwarding) {
 		return "", linuxroute.ErrScope
 	}
+	if plan.RetireMesh {
+		observed, err := linuxroute.InspectRetiringMeshProgram(ctx, plan.Program, prerouting.Device, prerouting.Inode)
+		return observed.Digest, err
+	}
 	observed, err := linuxroute.InspectEgressProgram(ctx, plan.Program, prerouting.Device, prerouting.Inode)
 	if err != nil {
 		return "", err

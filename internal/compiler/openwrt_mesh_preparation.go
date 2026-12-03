@@ -14,6 +14,13 @@ func OpenWrtMeshIntent(tenant string, p domain.OpenWrtMeshPreparation) ([]byte, 
 	if !p.Valid() || !validPlanID(tenant) {
 		return nil, ErrInvalidPlan
 	}
+	if p.RetireTerminal {
+		if !exactOpenWrtTerminalRetirement(p) {
+			return nil, ErrInvalidPlan
+		}
+		return json.Marshal(intentDocument{SchemaVersion: IntentSnapshotSchemaVersion, TenantID: tenant,
+			Default: intentAction{Kind: "block"}, Groups: []intentGroup{}, Rules: []intentRule{}})
+	}
 	exactRule := func(id string, order int64, source, destination netip.Addr, egress string, protocol uint8, port uint16) intentRule {
 		return intentRule{ID: id, Order: order, Action: intentAction{Kind: "route", Egress: &egress},
 			Match: intentMatch{Sources: []string{netip.PrefixFrom(source, source.BitLen()).String()},
@@ -32,6 +39,51 @@ func OpenWrtMeshIntent(tenant string, p domain.OpenWrtMeshPreparation) ([]byte, 
 	}
 	return json.Marshal(intentDocument{SchemaVersion: IntentSnapshotSchemaVersion, TenantID: tenant,
 		Default: intentAction{Kind: "block"}, Groups: []intentGroup{}, Rules: rules})
+}
+
+func exactOpenWrtTerminalRetirement(p domain.OpenWrtMeshPreparation) bool {
+	if !p.RetireTerminal || p.Prior == nil || !ValidOpenWrtPolicyPreparation(*p.Prior) {
+		return false
+	}
+	old := p.Prior.Candidate.Program
+	if old.RemovalOf != "" || old.DNS != nil || p.Prior.DNS != nil || len(old.Routing.Routes) == 0 {
+		return false
+	}
+	sources := old.Routing.ManagedSources
+	if len(sources) != len(p.WithdrawSources) {
+		return false
+	}
+	seen := make(map[domain.MeshDeviceSource]bool, len(sources))
+	for _, source := range p.WithdrawSources {
+		if seen[source] || !slices.ContainsFunc(sources, func(known domain.LinuxForwardBlock) bool {
+			return source.SubjectID == known.SubjectID && exactMeshDeviceAddress(known.Source, source.Address)
+		}) {
+			return false
+		}
+		seen[source] = true
+	}
+	return true
+}
+
+// ProjectOpenWrtMeshTerminalRetirement keeps the enrolled native lease and
+// binds the empty fw4 batch to the exact installed predecessor.
+func ProjectOpenWrtMeshTerminalRetirement(job domain.PolicyPreparationJob) (OpenWrtPolicyModel, error) {
+	p := job.OpenWrtMesh
+	var template OpenWrtPolicyCapabilities
+	if p == nil || !p.Valid() || !exactOpenWrtTerminalRetirement(*p) || job.BaseRevision != 0 ||
+		p.Predecessor.Receipt.Permit.Target.Scope != job.Scope ||
+		!decodeCanonicalArtifact(job.Baseline.Capabilities.Content, &template) ||
+		!validOpenWrtPolicyCapabilities(job.Scope.TenantID, template) || template.Bootstrap == nil {
+		return OpenWrtPolicyModel{}, ErrInvalidPlan
+	}
+	old, model := p.Prior.Candidate.Program, template.Model
+	if old.Lease != model.Lease || model.NodeID != job.Scope.NodeID || model.NamespaceID != job.Scope.NamespaceID ||
+		model.DNS != nil || !reflect.DeepEqual(old.Scope, model.Scope) {
+		return OpenWrtPolicyModel{}, ErrInvalidPlan
+	}
+	model.Sources, model.Egresses = []domain.LinuxForwardBlock{}, []OpenWrtPolicyEgress{}
+	model.RemovalOf = OpenWrtPolicyProgramDigest(old)
+	return model, nil
 }
 
 func openWrtMeshPacketMatches(p domain.OpenWrtMeshPreparation, route domain.LinuxRouteSelection) bool {
@@ -220,18 +272,25 @@ func ValidateOpenWrtMeshPreparation(job domain.PolicyPreparationJob, raw []byte)
 		return false
 	}
 	record := actual.Preparation
-	index := slices.IndexFunc(record.Candidate.Program.Routing.Routes, func(route domain.LinuxRouteSelection) bool {
-		return openWrtMeshPacketMatches(*p, route) && route.SubjectID == p.SubjectID && route.EgressID == p.EgressID
-	})
-	if index < 0 {
-		return false
+	var model OpenWrtPolicyModel
+	var leases []domain.OpenWrtPolicyRouteLease
+	var err error
+	if p.RetireTerminal {
+		model, err = ProjectOpenWrtMeshTerminalRetirement(job)
+	} else {
+		index := slices.IndexFunc(record.Candidate.Program.Routing.Routes, func(route domain.LinuxRouteSelection) bool {
+			return openWrtMeshPacketMatches(*p, route) && route.SubjectID == p.SubjectID && route.EgressID == p.EgressID
+		})
+		if index < 0 {
+			return false
+		}
+		path := record.Candidate.Paths[index].Path
+		reply := path.Reply.IPv4
+		if p.Source.Is6() {
+			reply = path.Reply.IPv6
+		}
+		model, leases, err = ProjectOpenWrtMeshTerminalProgram(job, path.Native.Ingress, reply)
 	}
-	path := record.Candidate.Paths[index].Path
-	reply := path.Reply.IPv4
-	if p.Source.Is6() {
-		reply = path.Reply.IPv6
-	}
-	model, leases, err := ProjectOpenWrtMeshTerminalProgram(job, path.Native.Ingress, reply)
 	if err != nil || record.Expected.JumpDigest != baseline.Preparation.Expected.JumpDigest ||
 		record.ClassifierJumpDigest != baseline.Preparation.ClassifierJumpDigest {
 		return false

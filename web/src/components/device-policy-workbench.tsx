@@ -281,9 +281,11 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
         </div> : <dl className="sy-detail-list">
           <div><dt>当前策略</dt><dd>{policyName} · 版本 {mesh?.revision}</dd></div>
           <div><dt>将撤下设备</dt><dd>{title}</dd></div>
-          <div><dt>其余设备</dt><dd>{otherDevices} 台设备保持现有路径</dd></div>
+          <div><dt>{otherDevices ? '其余设备' : '策略范围'}</dt><dd>{otherDevices ? `${otherDevices} 台设备保持现有路径` : '此策略中仅剩这 1 台设备'}</dd></div>
         </dl>}
-        <div className="sy-binding-impact"><InfoCircleOutlined /><span>撤下后，仅「{title}」恢复设备原有规则，其余设备继续各自现有路径。</span></div>
+        <div className="sy-binding-impact"><InfoCircleOutlined /><span>{otherDevices
+          ? `撤下后，仅「${title}」恢复设备原有规则，其余设备继续各自现有路径。`
+          : '这是当前策略最后一台设备，确认后将恢复设备原有规则并收回对应转发规则。'}</span></div>
         {busy === 'preview' && <InlineStateBanner status="in_progress" title="正在准备撤下预览…">仅执行只读核对，尚未改动设备配置。</InlineStateBanner>}
         {withdrawalReview && <Collapse className="sy-technical" items={[{ key: 'technical', label: '技术详情', children: <dl className="sy-detail-list">
           <div><dt>PlanHash</dt><dd><HashChip label="PlanHash" value={withdrawalReview.planHash} /></dd></div>

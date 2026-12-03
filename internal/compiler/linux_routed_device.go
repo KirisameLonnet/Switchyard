@@ -18,6 +18,13 @@ func LinuxRoutedProgramDigest(program domain.LinuxRoutedProgram) string {
 // netlink writer and exact native readback. Legacy routed releases keep their
 // original source-only guard.
 func LinuxRoutedScopeRules(program domain.LinuxRoutedProgram) ([]LinuxBlockRule, error) {
+	if program.MeshRetirementOf != "" {
+		if !validPathDigest(program.MeshRetirementOf) || !program.GuardNextHop || program.DevicePolicy != nil ||
+			len(program.ManagedSources)+len(program.Routes)+len(program.UnavailableEgresses) != 0 {
+			return nil, ErrInvalidPlan
+		}
+		return nil, nil
+	}
 	var scope *domain.LinuxBlockScope
 	if device := program.DevicePolicy; device != nil {
 		canonical, err := device.Scope.Canonical()

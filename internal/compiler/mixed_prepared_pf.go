@@ -17,7 +17,7 @@ func validMeshPFPreparation(tenant string, capability OPNsensePolicyCapabilities
 	p := capability.Preparation
 	return capability.SchemaVersion == OPNsensePolicyCapabilitiesSchema && capability.EnrolledExecutionVerified &&
 		p.Program.Model.NamespaceID == "root" && validOPNsensePolicyScope(tenant, p.Program.Model) &&
-		p.Removal == nil && p.DNS == nil && p.Program.DNS == nil && p.Program.Model.DNSResolver == nil &&
+		p.DNS == nil && p.Program.DNS == nil && p.Program.Model.DNSResolver == nil &&
 		ValidOPNsensePolicyPreparation(p)
 }
 
@@ -41,7 +41,7 @@ func stagedPFPreparations(tenant string, preparations []OPNsensePolicyCapabiliti
 		}
 		nodes[scope.NodeID] = true
 		plan := OPNsenseStagedPlan{Native: OPNsenseNativePlan{NodeID: scope.NodeID, NamespaceID: scope.NamespaceID, Policy: &p}}
-		for _, source := range p.Program.Model.Sources {
+		for _, source := range opnsensePolicyPlanSources(p) {
 			plan.Native.ManagedIngress = append(plan.Native.ManagedIngress, OPNsenseManagedIngress{
 				SubjectID: source.SubjectID, Device: source.Device, Source: source.Source.Addr()})
 		}
@@ -64,12 +64,18 @@ func stagedPFPreparations(tenant string, preparations []OPNsensePolicyCapabiliti
 }
 
 func validStagedPreparedPF(tenant string, plan OPNsenseStagedPlan) bool {
-	if !validOPNsensePolicyPlan(plan.Native, tenant) || len(plan.PreparedPaths) == 0 || len(plan.ReturnPaths)+len(plan.LinuxTransitReturns) != 0 {
+	if !validOPNsensePolicyPlan(plan.Native, tenant) || len(plan.ReturnPaths)+len(plan.LinuxTransitReturns) != 0 {
 		return false
 	}
 	prep := *plan.Native.Policy
 	model := prep.Program.Model
-	if model.NamespaceID != "root" || prep.Removal != nil || prep.DNS != nil || prep.Program.DNS != nil || model.DNSResolver != nil {
+	if model.NamespaceID != "root" || prep.DNS != nil || prep.Program.DNS != nil || model.DNSResolver != nil {
+		return false
+	}
+	if prep.Removal != nil {
+		return len(plan.PreparedPaths) == 0
+	}
+	if len(plan.PreparedPaths) == 0 {
 		return false
 	}
 	digest := prep.Digest()
@@ -98,6 +104,11 @@ func validStagedPreparedPFPolicy(tenant string, policy domain.Policy, pins []Mes
 	}
 	native := plan.Native.Policy.Program
 	scope := plan.Native.scope()
+	if plan.Native.Policy.Removal != nil {
+		return !slices.ContainsFunc(pins, func(pin MeshPathPin) bool {
+			return slices.Contains(pin.Forward, scope) || slices.Contains(pin.Return, scope)
+		})
+	}
 	exits := make(map[string]map[string]string)
 	witnessed := 0
 	for _, pin := range pins {

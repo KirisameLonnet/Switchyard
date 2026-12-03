@@ -412,6 +412,8 @@ type mixedMeshCapabilities struct {
 	LinuxDNSGroups    []domain.DNSDomainGroup       `json:"linuxDnsGroups,omitempty"`
 	OpenWrt           []OpenWrtPolicyCapabilities   `json:"openWrt,omitempty"`
 	PreparedPF        []OPNsensePolicyCapabilities  `json:"preparedPf,omitempty"`
+	RetiringLinux     []domain.LinuxRoutedProgram   `json:"retiringLinux,omitempty"`
+	RetireRevision    uint64                        `json:"retireRevision,string,omitempty"`
 }
 
 func readMixedMeshCapabilities(capabilities domain.Snapshot) (mixedCapabilityObservation, []MeshRouteInput, error) {
@@ -435,7 +437,9 @@ func MeshPolicyDisplayName(inputs domain.CompilationInputs) string {
 func decodeMixedMeshCapabilities(snapshot domain.Snapshot) (mixedMeshCapabilities, error) {
 	var frozen mixedMeshCapabilities
 	if !decodeCanonicalArtifact(snapshot.Content, &frozen) || frozen.SchemaVersion != MixedRouteCapabilitiesSchemaV3 ||
-		len(frozen.Mesh) == 0 && len(frozen.MeshPools) == 0 || len(frozen.MeshPools) > MaxPathTraceStates {
+		len(frozen.Mesh) == 0 && len(frozen.MeshPools) == 0 || len(frozen.MeshPools) > MaxPathTraceStates ||
+		(frozen.RetireRevision != 0) != (len(frozen.RetiringLinux) != 0) ||
+		frozen.RetireRevision != 0 && (len(frozen.Mesh)+len(frozen.LinuxDNS) != 0 || len(frozen.RetiringLinux) > MaxPathTraceStates) {
 		return mixedMeshCapabilities{}, ErrUnverifiedPath
 	}
 	return frozen, nil
@@ -587,6 +591,7 @@ func PrepareMixedMeshInputs(inputs domain.CompilationInputs, path MeshRouteInput
 		path.PreparedPF = nil
 	}
 	path.ProposedPFOrigin = false
+	data.RetireRevision, data.RetiringLinux = 0, nil
 	if path.ReplaceMeshPaths {
 		data.Mesh = nil
 	}

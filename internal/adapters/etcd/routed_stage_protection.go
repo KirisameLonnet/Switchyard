@@ -13,7 +13,8 @@ import (
 
 func supportsRearmingPFProtection(artifact compiler.StagedRouteNodeArtifact) bool {
 	return artifact.Inputs.CompilerVersion == compiler.MixedRouteReleaseCompilerV3 &&
-		artifact.OPNsense != nil && artifact.OPNsense.Native.Policy != nil && len(artifact.OPNsense.PreparedPaths) > 0
+		artifact.OPNsense != nil && artifact.OPNsense.Native.Policy != nil &&
+		(len(artifact.OPNsense.PreparedPaths) > 0 || artifact.OPNsense.Native.Policy.Removal != nil)
 }
 
 // Wait for the downstream preparations before starting a bounded native hold.
@@ -204,7 +205,8 @@ func (s *Store) pinEarlierWithdrawalHold(ctx context.Context, current, earlier d
 	}
 	artifact, _, err := compiler.VerifyStagedRouteNodeArtifact(assigned.Projection, target.Scope.TenantID,
 		stageProjectionScope(target.Scope, target.Platform), target.Stage, a.Release.PlanHash)
-	if err != nil || artifact.OPNsense == nil || artifact.OPNsense.Native.Policy == nil || artifact.OPNsense.Native.Policy.WithdrawFrom == nil {
+	if err != nil || artifact.OPNsense == nil || artifact.OPNsense.Native.Policy == nil ||
+		artifact.OPNsense.Native.Policy.WithdrawFrom == nil && artifact.OPNsense.Native.Policy.Removal == nil {
 		return ErrRoutedDependency
 	}
 	operation := scheduledRouteStageID(a, target, earlier.AttemptFence)

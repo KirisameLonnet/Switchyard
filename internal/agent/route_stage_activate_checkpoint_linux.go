@@ -14,6 +14,7 @@ import (
 	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
 	"switchyard/internal/platform/linuxnft"
+	"switchyard/internal/platform/linuxroute"
 )
 
 func (e RoutedExecutor) pinnedLinuxActivationPreparations(journal *nodeJournal, permit domain.RouteStagePermit, key ed25519.PrivateKey,
@@ -71,7 +72,7 @@ func (e RoutedExecutor) readLinuxActivationAttempt(ctx context.Context, journal 
 		return e.readLinuxActivation(journal, file, permit, key)
 	}
 	expiry, err := time.Parse(time.RFC3339Nano, previous.ExpiresAt)
-	if err != nil || time.Now().Before(expiry) || pending.Receipt != nil ||
+	if err != nil || time.Now().Before(expiry) || pending.Receipt != nil && !pending.RetirementStarted ||
 		!e.acceptsLinuxActivation(previous, key) || previous.Target != permit.Target || previous.Assignment != permit.Assignment ||
 		previous.AttemptFence >= permit.AttemptFence || previous.OperationID == permit.OperationID {
 		return empty, false, absent, domain.ErrRouteStagePermit
@@ -79,6 +80,31 @@ func (e RoutedExecutor) readLinuxActivationAttempt(ctx context.Context, journal 
 	record, present, artifact, err := e.readLinuxActivation(journal, file, previous, key)
 	if err != nil || !present {
 		return empty, false, absent, errors.Join(ErrJournal, err)
+	}
+	if record.RetirementStarted {
+		active, err := e.observeLinuxActivation(ctx, record.Intent, artifact.Linux.EffectiveProgram())
+		if err != nil || !active.Prerouting.Installed || !active.Forwarding.Installed {
+			return empty, false, absent, errors.Join(ErrRoutedActivationUncertain, err)
+		}
+		if record.Receipt != nil {
+			if !record.Readback.matches(active) {
+				return empty, false, absent, ErrRoutedActivationUncertain
+			}
+			if err := archiveLinuxStageActivation(journal, record); err != nil {
+				return empty, false, absent, err
+			}
+			record.Receipt, record.Readback = nil, nil
+		}
+		record.Intent.Permit = permit
+		raw, err := json.Marshal(record.Intent)
+		if err != nil {
+			return empty, false, absent, err
+		}
+		record.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(key, raw))
+		if err := journal.writeRecord(file, routeStageJournalLimit, record); err != nil {
+			return empty, false, absent, err
+		}
+		return record, true, artifact, nil
 	}
 	held, err := e.observeLinuxActivationHold(ctx, record.Intent, artifact.Linux.Program)
 	guardDigest := record.Intent.HoldDigest
@@ -138,6 +164,11 @@ func (e RoutedExecutor) readLinuxActivation(journal *nodeJournal, file string, p
 	if err != nil || !e.activationArtifactMatches(artifact) {
 		return empty, false, absent, ErrJournal
 	}
+	if record.RetirementStarted && (!artifact.Linux.RetireMesh || intent.Replacement == nil || record.Restoring) ||
+		record.Readback != nil && (artifact.Linux.RetireMesh != record.RetirementStarted ||
+			record.RetirementStarted != validJournalDigest(record.Readback.RetiredMesh)) {
+		return empty, false, absent, ErrJournal
+	}
 	if (intent.DNS != nil) != (artifact.Linux.DNS != nil || intent.DNSWithdrawal) ||
 		intent.DNSWithdrawal && (artifact.Linux.DNS != nil || intent.Replacement == nil) || intent.DNS != nil &&
 		(!validJournalDigest(intent.DNS.ProfileSHA256) || !validJournalDigest(intent.DNS.BaseSHA256) ||
@@ -172,16 +203,17 @@ func (record linuxActivationRecord) digests() (string, string, error) {
 		return "", "", err
 	}
 	observed, err := routedDigest(struct {
-		Schema     string `json:"schemaVersion"`
-		Program    string `json:"programSha256"`
-		Batch      string `json:"batchId"`
-		Guard      string `json:"forwardingSha256"`
-		Classifier string `json:"preroutingSha256"`
-		Egress     string `json:"egressSha256"`
-		Return     string `json:"returnSha256"`
-		DNS        string `json:"dnsSha256,omitempty"`
+		Schema      string `json:"schemaVersion"`
+		Program     string `json:"programSha256"`
+		Batch       string `json:"batchId"`
+		Guard       string `json:"forwardingSha256"`
+		Classifier  string `json:"preroutingSha256"`
+		Egress      string `json:"egressSha256"`
+		Return      string `json:"returnSha256"`
+		DNS         string `json:"dnsSha256,omitempty"`
+		RetiredMesh string `json:"retiredMeshSha256,omitempty"`
 	}{linuxActivationSchema, intent.Permit.Target.ProgramDigest, intent.BatchID, native.GuardDigest, native.ClassifierDigest,
-		intent.EgressDigest, intent.ReturnDigest, native.DNSDigest})
+		intent.EgressDigest, intent.ReturnDigest, native.DNSDigest, native.RetiredMesh})
 	return checkpoint, observed, err
 }
 
@@ -248,6 +280,17 @@ func (e RoutedExecutor) refreshLinuxRouteActivationLocked(ctx context.Context, j
 	}
 	if err := e.verifyLinuxActivationPaths(ctx, artifact, record.Intent); err != nil {
 		return empty, err
+	}
+	if artifact.Linux.RetireMesh {
+		prior, digest, err := e.linuxMeshRetirement(journal, permit, key)
+		if err != nil || digest != record.Readback.RetiredMesh ||
+			compiler.LinuxRoutedProgramDigest(prior.Program) != artifact.Linux.Program.MeshRetirementOf {
+			return empty, errors.Join(ErrJournal, err)
+		}
+		lease := e.Leases.Prerouting
+		if err := linuxroute.VerifyRetiredMeshEgress(ctx, lease.Device, lease.Inode, prior.Program, prior.MeshEgress, *e.MeshRoutePool); err != nil {
+			return empty, err
+		}
 	}
 	var dns *linuxStageDNSChange
 	if record.Intent.DNS != nil {

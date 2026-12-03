@@ -39,6 +39,7 @@ type LinuxStagedPlan struct {
 	DNS               *domain.LinuxStagedDNSPlan `json:"dns,omitempty"`
 	MeshReturn        []LinuxMeshReturnPath      `json:"meshReturn,omitempty"`
 	MeshEgress        []domain.LinuxMeshSlot     `json:"meshEgress,omitempty"`
+	RetireMesh        bool                       `json:"retireMesh,omitempty"`
 }
 
 func (capability linuxReturnCapability) valid() bool {

@@ -122,6 +122,7 @@ type LinuxRoutedProgram struct {
 	Routes              []LinuxRouteSelection    `json:"routes"`
 	UnavailableEgresses []LinuxUnavailableEgress `json:"unavailableEgresses,omitempty"`
 	DevicePolicy        *LinuxRoutedDevicePolicy `json:"devicePolicy,omitempty"`
+	MeshRetirementOf    string                   `json:"meshRetirementOf,omitempty"`
 }
 
 // LinuxRoutedDevicePolicy restricts forwarding ownership to the same

@@ -67,6 +67,21 @@ func InspectEgressProgram(ctx context.Context, program domain.LinuxRoutedProgram
 	return inspectProgram(ctx, program, device, inode, 0)
 }
 
+func InspectRetiringMeshProgram(ctx context.Context, program domain.LinuxRoutedProgram, device, inode uint64) (RoutedObservation, error) {
+	if ctx == nil || program.NodeID == "" || program.NamespaceID == "" || !program.GuardNextHop || program.DevicePolicy != nil || program.MeshRetirementOf == "" ||
+		len(program.Routes)+len(program.ManagedSources)+len(program.UnavailableEgresses) != 0 {
+		return RoutedObservation{}, ErrScope
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if !routeNamespaceMatches(device, inode) {
+		return RoutedObservation{}, ErrScope
+	}
+	// There are no egress lookups to attest. Selection rules are removed
+	// during activation and attested separately in its signed receipt.
+	return egressProgramObservation(program, routedProgramSnapshot{})
+}
+
 func inspectProgram(ctx context.Context, program domain.LinuxRoutedProgram, device, inode uint64, returnTable uint32) (RoutedObservation, error) {
 	var empty RoutedObservation
 	if ctx == nil {

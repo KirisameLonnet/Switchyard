@@ -92,6 +92,11 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 		if err != nil {
 			return empty, err
 		}
+		result.IR.MeshRetirement = capabilities.RetireRevision
+		result.Linux, err = lowerRetiringLinux(capabilities.RetiringLinux)
+		if err != nil {
+			return empty, err
+		}
 		result.OPNsense, err = stagedPFPreparations(tenant, capabilities.PreparedPF, pins)
 		if err != nil {
 			return empty, err
@@ -115,17 +120,21 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 			managed[scope.NodeID] = []RouteScope{scope}
 		}
 	}
-	linux, err := lowerHostPlansWithWitnesses(host, resolved.Policy, nil,
-		func(scope compileNodeScope, witness domain.PathWitnessInput, trace domain.PathTraceResult) error {
-			local := RouteScope{scope.node, scope.namespace}
-			localWitnesses[local] = append(localWitnesses[local], witness)
-			return graph.addPath(RouteScope{scope.node, scope.namespace}, managed, witness, trace)
-		})
-	if err != nil {
-		return empty, err
+	var linux []LinuxHostNativePlan
+	if result.IR.MeshRetirement == 0 {
+		linux, err = lowerHostPlansWithWitnesses(host, resolved.Policy, nil,
+			func(scope compileNodeScope, witness domain.PathWitnessInput, trace domain.PathTraceResult) error {
+				local := RouteScope{scope.node, scope.namespace}
+				localWitnesses[local] = append(localWitnesses[local], witness)
+				return graph.addPath(RouteScope{scope.node, scope.namespace}, managed, witness, trace)
+			})
+		if err != nil {
+			return empty, err
+		}
 	}
-	if len(linux) == 0 || schema == MixedRoutePlanSchemaV2 && len(pfScopes) == 0 || schema == MixedRoutePlanSchemaV3 && len(pins) == 0 ||
-		len(linux)+len(pfScopes)+len(result.OPNsense)+len(result.OpenWrt) > maxPlanSteps/len(mixedActivationStages) {
+	if len(linux)+len(result.Linux) == 0 || schema == MixedRoutePlanSchemaV2 && len(pfScopes) == 0 ||
+		schema == MixedRoutePlanSchemaV3 && len(pins) == 0 && result.IR.MeshRetirement == 0 ||
+		len(linux)+len(result.Linux)+len(pfScopes)+len(result.OPNsense)+len(result.OpenWrt) > maxPlanSteps/len(mixedActivationStages) {
 		return empty, ErrInvalidPlan
 	}
 	classes := 0
@@ -215,6 +224,9 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 		return empty, ErrUnverifiedPath
 	}
 	if err := graph.addMeshOrder(pins, result.Linux, result.OpenWrt); err != nil {
+		return empty, err
+	}
+	if err := graph.addMeshRetirement(result); err != nil {
 		return empty, err
 	}
 	references, err := mixedLinuxTransitReferences(result.Linux)

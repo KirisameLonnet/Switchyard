@@ -342,6 +342,11 @@ func (s *Store) PreviewCompilation(ctx context.Context, request controller.Atomi
 	if err != nil {
 		return "", err
 	}
+	retirementGuards, err := s.meshRetirementPublicationGuards(ctx, request, inputs)
+	if err != nil {
+		return "", err
+	}
+	meshGuards = append(meshGuards, retirementGuards...)
 	artifact, hash, err := s.compileRelease(ctx, inputs, request.ExpectedRevision+1, request.Content, request.RequestID)
 	if err != nil {
 		return "", err
@@ -422,6 +427,11 @@ func (s *Store) prepareRelease(ctx context.Context, request controller.AtomicCom
 	if err != nil {
 		return result, err
 	}
+	retirementGuards, err := s.meshRetirementPublicationGuards(ctx, request, inputs)
+	if err != nil {
+		return result, err
+	}
+	meshGuards = append(meshGuards, retirementGuards...)
 	result.conditions = append(result.conditions, meshGuards...)
 	artifact, hash, err := s.compileRelease(ctx, inputs, next, request.Content, request.RequestID)
 	if err != nil {

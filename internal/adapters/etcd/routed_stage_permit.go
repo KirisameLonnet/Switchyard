@@ -65,7 +65,7 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 		return empty, domain.ErrRouteStagePermit
 	}
 	pfWithdrawal := artifact.OPNsense != nil && artifact.OPNsense.Native.Policy != nil &&
-		artifact.OPNsense.Native.Policy.WithdrawFrom != nil
+		(artifact.OPNsense.Native.Policy.WithdrawFrom != nil || artifact.OPNsense.Native.Policy.Removal != nil)
 	target := operation.Local.Identity(scope.TenantID)
 	pins, deps, err := s.pinRouteStagePrerequisites(ctx, assignment, operation.Prerequisites)
 	if err != nil {

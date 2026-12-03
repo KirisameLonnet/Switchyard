@@ -61,21 +61,26 @@ func describeMeshDeviceWithdrawal(pins []compiler.MeshPathPin, scope domain.Node
 	result := meshDeviceWithdrawal{remaining: uint32(len(others)), terminals: make(map[compiler.RouteScope][]domain.MeshDeviceSource)}
 	for _, pin := range removed {
 		terminal := pin.Forward[len(pin.Forward)-1]
-		if pin.Terminal != compiler.RoutePlatformOpenWrt || !pin.PreparedPFOrigin.Valid() ||
-			!slices.ContainsFunc(retained, func(other compiler.MeshPathPin) bool {
-				return other.Forward[0] == origin && other.PreparedPFOrigin.Valid()
-			}) || !slices.ContainsFunc(retained, func(other compiler.MeshPathPin) bool {
+		if pin.Terminal != compiler.RoutePlatformOpenWrt || !pin.PreparedPFOrigin.Valid() {
+			return result, false
+		}
+		if len(retained) == 0 && len(pin.Forward) < 3 {
+			return result, false
+		}
+		if len(retained) != 0 && (!slices.ContainsFunc(retained, func(other compiler.MeshPathPin) bool {
+			return other.Forward[0] == origin && other.PreparedPFOrigin.Valid()
+		}) || !slices.ContainsFunc(retained, func(other compiler.MeshPathPin) bool {
 			return other.Terminal == compiler.RoutePlatformOpenWrt && other.Forward[len(other.Forward)-1] == terminal
-		}) || slices.ContainsFunc(retained, func(other compiler.MeshPathPin) bool { return other.Source == pin.Source }) {
+		}) || slices.ContainsFunc(retained, func(other compiler.MeshPathPin) bool { return other.Source == pin.Source })) {
 			return result, false
 		}
 		for _, node := range pin.Forward {
-			if !retainedScopes[node] {
+			if len(retained) != 0 && !retainedScopes[node] {
 				return result, false
 			}
 		}
 		for _, node := range pin.Return {
-			if !retainedScopes[node] {
+			if len(retained) != 0 && !retainedScopes[node] {
 				return result, false
 			}
 		}
@@ -159,6 +164,22 @@ func prepareMeshDeviceWithdrawal(ctx khttp.Context, auth inventory.Authenticator
 func prepareMeshWithdrawalPaths(ctx khttp.Context, catalogs inventoryCatalogQuery, req controller.AtomicCommit, operation string,
 	subject domain.RoleBindingSubject, scope domain.NodeRecoveryScope, withdrawal meshDeviceWithdrawal, candidate []byte,
 ) error {
+	if withdrawal.remaining == 0 {
+		generation, err := catalogs.store.PrepareMeshRetirement(ctx, req)
+		var needed *etcd.MeshRetirementPreparationNeeded
+		if errors.As(err, &needed) {
+			job, err := catalogs.store.StartMeshRetirementPreparation(ctx, req, operation, *needed)
+			waiting := "terminal-preparation-pending"
+			if needed.Platform == domain.NodeEnrollmentOPNsense {
+				waiting = "ingress-preparation-pending"
+			}
+			return writeTopologyNativePreparation(ctx, &v1.ObservedTopologyPath{}, job, err, waiting)
+		}
+		if err != nil {
+			return topologyPathError(err)
+		}
+		return writeMeshWithdrawalPreview(ctx, generation, candidate)
+	}
 	published, err := catalogs.store.PublishedMeshPaths(ctx, req)
 	if err != nil {
 		return topologyPathError(err)
@@ -211,6 +232,10 @@ func prepareMeshWithdrawalPaths(ctx khttp.Context, catalogs inventoryCatalogQuer
 	if err != nil {
 		return topologyPathError(err)
 	}
+	return writeMeshWithdrawalPreview(ctx, generation, candidate)
+}
+
+func writeMeshWithdrawalPreview(ctx khttp.Context, generation uint64, candidate []byte) error {
 	digest := sha256.Sum256(candidate)
 	return ctx.Result(http.StatusOK, &v1.ObservedTopologyPathPreparation{Path: &v1.ObservedTopologyPath{State: "proposed"}, InputGeneration: generation,
 		Candidate: base64.StdEncoding.EncodeToString(candidate), CandidateDigest: hex.EncodeToString(digest[:])})

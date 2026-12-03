@@ -57,6 +57,9 @@ func ProtectMeshPolicyTransition(ctx context.Context, lock *os.File, p domain.OP
 		if err := WritePolicy(ctx, lock, p, true, authorize); err != nil {
 			return err
 		}
+		if p.Removal != nil {
+			return WaitPolicyRemovalStates(ctx, p)
+		}
 		return KillPolicyStates(ctx, p.Program)
 	}
 	if !compiler.ValidOPNsensePolicyPreparation(p) || lock == nil || authorize == nil {
@@ -78,8 +81,11 @@ func ProtectMeshPolicyTransition(ctx context.Context, lock *os.File, p domain.OP
 // ObserveMeshPolicyForwarding proves the currently activated owned rows.
 // Local ingress protection can still be observed after a route disappears.
 func ObserveMeshPolicyForwarding(ctx context.Context, p domain.OPNsensePolicyPreparation) (string, error) {
-	if !compiler.ValidOPNsensePolicyPreparation(p) || p.DNS != nil || p.Removal != nil {
+	if !compiler.ValidOPNsensePolicyPreparation(p) || p.DNS != nil {
 		return "", ErrPolicy
+	}
+	if p.Removal != nil {
+		return ObservePolicy(ctx, p)
 	}
 	state, err := policyModel(ctx, nil, policyModelRequest{Operation: "read", Program: p.Program})
 	if err != nil || state.GroupDigest != p.CandidateGroupDigest || state.ExternalDigest != p.ExternalModelDigest {
@@ -95,7 +101,7 @@ func ObserveMeshPolicyForwarding(ctx context.Context, p domain.OPNsensePolicyPre
 // protective block, or the exact published program. The observing caller
 // cannot cause a native model change.
 func ObserveMeshPolicyBase(ctx context.Context, p domain.OPNsensePolicyPreparation) error {
-	if !compiler.ValidOPNsensePolicyPreparation(p) || p.Removal != nil || p.DNS != nil {
+	if !compiler.ValidOPNsensePolicyPreparation(p) || p.DNS != nil {
 		return ErrPolicy
 	}
 	state, err := policyModel(ctx, nil, policyModelRequest{Operation: "read", Program: p.Program})
@@ -117,7 +123,7 @@ func ObserveMeshPolicyBase(ctx context.Context, p domain.OPNsensePolicyPreparati
 		}
 		return nil
 	case p.GroupBeforeDigest:
-		fresh, err := PrepareMeshPolicy(ctx, p.Program, p.WithdrawFrom)
+		fresh, err := PrepareMeshPolicy(ctx, p)
 		if err != nil || !p.SameNativeBaseline(fresh) {
 			return errors.Join(ErrPolicy, err)
 		}

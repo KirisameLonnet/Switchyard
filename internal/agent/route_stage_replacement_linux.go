@@ -251,7 +251,7 @@ func linuxReplacementProgram(target, predecessor *compiler.LinuxStagedPlan, nati
 	// Automatic mesh keeps its original namespace lease template. Rebase
 	// only on the same template and the verified, signed predecessor pair.
 	prior := predecessor.Program
-	if len(target.MeshEgress) == 0 || len(predecessor.MeshEgress) == 0 ||
+	if len(target.MeshEgress) == 0 && !target.RetireMesh || len(predecessor.MeshEgress) == 0 ||
 		program.Prerouting != prior.Prerouting || program.Forwarding != prior.Forwarding {
 		return domain.LinuxRoutedProgram{}, false
 	}

@@ -47,6 +47,17 @@ func PrepareOpenWrtMeshTerminal(ctx context.Context, job domain.PolicyPreparatio
 			return empty, domain.ErrRouteStagePermit
 		}
 	}
+	if p.RetireTerminal {
+		model, err := compiler.ProjectOpenWrtMeshTerminalRetirement(job)
+		if err != nil {
+			return empty, err
+		}
+		result, err := PrepareOpenWrtPolicyCandidate(ctx, intent, model, nil, nil)
+		if err != nil {
+			return empty, err
+		}
+		return verifyOpenWrtMeshPreparation(ctx, journal, management, previous, result)
+	}
 	native, err := openwrt.ReadInventory(ctx)
 	if err != nil {
 		return empty, err
@@ -122,6 +133,13 @@ func PrepareOpenWrtMeshTerminal(ctx context.Context, job domain.PolicyPreparatio
 	if !peerOK() {
 		return empty, openwrt.ErrRoutedReply
 	}
+	return verifyOpenWrtMeshPreparation(ctx, journal, management, previous, result)
+}
+
+func verifyOpenWrtMeshPreparation(ctx context.Context, journal *nodeJournal, management openwrt.ManagementPath,
+	previous openWrtPolicyRecord, result compiler.OpenWrtPolicyCapabilities,
+) (compiler.OpenWrtPolicyCapabilities, error) {
+	var empty compiler.OpenWrtPolicyCapabilities
 	if previous.Result != nil && (result.Preparation.Expected.DefinitionsDigest != previous.Result.Rules.DefinitionsDigest ||
 		result.Preparation.PriorForwardDigest != previous.Result.Rules.ForwardDigest ||
 		result.Preparation.PriorClassifierDigest != previous.Result.Rules.ClassifierDigest) {
