@@ -1,6 +1,7 @@
 package compiler
 
 import (
+	"crypto/ed25519"
 	"encoding/json"
 	"net/netip"
 	"reflect"
@@ -194,6 +195,89 @@ func TestInitialOPNsenseMeshBindsNeutralTemplateAndOneExactDevice(t *testing.T) 
 	if !ValidateOPNsenseMeshPreparation(job, raw) {
 		t.Fatal("the prepared policy did not validate against its sealed target")
 	}
+	t.Run("installed LAN policy with an enrolled WireGuard resolver", func(t *testing.T) {
+		lan := probe
+		lan.Source.Source = netip.MustParsePrefix("10.64.20.13/32")
+		resolver := &domain.OPNsenseDNSResolver{Scope: domain.DNSResolverScope{
+			Node: scope, IngressPointID: "node", ResolverID: "resolver", Generation: 1,
+		}, IngressDevice: model.Sources[1].Device, IdleTimeoutSeconds: 300}
+		nativeTemplate := sealed
+		templateModel := model
+		templateModel.Sources = append(append([]domain.OPNsensePolicySource(nil), model.Sources...), lan.Source)
+		templateModel.DNSResolver = resolver
+		templateProgram, err := CompileOPNsensePolicyProgram(model.TenantID, policy, templateModel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		nativeTemplate.Program = templateProgram
+		nativeTemplate.NativeCandidateDigest = policyDigest(RenderOPNsensePolicy(templateProgram))
+		local := sealed
+		localModel := model
+		localModel.Sources, localModel.Egresses = model.Sources[:1], nil
+		localProgram, err := CompileOPNsensePolicyProgram(model.TenantID, policy, localModel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		local.Program = localProgram
+		local.NativeCandidateDigest = policyDigest(RenderOPNsensePolicy(localProgram))
+		_, signer, err := ed25519.GenerateKey(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		proof, err := domain.SignOPNsenseInstallation(domain.OPNsenseInstallation{
+			SchemaVersion: domain.OPNsenseReceiptVersion, AuthorityID: "authority",
+			Permit: domain.OPNsensePlanPermit{NodeRecoveryScope: scope, ReleaseResourceID: domain.EnrolledPolicyTargetResourceID(scope),
+				TargetRevision: 1, InputGeneration: 2, NodeFence: 1, ArtifactDigest: digest},
+			RulesDigest: digest, ManagementDigest: digest,
+		}, signer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pinned, err := json.Marshal(OPNsensePolicyCapabilities{SchemaVersion: OPNsensePolicyCapabilitiesSchema, Preparation: local})
+		if err != nil {
+			t.Fatal(err)
+		}
+		wg := probe
+		wg.Source = model.Sources[1]
+		for _, tc := range []struct {
+			name   string
+			probe  domain.OPNsenseMeshProbe
+			active bool
+		}{{"LAN path leaves the resolver unused", lan, false}, {"WireGuard path uses the enrolled resolver", wg, true}} {
+			t.Run(tc.name, func(t *testing.T) {
+				input := domain.OPNsenseMeshPreparation{PolicyResourceID: "policy", Probe: &tc.probe,
+					InitialLocal: &proof, InitialTemplate: &nativeTemplate, Prior: local}
+				job := domain.PolicyPreparationJob{Scope: scope, OPNsenseMesh: &input,
+					Baseline: domain.CompilationInputs{Capabilities: domain.Snapshot{Content: pinned}}}
+				previous, next, err := ProjectInitialOPNsenseMesh(job)
+				if err != nil {
+					t.Fatalf("prepare the disjoint path alongside the installed LAN policy: %v", err)
+				}
+				if !reflect.DeepEqual(previous, local) || !reflect.DeepEqual(next.Model.DNSResolver, resolver) ||
+					ValidOPNsenseDNSResolver(next.Model) != tc.active ||
+					!reflect.DeepEqual(next.Rules[:len(localProgram.Rules)], localProgram.Rules) {
+					t.Fatal("the candidate lost the signed baseline, its LAN rules, or the scoped resolver")
+				}
+				prepared := local
+				prepared.Program = next
+				prepared.MeshLocal = &domain.OPNsenseMeshLocalBaseline{Installation: proof, Program: localProgram}
+				prepared.GroupBeforeDigest = local.CandidateGroupDigest
+				prepared.NativeCandidateDigest = policyDigest(RenderOPNsensePolicy(next))
+				capabilities, err := json.Marshal(OPNsensePolicyCapabilities{SchemaVersion: OPNsensePolicyCapabilitiesSchema,
+					Preparation: prepared, EnrolledExecutionVerified: true})
+				if err != nil || !ValidateOPNsenseMeshPreparation(job, capabilities) {
+					t.Fatal("the disjoint mesh candidate rejected its unchanged local baseline")
+				}
+				if tc.active {
+					return
+				}
+				successor, err := OPNsenseMeshProbeProgram(next, wg, exit)
+				if err != nil || !ValidOPNsenseDNSResolver(successor.Model) {
+					t.Fatalf("the second release could not use the enrolled resolver: %v", err)
+				}
+			})
+		}
+	})
 	probe.Source.Source = netip.MustParsePrefix("10.64.20.99/32")
 	if _, _, err := ProjectInitialOPNsenseMesh(job); err == nil {
 		t.Fatal("accepted a device outside the registered target")

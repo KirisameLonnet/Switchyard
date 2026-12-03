@@ -22,11 +22,15 @@ func OPNsenseDNSPolicyDisplayName(inputs domain.CompilationInputs) string {
 }
 
 func ValidOPNsenseDNSResolver(model domain.OPNsensePolicyModel) bool {
+	return validOPNsenseResolverDeclaration(model) &&
+		slices.ContainsFunc(model.Sources, func(s domain.OPNsensePolicySource) bool { return s.Device == model.DNSResolver.IngressDevice })
+}
+
+func validOPNsenseResolverDeclaration(model domain.OPNsensePolicyModel) bool {
 	p := model.DNSResolver
 	return p != nil && model.RemovalOf == "" && validDNSResolver(p.Scope) &&
 		p.Scope.Node == (domain.NodeRecoveryScope{TenantID: model.TenantID, NodeID: model.NodeID, NamespaceID: model.NamespaceID}) &&
-		validLinuxInterface(p.IngressDevice) && p.IngressDevice != "lo0" && p.IdleTimeoutSeconds >= 60 && p.IdleTimeoutSeconds <= 86400 &&
-		slices.ContainsFunc(model.Sources, func(s domain.OPNsensePolicySource) bool { return s.Device == p.IngressDevice })
+		validLinuxInterface(p.IngressDevice) && p.IngressDevice != "lo0" && p.IdleTimeoutSeconds >= 60 && p.IdleTimeoutSeconds <= 86400
 }
 
 func validOPNsenseDNSPolicy(model domain.OPNsensePolicyModel, dns *domain.OPNsenseDNSPolicy) bool {
@@ -131,11 +135,12 @@ func validOPNsenseDNSChange(p domain.OPNsensePolicyPreparation) bool {
 	return found == (target != nil)
 }
 
-// A withdrawal may keep the enrolled resolver declaration after its last
-// matching source leaves. Only the signed predecessor can justify this.
 func validOPNsensePreparedDNSResolver(p domain.OPNsensePolicyPreparation) bool {
 	model := p.Program.Model
-	if model.DNSResolver == nil || ValidOPNsenseDNSResolver(model) {
+	// An enrolled resolver may be carried forward before any of its sources
+	// join the release. The declaration alone cannot authorize DNS rules.
+	if model.DNSResolver == nil || ValidOPNsenseDNSResolver(model) ||
+		p.Program.DNS == nil && validOPNsenseResolverDeclaration(model) {
 		return true
 	}
 	prior := p.WithdrawFrom

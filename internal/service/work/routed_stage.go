@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -107,6 +108,9 @@ func (s *RoutedReceiptService) RecordRouteStageReceipt(ctx context.Context, requ
 		return nil, status.Error(codes.Unavailable, "route stage authority is unavailable")
 	}
 	if err := authority.RecordRouteStageReceipt(ctx, receipt); err != nil {
+		permit := receipt.Receipt.Permit
+		slog.WarnContext(ctx, "route stage receipt was rejected", "node", scope.NodeID, "stage", permit.Target.Stage,
+			"operation", permit.OperationID, "error", err)
 		return nil, routeStageFailure(err)
 	}
 	return &v1.RecordRouteStageReceiptResponse{}, nil

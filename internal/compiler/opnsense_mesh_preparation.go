@@ -75,10 +75,11 @@ func ProjectInitialOPNsenseMesh(job domain.PolicyPreparationJob) (domain.OPNsens
 		base = input.Prior.Program
 		old := base.Model
 		if !ValidOPNsensePolicyPreparation(input.Prior) || old.Lease != model.Lease ||
-			!reflect.DeepEqual(old.Scope, model.Scope) || !reflect.DeepEqual(old.DNSResolver, model.DNSResolver) ||
+			!reflect.DeepEqual(old.Scope, model.Scope) || !compatibleOPNsenseLocalResolver(old, model.DNSResolver) ||
 			base.DNS != nil || input.Prior.DNS != nil {
 			return blank, empty, domain.ErrPolicyPreparation
 		}
+		base.Model.DNSResolver = model.DNSResolver
 		prior = input.Prior
 	}
 	program, err := OPNsenseMeshProbeProgram(base, probe, exit)
@@ -446,7 +447,7 @@ func validOPNsenseMeshLocal(p domain.OPNsensePolicyPreparation) bool {
 	scope := domain.NodeRecoveryScope{TenantID: current.Model.TenantID, NodeID: current.Model.NodeID, NamespaceID: current.Model.NamespaceID}
 	if !p.MeshLocal.ValidFor(scope) || current.Model.Lease != local.Model.Lease ||
 		!reflect.DeepEqual(current.Model.Scope, local.Model.Scope) || local.DNS != nil ||
-		!reflect.DeepEqual(current.Model.DNSResolver, local.Model.DNSResolver) {
+		!compatibleOPNsenseLocalResolver(local.Model, current.Model.DNSResolver) {
 		return false
 	}
 	if local.Model.RemovalOf == "" && len(RenderOPNsensePolicy(local)) == 0 {
@@ -471,6 +472,15 @@ func validOPNsenseMeshLocal(p domain.OPNsensePolicyPreparation) bool {
 	})
 	return slices.EqualFunc(local.Rules, retained, func(a, b domain.OPNsensePolicyRule) bool {
 		return reflect.DeepEqual(a, b)
+	})
+}
+
+func compatibleOPNsenseLocalResolver(local domain.OPNsensePolicyModel, declared *domain.OPNsenseDNSResolver) bool {
+	if local.DNSResolver != nil || declared == nil {
+		return reflect.DeepEqual(local.DNSResolver, declared)
+	}
+	return !slices.ContainsFunc(local.Sources, func(source domain.OPNsensePolicySource) bool {
+		return source.Device == declared.IngressDevice
 	})
 }
 
