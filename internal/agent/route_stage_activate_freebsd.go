@@ -87,6 +87,9 @@ func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.Manag
 			return nil
 		})
 	}
+	if permit.RecoveryFrom != "" {
+		return empty, domain.ErrRouteStagePermit
+	}
 	assignment, err := opnsenseStageAssignment(permit, artifact.OPNsense)
 	if err != nil {
 		return empty, err

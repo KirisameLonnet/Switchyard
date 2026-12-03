@@ -72,6 +72,7 @@ type RouteStagePermit struct {
 	Target        RouteStageIdentity   `json:"target"`
 	AttemptFence  uint64               `json:"attemptFence"`
 	OperationID   string               `json:"operationId"`
+	RecoveryFrom  string               `json:"recoveryReceiptSha256,omitempty"`
 	Prerequisites []RouteStagePin      `json:"prerequisites,omitempty"`
 	IssuedAt      string               `json:"issuedAt"`
 	ExpiresAt     string               `json:"expiresAt"`
@@ -83,6 +84,9 @@ func (p RouteStagePermit) Valid() bool {
 		p.Assignment.Scope != p.Target.Scope || p.Assignment.Platform != p.Target.Platform ||
 		p.AttemptFence == 0 || !validRouteStageText(p.OperationID) || issued.IsZero() || expiry.IsZero() ||
 		!expiry.After(issued) || expiry.Sub(issued) > RouteStagePermitLifetime || len(p.Prerequisites) > maxRouteStagePrerequisites {
+		return false
+	}
+	if p.RecoveryFrom != "" && (!proofDigest(p.RecoveryFrom) || p.Target.Platform != "opnsense" || p.Target.Stage != ActivateIngress) {
 		return false
 	}
 	for i, dependency := range p.Prerequisites {
@@ -106,7 +110,7 @@ func (p RouteStagePermit) ValidAt(now time.Time) bool {
 
 func (p RouteStagePermit) Equal(other RouteStagePermit) bool {
 	return p.SchemaVersion == other.SchemaVersion && p.Assignment == other.Assignment && p.Target == other.Target &&
-		p.AttemptFence == other.AttemptFence && p.OperationID == other.OperationID &&
+		p.AttemptFence == other.AttemptFence && p.OperationID == other.OperationID && p.RecoveryFrom == other.RecoveryFrom &&
 		p.IssuedAt == other.IssuedAt && p.ExpiresAt == other.ExpiresAt && slices.Equal(p.Prerequisites, other.Prerequisites)
 }
 

@@ -110,6 +110,11 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 		return empty, ErrRoutedDependency
 	}
 	observation := rows[1]
+	if p.RecoveryFrom != "" && observation == nil {
+		// A recovered native installation is recorded before its live
+		// dependencies have been checked again.
+		return empty, ErrRoutedDependency
+	}
 	observedAt := signed.Receipt.ObservedAt
 	var guardChecks routedDependencyChecks
 	var guardChange *mvccpb.KeyValue
@@ -237,7 +242,7 @@ func (s *Store) RecordRouteStageReceipt(ctx context.Context, signed domain.Signe
 	if !sameDurableAssignment(rows[2], rows[0]) || !p.ValidAt(now) || rows[3] != nil || len(rows) == 5 && !s.stagePredecessorMatches(ctx, p.Assignment, rows[4]) {
 		return domain.ErrRouteStageReceipt
 	}
-	base, deps, err := s.pinRouteStageExecution(ctx, issued, now)
+	base, deps, err := s.pinRouteStageWrite(ctx, issued, now)
 	if err != nil {
 		return err
 	}

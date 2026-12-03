@@ -379,6 +379,25 @@ func stagedPFSignedReceipt(proof domain.SignedRouteStageReceipt, permit domain.R
 		PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))}) == nil
 }
 
+// PendingOPNsenseActivation reads the native checkpoint without applying rules.
+func PendingOPNsenseActivation(scope domain.NodeRecoveryScope, key ed25519.PrivateKey) (*domain.SignedRouteStageReceipt, error) {
+	journal, err := openNodeJournal(opnsense.GatewayJournalDirectory)
+	if err != nil {
+		return nil, err
+	}
+	defer journal.close()
+	record, err := readOPNsensePolicy(journal)
+	if err != nil || record.Phase != "verified" || record.Stage == nil || record.Stage.Activation == nil || record.Stage.Guard != nil {
+		return nil, err
+	}
+	proof := record.Stage.Activation
+	p := proof.Receipt.Permit
+	if p.Target.Scope != scope || len(key) != ed25519.PrivateKeySize || !stagedPFSignedReceipt(*proof, p, key) {
+		return nil, domain.ErrRouteStageReceipt
+	}
+	return proof, nil
+}
+
 func activatePreparedPF(ctx context.Context, journal *nodeJournal, management opnsense.ManagementPath, permit domain.RouteStagePermit,
 	key ed25519.PrivateKey, artifact compiler.StagedRouteNodeArtifact, verify func() error,
 ) (domain.SignedRouteStageReceipt, error) {
@@ -403,14 +422,17 @@ func activatePreparedPF(ctx context.Context, journal *nodeJournal, management op
 	}
 	if record.Stage.Activation != nil {
 		old := *record.Stage.Activation
-		if !stagedPFSignedReceipt(old, permit, key) {
-			return empty, domain.ErrRouteStagePermit
+		if stagedPFSignedReceipt(old, permit, key) {
+			digest, err := readback(ctx)
+			if err != nil || record.Result.RulesDigest != digest {
+				return empty, errors.Join(ErrOPNsenseNode, err)
+			}
+			return old, verify()
 		}
-		digest, err := readback(ctx)
-		if err != nil || record.Result.RulesDigest != digest {
-			return empty, errors.Join(ErrOPNsenseNode, err)
-		}
-		return old, verify()
+		return recoverPreparedPFReceipt(ctx, journal, record, permit, key, artifact, readback, verify)
+	}
+	if permit.RecoveryFrom != "" {
+		return empty, domain.ErrRouteStagePermit
 	}
 	if record.Phase != "protecting" || !time.Now().Before(record.Deadline) {
 		return empty, ErrOPNsenseDeadline
@@ -467,33 +489,74 @@ func activatePreparedPF(ctx context.Context, journal *nodeJournal, management op
 	if err := errors.Join(requireOPNsenseWatch(journal), verifyActive()); err != nil {
 		return empty, restore("verify staged PF activation authority", err)
 	}
-	native := opnsenseStagedPolicyPermit(permit, p)
+	proof, err := savePreparedPFActivation(journal, record, permit, key, digest)
+	if err != nil {
+		return empty, restore("record staged PF activation", err)
+	}
+	return proof, nil
+}
+
+func recoverPreparedPFReceipt(ctx context.Context, journal *nodeJournal, record opnsensePolicyRecord, permit domain.RouteStagePermit,
+	key ed25519.PrivateKey, artifact compiler.StagedRouteNodeArtifact, readback func(context.Context) (string, error), verify func() error,
+) (domain.SignedRouteStageReceipt, error) {
+	var empty domain.SignedRouteStageReceipt
+	old := *record.Stage.Activation
+	prior := old.Receipt.Permit
+	digest, err := old.Digest()
+	if err != nil || permit.RecoveryFrom == "" || permit.RecoveryFrom != digest || record.Stage.Guard != nil ||
+		prior.Assignment != permit.Assignment || prior.Target != permit.Target || prior.AttemptFence >= permit.AttemptFence ||
+		!slices.Equal(prior.Prerequisites, permit.Prerequisites) || !stagedPFSignedReceipt(old, prior, key) {
+		return empty, domain.ErrRouteStagePermit
+	}
+	if err := verifyOPNsenseStagePreparations(ctx, journal, permit, key, artifact); err != nil {
+		return empty, err
+	}
+	native, err := readback(ctx)
+	if err != nil || native != record.Result.RulesDigest {
+		return empty, errors.Join(ErrOPNsenseNode, err)
+	}
+	if err := verifyPreparedPFPaths(ctx, artifact.OPNsense); err != nil {
+		return empty, err
+	}
+	if err := errors.Join(requireOPNsenseWatch(journal), verify()); err != nil {
+		return empty, err
+	}
+	record.PreparedAt = time.Now().UTC()
+	record.Deadline, _ = time.Parse(time.RFC3339Nano, permit.ExpiresAt)
+	return savePreparedPFActivation(journal, record, permit, key, native)
+}
+
+func savePreparedPFActivation(journal *nodeJournal, record opnsensePolicyRecord, permit domain.RouteStagePermit,
+	key ed25519.PrivateKey, rulesDigest string,
+) (domain.SignedRouteStageReceipt, error) {
+	var empty domain.SignedRouteStageReceipt
+	native := opnsenseStagedPolicyPermit(permit, record.Preparation)
 	expires, _ := time.Parse(time.RFC3339, native.ExpiresAt)
 	if expires.Before(record.Deadline) {
 		record.Deadline = expires
 	}
-	record.Permit = native
 	at := time.Now().UTC()
-	record.Result = &OPNsenseInstallResult{ObservedAt: at, PlanHash: native.PlanHash, TargetRevision: native.TargetRevision,
-		OperationID: native.OperationID, NodeFence: native.NodeFence, RulesDigest: digest, Management: record.Management}
-	observed, durable, err := record.stageDigests()
-	if err == nil && at.Before(record.Deadline) {
-		proof, signErr := domain.SignRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion,
-			Permit: permit, ObservedAt: at.Format(time.RFC3339Nano), ObservationDigest: observed, JournalDigest: durable}, key)
-		if signErr == nil {
-			verified := record
-			verified.Phase, verified.Previous = "verified", nil
-			verified.Stage = &opnsensePolicyStage{Protection: protect, Activation: &proof}
-			if err = verified.save(journal); err == nil {
-				return proof, nil
-			}
-		} else {
-			err = signErr
-		}
-	} else if err == nil {
-		err = ErrOPNsenseDeadline
+	if !at.Before(record.Deadline) {
+		return empty, ErrOPNsenseDeadline
 	}
-	return empty, restore("record staged PF activation", err)
+	record.Permit = native
+	record.Result = &OPNsenseInstallResult{ObservedAt: at, PlanHash: native.PlanHash, TargetRevision: native.TargetRevision,
+		OperationID: native.OperationID, NodeFence: native.NodeFence, RulesDigest: rulesDigest, Management: record.Management}
+	observed, durable, err := record.stageDigests()
+	if err != nil {
+		return empty, err
+	}
+	proof, err := domain.SignRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion,
+		Permit: permit, ObservedAt: at.Format(time.RFC3339Nano), ObservationDigest: observed, JournalDigest: durable}, key)
+	if err != nil {
+		return empty, err
+	}
+	record.Phase, record.Previous = "verified", nil
+	record.Stage = &opnsensePolicyStage{Protection: record.Stage.Protection, Activation: &proof}
+	if err := record.save(journal); err != nil {
+		return empty, err
+	}
+	return proof, nil
 }
 
 func verifyPreparedPFProjection(raw []byte, permit domain.RouteStagePermit, record opnsensePolicyRecord, verifiedAt time.Time) (compiler.StagedRouteNodeArtifact, error) {

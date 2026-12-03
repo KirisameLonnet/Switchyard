@@ -3,12 +3,17 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
+	"encoding/json"
 	"errors"
 	"flag"
 	"io"
 	"time"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/agent"
@@ -62,6 +67,9 @@ func opnsenseRouteStageFollowConfig(scope domain.NodeRecoveryScope, management *
 	}}
 	if management != nil {
 		result.handlers = append(result.handlers, opnsenseActivationStageHandler(*management))
+		result.recoverReceipt = func(ctx context.Context, receiver v1.RoutedReceiptServiceClient, key ed25519.PrivateKey) (domain.RouteStagePermit, error) {
+			return prepareOPNsenseReceiptRecovery(ctx, receiver, scope, key)
+		}
 		result.guard = func(ctx context.Context, receiver v1.RoutedReceiptServiceClient, permit domain.RouteStagePermit, key ed25519.PrivateKey) error {
 			return reportOPNsenseRouteGuard(ctx, receiver, permit, key, io.Discard)
 		}
@@ -70,6 +78,39 @@ func opnsenseRouteStageFollowConfig(scope domain.NodeRecoveryScope, management *
 		}
 	}
 	return result
+}
+
+func prepareOPNsenseReceiptRecovery(ctx context.Context, receiver v1.RoutedReceiptServiceClient,
+	scope domain.NodeRecoveryScope, key ed25519.PrivateKey,
+) (domain.RouteStagePermit, error) {
+	var empty domain.RouteStagePermit
+	proof, err := agent.PendingOPNsenseActivation(scope, key)
+	if err != nil {
+		return empty, err
+	}
+	if proof == nil {
+		return empty, status.Error(codes.NotFound, "no pending native activation receipt")
+	}
+	raw, err := json.Marshal(proof)
+	if err != nil {
+		return empty, err
+	}
+	response, err := receiver.PrepareRouteStageReceiptRecovery(ctx, &v1.PrepareRouteStageReceiptRecoveryRequest{SignedReceipt: raw})
+	if err != nil {
+		return empty, err
+	}
+	var p domain.RouteStagePermit
+	digest, err := proof.Digest()
+	old := proof.Receipt.Permit
+	if err != nil || len(response.Permit) > 128<<10 || json.Unmarshal(response.Permit, &p) != nil ||
+		!p.ValidAt(time.Now()) || p.Assignment != old.Assignment || p.Target != old.Target || p.RecoveryFrom != digest {
+		return empty, domain.ErrRouteStagePermit
+	}
+	canonical, err := json.Marshal(p)
+	if err != nil || !bytes.Equal(canonical, response.Permit) {
+		return empty, domain.ErrRouteStagePermit
+	}
+	return p, nil
 }
 
 func opnsenseProtectionStageHandler(management *opnsense.ManagementPath) nodeStageHandler {

@@ -98,7 +98,7 @@ func (subjectCodec) Marshal(value any) ([]byte, error) {
 	case *v1.CurrentRouteStageResponse, *v1.ClaimRouteStageResponse, *v1.RecordRouteStageReceiptResponse,
 		*v1.ClaimRouteStageObservationResponse, *v1.RecordRouteStageObservationResponse, *v1.RecordRouteStageConflictResponse,
 		*v1.ClaimRouteStageGuardObservationResponse, *v1.RecordRouteStageGuardObservationResponse,
-		*v1.PrepareRouteStageGuardChangeResponse, *v1.ClaimRouteStageGuardChangeResponse:
+		*v1.PrepareRouteStageGuardChangeResponse, *v1.ClaimRouteStageGuardChangeResponse, *v1.PrepareRouteStageReceiptRecoveryResponse:
 		return proto.Marshal(value.(proto.Message))
 	default:
 		return nil, fmt.Errorf("invalid inventory response")
@@ -181,7 +181,7 @@ func (subjectCodec) Unmarshal(raw []byte, value any) error {
 	case *v1.CurrentRouteStageRequest:
 		return decodeEnrolledStageWire(raw, request, 64, false)
 	case *v1.ClaimRouteStageRequest, *v1.RecordRouteStageReceiptRequest, *v1.ClaimRouteStageObservationRequest,
-		*v1.ClaimRouteStageGuardObservationRequest:
+		*v1.ClaimRouteStageGuardObservationRequest, *v1.PrepareRouteStageReceiptRecoveryRequest:
 		return decodeEnrolledStageWire(raw, value.(proto.Message), (128<<10)+8, false)
 	case *v1.RecordRouteStageObservationRequest, *v1.RecordRouteStageGuardObservationRequest, *v1.RecordRouteStageConflictRequest:
 		return decodeEnrolledStageWire(raw, value.(proto.Message), (8<<10)+8, false)

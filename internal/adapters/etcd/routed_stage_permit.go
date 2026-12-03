@@ -14,10 +14,11 @@ import (
 )
 
 type routeStageRecord struct {
-	Permit          domain.RouteStagePermit `json:"permit"`
-	ReleaseRevision int64                   `json:"releaseModRevision"`
-	InputFence      string                  `json:"inputFence"`
-	RequestedTTL    time.Duration           `json:"requestedTtlNanos"`
+	Permit          domain.RouteStagePermit         `json:"permit"`
+	ReleaseRevision int64                           `json:"releaseModRevision"`
+	InputFence      string                          `json:"inputFence"`
+	RequestedTTL    time.Duration                   `json:"requestedTtlNanos"`
+	Recovery        *domain.SignedRouteStageReceipt `json:"recovery,omitempty"`
 }
 
 func routeStagePermitKey(root string, target domain.RouteStageIdentity) string {
@@ -33,6 +34,7 @@ func readRouteStageRecord(row *mvccpb.KeyValue, head WriterHead) (routeStageReco
 	ok := durableAuthRecord(row, routeStageRecordLimit) && decode(row.Value, &record) == nil &&
 		record.Permit.Valid() && activeRouteStageAssignment(head, record.Permit.Assignment) &&
 		record.ReleaseRevision > 0 && record.InputFence != "" &&
+		(record.Permit.RecoveryFrom == "") == (record.Recovery == nil) &&
 		record.RequestedTTL > 0 && record.RequestedTTL <= domain.RouteStagePermitLifetime
 	return record, ok
 }
@@ -285,7 +287,7 @@ func (s *Store) claimRouteStage(ctx context.Context, permit domain.RouteStagePer
 	if !ok || !issued.Permit.Equal(permit) {
 		return nil, domain.ErrRouteStagePermit
 	}
-	base, checks, err := s.pinRouteStageExecution(ctx, issued, time.Now())
+	base, checks, err := s.pinRouteStageWrite(ctx, issued, time.Now())
 	if err != nil {
 		return nil, err
 	}

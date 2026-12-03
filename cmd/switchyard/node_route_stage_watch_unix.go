@@ -39,14 +39,15 @@ type nodeStageEvent struct {
 }
 
 type nodeStageFollowConfig struct {
-	authority blockAuthorityConfig
-	scope     domain.NodeRecoveryScope
-	receiver  nodeReceiptEndpoint
-	platform  string
-	handlers  []nodeStageHandler
-	guard     func(context.Context, v1.RoutedReceiptServiceClient, domain.RouteStagePermit, ed25519.PrivateKey) error
-	recover   func(context.Context, domain.NodeRecoveryScope, ed25519.PrivateKey) (bool, error)
-	protect   func(context.Context, v1.RoutedReceiptServiceClient, domain.RouteStagePermit, ed25519.PrivateKey) (string, error)
+	authority      blockAuthorityConfig
+	scope          domain.NodeRecoveryScope
+	receiver       nodeReceiptEndpoint
+	platform       string
+	handlers       []nodeStageHandler
+	guard          func(context.Context, v1.RoutedReceiptServiceClient, domain.RouteStagePermit, ed25519.PrivateKey) error
+	recover        func(context.Context, domain.NodeRecoveryScope, ed25519.PrivateKey) (bool, error)
+	recoverReceipt func(context.Context, v1.RoutedReceiptServiceClient, ed25519.PrivateKey) (domain.RouteStagePermit, error)
+	protect        func(context.Context, v1.RoutedReceiptServiceClient, domain.RouteStagePermit, ed25519.PrivateKey) (string, error)
 }
 
 func runNodeStageFollow(command string, args []string, out io.Writer,
@@ -122,6 +123,8 @@ func followNodeRouteStagePass(ctx context.Context, receiver v1.RoutedReceiptServ
 			// PF protection saves the model, reloads the filter, drains old
 			// states and reads it back under the same permit.
 			timeout = 35 * time.Second
+		case handler.stage == domain.ActivateIngress && config.recoverReceipt != nil:
+			timeout = 35 * time.Second
 		case handler.stage == domain.ActivateIngress:
 			timeout = 24 * time.Second
 		case handler.stage == domain.PrepareReturn && config.platform == "openwrt":
@@ -164,6 +167,9 @@ func followNodeRouteStage(ctx context.Context, receiver v1.RoutedReceiptServiceC
 		}
 	}
 	current, err := discoverNodeRouteStage(ctx, receiver, config.scope, config.platform, handler.stage)
+	if status.Code(err) == codes.NotFound && handler.stage == domain.ActivateIngress && config.recoverReceipt != nil {
+		current.Permit, err = config.recoverReceipt(ctx, receiver, key)
+	}
 	if err != nil {
 		event.reason = err.Error()
 		if status.Code(err) == codes.NotFound {

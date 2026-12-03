@@ -20,6 +20,10 @@ type routeStageAuthority interface {
 	RecordRouteStageReceipt(context.Context, domain.SignedRouteStageReceipt) error
 }
 
+type routeStageReceiptRecovery interface {
+	PrepareRouteStageReceiptRecovery(context.Context, domain.SignedRouteStageReceipt) (domain.RouteStagePermit, error)
+}
+
 type routeStageObserver interface {
 	ClaimRouteStageObservation(context.Context, domain.SignedRouteStageReceipt) ([]byte, error)
 	RecordRouteStageObservation(context.Context, domain.SignedRouteStageObservation) error
@@ -106,6 +110,33 @@ func (s *RoutedReceiptService) RecordRouteStageReceipt(ctx context.Context, requ
 		return nil, routeStageFailure(err)
 	}
 	return &v1.RecordRouteStageReceiptResponse{}, nil
+}
+
+func (s *RoutedReceiptService) PrepareRouteStageReceiptRecovery(ctx context.Context, request *v1.PrepareRouteStageReceiptRecoveryRequest) (*v1.PrepareRouteStageReceiptRecoveryResponse, error) {
+	scope, writer, err := s.routeStageContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var proof domain.SignedRouteStageReceipt
+	if !decodeCanonicalNodeMessage(request.GetSignedReceipt(), &proof, routeStageMessageLimit) || !proof.Receipt.Permit.Valid() {
+		return nil, status.Error(codes.InvalidArgument, "invalid signed route stage receipt")
+	}
+	if proof.Receipt.Permit.Target.Scope != scope {
+		return nil, status.Error(codes.PermissionDenied, "route stage scope is not authorized")
+	}
+	authority, ok := writer.(routeStageReceiptRecovery)
+	if !ok {
+		return nil, status.Error(codes.Unavailable, "route stage authority is unavailable")
+	}
+	permit, err := authority.PrepareRouteStageReceiptRecovery(ctx, proof)
+	if err != nil {
+		return nil, routeStageFailure(err)
+	}
+	raw, err := json.Marshal(permit)
+	if err != nil || len(raw) > routeStageMessageLimit {
+		return nil, routeStageFailure(domain.ErrRouteStagePermit)
+	}
+	return &v1.PrepareRouteStageReceiptRecoveryResponse{Permit: raw}, nil
 }
 
 func (s *RoutedReceiptService) CurrentRouteStage(ctx context.Context, request *v1.CurrentRouteStageRequest) (*v1.CurrentRouteStageResponse, error) {

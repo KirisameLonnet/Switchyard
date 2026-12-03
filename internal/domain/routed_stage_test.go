@@ -68,4 +68,18 @@ func TestRouteStageReceiptsBindAssignmentAndAttempt(t *testing.T) {
 	if _, err := SignRouteStageReceipt(late, private); err == nil {
 		t.Fatal("expired observation signed a stage completion")
 	}
+	permit.RecoveryFrom = digest
+	if permit.Valid() {
+		t.Fatal("receipt recovery was accepted for a preparation stage")
+	}
+	permit.Target.Stage = ActivateIngress
+	receipt.Permit = permit
+	recovered, err := SignRouteStageReceipt(receipt, private)
+	if err != nil || recovered.Verify(permit, signer) != nil {
+		t.Fatalf("valid read-only activation recovery did not verify: %v", err)
+	}
+	permit.RecoveryFrom = ""
+	if recovered.Verify(permit, signer) == nil {
+		t.Fatal("recovery receipt authorized ordinary activation")
+	}
 }

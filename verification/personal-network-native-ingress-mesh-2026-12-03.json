@@ -323,5 +323,104 @@
         "sha256": "7d934f5f0dd56adf077d8118d852ebe86d490f015b46cd54765cf5f370b1b822"
       }
     ]
+  },
+  "receiptRecovery": {
+    "verifiedAt": "2026-12-03T03:33:24.255Z",
+    "revision": "9",
+    "workId": "work-ad89493b7fc7f5135ec4016c5399af31eb6434431f7f381a4857e32d434c8906",
+    "samePublication": true,
+    "opnsense": {
+      "originalOperation": "stage-auto-3264f4c1c2b973b97c863547163c3a796b208d0134e1676c80b5fa6887465dde",
+      "originalObservation": "2026-12-03T03:19:37.310592326Z",
+      "originalFence": 51,
+      "recoveredOperation": "stage-recover-7589c9ad80cef96999b45236385d5ee572bf9facda82d566827c3fa0998e1c85",
+      "recoveredObservation": "2026-12-03T03:32:05.195473324Z",
+      "recoveredFence": 53,
+      "sourceReceiptSha256": "ba42a3c009c16217a5637b9f29728493f5ef70956a9d71d22e2f717b510e86fe",
+      "activeRulesSha256": "bb36f5f8732d2316fe42b9cb24e68389c02046ed220aab41b264d113ab7743a2",
+      "configurationSha256BeforeAndAfter": "03d5be8dad2ea33d0e296f417e071aeaa55f0b1f12b4ad822eaff998b6955e3a"
+    },
+    "installation": {
+      "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+      "nodes": [
+        {
+          "node": "relay-a",
+          "revision": "9",
+          "health": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+          "observedAt": "2026-12-03T03:32:29.12959678Z"
+        },
+        {
+          "node": "openwrt",
+          "revision": "9",
+          "health": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+          "observedAt": "2026-12-03T03:32:19.063784316Z"
+        },
+        {
+          "node": "opnsense",
+          "revision": "9",
+          "health": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+          "observedAt": "2026-12-03T03:32:31.784795418Z"
+        }
+      ]
+    },
+    "afterControllerRollingRestart": {
+      "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+      "nodes": [
+        {
+          "node": "relay-a",
+          "revision": "9",
+          "health": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+          "observedAt": "2026-12-03T03:33:49.600354194Z"
+        },
+        {
+          "node": "openwrt",
+          "revision": "9",
+          "health": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+          "observedAt": "2026-12-03T03:33:49.266849261Z"
+        },
+        {
+          "node": "opnsense",
+          "revision": "9",
+          "health": "ROLE_BINDING_NATIVE_HEALTH_STALE",
+          "observedAt": "2026-12-03T03:32:31.784795418Z"
+        }
+      ],
+      "controllerBinarySha256": "a6817e48d2a6169167e170af2ce87f097cfb8d4d98fe125bf746fdb3d34326dd"
+    },
+    "opnsenseAgentSha256": "3392221212afe61127c6973c193b39f2d2a7a1364d43a758dc7922d0ac39cc0f",
+    "traffic": [
+      {
+        "client": "lan-pf-1",
+        "destination": "203.0.113.10",
+        "http": "200",
+        "source": "192.0.2.2"
+      },
+      {
+        "client": "wg-pf-1",
+        "destination": "203.0.113.90",
+        "http": "200",
+        "source": "198.18.1.30"
+      },
+      {
+        "client": "lan-pf-3",
+        "destination": "203.0.113.10",
+        "http": "200",
+        "source": "198.51.100.2"
+      }
+    ],
+    "screenshots": [
+      {
+        "name": "1188-pf-receipt-recovery-installation-real-api.png",
+        "sha256": "de79a95266d0c8bd6481b9ff681f9d562895cdddad72e249301f7e4bda742ba5"
+      },
+      {
+        "name": "1188-pf-receipt-recovery-persisted-installation-real-api.png",
+        "sha256": "ac11f3fa38319bb340b0712b2a24ffd09d693e03f645c3be1563829bf40f5ca4"
+      }
+    ],
+    "limitations": [
+      "沿用常驻 GNS3 的已存在策略，验证同一发布的丢回执恢复；覆盖三个 IPv4 实流量样本。",
+      "节点在首轮提交恢复许可成功后通过正式当前阶段接口取回许可。随后控制器补齐专用恢复响应的编码支持并滚动更新，安装记录仍可读取。"
+    ]
   }
 }

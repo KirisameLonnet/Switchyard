@@ -16,6 +16,7 @@ func TestEnrolledPolicyTransportMarshalsResponses(t *testing.T) {
 		&v1.RecordOPNsenseConflictResponse{},
 		&v1.RecordOpenWrtRoutedReceiptResponse{},
 		&v1.RecordOpenWrtPolicyReadinessResponse{},
+		&v1.PrepareRouteStageReceiptRecoveryResponse{Permit: []byte(`{"operationId":"stage-recover"}`)},
 	} {
 		name := string(response.ProtoReflect().Descriptor().Name())
 		t.Run(name, func(t *testing.T) {
@@ -28,5 +29,22 @@ func TestEnrolledPolicyTransportMarshalsResponses(t *testing.T) {
 				t.Fatalf("unexpected installation response: %v, %v", decoded, err)
 			}
 		})
+	}
+}
+
+func TestEnrolledRouteStageReceiptRecoveryWire(t *testing.T) {
+	request := &v1.PrepareRouteStageReceiptRecoveryRequest{SignedReceipt: []byte(`{"receipt":{}}`)}
+	raw, err := proto.Marshal(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var read v1.PrepareRouteStageReceiptRecoveryRequest
+	codec := subjectCodec{}
+	if err := codec.Unmarshal(raw, &read); err != nil || !proto.Equal(request, &read) {
+		t.Fatalf("enrolled recovery request did not reach its handler: %v", err)
+	}
+	duplicate := append(append([]byte(nil), raw...), raw...)
+	if err := codec.Unmarshal(duplicate, &read); err == nil {
+		t.Fatal("duplicate recovery receipts passed the strict transport")
 	}
 }
