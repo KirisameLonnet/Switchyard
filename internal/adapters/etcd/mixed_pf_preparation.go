@@ -80,29 +80,48 @@ func (s *Store) pinMeshInstalledPreparation(ctx context.Context, policy controll
 	permit := proof.Receipt.Permit
 	release := record.Assignment.Release
 	if err != nil || assignmentErr != nil || !valid || permit.Target.Stage != domain.ActivateIngress ||
-		permit.Assignment != record.Assignment || record.Assignment.Platform != string(platform) ||
+		record.Assignment.Platform != string(platform) ||
 		release.ResourceID != policy.ResourceID || release.Revision != policy.ExpectedRevision ||
 		head.Revision != release.Revision || head.WorkID != release.WorkID {
 		return empty, noReceipt, nil, preparationRequired()
 	}
-	projected, _, err := compiler.VerifyStagedRouteNodeArtifact(record.Projection, policy.TenantID,
-		stagedScope, domain.ActivateIngress, release.PlanHash)
-	if err != nil || projected.Inputs.CompilerVersion != compiler.MixedRouteReleaseCompilerV3 {
-		return empty, noReceipt, nil, preparationRequired()
-	}
 	historyKey, receiptKey := routeStageAssignmentHistory(s.root, record.Assignment), routeStageReceiptKey(s.root, scope, permit.OperationID)
-	activePins := append(pins, recordCondition(assignmentKey, rows[0]), recordCondition(activeKey, rows[1]))
-	archive, err := s.txn(ctx).If(uniqueDevicePolicyGuards(activePins)...).Then(
-		clientv3.OpGet(historyKey), clientv3.OpGet(receiptKey)).Commit()
+	activePins := append(pins, recordCondition(assignmentKey, rows[0]), recordCondition(activeKey, rows[1]), recordCondition(policyKey, rows[2]))
+	archiveKeys := []string{historyKey, receiptKey}
+	if permit.Assignment != record.Assignment {
+		// A partial release can leave this node on the exact activation named
+		// by its new assignment. Use that program, never the uninstalled one.
+		if record.PredecessorRevision != rows[1].ModRevision || record.PredecessorOperation != permit.OperationID {
+			return empty, noReceipt, nil, preparationRequired()
+		}
+		_, priorPins, err := scoped.pinStagePredecessorHistory(ctx, record.Assignment, permit.OperationID, nil)
+		if err != nil {
+			return empty, noReceipt, nil, preparationRequired()
+		}
+		activePins = append(activePins, priorPins...)
+		archiveKeys = append(archiveKeys, routeStageAssignmentHistory(s.root, permit.Assignment))
+	}
+	archive, err := s.txn(ctx).If(uniqueDevicePolicyGuards(activePins)...).Then(routedDependencyReads(archiveKeys)...).Commit()
 	if err != nil {
 		return empty, noReceipt, nil, err
 	}
 	if !archive.Succeeded {
 		return empty, noReceipt, nil, controller.ErrRevisionConflict
 	}
-	archived, err := transactionReads(archive.Responses, 2)
+	archived, err := transactionReads(archive.Responses, len(archiveKeys))
 	if err != nil || !stagedAssignmentMatchesHistory(rows[0], archived[0]) ||
 		!immutableKV(archived[1]) || !sameDurableAssignment(rows[1], archived[1]) {
+		return empty, noReceipt, nil, preparationRequired()
+	}
+	if len(archived) == 3 {
+		record, err = scoped.readStagedRouteAssignment(archived[2], scope)
+		if err != nil || record.Assignment != permit.Assignment {
+			return empty, noReceipt, nil, preparationRequired()
+		}
+	}
+	projected, _, err := compiler.VerifyStagedRouteNodeArtifact(record.Projection, policy.TenantID,
+		stagedScope, domain.ActivateIngress, permit.Assignment.Release.PlanHash)
+	if err != nil || projected.Inputs.CompilerVersion != compiler.MixedRouteReleaseCompilerV3 {
 		return empty, noReceipt, nil, preparationRequired()
 	}
 	return projected, proof, append(activePins, recordCondition(historyKey, archived[0]), recordCondition(receiptKey, archived[1])), nil

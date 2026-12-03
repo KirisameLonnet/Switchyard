@@ -16,21 +16,19 @@ func supportsRearmingPFProtection(artifact compiler.StagedRouteNodeArtifact) boo
 		artifact.OPNsense != nil && artifact.OPNsense.Native.Policy != nil && len(artifact.OPNsense.PreparedPaths) > 0
 }
 
-// Keep the old protection receipt immutable. It may be replaced as the
-// active prerequisite only while no dependent step can still use it.
-func (s *Store) pinUnconsumedProtection(ctx context.Context, protect domain.RouteStagePermit, raw []byte, now time.Time) (routedDependencyChecks, error) {
+// Wait for the downstream preparations before starting a bounded native hold.
+func (s *Store) pinProtectionConsumers(ctx context.Context, protect domain.RouteStagePermit, raw []byte) ([]domain.RouteStageIdentity, routedDependencyChecks, error) {
 	var empty routedDependencyChecks
 	release := protect.Assignment.Release
 	steps, err := compiler.StagedRouteReleaseSteps(raw, protect.Target.Scope.TenantID, release.PlanHash)
 	if err != nil {
-		return empty, err
+		return nil, empty, err
 	}
 	byID := make(map[string]compiler.StagedRouteStep, len(steps))
 	for _, step := range steps {
 		byID[step.Step.ID] = step
 	}
 	var consumers []domain.RouteStageIdentity
-	var permitKeys []string
 	var downstream routedDependencyChecks
 	for _, step := range steps {
 		if !slices.Contains(step.Step.Prerequisites, protect.Target.StepID) {
@@ -38,7 +36,6 @@ func (s *Store) pinUnconsumedProtection(ctx context.Context, protect domain.Rout
 		}
 		consumer := step.Identity(protect.Target.Scope.TenantID)
 		consumers = append(consumers, consumer)
-		permitKeys = append(permitKeys, routeStagePermitKey(s.root, consumer))
 		if consumer.Stage != domain.ActivateIngress || consumer.Scope == protect.Target.Scope ||
 			len(downstream.conditions) > 0 && downstream.fresh() {
 			continue
@@ -54,7 +51,22 @@ func (s *Store) pinUnconsumedProtection(ctx context.Context, protect domain.Rout
 		}
 	}
 	if len(downstream.conditions) == 0 || !downstream.fresh() {
-		return empty, ErrRoutedDependency
+		return nil, empty, ErrRoutedDependency
+	}
+	return consumers, downstream, nil
+}
+
+// Keep the old protection receipt immutable. It may be replaced as the
+// active prerequisite only while no dependent step can still use it.
+func (s *Store) pinUnconsumedProtection(ctx context.Context, protect domain.RouteStagePermit, raw []byte, now time.Time) (routedDependencyChecks, error) {
+	var empty routedDependencyChecks
+	consumers, downstream, err := s.pinProtectionConsumers(ctx, protect, raw)
+	if err != nil {
+		return empty, err
+	}
+	permitKeys := make([]string, 0, len(consumers))
+	for _, consumer := range consumers {
+		permitKeys = append(permitKeys, routeStagePermitKey(s.root, consumer))
 	}
 	read, err := s.txn(ctx).Then(routedDependencyReads(permitKeys)...).Commit()
 	if err != nil {
@@ -74,7 +86,7 @@ func (s *Store) pinUnconsumedProtection(ctx context.Context, protect domain.Rout
 		record, valid := readRouteStageRecord(row, s.writer.head)
 		permit := record.Permit
 		expires, _ := time.Parse(time.RFC3339Nano, permit.ExpiresAt)
-		if !valid || permit.Target != consumers[i] || permit.Assignment.Release != release || now.Before(expires) {
+		if !valid || permit.Target != consumers[i] || permit.Assignment.Release != protect.Assignment.Release || now.Before(expires) {
 			return empty, ErrRoutedDependency
 		}
 		unfinished = append(unfinished, routeStageReadyKey(s.root, permit.Target, permit.Assignment.Fence),

@@ -1,7 +1,8 @@
 package domain
 
 // OPNsenseMeshPreparation binds a read-only native recheck to the exact
-// activated policy revision and its durable proof.
+// activated program and its durable proof. PolicyRevision is the published
+// revision, which can be ahead of this node's last confirmed activation.
 type OPNsenseMeshPreparation struct {
 	PolicyResourceID string                    `json:"policyResourceId"`
 	PolicyRevision   uint64                    `json:"policyRevision"`
@@ -15,7 +16,7 @@ func (p OPNsenseMeshPreparation) ValidFor(scope NodeRecoveryScope) bool {
 	return p.PolicyRevision != 0 && inventoryID(p.PolicyResourceID) &&
 		active.Valid() && active.Target.Scope == scope && active.Target.Platform == "opnsense" &&
 		active.Target.Stage == ActivateIngress && active.Assignment.Release.ResourceID == p.PolicyResourceID &&
-		active.Assignment.Release.Revision == p.PolicyRevision &&
+		active.Assignment.Release.Revision <= p.PolicyRevision &&
 		model.TenantID == scope.TenantID && model.NodeID == scope.NodeID && model.NamespaceID == scope.NamespaceID &&
 		p.Prior.Removal == nil && p.Prior.DNS == nil && p.Prior.Program.DNS == nil
 }

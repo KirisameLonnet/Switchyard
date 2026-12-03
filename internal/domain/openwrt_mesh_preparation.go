@@ -48,7 +48,7 @@ func (p OpenWrtMeshPreparation) Valid() bool {
 	if p.Predecessor != nil {
 		old := p.Predecessor.Receipt.Permit
 		if !old.Valid() || old.Target.Platform != "openwrt" || old.Target.Stage != ActivateIngress ||
-			old.Assignment.Release.ResourceID != p.PolicyResourceID || old.Assignment.Release.Revision != p.PolicyRevision {
+			old.Assignment.Release.ResourceID != p.PolicyResourceID || old.Assignment.Release.Revision > p.PolicyRevision {
 			return false
 		}
 	}

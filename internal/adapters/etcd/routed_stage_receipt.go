@@ -136,7 +136,7 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 	}
 	protection := routedDependencyChecks{}
 	if target.SupportsRouteGuard() && target.Stage == domain.ProtectIngress {
-		observedAt, protection, err = s.routeStageGuardFreshness(ctx, signed, ready, observedAt)
+		observedAt, protection, err = s.routeStageGuardFreshness(ctx, signed, ready, observedAt, provider.Projection)
 		if err != nil {
 			return empty, ErrRoutedDependency
 		}

@@ -8,6 +8,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"reflect"
+	"time"
 
 	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
@@ -47,8 +49,33 @@ func RefreshOPNsenseRouteIngress(ctx context.Context, permit domain.RouteStagePe
 	if err := ensureOPNsenseJournalDirectory(); err != nil {
 		return domain.SignedRouteStageObservation{}, err
 	}
-	return refreshReadOnlyRouteStage(ctx, opnsense.GatewayJournalDirectory, domain.ProtectIngress, permit, key,
-		authorize, observeOPNsenseProtectedIngress)
+	return refreshRouteStage(ctx, opnsense.GatewayJournalDirectory, domain.ProtectIngress, permit, key,
+		authorize, func(ctx context.Context, journal *nodeJournal, artifact compiler.StagedRouteNodeArtifact) (string, error) {
+			if artifact.OPNsense == nil || artifact.OPNsense.Native.Policy == nil {
+				return observeOPNsenseProtectedIngress(ctx, artifact)
+			}
+			policy := *artifact.OPNsense.Native.Policy
+			record, err := readOPNsensePolicy(journal)
+			if err != nil || record.Stage == nil || !record.Stage.Protection.Equal(permit) ||
+				!reflect.DeepEqual(record.Preparation, policy) {
+				return "", domain.ErrRouteStageObservation
+			}
+			switch record.Phase {
+			case "protecting":
+				if !time.Now().Before(record.Deadline) {
+					return "", ErrOPNsenseDeadline
+				}
+				_, err = opnsense.ObserveMeshPolicyProtection(ctx, policy)
+			case "verified":
+				if record.Stage.Activation == nil || !stagedPFSignedReceipt(*record.Stage.Activation, record.Stage.Activation.Receipt.Permit, key) {
+					return "", domain.ErrRouteStageObservation
+				}
+				return observeOPNsenseProtectedIngress(ctx, artifact)
+			default:
+				return "", domain.ErrRouteStageObservation
+			}
+			return policy.ProtectionGroupDigest, err
+		})
 }
 
 func observeOPNsenseProtectedIngress(ctx context.Context, artifact compiler.StagedRouteNodeArtifact) (string, error) {

@@ -154,6 +154,40 @@
       "exactOwnedRulePackets": [0, 5]
     }
   },
+  "browserRecoveryPublication": {
+    "previousPublishedRevision": "2",
+    "previousOPNsenseActivation": "1",
+    "submittedRevision": "3",
+    "inputGeneration": "7",
+    "workId": "work-34444315c706dac012316da5e13781425a5e1ff762c3a1ca2d15e2b8356822fc",
+    "previewStatus": 200,
+    "confirmAndDeployStatus": 200,
+    "finalActivationAt": "2026-12-03T00:23:36.686185214Z",
+    "confirmedStages": 12,
+    "totalStages": 12,
+    "activeRevisionByNode": {"OPNsense": "3", "Linux": "3", "OpenWrt": "3"},
+    "allNativeReadbacksFresh": true,
+    "controllerBinarySha256": "669a6fd151861d440e1a415c3393530a7e1904a47f01a7efe5642529c27a7792",
+    "opnSenseAgentAndWatchBinarySha256": "5fe3e4cb48e0c3fabcf906da208f01b234156317daae7f1e83829bd43541615a"
+  },
+  "transportLossAfterRecovery": {
+    "verifiedAt": "2026-12-03T00:23:47.593Z",
+    "fault": "对 GNS3 Linux 中转的 swy_mesh 临时注入 100% 报文丢失，保留接口与 FIB。",
+    "affectedClient": "10.64.20.11",
+    "destination": "203.0.113.10:80/TCP",
+    "siteSourceBeforeAndAfter": "192.0.2.2",
+    "exactOwnedRulePacketsBeforeFault": [0, 5],
+    "affectedRequestReachedSiteDuringFault": false,
+    "unaffectedClientSiteSourceDuringFault": "198.51.100.2",
+    "interfaceAndRouteSnapshotsUnchanged": true,
+    "firstRequestAfterRestoringTransportSucceeded": true,
+    "noConfigurationOrRouteChangesForRecovery": true
+  },
+  "relatedDNSPacketEvidence": [
+    "verification/linux-mesh-dual-stack-2026-12-03.json",
+    "verification/openwrt-ordered-dns-browser-2026-12-03.json",
+    "verification/opnsense-dns-successor-2026-12-03.json"
+  ],
   "recordSha256": {
     "browserPath": "cfcab89ff6d20a280563c8b527657828bb68d5fba7a9ce130e55382b7a6ed4bd",
     "nodePreparationJobs": "3f51cf6a0de106cf2da7d9664d8e00562085fe75f2f39f28d49bfc9e59dd73f9",
@@ -184,7 +218,12 @@
     "persistentUnderlayLinkFault": "08c4fa44f2b45ff438b61f09d0182bc4c51926cf7377fb1fcf421f5faf681787",
     "browserSuccessorPublication": "db3bf7b959776b53c9ab1e1d219bad07e31d80bcd9bf64cf140905dc24557da0",
     "browserSuccessorPreviewScreenshot": "8c4c82a3954644600afc09448e844cf628fe1c70604e22a232c6047ab5f98464",
-    "successorTrafficAfterLocalRollback": "f5687630b30743cc14ef63d12a3ca0ab409bae31caf0a43b54a700ccf96bcdf3"
+    "successorTrafficAfterLocalRollback": "f5687630b30743cc14ef63d12a3ca0ab409bae31caf0a43b54a700ccf96bcdf3",
+    "browserRecoveryPublication": "eaa1fcef96aaf5b8a6c5ea7392870c3ebac2497feb4e075e5bcb6f8b706d696e",
+    "browserRecoveryPreviewScreenshot": "71019c305ea54f3aea75426e2946fd31cc9e751a59d744abdb0e1d06bbe1e3fa",
+    "browserRecoveryAllReadbacks": "8a3016b153d5f47361dd14e545a02e181dff2540742761ec8bb52ad03605aaaf",
+    "browserRecoveryInstallationScreenshot": "2b7e4aea66d645aade47302ac0e70330ac21accd0671aea4cbe01c966d22e9a7",
+    "transportLossAfterRecovery": "580877eb641cb56eb9a2b8c05cde6e84ac5d0da67fa3ba358c0fdeba4c3b157d"
   },
-  "scope": "证明既有链路上的正返路径、版本 1 全部 12 个阶段签名、持久配置下的宿舍 WAN 实包及版本 2 的浏览器签名预检、预览和提交。断链时受影响设备阻断，独立公司 WAN 保持可用。后继安装、故障后受管流量恢复及跨站家宽仍待核实。"
+  "scope": "证明既有链路正返路径、版本 1 与版本 3 的完整三平台阶段签名、部分发布后的浏览器恢复发布、宿舍 WAN 实包，以及保留 FIB 的中转传输故障与自动恢复。双栈 DNS 实包采用所列独立原生验证。跨站家宽、清空业务后的十五台客户端联合验收和全站设计评审由 icsm-1188 跟踪。"
 }

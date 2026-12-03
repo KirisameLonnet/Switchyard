@@ -84,7 +84,7 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 	now := time.Now()
 	conditions := append(base.conditions, publication.conditions...)
 	conditions = append(conditions, deps.conditions...)
-	var rearmEligibility routedDependencyChecks
+	var protectionReadiness routedDependencyChecks
 	for i, key := range names {
 		conditions = append(conditions, recordCondition(key, rows[i]))
 	}
@@ -162,7 +162,7 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 				if err != nil {
 					return empty, err
 				}
-				rearmEligibility = eligibility
+				protectionReadiness = eligibility
 				conditions = append(conditions, eligibility.conditions...)
 			}
 		}
@@ -170,6 +170,13 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 		permit.AttemptFence = old.Permit.AttemptFence + 1
 	} else if rows[2] != nil {
 		return empty, domain.ErrRouteStagePermit
+	}
+	if rows[2] == nil && renewablePFProtection(permit) && supportsRearmingPFProtection(artifact) {
+		_, protectionReadiness, err = s.pinProtectionConsumers(ctx, permit, publication.raw)
+		if err != nil {
+			return empty, err
+		}
+		conditions = append(conditions, protectionReadiness.conditions...)
 	}
 	requestedTTL := lifetime
 	if horizon := deps.expiresAt; !horizon.IsZero() && horizon.Before(now.Add(lifetime)) {
@@ -183,7 +190,7 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 		return empty, ErrRoutedDependency
 	}
 	permit.IssuedAt, permit.ExpiresAt = now.UTC().Format(time.RFC3339Nano), now.Add(lifetime).UTC().Format(time.RFC3339Nano)
-	if !rearmEligibility.fresh() {
+	if !protectionReadiness.fresh() {
 		return empty, ErrRoutedDependency
 	}
 	if _, _, err := compiler.VerifyStagedRoutePermit(base.record.Projection, permit, time.Now()); err != nil || !deps.fresh() {

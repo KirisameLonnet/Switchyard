@@ -9,6 +9,7 @@ import (
 	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
 
+	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
 )
 
@@ -211,10 +212,11 @@ func (s *Store) readRouteStageGuardObservation(state pinnedRouteStageGuard) (dom
 }
 
 func (s *Store) routeStageGuardFreshness(ctx context.Context, hold domain.SignedRouteStageReceipt, ready *mvccpb.KeyValue,
-	observedAt string,
+	observedAt string, projection []byte,
 ) (string, routedDependencyChecks, error) {
 	var checks routedDependencyChecks
-	target := hold.Receipt.Permit.Target
+	permit := hold.Receipt.Permit
+	target := permit.Target
 	watermarkKey := routeStageConfirmedKey(s.root, target.Scope)
 	view, err := s.txn(ctx).Then(clientv3.OpGet(watermarkKey)).Commit()
 	if err != nil {
@@ -224,23 +226,28 @@ func (s *Store) routeStageGuardFreshness(ctx context.Context, hold domain.Signed
 	if err != nil {
 		return "", checks, err
 	}
-	if rows[0] == nil {
-		if hold.Receipt.Permit.Assignment.PredecessorDigest != "" {
-			return "", checks, domain.ErrRouteStageObservation
-		}
-		checks.conditions = []clientv3.Cmp{recordCondition(watermarkKey, nil)}
-		return observedAt, checks, nil
-	}
 	prior, valid := readSignedRouteStage(rows[0], s.writer.head)
-	assignment := hold.Receipt.Permit.Assignment
+	assignment := permit.Assignment
 	if !valid || prior.Receipt.Permit.Assignment != assignment {
-		_, found := s.writer.head.routedSigner(target.Scope)
-		if !found || !s.stagePredecessorMatches(ctx, assignment, rows[0]) {
+		if !s.stagePredecessorMatches(ctx, assignment, rows[0]) {
 			return "", checks, domain.ErrRouteStageObservation
 		}
-		// The replacement has not activated. Its own protection remains
-		// independently measurable while the prior installation is retained.
 		checks.conditions = []clientv3.Cmp{recordCondition(watermarkKey, rows[0])}
+		if target.Platform == string(compiler.RoutePlatformOPNsense) {
+			artifact, _, err := compiler.VerifyStagedRouteNodeArtifact(projection, target.Scope.TenantID,
+				stageProjectionScope(target.Scope, target.Platform), domain.ProtectIngress, assignment.Release.PlanHash)
+			if err != nil {
+				return "", checks, err
+			}
+			if supportsRearmingPFProtection(artifact) {
+				// A native pending hold can roll back at its deadline even
+				// while the last successful observation is otherwise fresh.
+				checks.expiresAt, _ = time.Parse(time.RFC3339Nano, permit.ExpiresAt)
+				if !checks.fresh() {
+					return "", checks, ErrRoutedDependency
+				}
+			}
+		}
 		return observedAt, checks, nil
 	}
 	state, err := s.pinRouteStageGuardWatermark(ctx, target, watermarkKey, rows[0])
