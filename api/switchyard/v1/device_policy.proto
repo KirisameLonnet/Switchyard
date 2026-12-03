@@ -59,6 +59,8 @@ message DevicePolicyMeshContext {
   uint64 revision = 3;
   bool can_prepare = 4;
   PublishedDevicePaths paths = 5;
+  bool can_withdraw = 6;
+  uint32 other_devices = 7;
 }
 
 message DevicePolicyTrafficScope {

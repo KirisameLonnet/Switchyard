@@ -1920,6 +1920,24 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.ObservedTopologyPathPreparation'
+    /v1/topology-path:prepareWithdrawal:
+        post:
+            tags:
+                - TopologyPathService
+            operationId: TopologyPathService_PrepareMeshDeviceWithdrawal
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.PrepareMeshDeviceWithdrawalRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.ObservedTopologyPathPreparation'
 components:
     schemas:
         switchyard.v1.ArchiveObjectLibraryRequest:
@@ -2330,6 +2348,11 @@ components:
                     type: boolean
                 paths:
                     $ref: '#/components/schemas/switchyard.v1.PublishedDevicePaths'
+                canWithdraw:
+                    type: boolean
+                otherDevices:
+                    type: integer
+                    format: uint32
         switchyard.v1.DevicePolicyPreview:
             type: object
             properties:
@@ -4165,6 +4188,10 @@ components:
                     description: |-
                         The exact input for normal policy preview and submit. This operation
                          publishes no policy, Work or installation.
+                candidate:
+                    type: string
+                candidateDigest:
+                    type: string
         switchyard.v1.OpenDevicePolicyRequest:
             required:
                 - subject
@@ -4237,6 +4264,22 @@ components:
                 expectedNodeRevision:
                     type: string
                 expectedRoleRevision:
+                    type: string
+                operationId:
+                    type: string
+        switchyard.v1.PrepareMeshDeviceWithdrawalRequest:
+            required:
+                - subject
+                - resourceId
+                - expectedRevision
+                - operationId
+            type: object
+            properties:
+                subject:
+                    $ref: '#/components/schemas/switchyard.v1.RoleBindingSubject'
+                resourceId:
+                    type: string
+                expectedRevision:
                     type: string
                 operationId:
                     type: string
@@ -4462,6 +4505,9 @@ components:
                     type: boolean
                     enum:
                         - true
+                expectedInputGeneration:
+                    type: string
+                    description: When supplied, preview only the indicated prepared input generation.
             oneOf:
                 - required: [createIfAbsent]
                 - required: [expectedRevision]

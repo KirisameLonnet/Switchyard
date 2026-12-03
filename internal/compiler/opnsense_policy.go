@@ -327,7 +327,7 @@ func ValidOPNsensePolicyPreparation(p domain.OPNsensePolicyPreparation) bool {
 	if p.SchemaVersion != domain.OPNsensePolicyPreparationVersion || p.Program.SchemaVersion != domain.OPNsensePolicyVersion || len(p.Program.Rules) > MaxOPNsensePolicyRules || len(p.OriginalRows) == 0 {
 		return false
 	}
-	if !validOPNsenseDNSChange(p) || p.Program.Model.DNSResolver != nil && !ValidOPNsenseDNSResolver(p.Program.Model) {
+	if !validOPNsenseWithdrawalPreparation(p) || !validOPNsenseDNSChange(p) || p.Program.Model.DNSResolver != nil && !ValidOPNsenseDNSResolver(p.Program.Model) {
 		return false
 	}
 	for _, d := range []string{p.NativeUnmanagedDigest, p.CandidateGroupDigest, p.ProtectionGroupDigest, p.GroupBeforeDigest, p.ExternalModelDigest, p.NativeBeforeDigest, p.NativeCandidateDigest, p.PathDigest} {

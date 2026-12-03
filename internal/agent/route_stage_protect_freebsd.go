@@ -65,16 +65,16 @@ func RefreshOPNsenseRouteIngress(ctx context.Context, permit domain.RouteStagePe
 				if !time.Now().Before(record.Deadline) {
 					return "", ErrOPNsenseDeadline
 				}
-				_, err = opnsense.ObserveMeshPolicyProtection(ctx, policy)
+				_, err = opnsense.ObserveMeshPolicyTransition(ctx, policy)
 			case "verified":
 				if record.Stage.Activation == nil || !stagedPFSignedReceipt(*record.Stage.Activation, record.Stage.Activation.Receipt.Permit, key) {
 					return "", domain.ErrRouteStageObservation
 				}
-				return observeOPNsenseProtectedIngress(ctx, artifact)
+				_, _, err = observePreparedPFGuard(ctx, record)
 			default:
 				return "", domain.ErrRouteStageObservation
 			}
-			return policy.ProtectionGroupDigest, err
+			return policy.IngressProtectionDigest(), err
 		})
 }
 
@@ -84,14 +84,14 @@ func observeOPNsenseProtectedIngress(ctx context.Context, artifact compiler.Stag
 	}
 	plan := artifact.OPNsense.Native
 	if plan.Policy != nil {
-		if _, err := opnsense.ObserveMeshPolicyProtection(ctx, *plan.Policy); err != nil {
+		if _, err := opnsense.ObserveMeshPolicyTransition(ctx, *plan.Policy); err != nil {
 			// When refreshing a previously signed stage, the exact
 			// candidate can also prove that installation already passed it.
 			if _, activeErr := opnsense.ObserveMeshPolicyForwarding(ctx, *plan.Policy); activeErr != nil {
 				return "", err
 			}
 		}
-		return plan.Policy.ProtectionGroupDigest, nil
+		return plan.Policy.IngressProtectionDigest(), nil
 	}
 	ingresses := make([]opnsense.IngressIdentity, 0, len(plan.ManagedIngress))
 	for _, ingress := range plan.ManagedIngress {

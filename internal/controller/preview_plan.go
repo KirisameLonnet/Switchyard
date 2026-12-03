@@ -32,7 +32,8 @@ func (s *CommitService) PreviewPlan(ctx context.Context, request PreviewIntentRe
 			return "", ErrAuthorizationUnknown
 		}
 		result, err := store.PreviewCompilation(ctx, AtomicCommit{TenantID: request.TenantID, ResourceID: request.ResourceID,
-			ActorID: request.ActorID, ExpectedRevision: request.ExpectedRevision, Content: request.Candidate, AuthorizationFence: fence})
+			ActorID: request.ActorID, ExpectedRevision: request.ExpectedRevision, ExpectedInputGeneration: request.ExpectedInputGeneration,
+			Content: request.Candidate, AuthorizationFence: fence})
 		if canceled := ctx.Err(); canceled != nil {
 			return "", canceled
 		}

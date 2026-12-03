@@ -197,6 +197,8 @@ type DevicePolicyMeshContext struct {
 	Revision      uint64                 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
 	CanPrepare    bool                   `protobuf:"varint,4,opt,name=can_prepare,json=canPrepare,proto3" json:"can_prepare,omitempty"`
 	Paths         *PublishedDevicePaths  `protobuf:"bytes,5,opt,name=paths,proto3" json:"paths,omitempty"`
+	CanWithdraw   bool                   `protobuf:"varint,6,opt,name=can_withdraw,json=canWithdraw,proto3" json:"can_withdraw,omitempty"`
+	OtherDevices  uint32                 `protobuf:"varint,7,opt,name=other_devices,json=otherDevices,proto3" json:"other_devices,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -264,6 +266,20 @@ func (x *DevicePolicyMeshContext) GetPaths() *PublishedDevicePaths {
 		return x.Paths
 	}
 	return nil
+}
+
+func (x *DevicePolicyMeshContext) GetCanWithdraw() bool {
+	if x != nil {
+		return x.CanWithdraw
+	}
+	return false
+}
+
+func (x *DevicePolicyMeshContext) GetOtherDevices() uint32 {
+	if x != nil {
+		return x.OtherDevices
+	}
+	return 0
 }
 
 type DevicePolicyTrafficScope struct {
@@ -1197,7 +1213,7 @@ const file_switchyard_v1_device_policy_proto_rawDesc = "" +
 	"\x1dtarget_verification_available\x18\t \x01(\bR\x1btargetVerificationAvailable\x12!\n" +
 	"\fmesh_managed\x18\n" +
 	" \x01(\bR\vmeshManaged\x12:\n" +
-	"\x04mesh\x18\v \x01(\v2&.switchyard.v1.DevicePolicyMeshContextR\x04mesh\"\xc6\x01\n" +
+	"\x04mesh\x18\v \x01(\v2&.switchyard.v1.DevicePolicyMeshContextR\x04mesh\"\x8e\x02\n" +
 	"\x17DevicePolicyMeshContext\x12\x1f\n" +
 	"\vresource_id\x18\x01 \x01(\tR\n" +
 	"resourceId\x12\x12\n" +
@@ -1205,7 +1221,9 @@ const file_switchyard_v1_device_policy_proto_rawDesc = "" +
 	"\brevision\x18\x03 \x01(\x04R\brevision\x12\x1f\n" +
 	"\vcan_prepare\x18\x04 \x01(\bR\n" +
 	"canPrepare\x129\n" +
-	"\x05paths\x18\x05 \x01(\v2#.switchyard.v1.PublishedDevicePathsR\x05paths\"\xbd\x01\n" +
+	"\x05paths\x18\x05 \x01(\v2#.switchyard.v1.PublishedDevicePathsR\x05paths\x12!\n" +
+	"\fcan_withdraw\x18\x06 \x01(\bR\vcanWithdraw\x12#\n" +
+	"\rother_devices\x18\a \x01(\rR\fotherDevices\"\xbd\x01\n" +
 	"\x18DevicePolicyTrafficScope\x123\n" +
 	"\x15internet_destinations\x18\x01 \x03(\tR\x14internetDestinations\x123\n" +
 	"\x15internal_destinations\x18\x02 \x03(\tR\x14internalDestinations\x127\n" +

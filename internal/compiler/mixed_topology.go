@@ -43,6 +43,9 @@ type MeshRouteInput struct {
 	PreparedPF           *OPNsensePolicyCapabilities    `json:"-"`
 	ProposedPFOrigin     bool                           `json:"-"`
 	PreparedPFPathDigest string                         `json:"-"`
+	WithdrawPF           []domain.MeshDeviceSource      `json:"-"`
+	WithdrawOpenWrt      []domain.MeshDeviceSource      `json:"-"`
+	ReplaceMeshPaths     bool                           `json:"-"`
 }
 
 func IsStagedRouteCompiler(version string) bool {
@@ -584,6 +587,9 @@ func PrepareMixedMeshInputs(inputs domain.CompilationInputs, path MeshRouteInput
 		path.PreparedPF = nil
 	}
 	path.ProposedPFOrigin = false
+	if path.ReplaceMeshPaths {
+		data.Mesh = nil
+	}
 	// Two expired preparations cannot be refreshed one at a time while
 	// preserving each other. Start a new review with only usable evidence.
 	data.Mesh = slices.DeleteFunc(data.Mesh, func(prior MeshRouteInput) bool {
@@ -674,6 +680,39 @@ func PublishedMeshRequests(inputs domain.CompilationInputs) ([]MeshRouteInput, e
 		paths[i].Reports = nil
 	}
 	return paths, nil
+}
+
+// WithdrawMeshDeviceIntent removes exact device selectors from the immutable
+// intent. Unrelated rules, rule order and references stay in the candidate.
+func WithdrawMeshDeviceIntent(content []byte, sources []netip.Addr) ([]byte, error) {
+	var doc intentDocument
+	if len(content) > MaxIntentSnapshotBytes || len(sources) == 0 || validateIntentJSON(content) != nil ||
+		json.Unmarshal(content, &doc) != nil || doc.SchemaVersion != IntentSnapshotSchemaVersion || doc.Default.Kind != "block" {
+		return nil, ErrInvalidPlan
+	}
+	containsSource := func(value string) bool {
+		prefix, err := netip.ParsePrefix(value)
+		return err == nil && prefix.Bits() == prefix.Addr().BitLen() && slices.Contains(sources, prefix.Addr())
+	}
+	ruleCount := len(doc.Rules)
+	doc.Rules = slices.DeleteFunc(doc.Rules, func(rule intentRule) bool {
+		return !rule.Match.NegateSources && len(rule.Match.SourceGroups) == 0 && len(rule.Match.Sources) != 0 &&
+			!slices.ContainsFunc(rule.Match.Sources, func(value string) bool { return !containsSource(value) })
+	})
+	changed := len(doc.Rules) != ruleCount
+	for i := range doc.Rules {
+		match := &doc.Rules[i].Match
+		if match.NegateSources {
+			continue
+		}
+		before := len(match.Sources)
+		match.Sources = slices.DeleteFunc(match.Sources, containsSource)
+		changed = changed || len(match.Sources) != before
+	}
+	if !changed {
+		return nil, ErrInvalidPlan
+	}
+	return json.Marshal(doc)
 }
 
 func ValidateMixedMeshPreparation(inputs domain.CompilationInputs) error {

@@ -292,6 +292,10 @@ func (s devicePolicyBrowser) deviceMeshContext(ctx context.Context, actor string
 	if len(mesh.Paths.GetPaths()) == 0 {
 		return true, mesh, nil, nil
 	}
+	if mesh.CanPrepare {
+		withdrawal, available := describeMeshDeviceWithdrawal(read.release.Paths, scope, subject)
+		mesh.CanWithdraw, mesh.OtherDevices = available, withdrawal.remaining
+	}
 	if !read.workResolved {
 		read.workResolved = true
 		if s.work != nil {

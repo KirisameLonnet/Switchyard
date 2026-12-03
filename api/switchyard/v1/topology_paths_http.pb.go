@@ -20,10 +20,12 @@ var _ = binding.EncodeURL
 const _ = http.SupportPackageIsVersion1
 
 const OperationTopologyPathServiceGetObservedTopologyPath = "/switchyard.v1.TopologyPathService/GetObservedTopologyPath"
+const OperationTopologyPathServicePrepareMeshDeviceWithdrawal = "/switchyard.v1.TopologyPathService/PrepareMeshDeviceWithdrawal"
 const OperationTopologyPathServicePrepareObservedTopologyPath = "/switchyard.v1.TopologyPathService/PrepareObservedTopologyPath"
 
 type TopologyPathServiceHTTPServer interface {
 	GetObservedTopologyPath(context.Context, *GetObservedTopologyPathRequest) (*ObservedTopologyPath, error)
+	PrepareMeshDeviceWithdrawal(context.Context, *PrepareMeshDeviceWithdrawalRequest) (*ObservedTopologyPathPreparation, error)
 	PrepareObservedTopologyPath(context.Context, *PrepareObservedTopologyPathRequest) (*ObservedTopologyPathPreparation, error)
 }
 
@@ -31,6 +33,7 @@ func RegisterTopologyPathServiceHTTPServer(s *http.Server, srv TopologyPathServi
 	r := s.Route("/")
 	r.GET("/v1/topology-path", _TopologyPathService_GetObservedTopologyPath0_HTTP_Handler(srv))
 	r.POST("/v1/topology-path:prepare", _TopologyPathService_PrepareObservedTopologyPath0_HTTP_Handler(srv))
+	r.POST("/v1/topology-path:prepareWithdrawal", _TopologyPathService_PrepareMeshDeviceWithdrawal0_HTTP_Handler(srv))
 }
 
 func _TopologyPathService_GetObservedTopologyPath0_HTTP_Handler(srv TopologyPathServiceHTTPServer) func(ctx http.Context) error {
@@ -74,8 +77,31 @@ func _TopologyPathService_PrepareObservedTopologyPath0_HTTP_Handler(srv Topology
 	}
 }
 
+func _TopologyPathService_PrepareMeshDeviceWithdrawal0_HTTP_Handler(srv TopologyPathServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in PrepareMeshDeviceWithdrawalRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationTopologyPathServicePrepareMeshDeviceWithdrawal)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.PrepareMeshDeviceWithdrawal(ctx, req.(*PrepareMeshDeviceWithdrawalRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*ObservedTopologyPathPreparation)
+		return ctx.Result(200, reply)
+	}
+}
+
 type TopologyPathServiceHTTPClient interface {
 	GetObservedTopologyPath(ctx context.Context, req *GetObservedTopologyPathRequest, opts ...http.CallOption) (rsp *ObservedTopologyPath, err error)
+	PrepareMeshDeviceWithdrawal(ctx context.Context, req *PrepareMeshDeviceWithdrawalRequest, opts ...http.CallOption) (rsp *ObservedTopologyPathPreparation, err error)
 	PrepareObservedTopologyPath(ctx context.Context, req *PrepareObservedTopologyPathRequest, opts ...http.CallOption) (rsp *ObservedTopologyPathPreparation, err error)
 }
 
@@ -94,6 +120,19 @@ func (c *TopologyPathServiceHTTPClientImpl) GetObservedTopologyPath(ctx context.
 	opts = append(opts, http.Operation(OperationTopologyPathServiceGetObservedTopologyPath))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "GET", path, nil, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *TopologyPathServiceHTTPClientImpl) PrepareMeshDeviceWithdrawal(ctx context.Context, in *PrepareMeshDeviceWithdrawalRequest, opts ...http.CallOption) (*ObservedTopologyPathPreparation, error) {
+	var out ObservedTopologyPathPreparation
+	pattern := "/v1/topology-path:prepareWithdrawal"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationTopologyPathServicePrepareMeshDeviceWithdrawal))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
 	if err != nil {
 		return nil, err
 	}

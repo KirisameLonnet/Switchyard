@@ -93,6 +93,17 @@ type OPNsensePolicyPreparation struct {
 	PathDigest            string                 `json:"pathSha256"`
 	Removal               *OPNsensePolicyRemoval `json:"removal,omitempty"`
 	DNS                   *OPNsenseDNSChange     `json:"dns,omitempty"`
+	WithdrawFrom          *OPNsensePolicyProgram `json:"withdrawFrom,omitempty"`
+	TransitionGroupDigest string                 `json:"transitionGroupSha256,omitempty"`
+}
+
+// IngressProtectionDigest denotes the group applied before the downstream
+// stages cut over. A withdrawal protects the old scope until activation.
+func (p OPNsensePolicyPreparation) IngressProtectionDigest() string {
+	if p.WithdrawFrom != nil {
+		return p.TransitionGroupDigest
+	}
+	return p.ProtectionGroupDigest
 }
 
 // SameNativeBaseline compares the full ordered PF rule set by its normalized

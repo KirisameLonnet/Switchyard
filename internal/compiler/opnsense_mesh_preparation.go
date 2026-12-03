@@ -16,7 +16,68 @@ func OPNsenseMeshPreparationCandidate(scope domain.NodeRecoveryScope, input doma
 	if input.Probe != nil {
 		return json.Marshal(input.Probe)
 	}
+	if len(input.WithdrawSources) != 0 {
+		program, err := OPNsenseMeshWithdrawalProgram(input.Prior.Program, input.WithdrawSources)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(program)
+	}
 	return json.Marshal(input.Prior.Program)
+}
+
+// OPNsenseMeshWithdrawalProgram projects the installed rules onto the
+// remaining ingress identities. Rules keep their UUIDs and evaluation order.
+func OPNsenseMeshWithdrawalProgram(prior domain.OPNsensePolicyProgram, sources []domain.OPNsensePolicySource) (domain.OPNsensePolicyProgram, error) {
+	var empty domain.OPNsensePolicyProgram
+	model := prior.Model
+	if prior.SchemaVersion != domain.OPNsensePolicyVersion || !validOPNsensePolicyScope(model.TenantID, model) ||
+		model.RemovalOf != "" || model.DNSResolver != nil || prior.DNS != nil ||
+		len(sources) == 0 || len(sources) >= len(model.Sources) || len(prior.Rules) > MaxOPNsensePolicyRules ||
+		len(RenderOPNsensePolicy(prior)) == 0 {
+		return empty, domain.ErrPolicyPreparation
+	}
+	removed := make(map[domain.OPNsensePolicySource]bool, len(sources))
+	for _, source := range sources {
+		if removed[source] || !slices.Contains(model.Sources, source) {
+			return empty, domain.ErrPolicyPreparation
+		}
+		removed[source] = true
+	}
+	result := prior
+	result.Model.Sources = slices.DeleteFunc(slices.Clone(model.Sources), func(source domain.OPNsensePolicySource) bool {
+		return removed[source]
+	})
+	result.Rules = slices.DeleteFunc(slices.Clone(prior.Rules), func(rule domain.OPNsensePolicyRule) bool {
+		return removed[domain.OPNsensePolicySource{SubjectID: rule.SubjectID, InterfaceKey: rule.InterfaceKey, Device: rule.Device, Source: rule.Source}]
+	})
+	result.Model.Egresses = slices.DeleteFunc(slices.Clone(model.Egresses), func(exit domain.OPNsensePolicyEgress) bool {
+		return !slices.ContainsFunc(result.Rules, func(rule domain.OPNsensePolicyRule) bool {
+			return rule.EgressID == exit.ID && rule.Gateway != nil && *rule.Gateway == exit.Gateway
+		})
+	})
+	if len(result.Rules) == 0 || len(result.Rules) == len(prior.Rules) {
+		return empty, domain.ErrPolicyPreparation
+	}
+	return result, nil
+}
+
+func validOPNsenseWithdrawalPreparation(p domain.OPNsensePolicyPreparation) bool {
+	if p.WithdrawFrom == nil {
+		return p.TransitionGroupDigest == ""
+	}
+	if p.Removal != nil || p.DNS != nil || !validPathDigest(p.TransitionGroupDigest) ||
+		p.TransitionGroupDigest == p.ProtectionGroupDigest || p.TransitionGroupDigest == p.CandidateGroupDigest {
+		return false
+	}
+	var removed []domain.OPNsensePolicySource
+	for _, source := range p.WithdrawFrom.Model.Sources {
+		if !slices.Contains(p.Program.Model.Sources, source) {
+			removed = append(removed, source)
+		}
+	}
+	expected, err := OPNsenseMeshWithdrawalProgram(*p.WithdrawFrom, removed)
+	return err == nil && reflect.DeepEqual(expected, p.Program)
 }
 
 // OPNsenseMeshProbeProgram retains the installed rules and adds an exact
@@ -71,6 +132,7 @@ func ValidateOPNsenseMeshPreparation(job domain.PolicyPreparationJob, raw []byte
 	}
 	p, old := capability.Preparation, job.OPNsenseMesh.Prior
 	expected := old.Program
+	var predecessor *domain.OPNsensePolicyProgram
 	if probe := job.OPNsenseMesh.Probe; probe != nil {
 		exits := p.Program.Model.Egresses
 		i := slices.IndexFunc(exits, probe.MatchesEgress)
@@ -83,7 +145,15 @@ func ValidateOPNsenseMeshPreparation(job domain.PolicyPreparationJob, raw []byte
 			return false
 		}
 	}
-	return reflect.DeepEqual(p.Program, expected) && p.ExternalModelDigest == old.ExternalModelDigest &&
+	if sources := job.OPNsenseMesh.WithdrawSources; len(sources) != 0 {
+		var err error
+		expected, err = OPNsenseMeshWithdrawalProgram(old.Program, sources)
+		if err != nil {
+			return false
+		}
+		predecessor = &old.Program
+	}
+	return reflect.DeepEqual(p.Program, expected) && reflect.DeepEqual(p.WithdrawFrom, predecessor) && p.ExternalModelDigest == old.ExternalModelDigest &&
 		p.NativeUnmanagedDigest == old.NativeUnmanagedDigest &&
 		(p.GroupBeforeDigest == old.CandidateGroupDigest || p.GroupBeforeDigest == old.ProtectionGroupDigest)
 }

@@ -77,7 +77,7 @@ func (s *Service) preview(ctx context.Context, in *v1.PreviewIntentRequest) (*v1
 	sha := sha256.Sum256(candidate)
 	expectedDigest := hex.EncodeToString(sha[:])
 	result, err := s.query.Preview(ctx, controller.PreviewIntentRequest{TenantID: in.TenantId, ResourceID: in.ResourceId, ActorID: principal.ID,
-		ExpectedRevision: in.ExpectedRevision, CreateIfAbsent: in.CreateIfAbsent, Candidate: candidate})
+		ExpectedRevision: in.ExpectedRevision, ExpectedInputGeneration: in.ExpectedInputGeneration, CreateIfAbsent: in.CreateIfAbsent, Candidate: candidate})
 	if ctx.Err() != nil || (err != nil && !reflect.DeepEqual(result, controller.PreviewIntentResult{})) {
 		return nil, unavailable()
 	}

@@ -62,8 +62,14 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 ) (domain.RouteStagePin, error) {
 	var empty domain.RouteStagePin
 	if previous, exists := seen[target.StepID]; exists {
-		if previous.Identity != target || want != nil && *want != previous {
+		if previous.Identity != target {
 			return empty, ErrRoutedDependency
+		}
+		if want != nil && *want != previous {
+			if err := s.pinEarlierWithdrawalHold(ctx, previous, *want, checks); err != nil {
+				return empty, err
+			}
+			return *want, nil
 		}
 		return previous, nil
 	}
@@ -152,9 +158,6 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 	}
 	pin := domain.RouteStagePin{Identity: target, AssignmentFence: p.Assignment.Fence, AttemptFence: p.AttemptFence,
 		ReceiptDigest: digestBytes(ready.Value), ReadyRevision: ready.ModRevision}
-	if want != nil && *want != pin {
-		return empty, ErrRoutedDependency
-	}
 	names := []string{routeStageReceiptKey(s.root, p.Target.Scope, p.OperationID), routeStagePermitKey(s.root, target),
 		routeStageOperationKey(s.root, p.Target.Scope, p.OperationID), routeStageAssignmentKey(s.root, p.Target.Scope),
 		routeStageAssignmentHistory(s.root, p.Assignment)}
@@ -194,6 +197,12 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 		}
 	}
 	seen[target.StepID] = pin
+	if want != nil && *want != pin {
+		if err := s.pinEarlierWithdrawalHold(ctx, pin, *want, checks); err != nil {
+			return empty, err
+		}
+		return *want, nil
+	}
 	return pin, nil
 }
 

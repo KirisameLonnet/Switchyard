@@ -101,7 +101,7 @@ func validBody(data []byte) bool {
 	if !utf8.Valid(data) || !validJSONUnicode(data) {
 		return false
 	}
-	allowed := map[string]bool{"tenantId": true, "resourceId": true, "expectedRevision": true, "candidate": true, "createIfAbsent": true}
+	allowed := map[string]bool{"tenantId": true, "resourceId": true, "expectedRevision": true, "candidate": true, "createIfAbsent": true, "expectedInputGeneration": true}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	token, err := decoder.Token()
 	if err != nil || token != json.Delim('{') {
@@ -119,7 +119,7 @@ func validBody(data []byte) bool {
 		if decoder.Decode(&value) != nil || bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
 			return false
 		}
-		if key == "expectedRevision" {
+		if key == "expectedRevision" || key == "expectedInputGeneration" {
 			var revision string
 			if json.Unmarshal(value, &revision) != nil || revision == "" || revision[0] == '0' {
 				return false
@@ -135,7 +135,11 @@ func validBody(data []byte) bool {
 		}
 	}
 	token, err = decoder.Token()
-	if err != nil || token != json.Delim('}') || len(seen) != 4 || seen["expectedRevision"] == seen["createIfAbsent"] {
+	count := 4
+	if seen["expectedInputGeneration"] {
+		count++
+	}
+	if err != nil || token != json.Delim('}') || len(seen) != count || seen["expectedRevision"] == seen["createIfAbsent"] {
 		return false
 	}
 	_, err = decoder.Token()

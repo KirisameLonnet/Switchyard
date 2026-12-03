@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Collapse, Drawer, Form, Segmented, Select, Steps } from 'antd';
 import { ArrowRightOutlined, InfoCircleOutlined } from '@ant-design/icons';
-import { ControlError, controlMessage, getIntent, getWork, requireSuccess, type VerifiedWork } from '../api/control';
+import { ControlError, controlMessage, getIntent, getWork, requireSuccess, submitIntent, type VerifiedWork } from '../api/control';
 import type { ConsoleResource } from '../api/console-directory';
 import { readInventoryRows, type CatalogItem, type ObservedInterface } from '../api/inventory';
 import type { components } from '../api/schema.gen';
 import { attachedDeviceInterface, deviceBindingConfig, devicePolicy as client, deviceSubject, openDevicePolicy,
-  publishedExitName, submitDevicePolicy, waitForDevicePolicyPreview, type DevicePolicyConfig as Config, type DevicePolicyInstallation as Installation,
+  previewMeshDeviceWithdrawal, publishedExitName, submitDevicePolicy, waitForDevicePolicyPreview, type DevicePolicyConfig as Config, type DevicePolicyInstallation as Installation,
   type DevicePolicyState as State, type ReviewedDevicePolicy } from '../api/device-policy';
 import { HashChip, InlineStateBanner, PlanHashFooter, type PlanState } from './clear-track';
 import { WorkRecord } from './work-record';
@@ -28,6 +28,8 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
   const [managed, setManaged] = useState(true);
   const [iface, setIface] = useState<ObservedInterface>();
   const [review, setReview] = useState<Reviewed>();
+  const [withdraw, setWithdraw] = useState(false);
+  const [withdrawalReview, setWithdrawalReview] = useState<Awaited<ReturnType<typeof previewMeshDeviceWithdrawal>>>();
   const [planState, setPlanState] = useState<PlanState>('none');
   const [problem, setProblem] = useState<unknown>();
   const [busy, setBusy] = useState<'load' | 'preview' | 'submit'>();
@@ -188,16 +190,71 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
   const before = availablePolicies.find(resource => resource.resourceId === state?.binding?.policy?.resourceId);
   const mesh = state?.mesh;
   const publishedPaths = mesh?.paths?.paths ?? [];
+  const policyName = mesh?.name || '跨站路径策略';
+  const otherDevices = mesh?.otherDevices ?? 0;
   const routeNames = (nodes: string[]) => nodes.map(node => resources.find(resource => resource.kind === 'node' &&
     resource.resourceId === node)?.alias || '转发节点').join(' → ');
   const meshPolicyURL = mesh?.resourceId ? '/policies?' + new URLSearchParams({ tenantId: subject.tenantId, resourceId: mesh.resourceId }) : undefined;
   const meshPathURL = mesh?.canPrepare && mesh.resourceId ? '/nodes?' + new URLSearchParams({ tenantId: subject.tenantId,
     view: 'links', nodeId: subject.nodeId, subjectId: subject.subjectId, policyId: mesh.resourceId,
     source: item.observedAddresses?.[0]?.split('/')[0] ?? '' }) + '#device-exit-path' : undefined;
-  const footer = state?.meshManaged ? <div className="sy-binding-footer">
+  async function prepareWithdrawal() {
+    const signal = scope.current?.signal;
+    if (!signal || !mesh?.canWithdraw || !mesh.resourceId || !mesh.revision || active.current) return;
+    active.current = true; setBusy('preview'); setWithdrawalReview(undefined); setProblem(undefined); setPlanState('none');
+    try {
+      const result = await previewMeshDeviceWithdrawal(subject, mesh.resourceId, mesh.revision, signal);
+      if (!signal.aborted) { setWithdrawalReview(result); setPlanState('fresh'); }
+    } catch (error) {
+      if (!signal.aborted) await reportWithdrawalError(error, signal);
+    } finally { active.current = false; if (!signal.aborted) setBusy(undefined); }
+  }
+
+  async function reportWithdrawalError(error: unknown, signal: AbortSignal) {
+    if (error instanceof ControlError && error.status === 401) return onAccessLost(error);
+    if (error instanceof ControlError && [403, 404].includes(error.status)) {
+      setState(undefined); setWithdraw(false); setWithdrawalReview(undefined); setPlanState('none');
+    }
+    if (error instanceof ControlError && error.status === 409) {
+      setWithdrawalReview(undefined);
+      await load(signal, true);
+      if (!signal.aborted) setPlanState('conflict409');
+    } else setProblem(error);
+  }
+
+  async function submitWithdrawal() {
+    const signal = scope.current?.signal;
+    if (!signal || !withdrawalReview || active.current || !['fresh', 'ack_unknown'].includes(planState)) return;
+    const { current, candidate, requestId, planHash } = withdrawalReview;
+    active.current = true; setBusy('submit'); setPlanState('submitting'); setProblem(undefined);
+    try {
+      const installed = await submitIntent(current, candidate, requestId, planHash);
+      if (!signal.aborted) {
+        setReleased({ resourceId: current.resourceId, revision: installed.revision, workId: installed.workId, planHash });
+        setWithdrawalReview(undefined); setPlanState('none');
+      }
+    } catch (error) {
+      if (signal.aborted) return;
+      if (error instanceof ControlError && [400, 401, 403, 404, 409, 412].includes(error.status)) {
+        setPlanState('expired');
+        await reportWithdrawalError(error, signal);
+      } else setPlanState('ack_unknown');
+    } finally { active.current = false; if (!signal.aborted) setBusy(undefined); }
+  }
+
+  const closeWithdrawal = () => { setWithdraw(false); setWithdrawalReview(undefined); resetReview(); };
+  const footer = released ? <div className="sy-binding-footer"><Button type="primary" onClick={onClose}>完成</Button></div> :
+    withdraw && planState === 'conflict409' ? <div className="sy-binding-footer">
+      <Button type="primary" onClick={mesh?.canWithdraw ? () => void prepareWithdrawal() : onClose}>{mesh?.canWithdraw ? '重新预览' : '关闭'}</Button>
+    </div> : withdraw ? <PlanHashFooter state={planState} stage={withdrawalReview ? 'confirm' : 'configure'} previewDisabled={locked}
+      previewLoading={busy === 'preview'} submitLabel="确认并撤下" onPreview={() => void prepareWithdrawal()} onSubmit={() => void submitWithdrawal()}
+      onBack={() => { setWithdrawalReview(undefined); resetReview(); }} onCancel={closeWithdrawal}
+      onRetrySameKey={() => void submitWithdrawal()} onAbandon={onClose} /> :
+    state?.meshManaged ? <div className="sy-binding-footer">
+    {mesh?.canWithdraw && <Button onClick={() => setWithdraw(true)}>撤下此设备策略</Button>}
     <Button onClick={onClose}>关闭</Button>
     {meshPathURL && <Button type="primary" href={meshPathURL}>配置跨站路径</Button>}
-  </div> : released ? <div className="sy-binding-footer"><Button type="primary" onClick={onClose}>完成</Button></div> :
+  </div> :
     <PlanHashFooter state={planState} stage={review ? 'confirm' : 'configure'} previewDisabled={locked || !canPreview}
       previewLoading={busy === 'preview'} submitLabel="确认并下发" onPreview={() => { setReview(undefined); void prepare(); }}
       onSubmit={() => void submit()} onBack={resetReview} onCancel={onClose} onRetrySameKey={() => void submit()} onAbandon={onClose} />;
@@ -206,10 +263,37 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
     <div className="sy-binding-flow">
       <div className="sy-binding-identity"><div><strong>{title}</strong><span>{nodeName} · {item.observedAddresses?.[0]?.split('/')[0] || subject.ingressPointId}</span></div></div>
       {!released && !state?.meshManaged && <Steps size="small" current={review ? 1 : 0} items={[{ title: '配置' }, { title: '确认变更' }]} />}
-      {planState === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">重试会沿用本次提交。</InlineStateBanner>}
+      {planState === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">
+        {withdraw ? '网络可能中断，本次撤下也许已经生效。重试会沿用原请求，不会重复下发。' : '重试会沿用本次提交。'}
+      </InlineStateBanner>}
+      {withdraw && planState === 'conflict409' && <InlineStateBanner status="stale" title="策略已更新，请重新预览" />}
       {problem !== undefined && <InlineStateBanner status={planState === 'conflict409' ? 'stale' : 'unknown'}
         title={planState === 'conflict409' ? '配置已更新，你的选择已保留。请重新预览。' : controlMessage(problem)} />}
-      {state?.meshManaged ? <>
+      {withdraw && released ? <InlineStateBanner status={work?.installation?.phase === 'confirmed' ? 'confirmed' : 'pending'}
+        title={work?.installation?.phase === 'confirmed' ? '设备已确认撤下' : '已提交撤下，等待设备确认'} /> : withdraw ? <>
+        <Steps size="small" current={withdrawalReview ? 1 : 0} items={[{ title: '确认范围' }, { title: '确认变更' }]} />
+        {withdrawalReview ? <div className="sy-binding-compare">
+          <section><span>变更前</span><strong>{policyName} · 版本 {mesh?.revision}</strong>
+            <span>{[...new Set(publishedPaths.map(path => publishedExitName(path.egressId, resources)))].join('、')}</span>
+          </section>
+          <span className="sy-binding-compare-arrow" aria-hidden="true"><ArrowRightOutlined /></span>
+          <section><span>变更后</span><strong>设备原有规则</strong></section>
+        </div> : <dl className="sy-detail-list">
+          <div><dt>当前策略</dt><dd>{policyName} · 版本 {mesh?.revision}</dd></div>
+          <div><dt>将撤下设备</dt><dd>{title}</dd></div>
+          <div><dt>其余设备</dt><dd>{otherDevices} 台设备保持现有路径</dd></div>
+        </dl>}
+        <div className="sy-binding-impact"><InfoCircleOutlined /><span>撤下后，仅「{title}」恢复设备原有规则，其余设备继续各自现有路径。</span></div>
+        {busy === 'preview' && <InlineStateBanner status="in_progress" title="正在准备撤下预览…">仅执行只读核对，尚未改动设备配置。</InlineStateBanner>}
+        {withdrawalReview && <Collapse className="sy-technical" items={[{ key: 'technical', label: '技术详情', children: <dl className="sy-detail-list">
+          <div><dt>PlanHash</dt><dd><HashChip label="PlanHash" value={withdrawalReview.planHash} /></dd></div>
+          <div><dt>策略资源</dt><dd><HashChip label="策略资源" value={withdrawalReview.current.resourceId} /></dd></div>
+          <div><dt>排障请求号</dt><dd><HashChip label="排障请求号" value={withdrawalReview.requestId} /></dd></div>
+          {withdrawalReview.preview.difference?.rules?.filter(rule => rule.kind !== 'unchanged' && rule.ruleId).map(rule =>
+            <div key={rule.ruleId}><dt>{rule.kind === 'removed' ? '移除规则' : '调整规则'}</dt>
+              <dd><HashChip label="Rule ID" value={rule.ruleId!} /></dd></div>)}
+        </dl> }]} />}
+      </> : state?.meshManaged ? <>
         {publishedPaths.length === 0 && <InlineStateBanner status={mesh?.paths ? 'config_only' : 'unknown'}
           title={mesh?.paths ? '这台设备未指定跨站出口' : '暂时无法读取这台设备的跨站路径'} />}
         {mesh && <dl className="sy-detail-list">
@@ -253,7 +337,7 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
           </>}
         </Form>}
       </>}
-      {!!installation?.workId && !!installation.resourceId && !!installation.revision && <section>
+      {(!withdraw || released) && !!installation?.workId && !!installation.resourceId && !!installation.revision && <section>
         <h3>{released ? '安装进度' : '最近一次下发'}</h3>
         <WorkRecord work={work ?? { workId: installation.workId, revision: installation.revision, planHash: installation.planHash }}
           verified={!!work} resourceId={installation.resourceId} resources={resources} />

@@ -200,7 +200,7 @@ func (s *Store) pinRouteStageObservation(ctx context.Context, target domain.Rout
 	if requireDependencies {
 		base, checks, err = s.pinRouteStageExecution(ctx, issued, at)
 	} else {
-		base, _, checks, err = s.pinRouteStageContext(ctx, issued, at)
+		base, _, checks, err = s.pinRouteStageContext(ctx, issued, at, false)
 	}
 	if err != nil {
 		return empty, err

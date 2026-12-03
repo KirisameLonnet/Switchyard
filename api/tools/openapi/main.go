@@ -319,7 +319,8 @@ func validateDescriptor(path string) error {
 				kinds := map[string]descriptorpb.FieldDescriptorProto_Type{
 					"tenant_id": descriptorpb.FieldDescriptorProto_TYPE_STRING, "resource_id": descriptorpb.FieldDescriptorProto_TYPE_STRING,
 					"expected_revision": descriptorpb.FieldDescriptorProto_TYPE_UINT64, "candidate": descriptorpb.FieldDescriptorProto_TYPE_BYTES,
-					"create_if_absent": descriptorpb.FieldDescriptorProto_TYPE_BOOL,
+					"create_if_absent":          descriptorpb.FieldDescriptorProto_TYPE_BOOL,
+					"expected_input_generation": descriptorpb.FieldDescriptorProto_TYPE_UINT64,
 				}
 				for _, f := range message.Field {
 					name := f.GetName()
@@ -328,7 +329,7 @@ func validateDescriptor(path string) error {
 						return fmt.Errorf("unexpected preview request field")
 					}
 					behaviors, ok := proto.GetExtension(f.GetOptions(), annotations.E_FieldBehavior).([]annotations.FieldBehavior)
-					required := name != "expected_revision" && name != "create_if_absent"
+					required := name != "expected_revision" && name != "create_if_absent" && name != "expected_input_generation"
 					if !ok || required && (len(behaviors) != 1 || behaviors[0] != annotations.FieldBehavior_REQUIRED) || !required && len(behaviors) != 0 {
 						return fmt.Errorf("unexpected preview field behavior")
 					}
@@ -420,7 +421,7 @@ func validateDescriptor(path string) error {
 			}
 		}
 	}
-	if len(seen) != 2 || len(workSeen) != 3 || len(currentSeen) != 3 || len(previewSeen) != 5 || !releaseSeen {
+	if len(seen) != 2 || len(workSeen) != 3 || len(currentSeen) != 3 || len(previewSeen) != 6 || !releaseSeen {
 		return fmt.Errorf("missing required request fields")
 	}
 	return nil

@@ -1,5 +1,5 @@
 import createClient from 'openapi-fetch';
-import { ControlError, requireSuccess, type CurrentIntent } from './control';
+import { ControlError, decodeIntent, getIntent, previewIntent, requireSuccess, type CurrentIntent } from './control';
 import type { CatalogItem, ObservedInterface } from './inventory';
 import type { components, paths } from './schema.gen';
 
@@ -29,6 +29,31 @@ export async function openDevicePolicy(subject: DevicePolicySubject, signal: Abo
     throw new Error('Unexpected device policy scope');
   }
   return data;
+}
+
+export async function previewMeshDeviceWithdrawal(subject: DevicePolicySubject, resourceId: string, expectedRevision: string, signal: AbortSignal) {
+  const body = { subject, resourceId, expectedRevision, operationId: crypto.randomUUID() };
+  const current = await getIntent({ tenantId: subject.tenantId, resourceId }, signal);
+  if (current.revision !== expectedRevision) throw new ControlError(409);
+  for (;;) {
+    signal.throwIfAborted();
+    const { data, response, error } = await devicePolicy.POST('/v1/topology-path:prepareWithdrawal', { body, signal });
+    requireSuccess(response, error);
+    if (data?.path?.state === 'preparing') {
+      const remaining = Date.parse(data.path.verifiedUntil ?? '') - Date.now();
+      if (!(remaining > 0)) throw new ControlError(504);
+      await new Promise(resolve => setTimeout(resolve, Math.min(remaining, 1600)));
+      continue;
+    }
+    if (data?.path?.state !== 'proposed' || !data.candidate || !data.candidateDigest || !data.inputGeneration) {
+      throw new Error('Invalid withdrawal preparation');
+    }
+    const candidate = { encoded: data.candidate, digest: data.candidateDigest };
+    await decodeIntent(subject.tenantId, candidate.encoded, candidate.digest);
+    const preview = await previewIntent(current, candidate, data.inputGeneration);
+    if (!preview.planHash) throw new ControlError(409);
+    return { current, candidate, preview, planHash: preview.planHash, requestId: body.operationId };
+  }
 }
 
 export async function listDevicePolicyEgresses(tenantId: string, nodeId: string, namespaceId: string, signal: AbortSignal) {

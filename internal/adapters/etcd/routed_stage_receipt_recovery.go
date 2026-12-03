@@ -127,7 +127,7 @@ func (s *Store) pinRouteStageWrite(ctx context.Context, issued routeStageRecord,
 		at.Before(expires) || !slices.Equal(old.Prerequisites, p.Prerequisites) {
 		return empty, missing, domain.ErrRouteStagePermit
 	}
-	base, _, checks, err := s.pinRouteStageContext(ctx, issued, at)
+	base, _, checks, err := s.pinRouteStageContext(ctx, issued, at, false)
 	if err != nil {
 		return empty, missing, err
 	}

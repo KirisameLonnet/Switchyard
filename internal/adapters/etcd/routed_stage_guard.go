@@ -195,7 +195,7 @@ func (s *Store) RecordRouteStageGuardObservation(ctx context.Context, signed dom
 
 func (s *Store) pinRouteStageGuardContext(ctx context.Context, state pinnedRouteStageGuard) (stagedRouteAssignment, routedDependencyChecks, error) {
 	at, _ := time.Parse(time.RFC3339Nano, state.activation.proof.Receipt.ObservedAt)
-	base, _, checks, err := s.pinRouteStageContext(ctx, state.activation.issued, at)
+	base, _, checks, err := s.pinRouteStageContext(ctx, state.activation.issued, at, false)
 	checks.add(state.checks)
 	return base, checks, err
 }

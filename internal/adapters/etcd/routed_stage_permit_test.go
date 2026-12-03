@@ -1,9 +1,33 @@
 package etcd
 
 import (
+	"slices"
 	"testing"
 	"time"
+
+	"switchyard/internal/compiler"
+	"switchyard/internal/domain"
 )
+
+func TestProtectionPreparationsReachesTerminalBehindRelay(t *testing.T) {
+	stage := func(id string, phase domain.NativeStage, prerequisites ...string) compiler.StagedRouteStep {
+		return compiler.StagedRouteStep{Step: domain.NativePlanStep{ID: id, Stage: phase, Prerequisites: prerequisites}}
+	}
+	relay := stage("relay", domain.ActivateIngress, "origin-protection", "relay-return", "terminal")
+	steps := map[string]compiler.StagedRouteStep{
+		"origin-protection": stage("origin-protection", domain.ProtectIngress),
+		"relay-return":      stage("relay-return", domain.PrepareReturn),
+		"terminal":          stage("terminal", domain.ActivateIngress, "relay-return", "terminal-egress", "origin-protection"),
+		"terminal-egress":   stage("terminal-egress", domain.PrepareEgress),
+	}
+	var got []string
+	for _, step := range protectionPreparations(steps, relay, "origin-protection") {
+		got = append(got, step.Step.ID)
+	}
+	if !slices.Equal(got, []string{"relay-return", "terminal-egress"}) {
+		t.Fatalf("ingress protection must wait for preparations before starting downstream activation: %v", got)
+	}
+}
 
 func TestScheduledPFExecutionWindowRespectsNativeProtection(t *testing.T) {
 	now := time.Date(2026, 12, 3, 1, 49, 38, 0, time.UTC)

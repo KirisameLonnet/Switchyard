@@ -76,7 +76,7 @@ func (s *Store) pinGuardDependencyConflict(ctx context.Context, local domain.Rou
 ) (string, error) {
 	if previous, exists := seen[pin.Identity.StepID]; exists {
 		if previous != pin {
-			return "", domain.ErrRouteStagePermit
+			return "", s.pinEarlierWithdrawalHold(ctx, previous, pin, checks)
 		}
 		return "", nil
 	}
@@ -96,10 +96,17 @@ func (s *Store) pinGuardDependencyConflict(ctx context.Context, local domain.Rou
 	proof, valid := readSignedRouteStage(rows[0], s.writer.head)
 	p := proof.Receipt.Permit
 	if !valid || p.Target != pin.Identity || p.Assignment.Release != local.Release ||
-		p.Target.Scope.TenantID != local.Scope.TenantID || p.Assignment.Fence != pin.AssignmentFence ||
-		p.AttemptFence != pin.AttemptFence || rows[0].ModRevision != pin.ReadyRevision || digestBytes(rows[0].Value) != pin.ReceiptDigest {
+		p.Target.Scope.TenantID != local.Scope.TenantID || p.Assignment.Fence != pin.AssignmentFence {
 		return "", domain.ErrRouteStagePermit
 	}
+	current := domain.RouteStagePin{Identity: p.Target, AssignmentFence: p.Assignment.Fence, AttemptFence: p.AttemptFence,
+		ReadyRevision: rows[0].ModRevision, ReceiptDigest: digestBytes(rows[0].Value)}
+	if current != pin {
+		if err := s.pinEarlierWithdrawalHold(ctx, current, pin, checks); err != nil {
+			return "", err
+		}
+	}
+	seen[pin.Identity.StepID] = current
 	state, err := s.pinRouteStageObservation(ctx, p.Target, p.OperationID, false)
 	if err != nil || !sameDurableAssignment(rows[0], state.confirmed) {
 		return "", domain.ErrRouteStagePermit

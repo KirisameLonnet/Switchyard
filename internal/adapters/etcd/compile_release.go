@@ -320,9 +320,12 @@ func (s *Store) PreviewCompilation(ctx context.Context, request controller.Atomi
 		return "", controller.ErrOutcomeUnknown
 	}
 	keys := keysFor(s.root, request, 0, "")
-	inputs, _, err := s.readCompilationScope(ctx, request, keys, request.ExpectedRevision)
+	inputs, inputGuards, err := s.readCompilationScope(ctx, request, keys, request.ExpectedRevision)
 	if err != nil {
 		return "", err
+	}
+	if request.ExpectedInputGeneration != 0 && inputs.Generation != request.ExpectedInputGeneration {
+		return "", controller.ErrRevisionConflict
 	}
 	if _, err := s.policyPackagePublicationConditions(ctx, request); err != nil {
 		return "", err
@@ -355,6 +358,9 @@ func (s *Store) PreviewCompilation(ctx context.Context, request controller.Atomi
 		return "", err
 	}
 	guards := append(preparedPins, meshGuards...)
+	if request.ExpectedInputGeneration != 0 {
+		guards = append(guards, inputGuards...)
+	}
 	guards = append(guards, slotGuards...)
 	guards = append(guards, nativeGuards...)
 	if len(guards) != 0 {

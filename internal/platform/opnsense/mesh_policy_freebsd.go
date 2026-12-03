@@ -5,6 +5,7 @@ package opnsense
 import (
 	"context"
 	"errors"
+	"os"
 	"reflect"
 
 	"switchyard/internal/compiler"
@@ -14,18 +15,32 @@ import (
 // ObserveMeshPolicyProtection verifies the exact protective rows on both the
 // vendor model and active PF, including the preserved unmanaged state.
 func ObserveMeshPolicyProtection(ctx context.Context, p domain.OPNsensePolicyPreparation) (string, error) {
+	return observeMeshPolicyProtection(ctx, p, false)
+}
+
+func ObserveMeshPolicyTransition(ctx context.Context, p domain.OPNsensePolicyPreparation) (string, error) {
+	return observeMeshPolicyProtection(ctx, p, true)
+}
+
+func observeMeshPolicyProtection(ctx context.Context, p domain.OPNsensePolicyPreparation, transition bool) (string, error) {
 	if !compiler.ValidOPNsensePolicyPreparation(p) {
 		return "", ErrPolicy
 	}
+	expected := p.ProtectionGroupDigest
+	prepare := compiler.OPNsensePolicyProtectionProgram
+	if transition {
+		expected = p.IngressProtectionDigest()
+		prepare = compiler.OPNsensePolicyTransitionProtection
+	}
 	state, err := policyModel(ctx, nil, policyModelRequest{Operation: "read", Program: p.Program})
-	if err != nil || state.GroupDigest != p.ProtectionGroupDigest || state.ExternalDigest != p.ExternalModelDigest {
+	if err != nil || state.GroupDigest != expected || state.ExternalDigest != p.ExternalModelDigest {
 		return "", errors.Join(ErrPolicy, err)
 	}
-	protect, err := compiler.OPNsensePolicyProtectionProgram(p)
+	protect, err := prepare(p)
 	if err != nil {
 		return "", err
 	}
-	rules, err := policyActiveRules(ctx, protect)
+	rules, err := observedPolicyRules(ctx, p, protect)
 	if err != nil {
 		return "", err
 	}
@@ -33,6 +48,31 @@ func ObserveMeshPolicyProtection(ctx context.Context, p domain.OPNsensePolicyPre
 		return "", err
 	}
 	return rules, nil
+}
+
+// ProtectMeshPolicyTransition holds both retained and retiring ingress
+// sources and drains their states before downstream rules can be changed.
+func ProtectMeshPolicyTransition(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPreparation, authorize func() error) error {
+	if p.WithdrawFrom == nil {
+		if err := WritePolicy(ctx, lock, p, true, authorize); err != nil {
+			return err
+		}
+		return KillPolicyStates(ctx, p.Program)
+	}
+	if !compiler.ValidOPNsensePolicyPreparation(p) || lock == nil || authorize == nil {
+		return ErrPolicy
+	}
+	if err := verifyPolicyUnmanaged(ctx, p); err != nil {
+		return err
+	}
+	protected, err := compiler.OPNsensePolicyTransitionProtection(p)
+	if err != nil {
+		return err
+	}
+	if err := writePolicyRows(ctx, lock, p, protected, p.TransitionGroupDigest, nil, authorize); err != nil {
+		return err
+	}
+	return KillPolicyStates(ctx, *p.WithdrawFrom)
 }
 
 // ObserveMeshPolicyForwarding proves the currently activated owned rows.
@@ -48,7 +88,7 @@ func ObserveMeshPolicyForwarding(ctx context.Context, p domain.OPNsensePolicyPre
 	if err := verifyPolicyUnmanaged(ctx, p); err != nil {
 		return "", err
 	}
-	return policyActiveRules(ctx, p.Program)
+	return observedPolicyRules(ctx, p, p.Program)
 }
 
 // ObserveMeshPolicyBase rereads either the original reservation, its
@@ -66,8 +106,8 @@ func ObserveMeshPolicyBase(ctx context.Context, p domain.OPNsensePolicyPreparati
 	case p.CandidateGroupDigest:
 		_, err := ObservePolicy(ctx, p)
 		return err
-	case p.ProtectionGroupDigest:
-		_, err := ObserveMeshPolicyProtection(ctx, p)
+	case p.ProtectionGroupDigest, p.IngressProtectionDigest():
+		_, err := observeMeshPolicyProtection(ctx, p, state.GroupDigest == p.IngressProtectionDigest())
 		if err != nil {
 			return err
 		}
@@ -77,7 +117,7 @@ func ObserveMeshPolicyBase(ctx context.Context, p domain.OPNsensePolicyPreparati
 		}
 		return nil
 	case p.GroupBeforeDigest:
-		fresh, err := PreparePolicy(ctx, p.Program)
+		fresh, err := PrepareMeshPolicy(ctx, p.Program, p.WithdrawFrom)
 		if err != nil || !p.SameNativeBaseline(fresh) {
 			return errors.Join(ErrPolicy, err)
 		}

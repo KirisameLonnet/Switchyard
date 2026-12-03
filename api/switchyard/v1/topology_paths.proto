@@ -4,6 +4,7 @@ package switchyard.v1;
 
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
+import "switchyard/v1/role_binding.proto";
 
 option go_package = "switchyard/api/switchyard/v1;v1";
 
@@ -13,6 +14,9 @@ service TopologyPathService {
   }
   rpc PrepareObservedTopologyPath(PrepareObservedTopologyPathRequest) returns (ObservedTopologyPathPreparation) {
     option (google.api.http) = { post: "/v1/topology-path:prepare" body: "*" };
+  }
+  rpc PrepareMeshDeviceWithdrawal(PrepareMeshDeviceWithdrawalRequest) returns (ObservedTopologyPathPreparation) {
+    option (google.api.http) = { post: "/v1/topology-path:prepareWithdrawal" body: "*" };
   }
 }
 
@@ -59,4 +63,13 @@ message ObservedTopologyPathPreparation {
   // The exact input for normal policy preview and submit. This operation
   // publishes no policy, Work or installation.
   uint64 input_generation = 2;
+  string candidate = 3;
+  string candidate_digest = 4;
+}
+
+message PrepareMeshDeviceWithdrawalRequest {
+  RoleBindingSubject subject = 1 [(google.api.field_behavior) = REQUIRED];
+  string resource_id = 2 [(google.api.field_behavior) = REQUIRED];
+  optional uint64 expected_revision = 3 [(google.api.field_behavior) = REQUIRED];
+  string operation_id = 4 [(google.api.field_behavior) = REQUIRED];
 }

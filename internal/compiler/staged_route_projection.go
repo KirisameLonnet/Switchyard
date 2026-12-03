@@ -113,6 +113,27 @@ func PublishedMeshPins(raw []byte, tenant, hash string) ([]MeshPathPin, error) {
 	return release.IR.Mesh, nil
 }
 
+func StagedWithdrawalProtectionSteps(raw []byte, tenant, hash string) ([]StagedRouteStep, error) {
+	release, err := verifyMixedRouteArtifactV2(raw, tenant, hash)
+	if err != nil {
+		return nil, err
+	}
+	var protections []StagedRouteStep
+	for _, plan := range release.OPNsense {
+		if plan.Native.Policy == nil || plan.Native.Policy.WithdrawFrom == nil {
+			continue
+		}
+		scope := StagedRouteScope{RouteScope: plan.Native.scope(), Platform: RoutePlatformOPNsense}
+		id := StagedRouteStepID(scope, domain.ProtectIngress)
+		i := slices.IndexFunc(release.Steps, func(step domain.NativePlanStep) bool { return step.ID == id })
+		if i < 0 {
+			return nil, ErrInvalidPlan
+		}
+		protections = append(protections, StagedRouteStep{Scope: scope, Step: release.Steps[i]})
+	}
+	return protections, nil
+}
+
 // ProjectStagedRouteNodeArtifact checks the complete release before disclosing
 // the program and stage proof for one requested scope.
 func ProjectStagedRouteNodeArtifact(raw []byte, tenant string, scope StagedRouteScope, hash string) ([]byte, error) {

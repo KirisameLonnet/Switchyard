@@ -17,7 +17,7 @@ func supportsRearmingPFProtection(artifact compiler.StagedRouteNodeArtifact) boo
 }
 
 // Wait for the downstream preparations before starting a bounded native hold.
-func (s *Store) pinProtectionConsumers(ctx context.Context, protect domain.RouteStagePermit, raw []byte) ([]domain.RouteStageIdentity, routedDependencyChecks, error) {
+func (s *Store) pinProtectionConsumers(ctx context.Context, protect domain.RouteStagePermit, raw []byte, withdrawal bool) ([]domain.RouteStageIdentity, routedDependencyChecks, error) {
 	var empty routedDependencyChecks
 	release := protect.Assignment.Release
 	steps, err := compiler.StagedRouteReleaseSteps(raw, protect.Target.Scope.TenantID, release.PlanHash)
@@ -31,7 +31,8 @@ func (s *Store) pinProtectionConsumers(ctx context.Context, protect domain.Route
 	var consumers []domain.RouteStageIdentity
 	var downstream routedDependencyChecks
 	for _, step := range steps {
-		if !slices.Contains(step.Step.Prerequisites, protect.Target.StepID) {
+		if !slices.Contains(step.Step.Prerequisites, protect.Target.StepID) &&
+			!(withdrawal && step.Scope.Platform == compiler.RoutePlatformOpenWrt && step.Step.Stage == domain.ActivateIngress) {
 			continue
 		}
 		consumer := step.Identity(protect.Target.Scope.TenantID)
@@ -40,12 +41,7 @@ func (s *Store) pinProtectionConsumers(ctx context.Context, protect domain.Route
 			len(downstream.conditions) > 0 && downstream.fresh() {
 			continue
 		}
-		var prerequisites []compiler.StagedRouteStep
-		for _, id := range step.Step.Prerequisites {
-			if id != protect.Target.StepID {
-				prerequisites = append(prerequisites, byID[id])
-			}
-		}
+		prerequisites := protectionPreparations(byID, step, protect.Target.StepID)
 		if _, checks, err := s.pinRouteStagePrerequisites(ctx, protect.Assignment, prerequisites); err == nil && checks.fresh() {
 			downstream = checks
 		}
@@ -56,11 +52,52 @@ func (s *Store) pinProtectionConsumers(ctx context.Context, protect domain.Route
 	return consumers, downstream, nil
 }
 
+// An activation downstream of a transit node may itself be waiting for the
+// originating hold. Prepare the complete downstream branch before opening
+// that hold, then let the signed activation dependencies order the writes.
+func protectionPreparations(byID map[string]compiler.StagedRouteStep, consumer compiler.StagedRouteStep, protectionID string) []compiler.StagedRouteStep {
+	seen := map[string]bool{protectionID: true}
+	pending := slices.Clone(consumer.Step.Prerequisites)
+	var preparations []compiler.StagedRouteStep
+	for len(pending) != 0 {
+		id := pending[0]
+		pending = pending[1:]
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		step := byID[id]
+		if step.Step.Stage == domain.ActivateIngress {
+			pending = append(pending, step.Step.Prerequisites...)
+		} else {
+			preparations = append(preparations, step)
+		}
+	}
+	return preparations
+}
+
+// A terminal may serve retired device classes that no longer appear in the
+// successor path graph. Check their signed ingress hold before cutting over
+// terminal rules, including in already-published withdrawal assignments.
+func (s *Store) pinWithdrawalProtection(ctx context.Context, raw []byte, assignment domain.RouteStageAssignment,
+	target domain.RouteStageIdentity,
+) (routedDependencyChecks, error) {
+	if target.Platform != string(compiler.RoutePlatformOpenWrt) || target.Stage != domain.ActivateIngress {
+		return routedDependencyChecks{}, nil
+	}
+	guards, err := compiler.StagedWithdrawalProtectionSteps(raw, target.Scope.TenantID, assignment.Release.PlanHash)
+	if err != nil {
+		return routedDependencyChecks{}, err
+	}
+	_, checks, err := s.pinRouteStagePrerequisites(ctx, assignment, guards)
+	return checks, err
+}
+
 // Keep the old protection receipt immutable. It may be replaced as the
 // active prerequisite only while no dependent step can still use it.
-func (s *Store) pinUnconsumedProtection(ctx context.Context, protect domain.RouteStagePermit, raw []byte, now time.Time) (routedDependencyChecks, error) {
+func (s *Store) pinUnconsumedProtection(ctx context.Context, protect domain.RouteStagePermit, raw []byte, now time.Time, withdrawal bool) (routedDependencyChecks, error) {
 	var empty routedDependencyChecks
-	consumers, downstream, err := s.pinProtectionConsumers(ctx, protect, raw)
+	consumers, downstream, err := s.pinProtectionConsumers(ctx, protect, raw, withdrawal)
 	if err != nil {
 		return empty, err
 	}
@@ -78,6 +115,7 @@ func (s *Store) pinUnconsumedProtection(ctx context.Context, protect domain.Rout
 	}
 	var pins []clientv3.Cmp
 	var unfinished []string
+	var attempts []domain.RouteStagePermit
 	for i, row := range rows {
 		pins = append(pins, recordCondition(permitKeys[i], row))
 		if row == nil {
@@ -106,6 +144,7 @@ func (s *Store) pinUnconsumedProtection(ctx context.Context, protect domain.Rout
 		}
 		unfinished = append(unfinished, routeStageReadyKey(s.root, permit.Target, permit.Assignment.Fence),
 			routeStageReceiptKey(s.root, permit.Target.Scope, permit.OperationID))
+		attempts = append(attempts, permit)
 	}
 	if len(unfinished) == 0 {
 		downstream.conditions = append(downstream.conditions, pins...)
@@ -122,12 +161,72 @@ func (s *Store) pinUnconsumedProtection(ctx context.Context, protect domain.Rout
 	if err != nil {
 		return empty, err
 	}
-	for i, row := range rows {
-		if row != nil {
-			return empty, ErrRoutedDependency
+	for i, permit := range attempts {
+		ready, receipt := rows[2*i], rows[2*i+1]
+		if ready != nil || receipt != nil {
+			proof, valid := readSignedRouteStage(receipt, s.writer.head)
+			// A withdrawal can renew the root hold after a downstream
+			// node has durably completed the exact same assignment.
+			if !withdrawal || permit.Target.Scope == protect.Target.Scope ||
+				!valid || !immutableKV(receipt) || !proof.Receipt.Permit.Equal(permit) || !sameDurableAssignment(ready, receipt) {
+				return empty, ErrRoutedDependency
+			}
 		}
-		pins = append(pins, recordCondition(unfinished[i], nil))
+		pins = append(pins, recordCondition(unfinished[2*i], ready), recordCondition(unfinished[2*i+1], receipt))
 	}
 	downstream.conditions = append(downstream.conditions, pins...)
 	return downstream, nil
+}
+
+// A completed downstream stage may still name the earlier ingress hold.
+// The caller has pinned the current live hold of the same withdrawal. Keep
+// the older signed receipt immutable and verify that it covered that exact
+// protection step before counting the downstream installation.
+func (s *Store) pinEarlierWithdrawalHold(ctx context.Context, current, earlier domain.RouteStagePin, checks *routedDependencyChecks) error {
+	target := current.Identity
+	if target.Platform != string(compiler.RoutePlatformOPNsense) || target.Stage != domain.ProtectIngress ||
+		target != earlier.Identity || current.AssignmentFence != earlier.AssignmentFence || earlier.AttemptFence >= current.AttemptFence {
+		return ErrRoutedDependency
+	}
+	key := routeStageAssignmentKey(s.root, target.Scope)
+	result, err := s.txn(ctx).Then(clientv3.OpGet(key)).Commit()
+	if err != nil {
+		return ErrRoutedDependency
+	}
+	rows, err := transactionReads(result.Responses, 1)
+	if err != nil {
+		return ErrRoutedDependency
+	}
+	assigned, err := s.readStagedRouteAssignment(rows[0], target.Scope)
+	a := assigned.Assignment
+	if err != nil || a.Fence != current.AssignmentFence {
+		return ErrRoutedDependency
+	}
+	artifact, _, err := compiler.VerifyStagedRouteNodeArtifact(assigned.Projection, target.Scope.TenantID,
+		stageProjectionScope(target.Scope, target.Platform), target.Stage, a.Release.PlanHash)
+	if err != nil || artifact.OPNsense == nil || artifact.OPNsense.Native.Policy == nil || artifact.OPNsense.Native.Policy.WithdrawFrom == nil {
+		return ErrRoutedDependency
+	}
+	operation := scheduledRouteStageID(a, target, earlier.AttemptFence)
+	permitKey := routeStageOperationKey(s.root, target.Scope, operation)
+	receiptKey := routeStageReceiptKey(s.root, target.Scope, operation)
+	fence := recordCondition(key, rows[0])
+	result, err = s.txn(ctx).If(fence).Then(clientv3.OpGet(permitKey), clientv3.OpGet(receiptKey)).Commit()
+	if err != nil || !result.Succeeded {
+		return ErrRoutedDependency
+	}
+	rows, err = transactionReads(result.Responses, 2)
+	if err != nil || !immutableKV(rows[0]) || !immutableKV(rows[1]) || rows[1].ModRevision != earlier.ReadyRevision ||
+		digestBytes(rows[1].Value) != earlier.ReceiptDigest {
+		return ErrRoutedDependency
+	}
+	record, valid := readRouteStageRecord(rows[0], s.writer.head)
+	receipt, signed := readSignedRouteStage(rows[1], s.writer.head)
+	p := record.Permit
+	if !valid || !signed || !receipt.Receipt.Permit.Equal(p) || p.Assignment != a || p.Target != target ||
+		p.AttemptFence != earlier.AttemptFence || p.OperationID != operation || rows[1].ModRevision <= rows[0].ModRevision {
+		return ErrRoutedDependency
+	}
+	checks.conditions = append(checks.conditions, fence, recordCondition(permitKey, rows[0]), recordCondition(receiptKey, rows[1]))
+	return nil
 }

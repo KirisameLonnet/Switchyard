@@ -21,6 +21,7 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	TopologyPathService_GetObservedTopologyPath_FullMethodName     = "/switchyard.v1.TopologyPathService/GetObservedTopologyPath"
 	TopologyPathService_PrepareObservedTopologyPath_FullMethodName = "/switchyard.v1.TopologyPathService/PrepareObservedTopologyPath"
+	TopologyPathService_PrepareMeshDeviceWithdrawal_FullMethodName = "/switchyard.v1.TopologyPathService/PrepareMeshDeviceWithdrawal"
 )
 
 // TopologyPathServiceClient is the client API for TopologyPathService service.
@@ -29,6 +30,7 @@ const (
 type TopologyPathServiceClient interface {
 	GetObservedTopologyPath(ctx context.Context, in *GetObservedTopologyPathRequest, opts ...grpc.CallOption) (*ObservedTopologyPath, error)
 	PrepareObservedTopologyPath(ctx context.Context, in *PrepareObservedTopologyPathRequest, opts ...grpc.CallOption) (*ObservedTopologyPathPreparation, error)
+	PrepareMeshDeviceWithdrawal(ctx context.Context, in *PrepareMeshDeviceWithdrawalRequest, opts ...grpc.CallOption) (*ObservedTopologyPathPreparation, error)
 }
 
 type topologyPathServiceClient struct {
@@ -59,12 +61,23 @@ func (c *topologyPathServiceClient) PrepareObservedTopologyPath(ctx context.Cont
 	return out, nil
 }
 
+func (c *topologyPathServiceClient) PrepareMeshDeviceWithdrawal(ctx context.Context, in *PrepareMeshDeviceWithdrawalRequest, opts ...grpc.CallOption) (*ObservedTopologyPathPreparation, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ObservedTopologyPathPreparation)
+	err := c.cc.Invoke(ctx, TopologyPathService_PrepareMeshDeviceWithdrawal_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // TopologyPathServiceServer is the server API for TopologyPathService service.
 // All implementations must embed UnimplementedTopologyPathServiceServer
 // for forward compatibility.
 type TopologyPathServiceServer interface {
 	GetObservedTopologyPath(context.Context, *GetObservedTopologyPathRequest) (*ObservedTopologyPath, error)
 	PrepareObservedTopologyPath(context.Context, *PrepareObservedTopologyPathRequest) (*ObservedTopologyPathPreparation, error)
+	PrepareMeshDeviceWithdrawal(context.Context, *PrepareMeshDeviceWithdrawalRequest) (*ObservedTopologyPathPreparation, error)
 	mustEmbedUnimplementedTopologyPathServiceServer()
 }
 
@@ -80,6 +93,9 @@ func (UnimplementedTopologyPathServiceServer) GetObservedTopologyPath(context.Co
 }
 func (UnimplementedTopologyPathServiceServer) PrepareObservedTopologyPath(context.Context, *PrepareObservedTopologyPathRequest) (*ObservedTopologyPathPreparation, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method PrepareObservedTopologyPath not implemented")
+}
+func (UnimplementedTopologyPathServiceServer) PrepareMeshDeviceWithdrawal(context.Context, *PrepareMeshDeviceWithdrawalRequest) (*ObservedTopologyPathPreparation, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PrepareMeshDeviceWithdrawal not implemented")
 }
 func (UnimplementedTopologyPathServiceServer) mustEmbedUnimplementedTopologyPathServiceServer() {}
 func (UnimplementedTopologyPathServiceServer) testEmbeddedByValue()                             {}
@@ -138,6 +154,24 @@ func _TopologyPathService_PrepareObservedTopologyPath_Handler(srv interface{}, c
 	return interceptor(ctx, in, info, handler)
 }
 
+func _TopologyPathService_PrepareMeshDeviceWithdrawal_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PrepareMeshDeviceWithdrawalRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TopologyPathServiceServer).PrepareMeshDeviceWithdrawal(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TopologyPathService_PrepareMeshDeviceWithdrawal_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TopologyPathServiceServer).PrepareMeshDeviceWithdrawal(ctx, req.(*PrepareMeshDeviceWithdrawalRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // TopologyPathService_ServiceDesc is the grpc.ServiceDesc for TopologyPathService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -152,6 +186,10 @@ var TopologyPathService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "PrepareObservedTopologyPath",
 			Handler:    _TopologyPathService_PrepareObservedTopologyPath_Handler,
+		},
+		{
+			MethodName: "PrepareMeshDeviceWithdrawal",
+			Handler:    _TopologyPathService_PrepareMeshDeviceWithdrawal_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

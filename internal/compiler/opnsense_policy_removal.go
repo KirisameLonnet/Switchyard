@@ -90,3 +90,10 @@ func OPNsensePolicyProtectionProgram(p domain.OPNsensePolicyPreparation) (domain
 	}
 	return OPNsensePolicyBlockingProgram(program)
 }
+
+func OPNsensePolicyTransitionProtection(p domain.OPNsensePolicyPreparation) (domain.OPNsensePolicyProgram, error) {
+	if p.WithdrawFrom != nil {
+		return OPNsensePolicyBlockingProgram(*p.WithdrawFrom)
+	}
+	return OPNsensePolicyProtectionProgram(p)
+}

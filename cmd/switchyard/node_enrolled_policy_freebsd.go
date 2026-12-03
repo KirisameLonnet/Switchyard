@@ -89,6 +89,13 @@ func enrolledPolicyExecutor(platform domain.NodeEnrollmentPlatform, scope domain
 					return nil, "unsupported-capability"
 				}
 			}
+			if len(input.WithdrawSources) != 0 {
+				var err error
+				program, err = compiler.OPNsenseMeshWithdrawalProgram(program, input.WithdrawSources)
+				if err != nil {
+					return nil, "unsupported-capability"
+				}
+			}
 			if options.OPNsenseManagement == nil || !localOPNsensePreparationModel(model, program.Model) {
 				return nil, "unsupported-capability"
 			}

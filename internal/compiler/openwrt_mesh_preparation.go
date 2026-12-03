@@ -49,12 +49,29 @@ func retainedOpenWrtMeshRoutes(p domain.OpenWrtMeshPreparation) ([]int, error) {
 	if !ValidOpenWrtPolicyPreparation(*old) || old.DNS != nil || old.Candidate.Program.DNS != nil {
 		return nil, ErrInvalidPlan
 	}
+	removed := make(map[domain.MeshDeviceSource]bool, len(p.WithdrawSources))
+	for _, source := range p.WithdrawSources {
+		if removed[source] || source == (domain.MeshDeviceSource{SubjectID: p.SubjectID, Address: p.Source}) ||
+			!slices.ContainsFunc(old.Candidate.Program.Routing.ManagedSources, func(known domain.LinuxForwardBlock) bool {
+				return source.SubjectID == known.SubjectID && exactMeshDeviceAddress(known.Source, source.Address)
+			}) || !slices.ContainsFunc(old.Candidate.Program.Routing.Routes, func(route domain.LinuxRouteSelection) bool {
+			return source.SubjectID == route.SubjectID && route.Source == source.Address && route.LastSource() == source.Address
+		}) {
+			return nil, ErrInvalidPlan
+		}
+		removed[source] = true
+	}
 	var indexes []int
+	selected := false
 	for i, route := range old.Candidate.Program.Routing.Routes {
 		if openWrtMeshPacketMatches(p, route) {
 			if route.SubjectID != p.SubjectID {
 				return nil, ErrInvalidPlan
 			}
+			if len(removed) > 0 && route.EgressID != p.EgressID {
+				return nil, ErrInvalidPlan
+			}
+			selected = true
 			continue
 		}
 		t := route.Transport
@@ -63,13 +80,23 @@ func retainedOpenWrtMeshRoutes(p domain.OpenWrtMeshPreparation) ([]int, error) {
 			!old.Candidate.Paths[i].VerifyFW4Forwarding {
 			return nil, ErrInvalidPlan
 		}
+		if removed[domain.MeshDeviceSource{SubjectID: route.SubjectID, Address: route.Source}] {
+			continue
+		}
 		indexes = append(indexes, i)
+	}
+	if len(removed) > 0 && !selected {
+		return nil, ErrInvalidPlan
 	}
 	// Every published class needs both a forward and a reply sample.
 	if len(indexes) >= min(16, domain.MaxInventoryForwardingSamples/2) {
 		return nil, ErrPolicyClassLimit
 	}
 	return indexes, nil
+}
+
+func exactMeshDeviceAddress(prefix netip.Prefix, address netip.Addr) bool {
+	return prefix.IsValid() && prefix.Addr() == address && prefix.Bits() == address.BitLen()
 }
 
 // ProjectOpenWrtMeshTerminal reuses the node's verified fw4 attachment and
@@ -154,7 +181,10 @@ func ProjectOpenWrtMeshTerminalProgram(job domain.PolicyPreparationJob, device s
 			return OpenWrtPolicyModel{}, nil, ErrInvalidPlan
 		}
 		for _, source := range old.Routing.ManagedSources {
-			if !slices.Contains(sources, source) {
+			withdrawn := slices.ContainsFunc(p.WithdrawSources, func(removed domain.MeshDeviceSource) bool {
+				return removed.SubjectID == source.SubjectID && exactMeshDeviceAddress(source.Source, removed.Address)
+			})
+			if !withdrawn && !slices.Contains(sources, source) {
 				sources = append(sources, source)
 			}
 		}

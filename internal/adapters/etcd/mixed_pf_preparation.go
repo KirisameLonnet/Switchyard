@@ -48,8 +48,19 @@ func (s *Store) StartOPNsenseMeshPreparation(ctx context.Context, policy control
 	if probe != nil && slices.ContainsFunc(prior.Program.Rules, probe.MatchesRule) {
 		probe = nil // Recheck the existing pass even if its path observation expired.
 	}
+	var withdrawn []domain.OPNsensePolicySource
+	for _, selected := range path.WithdrawPF {
+		i := slices.IndexFunc(prior.Program.Model.Sources, func(source domain.OPNsensePolicySource) bool {
+			return source.SubjectID == selected.SubjectID && source.Source.Addr() == selected.Address &&
+				source.Source.Bits() == selected.Address.BitLen()
+		})
+		if i < 0 {
+			return empty, preparationRequired()
+		}
+		withdrawn = append(withdrawn, prior.Program.Model.Sources[i])
+	}
 	input := domain.OPNsenseMeshPreparation{PolicyResourceID: policy.ResourceID, PolicyRevision: policy.ExpectedRevision,
-		Predecessor: proof, Prior: prior, Probe: probe}
+		Predecessor: proof, Prior: prior, Probe: probe, WithdrawSources: withdrawn}
 	target := policy
 	target.ResourceID, target.ExpectedRevision = domain.EnrolledPolicyTargetResourceID(scope), 0
 	target.Content, err = compiler.OPNsenseMeshPreparationCandidate(scope, input)

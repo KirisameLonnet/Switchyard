@@ -1279,6 +1279,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/topology-path:prepareWithdrawal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TopologyPathService_PrepareMeshDeviceWithdrawal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1489,6 +1505,9 @@ export interface components {
             revision?: string;
             canPrepare?: boolean;
             paths?: components["schemas"]["switchyard.v1.PublishedDevicePaths"];
+            canWithdraw?: boolean;
+            /** Format: uint32 */
+            otherDevices?: number;
         };
         "switchyard.v1.DevicePolicyPreview": {
             preparationId?: string;
@@ -2424,6 +2443,8 @@ export interface components {
              *      publishes no policy, Work or installation.
              */
             inputGeneration?: string;
+            candidate?: string;
+            candidateDigest?: string;
         };
         "switchyard.v1.OpenDevicePolicyRequest": {
             subject: components["schemas"]["switchyard.v1.RoleBindingSubject"];
@@ -2457,6 +2478,12 @@ export interface components {
             binding: components["schemas"]["switchyard.v1.RoleBindingConfig"];
             expectedNodeRevision: string;
             expectedRoleRevision: string;
+            operationId: string;
+        };
+        "switchyard.v1.PrepareMeshDeviceWithdrawalRequest": {
+            subject: components["schemas"]["switchyard.v1.RoleBindingSubject"];
+            resourceId: string;
+            expectedRevision: string;
             operationId: string;
         };
         "switchyard.v1.PrepareObservedTopologyPathRequest": {
@@ -2563,6 +2590,8 @@ export interface components {
             candidate: string;
             /** @enum {boolean} */
             createIfAbsent?: true;
+            /** @description When supplied, preview only the indicated prepared input generation. */
+            expectedInputGeneration?: string;
         } & (unknown | unknown);
         "switchyard.v1.PreviewIntentResponse": {
             tenantId?: string;
@@ -5037,6 +5066,30 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["switchyard.v1.PrepareObservedTopologyPathRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.ObservedTopologyPathPreparation"];
+                };
+            };
+        };
+    };
+    TopologyPathService_PrepareMeshDeviceWithdrawal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.PrepareMeshDeviceWithdrawalRequest"];
             };
         };
         responses: {

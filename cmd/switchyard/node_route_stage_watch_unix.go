@@ -123,7 +123,7 @@ func followNodeRouteStagePass(ctx context.Context, receiver v1.RoutedReceiptServ
 			// PF protection saves the model, reloads the filter, drains old
 			// states and reads it back under the same permit.
 			timeout = 35 * time.Second
-		case handler.stage == domain.ActivateIngress && config.recoverReceipt != nil:
+		case handler.stage == domain.ActivateIngress && (config.recoverReceipt != nil || config.platform == "openwrt"):
 			timeout = 35 * time.Second
 		case handler.stage == domain.ActivateIngress:
 			timeout = 24 * time.Second

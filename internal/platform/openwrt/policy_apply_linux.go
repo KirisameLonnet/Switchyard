@@ -29,14 +29,26 @@ func ActivatePolicy(ctx context.Context, p PolicyPreparation, authorize func() e
 	if unchangedOpenWrtPolicy(p, fragment) {
 		return confirmUnchangedOpenWrtPolicy(ctx, p, authorize)
 	}
-	fresh, err := PreparePolicy(ctx, p.Candidate)
-	if err != nil {
-		return empty, fmt.Errorf("policy activation preflight: %w", errors.Join(ErrChanged, err))
-	}
-	if !reflect.DeepEqual(fresh, p) {
-		return empty, fmt.Errorf("policy activation preflight: %w (routing=%t, forward=%t, classifier=%t, fw4=%t)", ErrChanged,
-			fresh.RoutingDigest == p.RoutingDigest, fresh.Expected == p.Expected, fresh.ClassifierDigest == p.ClassifierDigest,
-			fresh.CandidateFW4Digest == p.CandidateFW4Digest)
+	if p.DNS == nil {
+		// Recheck the frozen candidate against the exact live baseline.
+		// Its verified ruleset digest already binds the native syntax check.
+		anchor, err := ObservePolicyAnchor(ctx, p.Candidate.Program.Lease)
+		if err != nil {
+			return empty, fmt.Errorf("policy activation anchor: %w", err)
+		}
+		if _, err := observeStagedPolicyBaseline(ctx, p, anchor); err != nil {
+			return empty, fmt.Errorf("policy activation preflight: %w", err)
+		}
+	} else {
+		fresh, err := PreparePolicy(ctx, p.Candidate)
+		if err != nil {
+			return empty, fmt.Errorf("policy activation preflight: %w", errors.Join(ErrChanged, err))
+		}
+		if !reflect.DeepEqual(fresh, p) {
+			return empty, fmt.Errorf("policy activation preflight: %w (routing=%t, forward=%t, classifier=%t, fw4=%t)", ErrChanged,
+				fresh.RoutingDigest == p.RoutingDigest, fresh.Expected == p.Expected, fresh.ClassifierDigest == p.ClassifierDigest,
+				fresh.CandidateFW4Digest == p.CandidateFW4Digest)
+		}
 	}
 	dir, err := openFW4FragmentDirectory()
 	if err != nil {
@@ -138,7 +150,8 @@ func RestorePolicy(ctx context.Context, p PolicyPreparation) error {
 		return ErrFW4FragmentConflict
 	}
 	fragment, _ := compiler.RenderOpenWrtPolicy(p.Candidate.Program)
-	if before && state.result.DefinitionsDigest == p.Expected.DefinitionsDigest && unchangedOpenWrtPolicy(p, fragment) {
+	if before && state.result.DefinitionsDigest == p.Expected.DefinitionsDigest && p.DNS == nil &&
+		p.Candidate.PreviousDNS == nil && p.Candidate.Program.DNS == nil {
 		return nil
 	}
 	switch state.result.DefinitionsDigest {
@@ -239,9 +252,11 @@ func ObserveStagedPolicy(ctx context.Context, p PolicyPreparation) (string, erro
 
 func observeStagedPolicyBaseline(ctx context.Context, p PolicyPreparation, anchor PolicyAnchor) (string, error) {
 	program := p.Candidate.Program
-	if priorFW4BlockState(anchor.Forward) != p.Expected ||
-		anchor.ClassifierJumpDigest != p.ClassifierJumpDigest || anchor.ClassifierDigest != p.ClassifierDigest ||
-		anchor.NFTVersion != program.Routing.NFTVersion {
+	live, expected := priorFW4BlockState(anchor.Forward), p.Expected
+	// A reload can allocate new nft handles for the same rules. The
+	// signed ordered-rule digests below bind both chains without handles.
+	live.ActiveChainDigest, expected.ActiveChainDigest = "", ""
+	if live != expected || anchor.ClassifierJumpDigest != p.ClassifierJumpDigest || anchor.NFTVersion != program.Routing.NFTVersion {
 		return "", ErrChanged
 	}
 	if err := observePreparedPolicyRouting(ctx, p); err != nil {

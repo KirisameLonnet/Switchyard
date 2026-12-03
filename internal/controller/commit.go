@@ -92,16 +92,17 @@ const CommitIntentOperation = "commit-intent"
 // Digest covers actor, tenant, resource, precondition, revision and content;
 // RequestID is excluded so a transport retry may carry a new request ID.
 type AtomicCommit struct {
-	TenantID           string
-	ResourceID         string
-	ActorID            string
-	RequestID          string
-	IdempotencyKey     string
-	Precondition       Precondition
-	ExpectedRevision   uint64
-	PlanHash           string
-	AuthorizationFence domain.AuthFencePreconditions
-	AuditAuthorization *domain.AuditAuthorization
+	TenantID                string
+	ResourceID              string
+	ActorID                 string
+	RequestID               string
+	IdempotencyKey          string
+	Precondition            Precondition
+	ExpectedRevision        uint64
+	ExpectedInputGeneration uint64 // Preview only. Zero uses the current inputs.
+	PlanHash                string
+	AuthorizationFence      domain.AuthFencePreconditions
+	AuditAuthorization      *domain.AuditAuthorization
 	// These are set only after independent authorization of the exact
 	// referenced policy and (for preview) current baseline. They are neither
 	// request data nor credentials and do not change the replay digest.

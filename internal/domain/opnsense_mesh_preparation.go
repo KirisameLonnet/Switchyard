@@ -11,6 +11,7 @@ type OPNsenseMeshPreparation struct {
 	Predecessor      SignedRouteStageReceipt   `json:"predecessor"`
 	Prior            OPNsensePolicyPreparation `json:"prior"`
 	Probe            *OPNsenseMeshProbe        `json:"probe,omitempty"`
+	WithdrawSources  []OPNsensePolicySource    `json:"withdrawSources,omitempty"`
 }
 
 // OPNsenseMeshProbe is an exact additional route to check without changing
@@ -62,5 +63,5 @@ func (p OPNsenseMeshPreparation) ValidFor(scope NodeRecoveryScope) bool {
 		active.Assignment.Release.Revision <= p.PolicyRevision &&
 		model.TenantID == scope.TenantID && model.NodeID == scope.NodeID && model.NamespaceID == scope.NamespaceID &&
 		p.Prior.Removal == nil && p.Prior.DNS == nil && p.Prior.Program.DNS == nil &&
-		(p.Probe == nil || p.Probe.Valid())
+		(p.Probe == nil || len(p.WithdrawSources) == 0 && p.Probe.Valid())
 }

@@ -28,6 +28,12 @@ type OpenWrtMeshPreparation struct {
 	Predecessor         *SignedRouteStageReceipt  `json:"predecessor,omitempty"`
 	Prior               *OpenWrtPolicyPreparation `json:"prior,omitempty"`
 	PreservePriorRoutes bool                      `json:"preservePriorRoutes,omitempty"`
+	WithdrawSources     []MeshDeviceSource        `json:"withdrawSources,omitempty"`
+}
+
+type MeshDeviceSource struct {
+	SubjectID string     `json:"subjectId"`
+	Address   netip.Addr `json:"address"`
 }
 
 func (p OpenWrtMeshPreparation) Valid() bool {
@@ -43,7 +49,8 @@ func (p OpenWrtMeshPreparation) Valid() bool {
 		p.PolicyResourceID != "" && (!inventoryID(p.PolicyResourceID) || p.PolicyRevision == math.MaxUint64) {
 		return false
 	}
-	if (p.Predecessor != nil) != (p.Prior != nil) || p.PreservePriorRoutes && p.Prior == nil {
+	if (p.Predecessor != nil) != (p.Prior != nil) || p.PreservePriorRoutes && p.Prior == nil ||
+		len(p.WithdrawSources) != 0 && !p.PreservePriorRoutes {
 		return false
 	}
 	if p.Predecessor != nil {

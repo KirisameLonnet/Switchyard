@@ -94,10 +94,14 @@ func validStagedPFRollback(assignment domain.RouteStageAssignment, previous *opn
 
 func opnsenseStagedPolicyDevices(p domain.OPNsensePolicyPreparation) map[string]bool {
 	devices := make(map[string]bool, len(p.Program.Model.Sources)+len(p.Program.Model.Egresses))
-	for _, source := range p.Program.Model.Sources {
+	model := p.Program.Model
+	if p.WithdrawFrom != nil {
+		model = p.WithdrawFrom.Model
+	}
+	for _, source := range model.Sources {
 		devices[source.Device] = true
 	}
-	for _, egress := range p.Program.Model.Egresses {
+	for _, egress := range model.Egresses {
 		devices[egress.Gateway.Device] = true
 	}
 	return devices
@@ -134,6 +138,12 @@ func checkPreparedPFPredecessor(ctx context.Context, old opnsensePolicyRecord, p
 }
 
 func checkPreparedPFNativeBase(ctx context.Context, old opnsensePolicyRecord, p domain.OPNsensePolicyPreparation) error {
+	if p.WithdrawFrom != nil {
+		if !reflect.DeepEqual(*p.WithdrawFrom, old.Preparation.Program) {
+			return ErrOPNsenseNode
+		}
+		return checkPreparedPFNativeGroup(ctx, old, p)
+	}
 	before, after := old.Preparation.Program.Model, p.Program.Model
 	if before.Lease != after.Lease || !reflect.DeepEqual(before.Scope, after.Scope) {
 		return ErrOPNsenseNode
@@ -204,17 +214,25 @@ func PrepareOPNsenseMeshSuccessor(ctx context.Context, input domain.OPNsenseMesh
 	if err := requireOPNsenseWatch(journal); err != nil {
 		return empty, err
 	}
-	devices := opnsenseStagedPolicyDevices(domain.OPNsensePolicyPreparation{Program: program})
+	var withdrawFrom *domain.OPNsensePolicyProgram
+	if len(input.WithdrawSources) != 0 {
+		expected, err := compiler.OPNsenseMeshWithdrawalProgram(old.Preparation.Program, input.WithdrawSources)
+		if err != nil || !reflect.DeepEqual(expected, program) {
+			return empty, ErrOPNsenseNode
+		}
+		withdrawFrom = &old.Preparation.Program
+	}
+	devices := opnsenseStagedPolicyDevices(domain.OPNsensePolicyPreparation{Program: program, WithdrawFrom: withdrawFrom})
 	path, err := opnsense.ObserveManagementPath(ctx, management, devices)
 	if err != nil || path != old.Management {
 		return empty, errors.Join(opnsense.ErrManagementPath, err)
 	}
-	fresh, err := opnsense.PreparePolicy(ctx, program)
+	fresh, err := opnsense.PrepareMeshPolicy(ctx, program, withdrawFrom)
 	if err != nil {
 		return empty, err
 	}
 	if input.Probe == nil {
-		if !reflect.DeepEqual(program, old.Preparation.Program) {
+		if withdrawFrom == nil && !reflect.DeepEqual(program, old.Preparation.Program) {
 			return empty, ErrOPNsenseNode
 		}
 		if err := checkPreparedPFNativeBase(ctx, old, fresh); err != nil {
@@ -279,7 +297,7 @@ func protectPreparedPF(ctx context.Context, journal *nodeJournal, management *op
 	var previous *opnsensePolicyRecord
 	switch record.Phase {
 	case "", "restored", "verified":
-		if successor := permit.Assignment.PredecessorDigest != ""; successor != (record.Phase == "verified") {
+		if successor := permit.Assignment.PredecessorDigest != ""; successor != (record.Phase == "verified") || !successor && p.WithdrawFrom != nil {
 			return ErrOPNsenseNode
 		} else if successor {
 			if err := checkPreparedPFPredecessor(ctx, record, permit, p, path, key); err != nil {
@@ -288,7 +306,7 @@ func protectPreparedPF(ctx context.Context, journal *nodeJournal, management *op
 			old := record
 			previous = &old
 		}
-		fresh, err := opnsense.PreparePolicy(ctx, p.Program)
+		fresh, err := opnsense.PrepareMeshPolicy(ctx, p.Program, p.WithdrawFrom)
 		if err != nil || opnsensePolicyPreparationMismatch(fresh, p) != "" {
 			return errors.Join(ErrOPNsenseNode, err)
 		}
@@ -327,10 +345,7 @@ func protectPreparedPF(ctx context.Context, journal *nodeJournal, management *op
 	if err := record.save(journal); err != nil {
 		return err
 	}
-	err = opnsense.WritePolicy(ctx, journal.lock, p, true, verify)
-	if err == nil {
-		err = opnsense.KillPolicyStates(ctx, p.Program)
-	}
+	err = opnsense.ProtectMeshPolicyTransition(ctx, journal.lock, p, verify)
 	if err == nil {
 		observed, observeErr := opnsense.ObserveManagementPath(ctx, *management, opnsenseStagedPolicyDevices(p))
 		if observeErr == nil && path == observed {
@@ -358,10 +373,7 @@ func recoverFailedPFActivation(ctx context.Context, journal *nodeJournal, held o
 	// before making that hold available for another activation.
 	recovery, stop := context.WithDeadline(context.WithoutCancel(ctx), held.Deadline)
 	defer stop()
-	err := opnsense.WritePolicy(recovery, journal.lock, held.Preparation, true, recovery.Err)
-	if err == nil {
-		err = opnsense.KillPolicyStates(recovery, held.Preparation.Program)
-	}
+	err := opnsense.ProtectMeshPolicyTransition(recovery, journal.lock, held.Preparation, recovery.Err)
 	if err == nil {
 		err = recovery.Err()
 	}
@@ -446,7 +458,7 @@ func activatePreparedPF(ctx context.Context, journal *nodeJournal, management op
 	if err := verifyOPNsenseStagePreparations(ctx, journal, permit, key, artifact); err != nil {
 		return empty, err
 	}
-	if _, err := opnsense.ObserveMeshPolicyProtection(ctx, p); err != nil {
+	if _, err := opnsense.ObserveMeshPolicyTransition(ctx, p); err != nil {
 		return empty, err
 	}
 	if err := requireOPNsenseWatch(journal); err != nil {

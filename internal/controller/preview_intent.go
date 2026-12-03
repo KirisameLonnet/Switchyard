@@ -18,6 +18,7 @@ import (
 type PreviewIntentRequest struct {
 	TenantID, ResourceID, ActorID string
 	ExpectedRevision              uint64
+	ExpectedInputGeneration       uint64
 	CreateIfAbsent                bool
 	Candidate                     []byte
 }

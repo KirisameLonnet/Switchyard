@@ -58,6 +58,8 @@ message PreviewIntentRequest {
   // Exact candidate bytes, limited to 512 KiB. Actor comes from authentication.
   bytes candidate = 4 [(google.api.field_behavior) = REQUIRED];
   bool create_if_absent = 5;
+  // When supplied, preview only the indicated prepared input generation.
+  uint64 expected_input_generation = 6;
 }
 
 message PreviewAction {

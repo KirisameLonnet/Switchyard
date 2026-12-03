@@ -118,7 +118,7 @@ func RegisterPolicyLease(ctx context.Context, program domain.OPNsensePolicyProgr
 // PreparePolicy is read-only with respect to native declarations and PF. The
 // vendor model validates the proposed owned rows in memory, then restores them.
 func PreparePolicy(ctx context.Context, program domain.OPNsensePolicyProgram) (domain.OPNsensePolicyPreparation, error) {
-	return preparePolicy(ctx, program, nil, nil)
+	return preparePolicy(ctx, program, nil, nil, nil)
 }
 
 func PreparePolicyDNS(ctx context.Context, program domain.OPNsensePolicyProgram, previous *domain.OPNsenseDNSPolicy) (domain.OPNsensePolicyPreparation, error) {
@@ -126,7 +126,7 @@ func PreparePolicyDNS(ctx context.Context, program domain.OPNsensePolicyProgram,
 	if err != nil {
 		return domain.OPNsensePolicyPreparation{}, err
 	}
-	return preparePolicy(ctx, program, nil, change)
+	return preparePolicy(ctx, program, nil, change, nil)
 }
 
 func PreparePolicyRemoval(ctx context.Context, program domain.OPNsensePolicyProgram, removal domain.OPNsensePolicyRemoval) (domain.OPNsensePolicyPreparation, error) {
@@ -136,10 +136,14 @@ func PreparePolicyRemoval(ctx context.Context, program domain.OPNsensePolicyProg
 	if _, err := policyActiveRules(ctx, removal.Predecessor); err != nil {
 		return domain.OPNsensePolicyPreparation{}, err
 	}
-	return preparePolicy(ctx, program, &removal, nil)
+	return preparePolicy(ctx, program, &removal, nil, nil)
 }
 
-func preparePolicy(ctx context.Context, program domain.OPNsensePolicyProgram, removal *domain.OPNsensePolicyRemoval, dns *domain.OPNsenseDNSChange) (domain.OPNsensePolicyPreparation, error) {
+func PrepareMeshPolicy(ctx context.Context, program domain.OPNsensePolicyProgram, withdrawFrom *domain.OPNsensePolicyProgram) (domain.OPNsensePolicyPreparation, error) {
+	return preparePolicy(ctx, program, nil, nil, withdrawFrom)
+}
+
+func preparePolicy(ctx context.Context, program domain.OPNsensePolicyProgram, removal *domain.OPNsensePolicyRemoval, dns *domain.OPNsenseDNSChange, withdrawFrom *domain.OPNsensePolicyProgram) (domain.OPNsensePolicyPreparation, error) {
 	var empty domain.OPNsensePolicyPreparation
 	if (program.Model.RemovalOf != "") != (removal != nil) {
 		return empty, ErrPolicy
@@ -191,7 +195,7 @@ func preparePolicy(ctx context.Context, program domain.OPNsensePolicyProgram, re
 	if err != nil {
 		return empty, err
 	}
-	draft := domain.OPNsensePolicyPreparation{Program: program, Removal: removal}
+	draft := domain.OPNsensePolicyPreparation{Program: program, Removal: removal, WithdrawFrom: withdrawFrom}
 	protection, err := compiler.OPNsensePolicyProtectionProgram(draft)
 	if err != nil {
 		return empty, err
@@ -202,6 +206,23 @@ func preparePolicy(ctx context.Context, program domain.OPNsensePolicyProgram, re
 	protected, err := policyModel(ctx, nil, request)
 	if err != nil {
 		return empty, err
+	}
+	transition := protection
+	var transitionDigest string
+	if withdrawFrom != nil {
+		transition, err = compiler.OPNsensePolicyTransitionProtection(draft)
+		if err != nil {
+			return empty, err
+		}
+		if _, err := expectedPolicyRules(ctx, transition); err != nil {
+			return empty, err
+		}
+		request.Program, request.Rows = transition, compiler.OPNsensePolicyRows(transition)
+		held, err := policyModel(ctx, nil, request)
+		if err != nil {
+			return empty, err
+		}
+		transitionDigest = held.GroupDigest
 	}
 	after, err := policyModel(ctx, nil, policyModelRequest{Operation: "read", Program: program})
 	if err != nil || !reflect.DeepEqual(before, after) {
@@ -225,7 +246,7 @@ func preparePolicy(ctx context.Context, program domain.OPNsensePolicyProgram, re
 			return empty, errors.Join(ErrDnsmasqPF, err)
 		}
 	}
-	unmanaged, err := policyUnmanagedFingerprint(ctx, active.root, program, protection, before.Rows)
+	unmanaged, err := policyUnmanagedFingerprint(ctx, active.root, program, transition, before.Rows)
 	if err != nil {
 		return empty, err
 	}
@@ -236,7 +257,8 @@ func preparePolicy(ctx context.Context, program domain.OPNsensePolicyProgram, re
 	prepared := domain.OPNsensePolicyPreparation{SchemaVersion: domain.OPNsensePolicyPreparationVersion, Program: program, OriginalRows: before.Rows, Removal: removal, DNS: dns,
 		GroupBeforeDigest: before.GroupDigest, CandidateGroupDigest: proposed.GroupDigest, ProtectionGroupDigest: protected.GroupDigest, ExternalModelDigest: before.ExternalDigest,
 		NativeUnmanagedDigest: unmanaged, NativeBeforeDigest: hashObservation(active.root), NativeBaselineDigest: baseline,
-		NativeCandidateDigest: hashObservation(string(rendered)), PathDigest: paths}
+		NativeCandidateDigest: hashObservation(string(rendered)), PathDigest: paths,
+		WithdrawFrom: withdrawFrom, TransitionGroupDigest: transitionDigest}
 	if !compiler.ValidOPNsensePolicyPreparation(prepared) {
 		return empty, ErrPolicy
 	}
@@ -367,7 +389,7 @@ func expectedPolicyRules(ctx context.Context, program domain.OPNsensePolicyProgr
 	return result, nil
 }
 
-func policyActiveRules(ctx context.Context, program domain.OPNsensePolicyProgram) (string, error) {
+func policyActiveRules(ctx context.Context, program domain.OPNsensePolicyProgram, alternatives ...domain.OPNsensePolicyProgram) (string, error) {
 	expected, err := expectedPolicyRules(ctx, program)
 	if err != nil {
 		return "", err
@@ -376,6 +398,11 @@ func policyActiveRules(ctx context.Context, program domain.OPNsensePolicyProgram
 	active, err := observeActiveRuleSet(ctx)
 	if err != nil {
 		return "", err
+	}
+	for id := range policyRowIDs(alternatives...) {
+		if !owned[id] && strings.Contains(active.expanded, `label "`+id+`"`) {
+			return "", fmt.Errorf("%w: retired owned PF rule remains active", ErrPolicy)
+		}
 	}
 	actual, err := canonicalPolicyRules(active.root, owned)
 	if err != nil || !reflect.DeepEqual(expected, actual) {
@@ -411,7 +438,18 @@ func ObservePolicy(ctx context.Context, p domain.OPNsensePolicyPreparation) (str
 		}
 		return hashObservation(p.CandidateGroupDigest + ":" + p.NativeUnmanagedDigest + ":" + p.Program.Model.RemovalOf), nil
 	}
-	return policyActiveRules(ctx, p.Program)
+	return observedPolicyRules(ctx, p, p.Program)
+}
+
+func observedPolicyRules(ctx context.Context, p domain.OPNsensePolicyPreparation, active domain.OPNsensePolicyProgram) (string, error) {
+	if p.WithdrawFrom == nil {
+		return policyActiveRules(ctx, active)
+	}
+	transition, err := compiler.OPNsensePolicyTransitionProtection(p)
+	if err != nil {
+		return "", err
+	}
+	return policyActiveRules(ctx, active, *p.WithdrawFrom, p.Program, transition)
 }
 
 func WritePolicy(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPreparation, protect bool, authorize func() error) error {
@@ -490,7 +528,7 @@ func writePolicyRows(ctx context.Context, lock *os.File, p domain.OPNsensePolicy
 		return err
 	}
 	result, err := policyModel(ctx, lock, policyModelRequest{Operation: "write", Program: program, Rows: compiler.OPNsensePolicyRows(program), ExternalDigest: p.ExternalModelDigest,
-		Allowed: []string{p.GroupBeforeDigest, p.ProtectionGroupDigest, p.CandidateGroupDigest}, DNSAliases: aliases})
+		Allowed: allowedPolicyGroups(p), DNSAliases: aliases})
 	if err != nil || result.GroupDigest != expected {
 		return errors.Join(ErrPolicy, err)
 	}
@@ -500,13 +538,21 @@ func writePolicyRows(ctx context.Context, lock *os.File, p domain.OPNsensePolicy
 	if err := ReloadGatewayPF(ctx, lock); err != nil {
 		return err
 	}
-	if _, err := policyActiveRules(ctx, program); err != nil {
+	if _, err := observedPolicyRules(ctx, p, program); err != nil {
 		return err
 	}
 	if err := verifyPolicyUnmanaged(ctx, p); err != nil {
 		return err
 	}
 	return authorize()
+}
+
+func allowedPolicyGroups(p domain.OPNsensePolicyPreparation) []string {
+	groups := []string{p.GroupBeforeDigest, p.ProtectionGroupDigest, p.CandidateGroupDigest}
+	if p.WithdrawFrom != nil {
+		groups = append(groups, p.TransitionGroupDigest)
+	}
+	return groups
 }
 
 func RestorePolicy(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPreparation) error {
@@ -543,7 +589,7 @@ func RestorePolicy(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPr
 		}
 	}
 	result, err := policyModel(ctx, lock, policyModelRequest{Operation: "restore", Program: p.Program, ExternalDigest: p.ExternalModelDigest,
-		Allowed: []string{p.GroupBeforeDigest, p.ProtectionGroupDigest, p.CandidateGroupDigest}, RestoreRows: p.OriginalRows, DNSAliases: aliases})
+		Allowed: allowedPolicyGroups(p), RestoreRows: p.OriginalRows, DNSAliases: aliases})
 	if err != nil || result.GroupDigest != p.GroupBeforeDigest {
 		return errors.Join(ErrPolicy, err)
 	}
@@ -558,6 +604,19 @@ func RestorePolicy(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPr
 	}
 	if p.Removal != nil {
 		if _, err := policyActiveRules(ctx, p.Removal.Predecessor); err != nil {
+			return err
+		}
+		return verifyPolicyUnmanaged(ctx, p)
+	}
+	if p.WithdrawFrom != nil {
+		restored := *p.WithdrawFrom
+		if p.GroupBeforeDigest == p.TransitionGroupDigest {
+			restored, err = compiler.OPNsensePolicyTransitionProtection(p)
+			if err != nil {
+				return err
+			}
+		}
+		if _, err := observedPolicyRules(ctx, p, restored); err != nil {
 			return err
 		}
 		return verifyPolicyUnmanaged(ctx, p)
@@ -605,7 +664,7 @@ func policyBaselineFingerprint(ctx context.Context, active activeRuleSet) (strin
 }
 
 func verifyPolicyUnmanaged(ctx context.Context, p domain.OPNsensePolicyPreparation) error {
-	protected, err := compiler.OPNsensePolicyProtectionProgram(p)
+	protected, err := compiler.OPNsensePolicyTransitionProtection(p)
 	if err != nil {
 		return err
 	}

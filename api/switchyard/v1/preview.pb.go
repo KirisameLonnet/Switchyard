@@ -245,8 +245,10 @@ type PreviewIntentRequest struct {
 	// Exact candidate bytes, limited to 512 KiB. Actor comes from authentication.
 	Candidate      []byte `protobuf:"bytes,4,opt,name=candidate,proto3" json:"candidate,omitempty"`
 	CreateIfAbsent bool   `protobuf:"varint,5,opt,name=create_if_absent,json=createIfAbsent,proto3" json:"create_if_absent,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// When supplied, preview only the indicated prepared input generation.
+	ExpectedInputGeneration uint64 `protobuf:"varint,6,opt,name=expected_input_generation,json=expectedInputGeneration,proto3" json:"expected_input_generation,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *PreviewIntentRequest) Reset() {
@@ -312,6 +314,13 @@ func (x *PreviewIntentRequest) GetCreateIfAbsent() bool {
 		return x.CreateIfAbsent
 	}
 	return false
+}
+
+func (x *PreviewIntentRequest) GetExpectedInputGeneration() uint64 {
+	if x != nil {
+		return x.ExpectedInputGeneration
+	}
+	return 0
 }
 
 type PreviewAction struct {
@@ -1282,14 +1291,15 @@ const file_switchyard_v1_preview_proto_rawDesc = "" +
 	"\anode_id\x18\x03 \x01(\tR\x06nodeId\x12\x1d\n" +
 	"\n" +
 	"expires_at\x18\x04 \x01(\tR\texpiresAt\x12!\n" +
-	"\ffailure_code\x18\x05 \x01(\tR\vfailureCode\"\xdb\x01\n" +
+	"\ffailure_code\x18\x05 \x01(\tR\vfailureCode\"\x97\x02\n" +
 	"\x14PreviewIntentRequest\x12!\n" +
 	"\ttenant_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\btenantId\x12%\n" +
 	"\vresource_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\n" +
 	"resourceId\x12+\n" +
 	"\x11expected_revision\x18\x03 \x01(\x04R\x10expectedRevision\x12\"\n" +
 	"\tcandidate\x18\x04 \x01(\fB\x04\xe2A\x01\x02R\tcandidate\x12(\n" +
-	"\x10create_if_absent\x18\x05 \x01(\bR\x0ecreateIfAbsent\"_\n" +
+	"\x10create_if_absent\x18\x05 \x01(\bR\x0ecreateIfAbsent\x12:\n" +
+	"\x19expected_input_generation\x18\x06 \x01(\x04R\x17expectedInputGeneration\"_\n" +
 	"\rPreviewAction\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x16\n" +
 	"\x06egress\x18\x02 \x01(\tR\x06egress\x12\"\n" +

@@ -30,6 +30,9 @@ const topologyPathPrepare = "/v1/topology-path:prepare"
 
 func attachTopologyPathPreparation(server *khttp.Server, origin string, auth inventory.Authenticator, catalogs inventoryCatalogQuery, admission identityAdmission) error {
 	write := khttp.NewServer(khttp.Timeout(15 * time.Second))
+	write.Route("/").POST(meshDeviceWithdrawalPath, func(ctx khttp.Context) error {
+		return prepareMeshDeviceWithdrawal(ctx, auth, catalogs)
+	})
 	write.Route("/").POST(topologyPathPrepare, func(ctx khttp.Context) error {
 		ctx.Response().Header().Set("Cache-Control", "no-store")
 		ctx.Response().Header().Set("Referrer-Policy", "no-referrer")
@@ -119,6 +122,7 @@ func attachTopologyPathPreparation(server *khttp.Server, origin string, auth inv
 		return err
 	}
 	server.Handle(topologyPathPrepare, guard)
+	server.Handle(meshDeviceWithdrawalPath, guard)
 	return nil
 }
 
@@ -151,15 +155,10 @@ func refreshPublishedTopologyPaths(ctx khttp.Context, catalogs inventoryCatalogQ
 		if request.SubjectID == selected.Request.SubjectID && reflect.DeepEqual(request.Class, selected.Request.Class) {
 			continue
 		}
-		if len(request.Class.Protocols) != 1 || !domain.IsRegisteredEgressID(previous.EgressID) {
+		query, ok := retainedTopologyQuery(previous)
+		if !ok {
 			return nil, nil, controller.RejectCompilation(compiler.CompileDiagnostic{Code: "unsupported-capability",
 				Field: "capabilities.publishedPath", Details: "only registered exits and exact protocol classes can be refreshed"})
-		}
-		query := &v1.GetObservedTopologyPathRequest{TenantId: request.TenantID, EgressId: previous.EgressID, SubjectId: request.SubjectID,
-			Source: request.Class.Source.First.String(), Destination: request.Class.Destination.First.String(),
-			Protocol: new(uint32(request.Class.Protocols[0])), PacketLength: &request.PacketLength}
-		if request.Class.Ports != nil {
-			query.DestinationPort = new(uint32(request.Class.Ports.First))
 		}
 		fresh := compiler.MeshRouteInput{BaseRevision: scope.ExpectedRevision, Request: request}
 		path, err := observedTopologyPathWithProof(ctx, catalogs, scope.ActorID, query, request.Class, &scope.AuthorizationFence, &fresh, graph)
@@ -193,6 +192,20 @@ func refreshPublishedTopologyPaths(ctx khttp.Context, catalogs inventoryCatalogQ
 		}
 	}
 	return paths, nil, nil
+}
+
+func retainedTopologyQuery(previous compiler.MeshRouteInput) (*v1.GetObservedTopologyPathRequest, bool) {
+	request := previous.Request
+	if len(request.Class.Protocols) != 1 || !domain.IsRegisteredEgressID(previous.EgressID) {
+		return nil, false
+	}
+	query := &v1.GetObservedTopologyPathRequest{TenantId: request.TenantID, EgressId: previous.EgressID, SubjectId: request.SubjectID,
+		Source: request.Class.Source.First.String(), Destination: request.Class.Destination.First.String(),
+		Protocol: new(uint32(request.Class.Protocols[0])), PacketLength: &request.PacketLength}
+	if request.Class.Ports != nil {
+		query.DestinationPort = new(uint32(request.Class.Ports.First))
+	}
+	return query, true
 }
 
 func writeTopologyNativePreparation(ctx khttp.Context, path *v1.ObservedTopologyPath, job etcd.PolicyPreparationView, err error, waiting string) error {

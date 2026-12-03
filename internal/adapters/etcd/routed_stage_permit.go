@@ -64,11 +64,18 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 	if err != nil {
 		return empty, domain.ErrRouteStagePermit
 	}
+	pfWithdrawal := artifact.OPNsense != nil && artifact.OPNsense.Native.Policy != nil &&
+		artifact.OPNsense.Native.Policy.WithdrawFrom != nil
 	target := operation.Local.Identity(scope.TenantID)
 	pins, deps, err := s.pinRouteStagePrerequisites(ctx, assignment, operation.Prerequisites)
 	if err != nil {
 		return empty, err
 	}
+	withdrawal, err := s.pinWithdrawalProtection(ctx, publication.raw, assignment, target)
+	if err != nil {
+		return empty, err
+	}
+	deps.add(withdrawal)
 	permit := domain.RouteStagePermit{SchemaVersion: domain.RouteStagePermitVersion, Assignment: assignment, Target: target,
 		OperationID: operationID, AttemptFence: 1, Prerequisites: pins}
 	currentKey, historyKey := routeStagePermitKey(s.root, target), routeStageOperationKey(s.root, scope, operationID)
@@ -160,7 +167,7 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 				if _, fresh := routeStageFreshness(observedAt, now); fresh {
 					return empty, ErrRoutedDependency
 				}
-				eligibility, err := s.pinUnconsumedProtection(ctx, old.Permit, publication.raw, now)
+				eligibility, err := s.pinUnconsumedProtection(ctx, old.Permit, publication.raw, now, pfWithdrawal)
 				if err != nil {
 					return empty, err
 				}
@@ -174,7 +181,7 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 		return empty, domain.ErrRouteStagePermit
 	}
 	if rows[2] == nil && renewablePFProtection(permit) && supportsRearmingPFProtection(artifact) {
-		_, protectionReadiness, err = s.pinProtectionConsumers(ctx, permit, publication.raw)
+		_, protectionReadiness, err = s.pinProtectionConsumers(ctx, permit, publication.raw, pfWithdrawal)
 		if err != nil {
 			return empty, err
 		}
@@ -186,9 +193,16 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 	pfActivation := scheduledActivation && supportsRearmingPFProtection(artifact)
 	boundedActivation := scheduledActivation && (pfActivation || !deps.protectionEnds.IsZero())
 	lifetime = routeStageExecutionWindow(now, lifetime, deps, boundedActivation)
+	minimumActivation := 18 * time.Second
+	if scheduledActivation && (len(withdrawal.conditions) != 0 || pfWithdrawal) {
+		// Allow time for the terminal's native reload and authenticated
+		// readback, within the signed ingress hold's rollback boundary.
+		lifetime = min(requestedTTL, 36*time.Second, deps.protectionEnds.Sub(now))
+		minimumActivation = 27 * time.Second
+	}
 	// Both native firewall reloads need time to pick up the permit, write
 	// the rules, and report signed readback.
-	if scheduledActivation && (pfActivation || assignment.Platform == string(compiler.RoutePlatformOpenWrt)) && lifetime < 18*time.Second {
+	if scheduledActivation && (pfActivation || assignment.Platform == string(compiler.RoutePlatformOpenWrt)) && lifetime < minimumActivation {
 		return empty, ErrRoutedDependency
 	}
 	permit.IssuedAt, permit.ExpiresAt = now.UTC().Format(time.RFC3339Nano), now.Add(lifetime).UTC().Format(time.RFC3339Nano)
@@ -317,7 +331,7 @@ func (s *Store) claimRouteStage(ctx context.Context, permit domain.RouteStagePer
 }
 
 func (s *Store) pinRouteStageExecution(ctx context.Context, issued routeStageRecord, verifiedAt time.Time) (stagedRouteAssignment, routedDependencyChecks, error) {
-	base, operation, checks, err := s.pinRouteStageContext(ctx, issued, verifiedAt)
+	base, operation, checks, err := s.pinRouteStageContext(ctx, issued, verifiedAt, true)
 	if err != nil {
 		return stagedRouteAssignment{}, routedDependencyChecks{}, err
 	}
@@ -328,7 +342,9 @@ func (s *Store) pinRouteStageExecution(ctx context.Context, issued routeStageRec
 	}
 	for i, pin := range pins {
 		if pin != p.Prerequisites[i] {
-			return stagedRouteAssignment{}, routedDependencyChecks{}, ErrRoutedDependency
+			if err := s.pinEarlierWithdrawalHold(ctx, pin, p.Prerequisites[i], &dependencies); err != nil {
+				return stagedRouteAssignment{}, routedDependencyChecks{}, err
+			}
 		}
 	}
 	checks.add(dependencies)
@@ -337,7 +353,7 @@ func (s *Store) pinRouteStageExecution(ctx context.Context, issued routeStageRec
 
 // pinRouteStageContext verifies an operation's own publication and assignment.
 // Execution also needs its transitive readiness. Measuring a local guard does not.
-func (s *Store) pinRouteStageContext(ctx context.Context, issued routeStageRecord, verifiedAt time.Time) (stagedRouteAssignment, compiler.StagedRouteOperation, routedDependencyChecks, error) {
+func (s *Store) pinRouteStageContext(ctx context.Context, issued routeStageRecord, verifiedAt time.Time, requireWithdrawalProtection bool) (stagedRouteAssignment, compiler.StagedRouteOperation, routedDependencyChecks, error) {
 	var empty stagedRouteAssignment
 	var step compiler.StagedRouteOperation
 	var checks routedDependencyChecks
@@ -359,6 +375,13 @@ func (s *Store) pinRouteStageContext(ctx context.Context, issued routeStageRecor
 	}
 	checks.conditions = append(checks.conditions, base.conditions...)
 	checks.conditions = append(checks.conditions, publication.conditions...)
+	if requireWithdrawalProtection {
+		withdrawal, err := s.pinWithdrawalProtection(ctx, publication.raw, assignment, p.Target)
+		if err != nil {
+			return empty, step, checks, err
+		}
+		checks.add(withdrawal)
+	}
 	return base.record, operation, checks, nil
 }
 

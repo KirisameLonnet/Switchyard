@@ -181,8 +181,11 @@ func (e *MeshPathPreparationNeeded) Unwrap() error { return e.Cause }
 
 func (s *Store) loadMeshPathPreparation(ctx context.Context, req controller.AtomicCommit, path compiler.MeshRouteInput) (compiler.MeshRouteInput, []clientv3.Cmp, error) {
 	var conditions []clientv3.Cmp
+	if len(path.WithdrawOpenWrt) != 0 && !hasOpenWrtTerminal(path) {
+		return path, nil, &MeshPathPreparationNeeded{Path: path, Cause: ErrMeshOpenWrtPreparationRequired}
+	}
 	if hasOpenWrtTerminal(path) {
-		terminal, pins, err := s.loadMeshOpenWrtPreparation(ctx, req, path.Request.Exit.Scope)
+		terminal, pins, err := s.loadMeshOpenWrtPreparation(ctx, req, path.Request.Exit.Scope, path.WithdrawOpenWrt)
 		if err != nil {
 			if errors.Is(err, controller.ErrPlanRejected) {
 				err = &MeshPathPreparationNeeded{Path: path, Cause: ErrMeshOpenWrtPreparationRequired}
@@ -195,9 +198,12 @@ func (s *Store) loadMeshPathPreparation(ctx context.Context, req controller.Atom
 		path.OpenWrt = &terminal
 		conditions = append(conditions, pins...)
 	}
+	if len(path.WithdrawPF) != 0 && !path.ProposedPFOrigin {
+		return path, nil, &MeshPathPreparationNeeded{Path: path, Cause: ErrMeshPFPreparationRequired}
+	}
 	if path.ProposedPFOrigin {
 		scope := path.Request.Origin.Scope
-		raw, pins, err := s.loadMeshNativePreparation(ctx, req, scope, domain.NodeEnrollmentOPNsense)
+		raw, pins, err := s.loadMeshNativePreparation(ctx, req, scope, domain.NodeEnrollmentOPNsense, path.WithdrawPF)
 		if err != nil {
 			if req.ExpectedRevision != 0 && errors.Is(err, controller.ErrPlanRejected) {
 				err = &MeshPathPreparationNeeded{Path: path, Cause: ErrMeshPFPreparationRequired}

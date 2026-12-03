@@ -32,6 +32,7 @@ func (s *Store) StartOpenWrtMeshPreparation(ctx context.Context, policy controll
 	}
 	terminal := *path.PendingOpenWrt
 	terminal.PolicyResourceID, terminal.PolicyRevision = policy.ResourceID, policy.ExpectedRevision
+	terminal.WithdrawSources = path.WithdrawOpenWrt
 	if policy.ExpectedRevision != 0 {
 		projected, proof, pins, err := s.pinMeshInstalledPreparation(ctx, policy, scope, compiler.RoutePlatformOpenWrt, guards)
 		if err != nil {
@@ -103,10 +104,10 @@ func observedOpenWrtTerminalDigest(path compiler.MeshRouteInput, digest string) 
 	return false
 }
 
-func (s *Store) loadMeshOpenWrtPreparation(ctx context.Context, req controller.AtomicCommit, scope domain.NodeRecoveryScope,
+func (s *Store) loadMeshOpenWrtPreparation(ctx context.Context, req controller.AtomicCommit, scope domain.NodeRecoveryScope, withdrawn []domain.MeshDeviceSource,
 ) (compiler.OpenWrtPolicyCapabilities, []clientv3.Cmp, error) {
 	var empty compiler.OpenWrtPolicyCapabilities
-	capabilities, pins, err := s.loadMeshNativePreparation(ctx, req, scope, domain.NodeEnrollmentOpenWrt)
+	capabilities, pins, err := s.loadMeshNativePreparation(ctx, req, scope, domain.NodeEnrollmentOpenWrt, withdrawn)
 	if err != nil {
 		return empty, nil, err
 	}
@@ -122,7 +123,7 @@ func (s *Store) loadMeshOpenWrtPreparation(ctx context.Context, req controller.A
 }
 
 func (s *Store) loadMeshNativePreparation(ctx context.Context, req controller.AtomicCommit, scope domain.NodeRecoveryScope,
-	platform domain.NodeEnrollmentPlatform,
+	platform domain.NodeEnrollmentPlatform, withdrawn []domain.MeshDeviceSource,
 ) ([]byte, []clientv3.Cmp, error) {
 	resource := domain.EnrolledPolicyTargetResourceID(scope)
 	keys := keysFor(s.root, controller.AtomicCommit{TenantID: scope.TenantID, ResourceID: resource}, 0, "")
@@ -157,11 +158,14 @@ func (s *Store) loadMeshNativePreparation(ctx context.Context, req controller.At
 		return nil, nil, preparationRequired()
 	}
 	if platform == domain.NodeEnrollmentOpenWrt && (job.OpenWrtMesh == nil || job.OpenWrtMesh.PolicyResourceID != req.ResourceID ||
-		job.OpenWrtMesh.PolicyRevision != req.ExpectedRevision) {
+		job.OpenWrtMesh.PolicyRevision != req.ExpectedRevision || !slices.Equal(job.OpenWrtMesh.WithdrawSources, withdrawn)) {
 		return nil, nil, preparationRequired()
 	}
 	if platform == domain.NodeEnrollmentOPNsense && req.ExpectedRevision != 0 && (job.OPNsenseMesh == nil ||
-		job.OPNsenseMesh.PolicyResourceID != req.ResourceID || job.OPNsenseMesh.PolicyRevision != req.ExpectedRevision) {
+		job.OPNsenseMesh.PolicyResourceID != req.ResourceID || job.OPNsenseMesh.PolicyRevision != req.ExpectedRevision ||
+		!slices.EqualFunc(job.OPNsenseMesh.WithdrawSources, withdrawn, func(native domain.OPNsensePolicySource, selected domain.MeshDeviceSource) bool {
+			return native.SubjectID == selected.SubjectID && native.Source.Addr() == selected.Address && native.Source.Bits() == selected.Address.BitLen()
+		})) {
 		return nil, nil, preparationRequired()
 	}
 	signer, pins, err := s.policyPreparationSigner(ctx, scope, job.Admission, "")

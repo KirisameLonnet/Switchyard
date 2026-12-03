@@ -422,5 +422,193 @@
       "沿用常驻 GNS3 的已存在策略，验证同一发布的丢回执恢复；覆盖三个 IPv4 实流量样本。",
       "节点在首轮提交恢复许可成功后通过正式当前阶段接口取回许可。随后控制器补齐专用恢复响应的编码支持并滚动更新，安装记录仍可读取。"
     ]
+  },
+  "deviceWithdrawal": {
+    "verifiedAt": "2026-12-03T04:39:09.320Z",
+    "scope": "常驻 22 台 QEMU 的 GNS3 中，使用真实浏览器撤下同一发布中的一台公司 WireGuard 设备。",
+    "browser": {
+      "previousRevision": "9",
+      "keptDeviceCount": 1,
+      "preparation": [
+        {
+          "route": "/v1/topology-path:prepareWithdrawal",
+          "http": 200,
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "generation": "0"
+        },
+        {
+          "route": "/v1/topology-path:prepareWithdrawal",
+          "http": 200,
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "generation": "0"
+        },
+        {
+          "route": "/v1/topology-path:prepareWithdrawal",
+          "http": 200,
+          "state": "proposed",
+          "reason": "",
+          "generation": "16"
+        },
+        {
+          "route": "/v1/intent:preview",
+          "http": 200
+        },
+        {
+          "route": "/v1/intent:submit",
+          "http": 200
+        }
+      ],
+      "revision": "10",
+      "workId": "work-bcddf48185ce7bd291a51a29ba94c16bfa79537720c90b8f2cab2f8da7edc675",
+      "installationHref": "/installations?tenantId=tenant-a&resourceId=policy-package-f3cbbf9bfacf6077b36027a54828bcb6b6a06e8a6eb6b46e5e489b1a5a538d31&workId=work-bcddf48185ce7bd291a51a29ba94c16bfa79537720c90b8f2cab2f8da7edc675&revision=10&planHash=295b58f3beeb9af45fe74e532abceb90c3cf71f337c410209a4a16909ed45285"
+    },
+    "environment": {
+      "controllerBeforeActivationSha256": "085582b6cf6d48883304ca9a6dc51e9fbc7ab44f45a80fc5836fc7e2c6abfb3c",
+      "controllerAfterActivationSha256": "75d63e8611efbc5bdd47c29b91b7a37e908f5e3b638fdc945ebd0fd7b3ecb4bf",
+      "openWrtAgentSha256": "2621c08da9ffd919ca58cb655d7582080f73291df7f78a467da7625da591f513",
+      "opnsenseAgentSha256": "3a5181ebbd2cae16fde5d4e417b1501c1a524398146a2cb45d165948539e06c7",
+      "qemuGuests": 22
+    },
+    "installation": {
+      "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+      "nodes": [
+        {
+          "node": "relay-a",
+          "revision": "10",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "health": "ROLE_BINDING_NATIVE_HEALTH_STALE"
+        },
+        {
+          "node": "openwrt",
+          "revision": "10",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "health": "ROLE_BINDING_NATIVE_HEALTH_STALE"
+        },
+        {
+          "node": "opnsense",
+          "revision": "10",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "health": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED"
+        }
+      ],
+      "stages": [
+        {
+          "node": "opnsense",
+          "stage": "prepare-egress",
+          "state": "confirmed"
+        },
+        {
+          "node": "opnsense",
+          "stage": "prepare-return",
+          "state": "confirmed"
+        },
+        {
+          "node": "relay-a",
+          "stage": "protect-ingress",
+          "state": "confirmed"
+        },
+        {
+          "node": "relay-a",
+          "stage": "prepare-egress",
+          "state": "confirmed"
+        },
+        {
+          "node": "openwrt",
+          "stage": "protect-ingress",
+          "state": "confirmed"
+        },
+        {
+          "node": "openwrt",
+          "stage": "prepare-egress",
+          "state": "confirmed"
+        },
+        {
+          "node": "opnsense",
+          "stage": "protect-ingress",
+          "state": "confirmed"
+        },
+        {
+          "node": "relay-a",
+          "stage": "prepare-return",
+          "state": "confirmed"
+        },
+        {
+          "node": "openwrt",
+          "stage": "prepare-return",
+          "state": "confirmed"
+        },
+        {
+          "node": "openwrt",
+          "stage": "activate-ingress",
+          "state": "confirmed"
+        },
+        {
+          "node": "relay-a",
+          "stage": "activate-ingress",
+          "state": "confirmed"
+        },
+        {
+          "node": "opnsense",
+          "stage": "activate-ingress",
+          "state": "confirmed"
+        }
+      ]
+    },
+    "traffic": [
+      {
+        "node": "lan-pf-1",
+        "ip": "203.0.113.10",
+        "code": 0,
+        "http": "200",
+        "source": "192.0.2.2",
+        "allowed": true
+      },
+      {
+        "node": "wg-pf-1",
+        "ip": "203.0.113.90",
+        "code": 1,
+        "http": "403"
+      },
+      {
+        "node": "lan-pf-3",
+        "ip": "203.0.113.10",
+        "code": 0,
+        "http": "200",
+        "source": "198.51.100.2",
+        "allowed": true
+      }
+    ],
+    "screenshots": [
+      {
+        "name": "1188-withdrawal-scope-real-api.png",
+        "sha256": "82efc06ab96d76cefe2dd6e05d88aebbe5903fff4bbe59dac8c65516462f0dfc"
+      },
+      {
+        "name": "1188-withdrawal-confirm-real-api.png",
+        "sha256": "1966cb86eaa829b359c13965b6be4e360bb2c76b2376ba4803b3f364339ce194"
+      },
+      {
+        "name": "1188-withdrawal-installation-real-api.png",
+        "sha256": "be56bb93cbe8b414f74652de52b6af172c72a5a0dcbc68ee314fdc109650c565"
+      },
+      {
+        "name": "1188-withdrawal-devices-real-api.png",
+        "sha256": "3a0fb259ec17aa578788d7553333853da15f5a1de49a08e38cba40b0db44faa0"
+      }
+    ],
+    "limitations": [
+      "沿用已签名激活的版本 9；本轮验收范围为共享 OPNsense、Linux 中转和 OpenWrt 终端的一次逐设备撤下。"
+    ],
+    "trafficVerifiedAt": "2026-12-03T04:34:12.584Z",
+    "receiptRecovery": {
+      "samePublication": true,
+      "originalOperation": "stage-auto-db5cb19090d37bf976ed22c604e70c3742a6c380b45b81219971592848eebe3d",
+      "originalObservation": "2026-12-03T04:33:13.997295107Z",
+      "recoveredOperation": "stage-recover-3c3d803acaf1eb4f421c0d1d4caef842f3247a327af9a4f844984a449c1f0097",
+      "recoveredObservation": "2026-12-03T04:38:04.567270846Z",
+      "configurationSha256BeforeAndAfter": "a155e5113e70687eecffbf47330f8fdf560f901329810d42e92862711b69c6c6"
+    }
   }
 }

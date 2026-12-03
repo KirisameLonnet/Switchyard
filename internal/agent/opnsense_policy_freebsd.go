@@ -302,6 +302,8 @@ func opnsensePolicyPreparationMismatch(actual, expected domain.OPNsensePolicyPre
 		return "policy program"
 	case !reflect.DeepEqual(actual.Removal, expected.Removal):
 		return "removal predecessor or anchor"
+	case !reflect.DeepEqual(actual.WithdrawFrom, expected.WithdrawFrom) || actual.TransitionGroupDigest != expected.TransitionGroupDigest:
+		return "withdrawal predecessor or transition group"
 	case !reflect.DeepEqual(actual.DNS, expected.DNS):
 		return "DNS resolver transition"
 	case !slices.Equal(actual.OriginalRows, expected.OriginalRows) || actual.GroupBeforeDigest != expected.GroupBeforeDigest:

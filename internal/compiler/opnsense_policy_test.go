@@ -151,6 +151,45 @@ func TestOPNsenseMeshProbeRetainsInstalledSourcesAndRules(t *testing.T) {
 	}
 }
 
+func TestOPNsenseMeshWithdrawalPreservesRetainedRulesAndBoundsProtection(t *testing.T) {
+	model, policy := opnsensePolicyFixture()
+	prior, err := CompileOPNsensePolicyProgram(model.TenantID, policy, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	removed := model.Sources[1]
+	candidate, err := OPNsenseMeshWithdrawalProgram(prior, []domain.OPNsensePolicySource{removed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(candidate.Model.Sources, prior.Model.Sources[:1]) ||
+		!reflect.DeepEqual(candidate.Model.Egresses, prior.Model.Egresses[:1]) {
+		t.Fatal("unexpected device or egress scope in the successor")
+	}
+	for i, rule := range candidate.Rules {
+		if rule.SubjectID == removed.SubjectID || !reflect.DeepEqual(rule, prior.Rules[i]) {
+			t.Fatal("withdrawal changed a retained rule or kept a retired rule")
+		}
+	}
+	preparation := domain.OPNsensePolicyPreparation{Program: candidate, WithdrawFrom: &prior, TransitionGroupDigest: strings.Repeat("a", 64)}
+	transition, transitionErr := OPNsensePolicyTransitionProtection(preparation)
+	steady, steadyErr := OPNsensePolicyProtectionProgram(preparation)
+	if transitionErr != nil || steadyErr != nil || !reflect.DeepEqual(transition.Model.Sources, prior.Model.Sources) ||
+		!reflect.DeepEqual(steady.Model.Sources, candidate.Model.Sources) || !validOPNsenseWithdrawalPreparation(preparation) {
+		t.Fatal("staged and steady protection did not preserve their respective ingress scopes")
+	}
+	preparation.Program.Rules[0].RuleID = "changed"
+	if validOPNsenseWithdrawalPreparation(preparation) {
+		t.Fatal("accepted a withdrawal that changed a retained rule")
+	}
+	removed.InterfaceKey = "other"
+	for _, invalid := range [][]domain.OPNsensePolicySource{{removed}, model.Sources} {
+		if _, err := OPNsenseMeshWithdrawalProgram(prior, invalid); err == nil {
+			t.Fatal("accepted an unrelated source or a complete native retirement")
+		}
+	}
+}
+
 func opnsensePolicyFixture() (domain.OPNsensePolicyModel, domain.Policy) {
 	prefix := netip.MustParsePrefix
 	addr := netip.MustParseAddr

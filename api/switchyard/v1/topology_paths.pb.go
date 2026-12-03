@@ -352,6 +352,8 @@ type ObservedTopologyPathPreparation struct {
 	// The exact input for normal policy preview and submit. This operation
 	// publishes no policy, Work or installation.
 	InputGeneration uint64 `protobuf:"varint,2,opt,name=input_generation,json=inputGeneration,proto3" json:"input_generation,omitempty"`
+	Candidate       string `protobuf:"bytes,3,opt,name=candidate,proto3" json:"candidate,omitempty"`
+	CandidateDigest string `protobuf:"bytes,4,opt,name=candidate_digest,json=candidateDigest,proto3" json:"candidate_digest,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -400,11 +402,93 @@ func (x *ObservedTopologyPathPreparation) GetInputGeneration() uint64 {
 	return 0
 }
 
+func (x *ObservedTopologyPathPreparation) GetCandidate() string {
+	if x != nil {
+		return x.Candidate
+	}
+	return ""
+}
+
+func (x *ObservedTopologyPathPreparation) GetCandidateDigest() string {
+	if x != nil {
+		return x.CandidateDigest
+	}
+	return ""
+}
+
+type PrepareMeshDeviceWithdrawalRequest struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Subject          *RoleBindingSubject    `protobuf:"bytes,1,opt,name=subject,proto3" json:"subject,omitempty"`
+	ResourceId       string                 `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	ExpectedRevision *uint64                `protobuf:"varint,3,opt,name=expected_revision,json=expectedRevision,proto3,oneof" json:"expected_revision,omitempty"`
+	OperationId      string                 `protobuf:"bytes,4,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *PrepareMeshDeviceWithdrawalRequest) Reset() {
+	*x = PrepareMeshDeviceWithdrawalRequest{}
+	mi := &file_switchyard_v1_topology_paths_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PrepareMeshDeviceWithdrawalRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PrepareMeshDeviceWithdrawalRequest) ProtoMessage() {}
+
+func (x *PrepareMeshDeviceWithdrawalRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_topology_paths_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PrepareMeshDeviceWithdrawalRequest.ProtoReflect.Descriptor instead.
+func (*PrepareMeshDeviceWithdrawalRequest) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_topology_paths_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *PrepareMeshDeviceWithdrawalRequest) GetSubject() *RoleBindingSubject {
+	if x != nil {
+		return x.Subject
+	}
+	return nil
+}
+
+func (x *PrepareMeshDeviceWithdrawalRequest) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+func (x *PrepareMeshDeviceWithdrawalRequest) GetExpectedRevision() uint64 {
+	if x != nil && x.ExpectedRevision != nil {
+		return *x.ExpectedRevision
+	}
+	return 0
+}
+
+func (x *PrepareMeshDeviceWithdrawalRequest) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
+	}
+	return ""
+}
+
 var File_switchyard_v1_topology_paths_proto protoreflect.FileDescriptor
 
 const file_switchyard_v1_topology_paths_proto_rawDesc = "" +
 	"\n" +
-	"\"switchyard/v1/topology_paths.proto\x12\rswitchyard.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"\x8c\x03\n" +
+	"\"switchyard/v1/topology_paths.proto\x12\rswitchyard.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a switchyard/v1/role_binding.proto\"\x8c\x03\n" +
 	"\x1eGetObservedTopologyPathRequest\x12!\n" +
 	"\ttenant_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\btenantId\x12#\n" +
 	"\n" +
@@ -439,13 +523,23 @@ const file_switchyard_v1_topology_paths_proto_rawDesc = "" +
 	"\x11expected_revision\x18\x03 \x01(\x04B\x04\xe2A\x01\x02H\x00R\x10expectedRevision\x88\x01\x01\x12&\n" +
 	"\foperation_id\x18\x04 \x01(\tH\x01R\voperationId\x88\x01\x01B\x14\n" +
 	"\x12_expected_revisionB\x0f\n" +
-	"\r_operation_id\"\x85\x01\n" +
+	"\r_operation_id\"\xce\x01\n" +
 	"\x1fObservedTopologyPathPreparation\x127\n" +
 	"\x04path\x18\x01 \x01(\v2#.switchyard.v1.ObservedTopologyPathR\x04path\x12)\n" +
-	"\x10input_generation\x18\x02 \x01(\x04R\x0finputGeneration2\xc9\x02\n" +
+	"\x10input_generation\x18\x02 \x01(\x04R\x0finputGeneration\x12\x1c\n" +
+	"\tcandidate\x18\x03 \x01(\tR\tcandidate\x12)\n" +
+	"\x10candidate_digest\x18\x04 \x01(\tR\x0fcandidateDigest\"\x85\x02\n" +
+	"\"PrepareMeshDeviceWithdrawalRequest\x12A\n" +
+	"\asubject\x18\x01 \x01(\v2!.switchyard.v1.RoleBindingSubjectB\x04\xe2A\x01\x02R\asubject\x12%\n" +
+	"\vresource_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\n" +
+	"resourceId\x126\n" +
+	"\x11expected_revision\x18\x03 \x01(\x04B\x04\xe2A\x01\x02H\x00R\x10expectedRevision\x88\x01\x01\x12'\n" +
+	"\foperation_id\x18\x04 \x01(\tB\x04\xe2A\x01\x02R\voperationIdB\x14\n" +
+	"\x12_expected_revision2\xfc\x03\n" +
 	"\x13TopologyPathService\x12\x88\x01\n" +
 	"\x17GetObservedTopologyPath\x12-.switchyard.v1.GetObservedTopologyPathRequest\x1a#.switchyard.v1.ObservedTopologyPath\"\x19\x82\xd3\xe4\x93\x02\x13\x12\x11/v1/topology-path\x12\xa6\x01\n" +
-	"\x1bPrepareObservedTopologyPath\x121.switchyard.v1.PrepareObservedTopologyPathRequest\x1a..switchyard.v1.ObservedTopologyPathPreparation\"$\x82\xd3\xe4\x93\x02\x1e:\x01*\"\x19/v1/topology-path:prepareB!Z\x1fswitchyard/api/switchyard/v1;v1b\x06proto3"
+	"\x1bPrepareObservedTopologyPath\x121.switchyard.v1.PrepareObservedTopologyPathRequest\x1a..switchyard.v1.ObservedTopologyPathPreparation\"$\x82\xd3\xe4\x93\x02\x1e:\x01*\"\x19/v1/topology-path:prepare\x12\xb0\x01\n" +
+	"\x1bPrepareMeshDeviceWithdrawal\x121.switchyard.v1.PrepareMeshDeviceWithdrawalRequest\x1a..switchyard.v1.ObservedTopologyPathPreparation\".\x82\xd3\xe4\x93\x02(:\x01*\"#/v1/topology-path:prepareWithdrawalB!Z\x1fswitchyard/api/switchyard/v1;v1b\x06proto3"
 
 var (
 	file_switchyard_v1_topology_paths_proto_rawDescOnce sync.Once
@@ -459,28 +553,33 @@ func file_switchyard_v1_topology_paths_proto_rawDescGZIP() []byte {
 	return file_switchyard_v1_topology_paths_proto_rawDescData
 }
 
-var file_switchyard_v1_topology_paths_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_switchyard_v1_topology_paths_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_switchyard_v1_topology_paths_proto_goTypes = []any{
 	(*GetObservedTopologyPathRequest)(nil),     // 0: switchyard.v1.GetObservedTopologyPathRequest
 	(*ObservedTopologyPathHop)(nil),            // 1: switchyard.v1.ObservedTopologyPathHop
 	(*ObservedTopologyPath)(nil),               // 2: switchyard.v1.ObservedTopologyPath
 	(*PrepareObservedTopologyPathRequest)(nil), // 3: switchyard.v1.PrepareObservedTopologyPathRequest
 	(*ObservedTopologyPathPreparation)(nil),    // 4: switchyard.v1.ObservedTopologyPathPreparation
+	(*PrepareMeshDeviceWithdrawalRequest)(nil), // 5: switchyard.v1.PrepareMeshDeviceWithdrawalRequest
+	(*RoleBindingSubject)(nil),                 // 6: switchyard.v1.RoleBindingSubject
 }
 var file_switchyard_v1_topology_paths_proto_depIdxs = []int32{
 	1, // 0: switchyard.v1.ObservedTopologyPath.forward:type_name -> switchyard.v1.ObservedTopologyPathHop
 	1, // 1: switchyard.v1.ObservedTopologyPath.reply:type_name -> switchyard.v1.ObservedTopologyPathHop
 	0, // 2: switchyard.v1.PrepareObservedTopologyPathRequest.path:type_name -> switchyard.v1.GetObservedTopologyPathRequest
 	2, // 3: switchyard.v1.ObservedTopologyPathPreparation.path:type_name -> switchyard.v1.ObservedTopologyPath
-	0, // 4: switchyard.v1.TopologyPathService.GetObservedTopologyPath:input_type -> switchyard.v1.GetObservedTopologyPathRequest
-	3, // 5: switchyard.v1.TopologyPathService.PrepareObservedTopologyPath:input_type -> switchyard.v1.PrepareObservedTopologyPathRequest
-	2, // 6: switchyard.v1.TopologyPathService.GetObservedTopologyPath:output_type -> switchyard.v1.ObservedTopologyPath
-	4, // 7: switchyard.v1.TopologyPathService.PrepareObservedTopologyPath:output_type -> switchyard.v1.ObservedTopologyPathPreparation
-	6, // [6:8] is the sub-list for method output_type
-	4, // [4:6] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	6, // 4: switchyard.v1.PrepareMeshDeviceWithdrawalRequest.subject:type_name -> switchyard.v1.RoleBindingSubject
+	0, // 5: switchyard.v1.TopologyPathService.GetObservedTopologyPath:input_type -> switchyard.v1.GetObservedTopologyPathRequest
+	3, // 6: switchyard.v1.TopologyPathService.PrepareObservedTopologyPath:input_type -> switchyard.v1.PrepareObservedTopologyPathRequest
+	5, // 7: switchyard.v1.TopologyPathService.PrepareMeshDeviceWithdrawal:input_type -> switchyard.v1.PrepareMeshDeviceWithdrawalRequest
+	2, // 8: switchyard.v1.TopologyPathService.GetObservedTopologyPath:output_type -> switchyard.v1.ObservedTopologyPath
+	4, // 9: switchyard.v1.TopologyPathService.PrepareObservedTopologyPath:output_type -> switchyard.v1.ObservedTopologyPathPreparation
+	4, // 10: switchyard.v1.TopologyPathService.PrepareMeshDeviceWithdrawal:output_type -> switchyard.v1.ObservedTopologyPathPreparation
+	8, // [8:11] is the sub-list for method output_type
+	5, // [5:8] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_switchyard_v1_topology_paths_proto_init() }
@@ -488,15 +587,17 @@ func file_switchyard_v1_topology_paths_proto_init() {
 	if File_switchyard_v1_topology_paths_proto != nil {
 		return
 	}
+	file_switchyard_v1_role_binding_proto_init()
 	file_switchyard_v1_topology_paths_proto_msgTypes[0].OneofWrappers = []any{}
 	file_switchyard_v1_topology_paths_proto_msgTypes[3].OneofWrappers = []any{}
+	file_switchyard_v1_topology_paths_proto_msgTypes[5].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_switchyard_v1_topology_paths_proto_rawDesc), len(file_switchyard_v1_topology_paths_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
