@@ -2692,6 +2692,372 @@
         "qemuAfter": 22,
         "standingConsoleHTTP": "200"
       }
+    },
+    "secondCandidateBusinessOnly": {
+      "candidateCommit": "24bcac9d2eef9c9c61ac7d0c037fc0460b51c5e4",
+      "latestCrossBuildSha256": {
+        "switchyard-freebsd-amd64": "d511e37a5714797a3f37d4e416d4c7f2d91b22b289669e1587834446a3701f63",
+        "switchyard-linux-amd64": "a35fa28a291e07ee9499f0130e0b7e98f64122145e44dd2173dd26e25e2e3907"
+      },
+      "recordedAt": "2026-12-03T15:13:12+00:00",
+      "environment": "/var/tmp/swy1188-final-run.O0aAZm",
+      "initialBusinessDataKeyCount": 0,
+      "installedNodeSHA256": {
+        "company-router": "d511e37a5714797a3f37d4e416d4c7f2d91b22b289669e1587834446a3701f63",
+        "dorm-router": "a35fa28a291e07ee9499f0130e0b7e98f64122145e44dd2173dd26e25e2e3907",
+        "relay-a": "a35fa28a291e07ee9499f0130e0b7e98f64122145e44dd2173dd26e25e2e3907"
+      },
+      "candidateMakeCheck": {
+        "exitCode": 0,
+        "log": "/var/tmp/swy1188-rehearsal-check.U8NqXm/make-check.log",
+        "scope": "prior check of the exact source candidate"
+      },
+      "openWrtPreflight": {
+        "result": "passed",
+        "interface": "tun2",
+        "routingTable": 22000,
+        "logs": [
+          "/var/tmp/swy1188-final-run.O0aAZm/tunnel-preflight.json"
+        ]
+      },
+      "recoveryBudget": {
+        "allowed": 2,
+        "used": 2,
+        "attempts": [
+          "Resume browser after an etcd Txn deadline returned HTTP 503; the pending grant caused directory reads to deny.",
+          "Replay the exact pending authorization through switchyard authorize, then resume three-platform onboarding."
+        ],
+        "logs": [
+          "/var/tmp/swy1188-final-run.O0aAZm/controller.log",
+          "/var/tmp/swy1188-final-run.O0aAZm/browser-onboarding-first-503.log",
+          "/var/tmp/swy1188-final-run.O0aAZm/onboarding-ui-diagnostic.json",
+          "/var/tmp/swy1188-final-run.O0aAZm/onboarding-grant-replay.log",
+          "/var/tmp/swy1188-final-run.O0aAZm/served-package-sha-mismatch.txt"
+        ]
+      },
+      "scenarios": {
+        "onboarding": {
+          "result": "passed",
+          "platforms": [
+            "OPNsense",
+            "OpenWrt",
+            "Linux"
+          ],
+          "clients": {
+            "LAN": 10,
+            "WireGuard": 5
+          },
+          "logs": [
+            "/var/tmp/swy1188-final-run.O0aAZm/browser-progress-before-mesh.json",
+            "/var/tmp/swy1188-final-run.O0aAZm/browser-devices.json"
+          ]
+        },
+        "localPolicy": {
+          "result": "passed",
+          "exitCode": 0,
+          "works": [
+            {
+              "id": "work-fbb8292a14c27ffbbd01a37db7cf7a593e2beada8c986d286de17a6def0317c4",
+              "revision": "1",
+              "signedPhase": "ROUTED_INSTALLATION_PHASE_CONFIRMED"
+            },
+            {
+              "id": "work-4f49db636fab366afc788ae3f7c52691d7acc21afae5f862c3767f9a4a6c2812",
+              "revision": "2",
+              "signedPhase": "ROUTED_INSTALLATION_PHASE_CONFIRMED"
+            },
+            {
+              "id": "work-f4ec4a48f0f841e869d6e75415f0699a93ce8ed523f591b94886c1515a6fca81",
+              "revision": "3",
+              "signedPhase": "ROUTED_INSTALLATION_PHASE_CONFIRMED"
+            }
+          ],
+          "http": [
+            {
+              "client": "10.64.20.12",
+              "action": "bind",
+              "before200": true,
+              "after200": false
+            },
+            {
+              "client": "10.64.20.12",
+              "action": "unbind",
+              "before200": false,
+              "after200": true
+            },
+            {
+              "client": "10.64.20.11",
+              "action": "bind",
+              "before200": true,
+              "after200": false
+            }
+          ],
+          "logs": [
+            "/var/tmp/swy1188-final-run.O0aAZm/browser-local-policies.json",
+            "/var/tmp/swy1188-final-run.O0aAZm/binding.log"
+          ]
+        },
+        "crossSiteHome": {
+          "result": "failed",
+          "exitCode": 1,
+          "failure": {
+            "stage": "edit cross-site version 1",
+            "reason": "locator.click: Timeout 22000ms exceeded."
+          },
+          "finding": "An observed and registered tun2 residential exit was missing from the first policy rule's option list. No Work or two-version/withdrawal evidence was created. The exact cause is unverified.",
+          "registeredTunnelLease": [
+            {
+              "observationId": "9a7d0b210542fc003d39e941ae2725e3dc5ce5b31940b11e514175e00c5083da",
+              "family": "ipv4",
+              "nativeDevice": "tun2",
+              "gateway": "172.19.0.10",
+              "routingTable": 22000
+            }
+          ],
+          "logs": [
+            "/var/tmp/swy1188-final-run.O0aAZm/browser-home.json",
+            "/var/tmp/swy1188-final-run.O0aAZm/home.log"
+          ]
+        },
+        "multihop": {
+          "result": "failed",
+          "exitCode": 1,
+          "workId": "work-e3b18c50de968d0cc920ffc1aaffda43cbef21e595c00a56034c0842c785bef5",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_UNKNOWN",
+            "desiredRevision": "1",
+            "nodes": [
+              {
+                "nodeId": "node-562761b2d340cd6b65f577bc5ff809addf8249bde9da96c50015030a690eb334",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_UNKNOWN",
+                "confirmedRevision": "0",
+                "observedDigest": "",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED",
+                "nativeObservedAt": ""
+              },
+              {
+                "nodeId": "node-5a43248dba414cc15363cbb1e8d37e01615dc252f0ae6094989b3383b61dca38",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "1",
+                "observedDigest": "eff0b23cfb4656a00f6c3053f0daf537563d8e32ffbe5d03e19bc3d8b07b1a7f",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+                "nativeObservedAt": "2026-12-03T15:10:21.721829384Z"
+              },
+              {
+                "nodeId": "node-65d1cca9be201985974fb4591792683d87f2211bfe1586fc894436171f80e317",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "1",
+                "observedDigest": "a184b9f0c6193a3977b6670ff65adc5de7b6065ec67eca8df00b738c0618605a",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_STALE",
+                "nativeObservedAt": "2026-12-03T15:09:14.714221374Z"
+              }
+            ],
+            "stages": [
+              {
+                "nodeId": "node-5a43248dba414cc15363cbb1e8d37e01615dc252f0ae6094989b3383b61dca38",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T15:08:08.345725652Z"
+              },
+              {
+                "nodeId": "node-562761b2d340cd6b65f577bc5ff809addf8249bde9da96c50015030a690eb334",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T15:08:06.379956291Z"
+              },
+              {
+                "nodeId": "node-562761b2d340cd6b65f577bc5ff809addf8249bde9da96c50015030a690eb334",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T15:08:03.658597767Z"
+              },
+              {
+                "nodeId": "node-65d1cca9be201985974fb4591792683d87f2211bfe1586fc894436171f80e317",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T15:08:04.578468794Z"
+              },
+              {
+                "nodeId": "node-65d1cca9be201985974fb4591792683d87f2211bfe1586fc894436171f80e317",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T15:08:03.607284683Z"
+              },
+              {
+                "nodeId": "node-5a43248dba414cc15363cbb1e8d37e01615dc252f0ae6094989b3383b61dca38",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T15:08:07.415286485Z"
+              },
+              {
+                "nodeId": "node-562761b2d340cd6b65f577bc5ff809addf8249bde9da96c50015030a690eb334",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T15:08:04.339224262Z"
+              },
+              {
+                "nodeId": "node-65d1cca9be201985974fb4591792683d87f2211bfe1586fc894436171f80e317",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T15:08:13.964001962Z"
+              },
+              {
+                "nodeId": "node-5a43248dba414cc15363cbb1e8d37e01615dc252f0ae6094989b3383b61dca38",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T15:08:22.398851885Z"
+              },
+              {
+                "nodeId": "node-5a43248dba414cc15363cbb1e8d37e01615dc252f0ae6094989b3383b61dca38",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T15:08:34.149664522Z"
+              },
+              {
+                "nodeId": "node-65d1cca9be201985974fb4591792683d87f2211bfe1586fc894436171f80e317",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T15:08:42.837943077Z"
+              },
+              {
+                "nodeId": "node-562761b2d340cd6b65f577bc5ff809addf8249bde9da96c50015030a690eb334",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "unknown",
+                "observedAt": ""
+              }
+            ]
+          },
+          "logs": [
+            "/var/tmp/swy1188-final-run.O0aAZm/mesh.log",
+            "/var/tmp/swy1188-final-run.O0aAZm/mesh-final/work-progress.json",
+            "/var/tmp/swy1188-final-run.O0aAZm/mesh-final/underlay-ready.json"
+          ]
+        },
+        "nativeImport": {
+          "result": "failed",
+          "exitCode": 1,
+          "failure": {
+            "stage": "verify signed local target dorm-router",
+            "reason": "/v1/device-policy/target:verify 409 {\"code\":409,\"reason\":\"DEVICE_POLICY_TARGET_OCCUPIED\",\"message\":\"The node or deployment resource already has native policy state\",\"metadata\":{}}"
+          },
+          "finding": "tun0/tun1 were confirmed and their IPv4 egresses were observed. OpenWrt had already returned a signed target registration in the residential stage. The script issued another registration after the device-policy workbench reported preparation unavailable, and received 409 before copying any rule.",
+          "logs": [
+            "/var/tmp/swy1188-final-run.O0aAZm/browser-import.json",
+            "/var/tmp/swy1188-final-run.O0aAZm/import.log"
+          ]
+        },
+        "accounts": {
+          "result": "passed",
+          "exitCode": 0,
+          "failure": null,
+          "accessChecks": [
+            {
+              "step": "tenant-directory-in-scope",
+              "http": 200
+            },
+            {
+              "step": "company-in-scope",
+              "node": "company-router",
+              "http": 200
+            },
+            {
+              "step": "dorm-out-of-scope",
+              "node": "dorm-router",
+              "http": 403,
+              "reason": "PERMISSION_DENIED"
+            },
+            {
+              "step": "own-password-login",
+              "node": "company-router",
+              "http": 200
+            },
+            {
+              "step": "old-session-after-admin-reset",
+              "node": "company-router",
+              "http": 503,
+              "reason": "AUTHENTICATION_UNAVAILABLE"
+            },
+            {
+              "step": "administrator-reset-login",
+              "node": "company-router",
+              "http": 200
+            },
+            {
+              "step": "old-session-after-renewed-login",
+              "node": "company-router",
+              "http": 503,
+              "reason": "AUTHENTICATION_UNAVAILABLE"
+            },
+            {
+              "step": "tenant-directory-after-revocation",
+              "http": 403,
+              "reason": "PERMISSION_DENIED"
+            },
+            {
+              "step": "company-after-revocation",
+              "node": "company-router",
+              "http": 403,
+              "reason": "PERMISSION_DENIED"
+            },
+            {
+              "step": "session-after-account-disabled",
+              "node": "company-router",
+              "http": 401,
+              "reason": "UNAUTHENTICATED"
+            },
+            {
+              "step": "directory-still-hidden-after-account-enabled",
+              "http": 403,
+              "reason": "PERMISSION_DENIED"
+            },
+            {
+              "step": "revocation-persists-after-enable",
+              "node": "company-router",
+              "http": 403,
+              "reason": "PERMISSION_DENIED"
+            },
+            {
+              "step": "session-after-final-disable",
+              "node": "company-router",
+              "http": 401,
+              "reason": "UNAUTHENTICATED"
+            }
+          ],
+          "logs": [
+            "/var/tmp/swy1188-final-run.O0aAZm/browser-account-cycle.json",
+            "/var/tmp/swy1188-final-run.O0aAZm/accounts.log"
+          ]
+        },
+        "gatewayDNS": {
+          "result": "excluded from this rehearsal by request"
+        }
+      },
+      "cleanup": {
+        "projectId": "ab9eb3a9-6dcf-44f1-8ee2-2fef2f969f36",
+        "projectRemoved": true,
+        "qemuAfter": 22,
+        "standingConsoleHTTP": "200"
+      },
+      "officialScreenshots": false,
+      "agyReview": false
     }
   }
 }
