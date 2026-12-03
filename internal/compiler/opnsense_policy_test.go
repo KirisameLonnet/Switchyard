@@ -151,6 +151,55 @@ func TestOPNsenseMeshProbeRetainsInstalledSourcesAndRules(t *testing.T) {
 	}
 }
 
+func TestInitialOPNsenseMeshBindsNeutralTemplateAndOneExactDevice(t *testing.T) {
+	model, policy := opnsensePolicyFixture()
+	policy.Rules = nil
+	blank, err := CompileOPNsensePolicyProgram(model.TenantID, policy, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := []string{`<rule uuid="12345678-1234-5678-9234-123456789abc"><description>switchyard:clients:lease</description><sequence>10000</sequence><enabled>0</enabled><action>block</action><quick>1</quick><interface>lan</interface><interfacenot>0</interfacenot><direction>in</direction><ipprotocol>inet</ipprotocol><protocol>any</protocol><source_net>10.64.20.11/32</source_net><source_not>0</source_not><destination_net>any</destination_net><destination_not>0</destination_not><statetype>none</statetype></rule>`}
+	digest := strings.Repeat("a", 64)
+	sealed := domain.OPNsensePolicyPreparation{SchemaVersion: domain.OPNsensePolicyPreparationVersion, Program: blank,
+		OriginalRows: rows, GroupBeforeDigest: opnsensePolicyGroupDigest(rows), CandidateGroupDigest: digest, ProtectionGroupDigest: digest,
+		ExternalModelDigest: digest, NativeUnmanagedDigest: digest, NativeBeforeDigest: digest,
+		NativeCandidateDigest: policyDigest(RenderOPNsensePolicy(blank)), PathDigest: digest}
+	template, err := json.Marshal(OPNsensePolicyCapabilities{SchemaVersion: OPNsensePolicyCapabilitiesSchema, Preparation: sealed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := domain.NodeRecoveryScope{TenantID: model.TenantID, NodeID: model.NodeID, NamespaceID: model.NamespaceID}
+	source, exit := model.Sources[0], model.Egresses[1]
+	source.SubjectID = "browser-device"
+	probe := domain.OPNsenseMeshProbe{Source: source, ExitKey: exit.Gateway.InterfaceKey, ExitDevice: exit.Gateway.Device,
+		Gateway: exit.Gateway.NextHop, Destination: netip.MustParseAddr("203.0.113.10"), Protocol: 6, Port: 80}
+	input := domain.OPNsenseMeshPreparation{PolicyResourceID: "policy", Probe: &probe}
+	candidate, err := OPNsenseMeshPreparationCandidate(scope, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := domain.PolicyPreparationJob{Scope: scope, OPNsenseMesh: &input, Candidate: candidate,
+		Baseline: domain.CompilationInputs{Capabilities: domain.Snapshot{Content: template}}}
+	_, program, err := ProjectInitialOPNsenseMesh(job)
+	if err != nil || !reflect.DeepEqual(program.Model.Sources, []domain.OPNsensePolicySource{source}) ||
+		!reflect.DeepEqual(program.Model.Egresses, []domain.OPNsensePolicyEgress{exit}) ||
+		len(program.Rules) != 2 || !probe.MatchesRule(program.Rules[0]) {
+		t.Fatalf("unexpected prepared policy at revision zero: %+v %v", program, err)
+	}
+	result := sealed
+	result.Program = program
+	result.NativeCandidateDigest = policyDigest(RenderOPNsensePolicy(program))
+	raw, _ := json.Marshal(OPNsensePolicyCapabilities{SchemaVersion: OPNsensePolicyCapabilitiesSchema,
+		Preparation: result, EnrolledExecutionVerified: true})
+	if !ValidateOPNsenseMeshPreparation(job, raw) {
+		t.Fatal("the prepared policy did not validate against its sealed target")
+	}
+	probe.Source.Source = netip.MustParsePrefix("10.64.20.99/32")
+	if _, _, err := ProjectInitialOPNsenseMesh(job); err == nil {
+		t.Fatal("accepted a device outside the registered target")
+	}
+}
+
 func TestOPNsenseMeshWithdrawalPreservesRetainedRulesAndBoundsProtection(t *testing.T) {
 	model, policy := opnsensePolicyFixture()
 	prior, err := CompileOPNsensePolicyProgram(model.TenantID, policy, model)

@@ -10,7 +10,8 @@ import (
 )
 
 func OPNsenseMeshPreparationCandidate(scope domain.NodeRecoveryScope, input domain.OPNsenseMeshPreparation) ([]byte, error) {
-	if !input.ValidFor(scope) || !ValidOPNsensePolicyPreparation(input.Prior) || input.Prior.Program.Model.DNSResolver != nil {
+	if !input.ValidFor(scope) || input.PolicyRevision != 0 &&
+		(!ValidOPNsensePolicyPreparation(input.Prior) || input.Prior.Program.Model.DNSResolver != nil) {
 		return nil, domain.ErrPolicyPreparation
 	}
 	if input.Probe != nil {
@@ -24,6 +25,47 @@ func OPNsenseMeshPreparationCandidate(scope domain.NodeRecoveryScope, input doma
 		return json.Marshal(program)
 	}
 	return json.Marshal(input.Prior.Program)
+}
+
+// ProjectInitialOPNsenseMesh derives one browser route from the sealed
+// disabled anchor and the node's registered sources and gateways.
+func ProjectInitialOPNsenseMesh(job domain.PolicyPreparationJob) (domain.OPNsensePolicyPreparation, domain.OPNsensePolicyProgram, error) {
+	var blank domain.OPNsensePolicyPreparation
+	var empty domain.OPNsensePolicyProgram
+	input := job.OPNsenseMesh
+	var template OPNsensePolicyCapabilities
+	if input == nil || input.PolicyRevision != 0 || !input.ValidFor(job.Scope) ||
+		!decodeCanonicalArtifact(job.Baseline.Capabilities.Content, &template) ||
+		template.SchemaVersion != OPNsensePolicyCapabilitiesSchema {
+		return blank, empty, domain.ErrPolicyPreparation
+	}
+	prior := template.Preparation
+	model := prior.Program.Model
+	digest, neutral := OPNsensePolicyAnchorDigest(model.Lease, prior.OriginalRows)
+	probe := *input.Probe
+	if !ValidOPNsensePolicyPreparation(prior) || !neutral || digest != prior.GroupBeforeDigest ||
+		model.TenantID != job.Scope.TenantID || model.NodeID != job.Scope.NodeID || model.NamespaceID != job.Scope.NamespaceID ||
+		model.RemovalOf != "" || model.DNSResolver != nil || prior.DNS != nil || prior.WithdrawFrom != nil ||
+		!slices.ContainsFunc(model.Sources, func(s domain.OPNsensePolicySource) bool {
+			return s.Device == probe.Source.Device && s.InterfaceKey == probe.Source.InterfaceKey && s.Source == probe.Source.Source
+		}) {
+		return blank, empty, domain.ErrPolicyPreparation
+	}
+	var exit domain.OPNsensePolicyEgress
+	for _, item := range model.Egresses {
+		if probe.MatchesEgress(item) {
+			if exit.ID != "" {
+				return blank, empty, domain.ErrPolicyPreparation
+			}
+			exit = item
+		}
+	}
+	if exit.ID == "" {
+		return blank, empty, domain.ErrPolicyPreparation
+	}
+	model.Sources, model.Egresses = nil, nil
+	program, err := OPNsenseMeshProbeProgram(domain.OPNsensePolicyProgram{SchemaVersion: prior.Program.SchemaVersion, Model: model}, probe, exit)
+	return prior, program, err
 }
 
 // OPNsenseMeshWithdrawalProgram projects the installed rules onto the
@@ -160,6 +202,13 @@ func ValidateOPNsenseMeshPreparation(job domain.PolicyPreparationJob, raw []byte
 		return false
 	}
 	p, old := capability.Preparation, job.OPNsenseMesh.Prior
+	if job.OPNsenseMesh.PolicyRevision == 0 {
+		sealed, expected, err := ProjectInitialOPNsenseMesh(job)
+		return err == nil && reflect.DeepEqual(p.Program, expected) && p.WithdrawFrom == nil && p.Removal == nil &&
+			sealed.SameNativeBaseline(p) && p.GroupBeforeDigest == sealed.GroupBeforeDigest &&
+			p.ExternalModelDigest == sealed.ExternalModelDigest && p.NativeUnmanagedDigest == sealed.NativeUnmanagedDigest &&
+			neutralOPNsenseMeshPreparation(p)
+	}
 	expected := old.Program
 	var predecessor *domain.OPNsensePolicyProgram
 	var removal *domain.OPNsensePolicyRemoval
@@ -195,4 +244,9 @@ func ValidateOPNsenseMeshPreparation(job domain.PolicyPreparationJob, raw []byte
 		reflect.DeepEqual(p.Removal, removal) && p.ExternalModelDigest == old.ExternalModelDigest &&
 		p.NativeUnmanagedDigest == old.NativeUnmanagedDigest &&
 		(p.GroupBeforeDigest == old.CandidateGroupDigest || p.GroupBeforeDigest == old.ProtectionGroupDigest)
+}
+
+func neutralOPNsenseMeshPreparation(p domain.OPNsensePolicyPreparation) bool {
+	digest, neutral := OPNsensePolicyAnchorDigest(p.Program.Model.Lease, p.OriginalRows)
+	return neutral && digest == p.GroupBeforeDigest
 }

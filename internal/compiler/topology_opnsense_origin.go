@@ -10,9 +10,10 @@ import (
 )
 
 type OPNsenseMeshOriginCandidate struct {
-	Probe domain.OPNsenseMeshProbe
-	Link  TopologyLink
-	Until time.Time
+	Probe   domain.OPNsenseMeshProbe
+	Link    TopologyLink
+	Transit []TopologyLink
+	Until   time.Time
 }
 
 // FindOPNsenseMeshOrigin uses a current WireGuard adjacency to ask
@@ -80,10 +81,15 @@ func FindOPNsenseMeshOrigin(authority string, now time.Time, req ObservedTopolog
 	if ingress.NativeName == "" {
 		return empty, false
 	}
+	rows, err := collectObservedRoutes(authority, now, req, nodes)
+	if err != nil {
+		return empty, false
+	}
+	var direct, transit OPNsenseMeshOriginCandidate
 	for _, link := range links {
 		for i, peer := range link.Peers {
 			reply := link.Peers[1-i]
-			if peer.Local.Scope != req.Origin.Scope || peer.Remote.Scope != req.Exit.Scope && link.ID != preferred ||
+			if peer.Local.Scope != req.Origin.Scope ||
 				peer.Local == req.Origin || reply.Local == req.Exit || min(peer.MTU, reply.MTU) < req.PacketLength ||
 				!peerAllows(family, peer.AllowedIPs, dest) || !peerAllows(family, reply.AllowedIPs, source) {
 				continue
@@ -111,10 +117,36 @@ func FindOPNsenseMeshOrigin(authority string, now time.Time, req ObservedTopolog
 				ExitKey: exitKey, ExitDevice: exit.NativeName, Gateway: gateway, Destination: dest,
 				Protocol: uint8(class.Protocols[0]), Port: class.Ports.First}
 			if probe.Valid() {
-				return OPNsenseMeshOriginCandidate{Probe: probe, Link: link,
-					Until: minTopologyDeadline(sourceUntil, minTopologyDeadline(peer.Evidence.ExpiresAt, reply.Evidence.ExpiresAt))}, true
+				candidate := OPNsenseMeshOriginCandidate{Probe: probe, Link: link,
+					Until: minTopologyDeadline(sourceUntil, minTopologyDeadline(peer.Evidence.ExpiresAt, reply.Evidence.ExpiresAt))}
+				if peer.Remote.Scope == req.Exit.Scope {
+					if link.ID == preferred || slices.ContainsFunc(rows, func(row observedTopologyRoute) bool {
+						return row.ingress == req.Exit && row.outgoing == peer.Remote && row.sample.Source == dest &&
+							row.sample.Destination == source && !row.sample.Gateway.IsValid()
+					}) {
+						return candidate, true
+					}
+					if direct.Link.ID == "" {
+						direct = candidate
+					}
+					continue
+				}
+				suffix, proven := followOpenWrtMeshApproach(req, peer.Remote, family, links, rows)
+				if proven {
+					candidate.Transit = suffix.links
+					candidate.Until = minTopologyDeadline(candidate.Until, suffix.VerifiedUntil)
+				}
+				if link.ID == preferred {
+					return candidate, true
+				}
+				if proven && (transit.Link.ID == "" || len(candidate.Transit) < len(transit.Transit)) {
+					transit = candidate
+				}
 			}
 		}
 	}
-	return empty, false
+	if transit.Link.ID != "" {
+		return transit, true
+	}
+	return direct, direct.Link.ID != ""
 }

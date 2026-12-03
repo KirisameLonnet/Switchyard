@@ -72,6 +72,17 @@ func enrolledPolicyExecutor(platform domain.NodeEnrollmentPlatform, scope domain
 	model.Scope = destinations
 	prepare := func(ctx context.Context, job domain.PolicyPreparationJob, resolved domain.ResolvedPolicy) ([]byte, string) {
 		if input := job.OPNsenseMesh; input != nil {
+			if input.PolicyRevision == 0 {
+				if options.OPNsenseManagement == nil {
+					return nil, "unsupported-capability"
+				}
+				_, candidate, err := compiler.ProjectInitialOPNsenseMesh(job)
+				if err != nil || !localOPNsensePreparationModel(model, candidate.Model) {
+					return nil, "unsupported-capability"
+				}
+				facts, err := agent.PrepareInitialOPNsenseMesh(ctx, job, *options.OPNsenseManagement)
+				return encodeEnrolledOPNsenseMeshPreparation(facts, err)
+			}
 			program := input.Prior.Program
 			if probe := input.Probe; probe != nil {
 				var exits []domain.OPNsensePolicyEgress
@@ -100,19 +111,7 @@ func enrolledPolicyExecutor(platform domain.NodeEnrollmentPlatform, scope domain
 				return nil, "unsupported-capability"
 			}
 			facts, err := agent.PrepareOPNsenseMeshSuccessor(ctx, *input, program, *options.OPNsenseManagement, key)
-			if errors.Is(err, agent.ErrJournalBusy) {
-				return nil, retryPolicyPreparation
-			}
-			if err != nil {
-				fmt.Fprintln(os.Stderr, "node OPNsense mesh preflight failed:", err)
-				return nil, "native-preflight-failed"
-			}
-			raw, err := json.Marshal(compiler.OPNsensePolicyCapabilities{SchemaVersion: compiler.OPNsensePolicyCapabilitiesSchema,
-				Preparation: facts, EnrolledExecutionVerified: true})
-			if err != nil {
-				return nil, "native-preflight-failed"
-			}
-			return raw, ""
+			return encodeEnrolledOPNsenseMeshPreparation(facts, err)
 		}
 		projection, err := compiler.DecodeDevicePolicyPreparation(job)
 		if err != nil || projection.Scope != scope || projection.OPNsense == nil || !localOPNsensePreparationModel(model, projection.OPNsense.Model) {
@@ -149,6 +148,22 @@ func enrolledPolicyExecutor(platform domain.NodeEnrollmentPlatform, scope domain
 		return agent.ReportableOPNsenseDevicePolicyTarget(ctx, challenge, model, key)
 	}
 	return prepare, verify, nil
+}
+
+func encodeEnrolledOPNsenseMeshPreparation(facts domain.OPNsensePolicyPreparation, err error) ([]byte, string) {
+	if errors.Is(err, agent.ErrJournalBusy) {
+		return nil, retryPolicyPreparation
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "node OPNsense mesh preflight failed:", err)
+		return nil, "native-preflight-failed"
+	}
+	raw, err := json.Marshal(compiler.OPNsensePolicyCapabilities{SchemaVersion: compiler.OPNsensePolicyCapabilitiesSchema,
+		Preparation: facts, EnrolledExecutionVerified: true})
+	if err != nil {
+		return nil, "native-preflight-failed"
+	}
+	return raw, ""
 }
 
 func pollEnrolledPolicyInstallation(ctx context.Context, client v1.RoutedReceiptServiceClient, scope domain.NodeRecoveryScope,

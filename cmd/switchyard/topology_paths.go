@@ -209,26 +209,44 @@ func observedTopologyPathWithProof(ctx context.Context, q inventoryCatalogQuery,
 			}
 			if proof != nil {
 				interfaces := map[domain.NodeRecoveryScope]map[string]bool{
-					request.Origin.Scope: {request.Origin.InterfaceID: true, peer.Local.InterfaceID: true},
+					request.Origin.Scope: {request.Origin.InterfaceID: true},
 					request.Exit.Scope:   {request.Exit.InterfaceID: true},
 				}
-				if interfaces[reply.Local.Scope] == nil {
-					interfaces[reply.Local.Scope] = make(map[string]bool)
+				for _, link := range append([]compiler.TopologyLink{candidate.Link}, candidate.Transit...) {
+					for _, hop := range link.Peers {
+						if interfaces[hop.Local.Scope] == nil {
+							interfaces[hop.Local.Scope] = make(map[string]bool)
+						}
+						interfaces[hop.Local.Scope][hop.Local.InterfaceID] = true
+					}
 				}
-				interfaces[reply.Local.Scope][reply.Local.InterfaceID] = true
 				reports := observedMeshInterfaceReports(nodes, interfaces)
 				*proof = compiler.MeshRouteInput{AuthorityID: authority.ID, ObservedAt: now, Request: request, Reports: reports,
 					EgressID: egress.EgressID, EgressRevision: egress.Revision, BaseRevision: proof.BaseRevision,
 					OriginIngressPointID: role.IngressPointID, PendingPF: &candidate.Probe}
 			}
-			hop := func(from, to domain.NodeRecoveryScope) *v1.ObservedTopologyPathHop {
+			hop := func(from, to domain.NodeRecoveryScope, link string) *v1.ObservedTopologyPathHop {
 				return &v1.ObservedTopologyPathHop{FromNodeId: from.NodeID, FromNamespaceId: from.NamespaceID,
-					ToNodeId: to.NodeID, ToNamespaceId: to.NamespaceID, LinkId: candidate.Link.ID}
+					ToNodeId: to.NodeID, ToNamespaceId: to.NamespaceID, LinkId: link}
+			}
+			forward := []*v1.ObservedTopologyPathHop{hop(peer.Local.Scope, reply.Local.Scope, candidate.Link.ID)}
+			at := reply.Local.Scope
+			for _, link := range candidate.Transit {
+				next := link.Peers[0].Remote.Scope
+				if link.Peers[0].Local.Scope != at {
+					next = link.Peers[1].Remote.Scope
+				}
+				forward = append(forward, hop(at, next, link.ID))
+				at = next
+			}
+			back := make([]*v1.ObservedTopologyPathHop, 0, len(forward))
+			for _, step := range slices.Backward(forward) {
+				back = append(back, &v1.ObservedTopologyPathHop{FromNodeId: step.ToNodeId, FromNamespaceId: step.ToNamespaceId,
+					ToNodeId: step.FromNodeId, ToNamespaceId: step.FromNamespaceId, LinkId: step.LinkId})
 			}
 			return &v1.ObservedTopologyPath{State: "preparable", Reason: "ingress-preparation-required",
 				VerifiedUntil: candidate.Until.UTC().Format(time.RFC3339Nano),
-				Forward:       []*v1.ObservedTopologyPathHop{hop(peer.Local.Scope, reply.Local.Scope)},
-				Reply:         []*v1.ObservedTopologyPathHop{hop(reply.Local.Scope, peer.Local.Scope)}}, nil
+				Forward:       forward, Reply: back}, nil
 		}
 		if pending != nil {
 			if proof != nil {

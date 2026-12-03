@@ -161,7 +161,7 @@ func (s *Store) loadMeshNativePreparation(ctx context.Context, req controller.At
 		job.OpenWrtMesh.PolicyRevision != req.ExpectedRevision || !slices.Equal(job.OpenWrtMesh.WithdrawSources, withdrawn)) {
 		return nil, nil, preparationRequired()
 	}
-	if platform == domain.NodeEnrollmentOPNsense && req.ExpectedRevision != 0 && (job.OPNsenseMesh == nil ||
+	if platform == domain.NodeEnrollmentOPNsense && (req.ExpectedRevision != 0 || job.OPNsenseMesh != nil) && (job.OPNsenseMesh == nil ||
 		job.OPNsenseMesh.PolicyResourceID != req.ResourceID || job.OPNsenseMesh.PolicyRevision != req.ExpectedRevision ||
 		!slices.EqualFunc(job.OPNsenseMesh.WithdrawSources, withdrawn, func(native domain.OPNsensePolicySource, selected domain.MeshDeviceSource) bool {
 			return native.SubjectID == selected.SubjectID && native.Source.Addr() == selected.Address && native.Source.Bits() == selected.Address.BitLen()

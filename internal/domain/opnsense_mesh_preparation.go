@@ -1,6 +1,9 @@
 package domain
 
-import "net/netip"
+import (
+	"net/netip"
+	"reflect"
+)
 
 // OPNsenseMeshPreparation binds a read-only native recheck to the exact
 // activated program and its durable proof. PolicyRevision is the published
@@ -55,9 +58,15 @@ func (p OPNsenseMeshProbe) MatchesRule(rule OPNsensePolicyRule) bool {
 }
 
 func (p OPNsenseMeshPreparation) ValidFor(scope NodeRecoveryScope) bool {
+	if p.PolicyRevision == 0 {
+		return inventoryID(scope.TenantID) && inventoryID(scope.NodeID) && inventoryID(scope.NamespaceID) &&
+			inventoryID(p.PolicyResourceID) && p.Probe != nil && p.Probe.Valid() &&
+			len(p.WithdrawSources) == 0 && reflect.DeepEqual(p.Predecessor, SignedRouteStageReceipt{}) &&
+			reflect.DeepEqual(p.Prior, OPNsensePolicyPreparation{})
+	}
 	active := p.Predecessor.Receipt.Permit
 	model := p.Prior.Program.Model
-	return p.PolicyRevision != 0 && inventoryID(p.PolicyResourceID) &&
+	return inventoryID(p.PolicyResourceID) &&
 		active.Valid() && active.Target.Scope == scope && active.Target.Platform == "opnsense" &&
 		active.Target.Stage == ActivateIngress && active.Assignment.Release.ResourceID == p.PolicyResourceID &&
 		active.Assignment.Release.Revision <= p.PolicyRevision &&

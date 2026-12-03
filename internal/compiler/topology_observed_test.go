@@ -141,6 +141,38 @@ func TestOPNsenseOriginProbeRequiresConfirmedDirectLinkAndExactPacket(t *testing
 	}
 }
 
+func TestInitialOPNsenseProbeUsesObservedTransitAndRequiresReply(t *testing.T) {
+	stamp, request, nodes, incomplete := observedThreeNodeFixture(t, true)
+	a := nodes[0].Catalog.Observations[0].LastObservation.Observation
+	c := nodes[2].Catalog.Observations[0].LastObservation.Observation
+	a.Source.Kind, c.Source.Kind = domain.InventoryOPNsenseConfigd, domain.InventoryOpenWrtNetifd
+	a.Snapshot.Forwarding, c.Snapshot.Forwarding = nil, nil
+	client := &a.Snapshot.Clients.Clients[0]
+	client.CandidateID = domain.InventoryClientFingerprint(a.Scope, a.Source, *client)
+	request.SourceCandidateID = client.CandidateID
+	request.Class.Protocols = []uint16{6}
+	request.Class.Ports = &domain.PortRange{First: 80, Last: 80}
+	a.Snapshot.Interfaces[0].NativeConfigID = "interfaces/opt1"
+	a.Snapshot.Interfaces[0].EgressPaths = []domain.InventoryEgressPath{{Family: "ipv4", NativeDevice: "wg-a", Gateway: "198.18.0.2"}}
+	a.Snapshot.Interfaces[1].NativeConfigID = "interfaces/lan"
+	nodes[0] = confirmTopologyFixture(t, stamp, nodes[0], a)
+	nodes[2] = confirmTopologyFixture(t, stamp, nodes[2], c)
+	role := domain.RoleBindingSubject{TenantID: request.TenantID, NodeID: request.Origin.Scope.NodeID,
+		IngressPointID: a.Scope.IngressPointID, SubjectID: request.SubjectID}
+	candidate, ok := FindOPNsenseMeshOrigin("authority", stamp, request, role, nodes)
+	if !ok || candidate.Probe.ExitKey != "opt1" || len(candidate.Transit) != 1 ||
+		candidate.Transit[0].Peers[0].Remote.Scope == a.Scope.NodeRecoveryScope {
+		t.Fatalf("a policy with no predecessor could not prepare the observed transit: %+v", candidate)
+	}
+	if _, err := PlanObservedTopologyPath("authority", stamp, request, nodes); err == nil {
+		t.Fatal("accepted a path without prepared origin and terminal evidence")
+	}
+	nodes[1] = incomplete[1]
+	if _, ok := FindOPNsenseMeshOrigin("authority", stamp, request, role, nodes); ok {
+		t.Fatal("proposed a transit whose reverse lookup was not observed")
+	}
+}
+
 func observedThreeNodeFixture(t *testing.T, twoTransitInterfaces bool) (time.Time, ObservedTopologyRequest, []WireGuardTopologyNode, []WireGuardTopologyNode) {
 	t.Helper()
 	stamp := time.Unix(1800000000, 0).UTC()

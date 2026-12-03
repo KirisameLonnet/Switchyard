@@ -259,18 +259,70 @@ func PrepareOPNsenseMeshSuccessor(ctx context.Context, input domain.OPNsenseMesh
 	if err := checkPreparedPFNativeGroup(ctx, old, fresh); err != nil {
 		return empty, err
 	}
+	if err := verifyPreparedPFProbe(ctx, fresh, *input.Probe); err != nil {
+		return empty, err
+	}
+	return fresh, nil
+}
+
+func verifyPreparedPFProbe(ctx context.Context, fresh domain.OPNsensePolicyPreparation, probe domain.OPNsenseMeshProbe) error {
 	found := false
-	for _, rule := range program.Rules {
-		if rule.Action != domain.ActionRoute || rule.SubjectID != input.Probe.Source.SubjectID {
+	for _, rule := range fresh.Program.Rules {
+		if !probe.MatchesRule(rule) {
 			continue
 		}
 		if _, err := opnsense.ObservePreparedMeshRoute(ctx, rule, fresh.Digest()); err != nil {
-			return empty, err
+			return err
 		}
 		found = true
 	}
 	if !found {
+		return ErrOPNsenseNode
+	}
+	return nil
+}
+
+// PrepareInitialOPNsenseMesh measures a candidate without writing the sealed
+// neutral anchor or opening the candidate's pass rules.
+func PrepareInitialOPNsenseMesh(ctx context.Context, job domain.PolicyPreparationJob,
+	management opnsense.ManagementPath,
+) (domain.OPNsensePolicyPreparation, error) {
+	var empty domain.OPNsensePolicyPreparation
+	sealed, program, err := compiler.ProjectInitialOPNsenseMesh(job)
+	if err != nil {
+		return empty, err
+	}
+	journal, err := openNodeJournal(opnsense.GatewayJournalDirectory)
+	if err != nil {
+		return empty, err
+	}
+	defer journal.close()
+	if err := requireOPNsenseWatch(journal); err != nil {
+		return empty, err
+	}
+	record, err := readOPNsensePolicy(journal)
+	if err != nil || record.Phase != "" {
+		return empty, errors.Join(opnsense.ErrPolicyTargetOccupied, err)
+	}
+	devices := opnsenseStagedPolicyDevices(domain.OPNsensePolicyPreparation{Program: program})
+	before, err := opnsense.ObserveManagementPath(ctx, management, devices)
+	if err != nil {
+		return empty, err
+	}
+	fresh, err := opnsense.ObserveBlankPolicyTarget(ctx, program)
+	if err != nil {
+		return empty, err
+	}
+	if fresh.GroupBeforeDigest != sealed.GroupBeforeDigest || fresh.ExternalModelDigest != sealed.ExternalModelDigest ||
+		fresh.NativeUnmanagedDigest != sealed.NativeUnmanagedDigest || !sealed.SameNativeBaseline(fresh) {
 		return empty, ErrOPNsenseNode
+	}
+	if err := verifyPreparedPFProbe(ctx, fresh, *job.OPNsenseMesh.Probe); err != nil {
+		return empty, err
+	}
+	after, err := opnsense.ObserveManagementPath(ctx, management, devices)
+	if err != nil || after != before {
+		return empty, errors.Join(opnsense.ErrManagementPath, err)
 	}
 	return fresh, nil
 }

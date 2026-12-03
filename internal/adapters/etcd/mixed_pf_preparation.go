@@ -22,9 +22,6 @@ func (s *Store) StartOPNsenseMeshPreparation(ctx context.Context, policy control
 		scope.TenantID != policy.TenantID || path.Request.TenantID != policy.TenantID {
 		return empty, controller.ErrInvalidRequest
 	}
-	if policy.ExpectedRevision == 0 {
-		return empty, ErrMeshPFPreparationRequired
-	}
 	pins, err := s.meshPreparationGuards(ctx, policy, scope)
 	if err != nil {
 		return empty, err
@@ -39,6 +36,19 @@ func (s *Store) StartOPNsenseMeshPreparation(ctx context.Context, policy control
 	projected, proof, pins, err := s.pinMeshInstalledPreparation(ctx, policy, scope, compiler.RoutePlatformOPNsense, pins)
 	if err != nil {
 		return empty, err
+	}
+	target := policy
+	target.ResourceID, target.ExpectedRevision = domain.EnrolledPolicyTargetResourceID(scope), 0
+	input := domain.OPNsenseMeshPreparation{PolicyResourceID: policy.ResourceID, PolicyRevision: policy.ExpectedRevision, Probe: path.PendingPF}
+	if policy.ExpectedRevision == 0 {
+		if projected.OPNsense != nil || path.PendingPF == nil || len(path.WithdrawPF) != 0 {
+			return empty, preparationRequired()
+		}
+		target.Content, err = compiler.OPNsenseMeshPreparationCandidate(scope, input)
+		if err != nil {
+			return empty, preparationRequired()
+		}
+		return s.startPolicyPreparation(ctx, target, operation, policyPreparationSpec{pf: &input, pins: pins})
 	}
 	if projected.OPNsense == nil || projected.OPNsense.Native.Policy == nil ||
 		len(projected.OPNsense.PreparedPaths) == 0 && projected.OPNsense.Native.Policy.Removal == nil {
@@ -60,10 +70,7 @@ func (s *Store) StartOPNsenseMeshPreparation(ctx context.Context, policy control
 		}
 		withdrawn = append(withdrawn, prior.Program.Model.Sources[i])
 	}
-	input := domain.OPNsenseMeshPreparation{PolicyResourceID: policy.ResourceID, PolicyRevision: policy.ExpectedRevision,
-		Predecessor: proof, Prior: prior, Probe: probe, WithdrawSources: withdrawn}
-	target := policy
-	target.ResourceID, target.ExpectedRevision = domain.EnrolledPolicyTargetResourceID(scope), 0
+	input.Predecessor, input.Prior, input.Probe, input.WithdrawSources = proof, prior, probe, withdrawn
 	target.Content, err = compiler.OPNsenseMeshPreparationCandidate(scope, input)
 	if err != nil {
 		return empty, preparationRequired()
@@ -72,7 +79,7 @@ func (s *Store) StartOPNsenseMeshPreparation(ctx context.Context, policy control
 }
 
 func (s *Store) pinOPNsenseMeshProbe(ctx context.Context, path compiler.MeshRouteInput) ([]clientv3.Cmp, error) {
-	if !path.PendingPF.Valid() || path.AuthorityID != s.IdentityAuthority().ID || len(path.Reports) < 2 || len(path.Reports) > 3 {
+	if !path.PendingPF.Valid() || path.AuthorityID != s.IdentityAuthority().ID || len(path.Reports) < 2 || len(path.Reports) > compiler.MaxPathTraceStates {
 		return nil, meshEvidenceChanged()
 	}
 	pins, err := s.meshRoleGuards(ctx, path)

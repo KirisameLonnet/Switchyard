@@ -912,5 +912,41 @@
         }
       ]
     }
+  },
+  "initialPathCandidate": {
+    "verifiedAt": "2026-12-03T05:48:32.994Z",
+    "state": "preparable",
+    "reason": "ingress-preparation-required",
+    "http": 200,
+    "port": 81,
+    "forward": [
+      [
+        "opnsense",
+        "relay-a"
+      ],
+      [
+        "relay-a",
+        "openwrt"
+      ]
+    ],
+    "reply": [
+      [
+        "openwrt",
+        "relay-a"
+      ],
+      [
+        "relay-a",
+        "opnsense"
+      ]
+    ],
+    "currentPublishedRevision": "12",
+    "destination": "203.0.113.10",
+    "historyUsedByPathQuery": false,
+    "publishedOrApplied": false,
+    "scope": "Read-only topology query for a new TCP port in the existing 22-guest GNS3 lab. The live routing lease already had an owner. The empty sealed PF preparation and its evidence requirements are covered by the Go regression tests.",
+    "screenshot": {
+      "name": "1188-fresh-mesh-candidate-real-api.png",
+      "sha256": "530d5dd8725b4ab961c916236186ef86a56ed43d29490a32e0294296b532cc63"
+    }
   }
 }

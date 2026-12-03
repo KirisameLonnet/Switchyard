@@ -208,7 +208,7 @@ func (s *Store) loadMeshPathPreparation(ctx context.Context, req controller.Atom
 		scope := path.Request.Origin.Scope
 		raw, pins, err := s.loadMeshNativePreparation(ctx, req, scope, domain.NodeEnrollmentOPNsense, path.WithdrawPF)
 		if err != nil {
-			if req.ExpectedRevision != 0 && errors.Is(err, controller.ErrPlanRejected) {
+			if errors.Is(err, controller.ErrPlanRejected) {
 				err = &MeshPathPreparationNeeded{Path: path, Cause: ErrMeshPFPreparationRequired}
 			}
 			return path, nil, err
@@ -217,7 +217,7 @@ func (s *Store) loadMeshPathPreparation(ctx context.Context, req controller.Atom
 		if json.Unmarshal(raw, &preparation) != nil {
 			return path, nil, preparationRequired()
 		}
-		if req.ExpectedRevision != 0 && preparation.Preparation.Digest() != path.PreparedPFPathDigest {
+		if preparation.Preparation.Digest() != path.PreparedPFPathDigest {
 			return path, nil, &MeshPathPreparationNeeded{Path: path, Cause: ErrMeshPFPreparationRequired}
 		}
 		path.PreparedPF = &preparation
