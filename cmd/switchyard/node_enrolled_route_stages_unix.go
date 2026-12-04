@@ -7,7 +7,8 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"os"
-	"time"
+
+	"google.golang.org/grpc/codes"
 
 	"google.golang.org/protobuf/encoding/protojson"
 
@@ -18,16 +19,18 @@ import (
 func runEnrolledRouteStages(ctx context.Context, directory string) {
 	last := make(map[domain.NativeStage]nodeStageEvent)
 	encoder := json.NewEncoder(os.Stdout)
+	var previousFallback codes.Code
 	for ctx.Err() == nil {
-		pollEnrolledRouteStages(ctx, directory, last, encoder)
-		waitRoutedRetry(ctx, 5*time.Second)
+		if !pollEnrolledRouteStages(ctx, directory, last, encoder, &previousFallback) {
+			waitRoutedRetry(ctx, routeStagePollInterval)
+		}
 	}
 }
 
-func pollEnrolledRouteStages(ctx context.Context, directory string, last map[domain.NativeStage]nodeStageEvent, encoder *json.Encoder) {
+func pollEnrolledRouteStages(ctx context.Context, directory string, last map[domain.NativeStage]nodeStageEvent, encoder *json.Encoder, previousFallback *codes.Code) bool {
 	state, err := loadEnrollmentState(directory)
 	if err != nil {
-		return
+		return false
 	}
 	defer clear(state.TLSPrivateKey)
 	defer clear(state.ReceiptPrivateKey)
@@ -35,17 +38,27 @@ func pollEnrolledRouteStages(ctx context.Context, directory string, last map[dom
 	credential := &v1.NodeCredential{}
 	if len(state.ReceiptPrivateKey) != ed25519.PrivateKeySize ||
 		protojson.Unmarshal(state.Credential, credential) != nil || state.checkCredential(credential, state.TLSPrivateKey) != nil {
-		return
+		return false
 	}
 	scope := domain.NodeRecoveryScope{TenantID: state.Tenant, NodeID: credential.GetNodeId(), NamespaceID: credential.GetNamespaceId()}
 	config, ready := enrolledRouteStageConfig(ctx, directory, state, credential, scope)
 	if !ready {
-		return
+		return false
 	}
 	connection, err := state.connect(credential)
 	if err != nil {
-		return
+		return false
 	}
 	defer connection.Close()
-	_ = followNodeRouteStagePass(ctx, v1.NewRoutedReceiptServiceClient(connection), config, ed25519.PrivateKey(state.ReceiptPrivateKey), last, encoder)
+	receiver := v1.NewRoutedReceiptServiceClient(connection)
+	if err := followNodeRouteStagePass(ctx, receiver, config, ed25519.PrivateKey(state.ReceiptPrivateKey), last, encoder); err != nil ||
+		config.platform != "opnsense" {
+		return false
+	}
+	if routeStageDiscoveryFailed(last) {
+		recordNodeStageFallback(ctx, previousFallback, codes.Unavailable)
+		return false
+	}
+	waitNodeRouteStage(ctx, receiver, scope, last, previousFallback, routeStagePollInterval)
+	return true
 }

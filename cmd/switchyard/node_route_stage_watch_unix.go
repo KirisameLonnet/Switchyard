@@ -96,13 +96,21 @@ func runNodeStageFollow(command string, args []string, out io.Writer,
 func followNodeRouteStages(ctx context.Context, receiver v1.RoutedReceiptServiceClient,
 	config nodeStageFollowConfig, key ed25519.PrivateKey, out io.Writer,
 ) error {
-	tick := time.NewTicker(5 * time.Second)
+	tick := time.NewTicker(routeStagePollInterval)
 	defer tick.Stop()
 	encoder := json.NewEncoder(out)
 	last := make(map[domain.NativeStage]nodeStageEvent, len(config.handlers))
+	var previousFallback codes.Code
 	for ctx.Err() == nil {
 		if err := followNodeRouteStagePass(ctx, receiver, config, key, last, encoder); err != nil {
 			return err
+		}
+		if config.platform == "opnsense" {
+			if !routeStageDiscoveryFailed(last) {
+				waitNodeRouteStage(ctx, receiver, config.scope, last, &previousFallback, routeStagePollInterval)
+				continue
+			}
+			recordNodeStageFallback(ctx, &previousFallback, codes.Unavailable)
 		}
 		select {
 		case <-ctx.Done():

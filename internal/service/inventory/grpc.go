@@ -95,7 +95,7 @@ func (subjectCodec) Marshal(value any) ([]byte, error) {
 	case *v1.PollEnrolledDevicePolicyInstallResponse, *v1.RecordOPNsenseReceiptResponse, *v1.RecordOPNsenseReadinessResponse,
 		*v1.RecordOPNsenseConflictResponse, *v1.RecordOpenWrtRoutedReceiptResponse, *v1.RecordOpenWrtPolicyReadinessResponse:
 		return proto.Marshal(value.(proto.Message))
-	case *v1.CurrentRouteStageResponse, *v1.ClaimRouteStageResponse, *v1.RecordRouteStageReceiptResponse,
+	case *v1.WaitRouteStagePermitResponse, *v1.CurrentRouteStageResponse, *v1.ClaimRouteStageResponse, *v1.RecordRouteStageReceiptResponse,
 		*v1.ClaimRouteStageObservationResponse, *v1.RecordRouteStageObservationResponse, *v1.RecordRouteStageConflictResponse,
 		*v1.ClaimRouteStageGuardObservationResponse, *v1.RecordRouteStageGuardObservationResponse,
 		*v1.PrepareRouteStageGuardChangeResponse, *v1.ClaimRouteStageGuardChangeResponse, *v1.PrepareRouteStageReceiptRecoveryResponse:
@@ -176,6 +176,11 @@ func (subjectCodec) Unmarshal(raw []byte, value any) error {
 	case *v1.ReportDevicePolicyTargetRequest:
 		if len(raw) > domain.DevicePolicyTargetProofLimit+8 || !validInventoryWire(raw, map[protowire.Number]protowire.Type{1: 2}) {
 			return fmt.Errorf("invalid policy target verification result")
+		}
+		return proto.Unmarshal(raw, request)
+	case *v1.WaitRouteStagePermitRequest:
+		if len(raw) > 1024 || !validInventoryWire(raw, map[protowire.Number]protowire.Type{1: 2, 2: 2, 3: 2, 4: 2, 5: 2}) {
+			return fmt.Errorf("invalid route stage wait")
 		}
 		return proto.Unmarshal(raw, request)
 	case *v1.CurrentRouteStageRequest:
