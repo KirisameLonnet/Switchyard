@@ -1640,12 +1640,14 @@
       ],
       "logs": [
         "/var/tmp/swy1188-night-run.EaGM70/browser-account-cycle.json",
-        "/var/tmp/swy1188-night-run.EaGM70/accounts.log"
+        "/var/tmp/swy1188-night-run.EaGM70/accounts.log",
+        "/var/tmp/swy1188-night-run.EaGM70/accounts-confirmation-resume.log"
       ],
       "rawReportSha256": "136910df9d2d6b74179b67773c21fa3d51f691e995f38738ac9a3a60698ac3d5",
       "scriptExitCodes": {
         "accounts-resume-exit": 1,
-        "accounts-first-attempt-exit": 1
+        "accounts-first-attempt-exit": 1,
+        "accounts-confirmation-resume-exit": 0
       },
       "firstFixtureFailure": {
         "section": "节点与接口",
@@ -1910,7 +1912,11 @@
           "file": "screenshots/platform-accounts.png",
           "state": "temporary account disabled after verified revocation"
         }
-      ]
+      ],
+      "acceptanceBrowserScript": {
+        "path": "/var/tmp/swy1188-night-run.EaGM70/swy1188-resume-account-confirmation.cjs",
+        "sha256": "6348974b21cf303fcd1c9f2794b2e7e8c8f9d6d6cf2c58a7daaceae1137bb5d4"
+      }
     }
   },
   "screenshots": {
