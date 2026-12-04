@@ -104,7 +104,7 @@
 .sy-page-head h1 { margin: 0; font-size: var(--sy-fs-20); line-height: var(--sy-lh-20); font-weight: 600; letter-spacing: -.01em; }
 .sy-surface { background: var(--sy-surface); border: 1px solid var(--sy-border-subtle); border-radius: var(--sy-radius-lg); box-shadow: var(--sy-shadow-1); }
 @media (max-width: 1023px) { .sy-jump { width: 34px; flex: none; } .sy-jump > span:not(.anticon), .sy-jump kbd { display: none; } }
-@media (max-width: 767px) { .sy-rail { position: fixed; z-index: 1000; transform: translateX(-100%); } .sy-scope { display: none; } }
+@media (max-width: 767px) { .sy-rail { position: fixed; z-index: 1000; transform: translateX(-100%); } }
 
 /* 4.2 接入路径胶囊链 PathRibbon */
 .sy-ribbon { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; font-size: 12px; }
@@ -244,18 +244,16 @@ tr:hover .sy-ribbon__link[data-state='solid'] .sy-ribbon__line { stroke: var(--s
 .sy-ident__sub { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--sy-text-3); flex-wrap: wrap; }
 
 .sy-island {
-  position: fixed; z-index: var(--sy-z-island); bottom: 24px; left: calc(var(--sy-rail-w) + (100vw - var(--sy-rail-w)) / 2); transform: translateX(-50%);
+  position: fixed; z-index: var(--sy-z-island); bottom: 24px; left: calc(var(--sy-rail-w) + (100vw - var(--sy-rail-w)) / 2); translate: -50% 0;
   display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 8px 0 18px;
   background: rgba(255,255,255,.92); backdrop-filter: var(--sy-blur); border: 1px solid rgba(91,84,232,.18);
   border-radius: var(--sy-radius-xl); box-shadow: var(--sy-shadow-4);
-  animation: sy-island-in var(--sy-dur-4) var(--sy-ease-spring) both;
 }
-@keyframes sy-island-in { from { opacity: 0; translate: 0 16px; scale: .98; } to { opacity: 1; translate: 0 0; scale: 1; } }
 .sy-island__count { font-size: 13px; color: var(--sy-text-2); white-space: nowrap; }
 .sy-island__count b { color: var(--sy-iris-600); font-size: 15px; margin-right: 2px; }
 .sy-island__hint { font-size: 12px; color: var(--sy-text-3); white-space: nowrap; }
 .sy-island__sep { width: 1px; height: 20px; background: var(--sy-border); }
-@media (max-width: 767px) { .sy-island { left: 12px; right: 12px; transform: none; bottom: calc(12px + env(safe-area-inset-bottom)); } }
+@media (max-width: 767px) { .sy-island { left: 12px; right: 12px; translate: none; bottom: calc(12px + env(safe-area-inset-bottom)); } }
 
 .sy-pager { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--sy-border-subtle); font-size: 12px; color: var(--sy-text-3); }
 .sy-pager__meta { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }

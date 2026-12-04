@@ -16,8 +16,12 @@ export default defineConfig({
   npmClient: 'npm',
   hash: true,
   esbuildMinifyIIFE: true,
+  headScripts: ['/view-transition.js'],
+  links: [{ rel: 'manifest', href: '/manifest.webmanifest' }],
   metas: [
+    { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
+    { name: 'theme-color', content: '#F4F5F9' },
     { name: 'referrer', content: 'no-referrer' },
-    { 'http-equiv': 'Content-Security-Policy', content: "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'" },
+    { 'http-equiv': 'Content-Security-Policy', content: "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'" },
   ],
 });

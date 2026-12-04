@@ -1,6 +1,7 @@
 import { SyDrawer, SyDrawerPresence, SyStepPanels, syMotionTable } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Collapse, Form, Input, Popconfirm, Select, Space, Steps, Table } from 'antd';
+import { Button, Collapse, Form, Input, Select, Space, Steps, Table } from 'antd';
+import { SyPopconfirm as Popconfirm } from './popup-motion';
 import { ControlError, controlMessage } from '../api/control';
 import { domainGroupKey, readDomainGroups, readDomainSources, saveDomainGroup, type DomainGroup, type DomainGroupReference, type DomainGroupRequest, type DomainGroupSummary } from '../api/domain-groups';
 import type { components } from '../api/schema.gen';

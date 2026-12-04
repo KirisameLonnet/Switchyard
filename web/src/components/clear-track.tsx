@@ -33,10 +33,11 @@ import {
   SwapOutlined,
   UserOutlined,
 } from '@ant-design/icons';
-import { App, Avatar, Breadcrumb, Button, ConfigProvider, Drawer, Dropdown, Grid, Menu, Popconfirm, Select, Space, Tooltip } from 'antd';
+import { App, Avatar, Breadcrumb, Button, ConfigProvider, Dropdown, Grid, Menu, Select, Space } from 'antd';
+import { SyPopconfirm as Popconfirm, SyTooltip as Tooltip } from './popup-motion';
 import zhCN from 'antd/locale/zh_CN';
-import { Fragment, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
-import { SyDiffItem, SyMotionGroup, SyMotionRoot, SySharedPill } from './motion-primitives';
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
+import { SyDiffItem, SyDrawer, SyMotionGroup, SyMotionRoot, SyPresenceBar, SyPulse, SySharedPill } from './motion-primitives';
 import { switchyardTheme, withMotionPreference } from '../theme/theme';
 import '../theme/tokens.css';
 import '../theme/components.css';
@@ -287,6 +288,32 @@ export function AppShell({ tenant, tenants = [], onSwitchTenant, scope, user, on
   const screens = Grid.useBreakpoint();
   const mobile = screens.md === false;
   const compact = collapsed || screens.xl === false;
+  const main = useRef<HTMLElement>(null);
+  const [title, setTitle] = useState('');
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const surface = main.current;
+    if (!surface) return;
+    let heading: HTMLHeadingElement | null = null;
+    let intersection: IntersectionObserver | undefined;
+    function bindHeading() {
+      const current = surface?.querySelector('h1') ?? null;
+      if (current === heading) return;
+      intersection?.disconnect();
+      heading = current;
+      setTitle(current?.textContent ?? '');
+      setScrolled(false);
+      if (!current) return;
+      intersection = new IntersectionObserver(([entry]) => {
+        setScrolled(!entry.isIntersecting && entry.boundingClientRect.top < 48);
+      }, { rootMargin: '48px 0px 0px' });
+      intersection.observe(current);
+    }
+    const content = new MutationObserver(bindHeading);
+    content.observe(surface, { childList: true, subtree: true });
+    bindHeading();
+    return () => { content.disconnect(); intersection?.disconnect(); };
+  }, []);
   const { pathname } = location;
   const selected = '/' + (pathname.split('/')[1] || 'subjects');
 
@@ -319,9 +346,9 @@ export function AppShell({ tenant, tenants = [], onSwitchTenant, scope, user, on
         <Button type="text" className="sy-rail__toggle" aria-label={collapsed ? '展开导航' : '折叠导航'}
                 icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />} onClick={() => setCollapsed(v => !v)} />
       </aside>
-      {mobile && <Drawer title="Switchyard" placement="left" width={232} open={mobileOpen} onClose={() => setMobileOpen(false)}>
+      {mobile && <SyDrawer rootClassName="sy-mobile-nav" title="Switchyard" placement="left" width={232} open={mobileOpen} onClose={() => setMobileOpen(false)}>
         <nav aria-label="移动导航"><SyMotionGroup><Menu mode="inline" className="sy-motion-nav" items={menuItems} selectedKeys={[selected]} /></SyMotionGroup></nav>
-      </Drawer>}
+      </SyDrawer>}
       <header className="sy-topbar">
         {mobile && <Button type="text" icon={<MenuOutlined />} aria-label="打开导航" onClick={() => setMobileOpen(true)} />}
         <Dropdown trigger={['click']} menu={{
@@ -336,7 +363,10 @@ export function AppShell({ tenant, tenants = [], onSwitchTenant, scope, user, on
             {tenant.alias !== tenant.id && <span className="sy-mono sy-tenant-pill__id">{tenant.id.slice(0, 8)}</span>}<SwapOutlined />
           </button>
         </Dropdown>
-        <Breadcrumb className="sy-scope" items={scope.map(s => ({ title: s.href ? <a href={s.href}>{s.title}</a> : s.title }))} />
+        <div className="sy-scope" data-sy-scrolled={scrolled}>
+          <Breadcrumb items={scope.map(s => ({ title: s.href ? <a href={s.href}>{s.title}</a> : s.title }))} />
+          <span className="sy-scroll-title" aria-hidden="true">{title}</span>
+        </div>
         <span className="sy-topbar__spacer" />
         <Tooltip title="按提交编号查找记录">
           <button type="button" className="sy-jump" aria-label="按编号查找记录" onClick={onOpenJump}>
@@ -347,7 +377,7 @@ export function AppShell({ tenant, tenants = [], onSwitchTenant, scope, user, on
           <button type="button" className="sy-user" aria-label={`用户 ${user.name}`}><Avatar size={26} icon={user.name === '当前会话' ? <UserOutlined /> : undefined}>{user.name === '当前会话' ? undefined : user.name[0]}</Avatar></button>
         </Dropdown>
       </header>
-      <main className="sy-main">{children}</main>
+      <main className="sy-main" ref={main}>{children}</main>
     </div>
   );
 }
@@ -454,7 +484,7 @@ export function VersionTruthRail({ stations, links, mode = 'network' }: {
         <Fragment key={s.key}>
           <li className="sy-truth__station" data-tone={STATUS_META[s.status].tone}>
             <span className="sy-truth__title">{STATION_TITLE[s.key]}</span>
-            <span className="sy-truth__node"><StatusGlyph status={s.status} size={14} /></span>
+            <SyPulse className="sy-truth__node" kind="confirmation" signal={s.status === 'confirmed' ? s.rev ?? s.status : s.status} active={s.status === 'confirmed'}><StatusGlyph status={s.status} size={14} /></SyPulse>
             {s.rev ? <span className="sy-mono sy-truth__rev">版本 {s.rev}</span> : <span className="sy-truth__rev is-empty">—</span>}
             {s.status !== 'config_only' && <span className="sy-truth__state">{s.stateLabel ?? STATUS_META[s.status].label}</span>}
             {s.caption && <span className="sy-truth__caption">{s.caption}</span>}
@@ -577,15 +607,14 @@ export function IdentityCell({ alias, nativeKey, meta }: { alias: string; native
 export function FloatingBatchBar({ count, hint, children, onClear }: {
   count: number; hint?: ReactNode; children: ReactNode; onClear: () => void;
 }) {
-  if (count === 0) return null;
   return (
-    <div className="sy-island" role="region" aria-label="批量操作">
-      <span className="sy-island__count"><b className="tnum">{count}</b> 项已选</span>
+    <SyPresenceBar visible={count > 0} kind="batch">
+      <span className="sy-island__count"><b className="tnum"><SyPulse kind="count" signal={count}>{count}</SyPulse></b> 项已选</span>
       {hint && <span className="sy-island__hint">{hint}</span>}
       <span className="sy-island__sep" aria-hidden />
       <Space size={6}>{children}</Space>
       <Button type="text" size="small" onClick={onClear}>清除选择</Button>
-    </div>
+    </SyPresenceBar>
   );
 }
 

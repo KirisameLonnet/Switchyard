@@ -1,4 +1,4 @@
-import { syMotionTable } from './motion-primitives';
+import { SyDiagnosticReveal, SyPulse, syMotionTable } from './motion-primitives';
 import { Button, Collapse, Descriptions, Table, Typography } from 'antd';
 import { InfoCircleOutlined } from '@ant-design/icons';
 import type { ConsoleResource } from '../api/console-directory';
@@ -53,7 +53,7 @@ export function WorkRecord({ work, verified, stale, resourceId = '', configurati
     <div className="sy-truth-container"><VersionTruthRail stations={view.stations} links={view.links} mode={configurationOnly || view.configOnly ? 'config_only' : 'network'} /></div>
     {view.rows.length > 0 && <Table<InstallationRow> className="sy-table" aria-label="逐节点生效状态" rowKey={row => JSON.stringify([row.nodeId, row.namespaceId])} dataSource={view.rows} size="small" pagination={false}
       scroll={{ x: compact ? 552 : 760 }} tableLayout={compact ? 'fixed' : undefined}
-      expandable={{ expandedRowRender: row => <Diagnostic row={row} work={work} />, rowExpandable: row => row.status === 'conflict' || !!row.conflictReason }}
+      expandable={{ expandedRowRender: (row, _, __, expanded) => <SyDiagnosticReveal expanded={expanded}><Diagnostic row={row} work={work} /></SyDiagnosticReveal>, rowExpandable: row => row.status === 'conflict' || !!row.conflictReason }}
       columns={[
         { title: '节点', key: 'node', width: compact ? undefined : 140, render: (_, row) => nodeName(row.nodeId) },
         { title: '命名空间', dataIndex: 'namespaceId', width: compact ? undefined : 150 },
@@ -76,7 +76,7 @@ export function WorkRecord({ work, verified, stale, resourceId = '', configurati
           { title: '步骤', render: (_, row) => stageLabel[row.stage] },
           { title: '节点', render: (_, row) => nodeName(row.nodeId) },
           { title: '进度', render: (_, row) => <div>
-            <StatusBadge {...stageStatus[row.state]} />
+            <SyPulse className="sy-stage-status" kind="confirmation" signal={row.state} active={row.state === 'confirmed'}><StatusBadge {...stageStatus[row.state]} /></SyPulse>
             {row.failure && <div>{row.state !== 'failed' && '上次失败：'}{row.failure.summary.split(' info=', 1)[0]}</div>}
             {row.waiting && <div>{row.waiting}</div>}
           </div> },

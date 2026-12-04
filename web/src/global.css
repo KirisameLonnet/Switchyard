@@ -1,0 +1,45 @@
+/* Both documents opt in before the route's asynchronous React bundle loads. */
+@view-transition { navigation: auto; }
+
+:root { view-transition-name: none; }
+.sy-main { view-transition-name: sy-page-surface; }
+.sy-main > h1,
+.sy-main > .sy-page-head h1 { view-transition-name: sy-page-title; }
+
+::view-transition { pointer-events: none; }
+::view-transition-group(*) {
+  /* Use the two compositor animations below instead of the UA's size interpolation. */
+  animation-name: none;
+}
+::view-transition-old(*),
+::view-transition-new(*) {
+  --sy-view-duration: 280ms;
+  animation-duration: var(--sy-view-duration);
+  animation-timing-function: cubic-bezier(.32, .72, 0, 1);
+  animation-fill-mode: both;
+  mix-blend-mode: normal;
+}
+::view-transition-old(*) { animation-name: sy-view-out; }
+::view-transition-new(*) { animation-name: sy-view-in; }
+:root[data-sy-navigation-keyboard]::view-transition-old(*),
+:root[data-sy-navigation-keyboard]::view-transition-new(*) { --sy-view-duration: 200ms; }
+
+@keyframes sy-view-out {
+  from { opacity: 1; transform: translateY(0); }
+  30% { opacity: 0; }
+  to { opacity: 0; transform: translateY(-8px); }
+}
+@keyframes sy-view-in {
+  from { opacity: 0; transform: translateY(8px); }
+  50% { opacity: 0; }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (max-width: 767px) {
+  :root::view-transition-old(*),
+  :root::view-transition-new(*) { --sy-view-duration: 450ms; }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) { animation-duration: .001ms !important; }
+}

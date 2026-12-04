@@ -1,7 +1,8 @@
-import { SyDrawer, SyDrawerPresence, SyEmptyDataSwap, SyStepSlide, syMotionTable } from '../components/motion-primitives';
+import { SyDrawer, SyDrawerPresence, SyEmptyDataSwap, SyPresenceBar, SyStepSlide, syMotionTable } from '../components/motion-primitives';
 import { useEffect, useRef, useState } from 'react';
 import { InfoCircleOutlined } from '@ant-design/icons';
-import { Button, Collapse, Descriptions, Dropdown, Empty, Form, Input, Popconfirm, Space, Steps, Table, Tag, Typography } from 'antd';
+import { Button, Collapse, Descriptions, Dropdown, Empty, Form, Input, Space, Steps, Table, Tag, Typography } from 'antd';
+import { SyPopconfirm as Popconfirm } from '../components/popup-motion';
 import { useConsoleDirectory } from '../api/console-directory';
 import { ControlError, controlMessage, encodeCandidate, getIntent, getWork, logout, preparePolicy, previewIntent, submitIntent, type Candidate, type CurrentIntent, type Intent, type Preview, type Rule, type Scope, type VerifiedWork, type Work } from '../api/control';
 import { listEgressCandidates } from '../api/egress-target';
@@ -344,11 +345,11 @@ export default function PoliciesPage() {
         {canCreate && <Button type={!draft ? 'primary' : 'default'} disabled={locked || dirty} onClick={() => openPackageAction('create')}>新建策略包</Button>}
       </div>
       <SyEmptyDataSwap hasData={!!draft}>{draft ? <>
-        {(dirty || changedFromPublished || preparedPath) && <div className="sy-policy-draft"><span>{dirty ? '有未保存的修改' : firstPublication ? '草稿' : changedFromPublished ? '有未应用的修改' : '路径待预览'}</span><Space>
+        <SyPresenceBar kind="draft" visible={dirty || changedFromPublished || preparedPath}><span>{dirty ? '有未保存的修改' : firstPublication ? '草稿' : changedFromPublished ? '有未应用的修改' : '路径待预览'}</span><Space>
           {dirty && <Button disabled={locked} onClick={() => { setDraft(savedIntent); setState('none'); }}>放弃修改</Button>}
           {dirty && editable && <Button type={current ? 'default' : 'primary'} disabled={locked} loading={busy === 'draft'} onClick={() => void saveDraft()}>保存草稿</Button>}
           {(changedFromPublished || preparedPath) && editable && <Button type="primary" disabled={locked} loading={busy === 'preview'} onClick={() => void inspectDraft()}>{firstPublication ? '预览首个版本' : preparedPath && !changedFromPublished ? '预览路径' : '预览变更'}</Button>}
-        </Space></div>}
+        </Space></SyPresenceBar>
         <div className="sy-toolbar sy-policy-actions"><span>{withdrawn ? '按设备原有规则转发' : `默认：${actionText(draft.defaultAction)}`}</span>{editable && !withdrawn && <Space>
           <Button type="link" disabled={locked} onClick={() => setEditor({ defaultAction: draft.defaultAction })}>编辑默认动作</Button>
           <Button disabled={locked} onClick={() => setEditor({})}>添加规则</Button>

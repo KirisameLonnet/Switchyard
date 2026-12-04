@@ -1,6 +1,7 @@
 import { SyDrawer } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Collapse, Popconfirm, Space, Steps } from 'antd';
+import { Button, Collapse, Space, Steps } from 'antd';
+import { SyPopconfirm as Popconfirm } from './popup-motion';
 import createClient from 'openapi-fetch';
 import { ControlError, controlMessage } from '../api/control';
 import type { CatalogItem } from '../api/inventory';

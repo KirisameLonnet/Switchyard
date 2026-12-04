@@ -19,12 +19,14 @@ type Props = {
 
 export function ConsoleLayout({ context, busy, loggingOut, onLogout, children, directory, jumpResourceId }: Props) {
   const [jumpOpen, setJumpOpen] = useState(false);
+  const [jumpInput, setJumpInput] = useState<'keyboard' | 'pointer'>('pointer');
   const [form] = Form.useForm<{ tenantId: string; resourceId: string; workId: string }>();
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         form.setFieldsValue({ tenantId: context?.[0] ?? '', resourceId: jumpResourceId || directory?.resources.find(r => r.operations.includes('operation.get-commit-work'))?.resourceId || '', workId: '' });
+        setJumpInput('keyboard');
         setJumpOpen(true);
       }
     };
@@ -33,6 +35,7 @@ export function ConsoleLayout({ context, busy, loggingOut, onLogout, children, d
     return () => { window.removeEventListener('keydown', handle); window.removeEventListener('switchyard:find-record', openJump); };
   }, [form, context?.[0], jumpResourceId, directory]);
   function openJump() {
+    setJumpInput('pointer');
     form.setFieldsValue({ tenantId: context?.[0] ?? '', resourceId: jumpResourceId || directory?.resources.find(r => r.operations.includes('operation.get-commit-work'))?.resourceId || '', workId: '' });
     setJumpOpen(true);
   }
@@ -50,7 +53,7 @@ export function ConsoleLayout({ context, busy, loggingOut, onLogout, children, d
           {children}
         </>}
     </AppShell>
-    <Modal title="按编号查找" open={jumpOpen} onCancel={() => setJumpOpen(false)} okText="查看记录"
+    <Modal rootClassName={`sy-jump-modal sy-jump-modal--${jumpInput}`} transitionName="sy-jump-motion" maskTransitionName="sy-jump-mask" title="按编号查找" open={jumpOpen} onCancel={() => setJumpOpen(false)} okText="查看记录"
       onOk={() => form.submit()} destroyOnClose>
       <Form form={form} layout="vertical" onFinish={fields => {
         location.assign(`/installations?${new URLSearchParams(fields)}`);

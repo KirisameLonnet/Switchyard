@@ -42,3 +42,38 @@ func TestConsoleLoadsPublishedDocumentWithoutRestart(t *testing.T) {
 	check("/umi.new.js", "current build")
 	check("/umi.old.js", "previous build")
 }
+
+func TestConsoleServesOnlyDeclaredPWAAssets(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"index.html", "manifest.webmanifest", "app-icon-192.png", "app-icon-512.png", "other.png"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	handler, err := openConsole(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(handler.close)
+	for name, contentType := range map[string]string{
+		"manifest.webmanifest": "application/manifest+json",
+		"app-icon-192.png":     "image/png",
+		"app-icon-512.png":     "image/png",
+	} {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/"+name, nil))
+		if response.Code != http.StatusOK || response.Header().Get("Content-Type") != contentType {
+			t.Errorf("%s: got %d and %q", name, response.Code, response.Header().Get("Content-Type"))
+		}
+	}
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/other.png", nil))
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("unlisted icon returned %d", response.Code)
+	}
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/subjects", nil))
+	if !strings.Contains(response.Header().Get("Content-Security-Policy"), "manifest-src 'self';") {
+		t.Fatal("console CSP does not allow its own manifest")
+	}
+}

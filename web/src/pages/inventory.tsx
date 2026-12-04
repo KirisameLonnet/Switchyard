@@ -447,7 +447,7 @@ export default function InventoryPage() {
     <SyDrawerPresence>{enrolling && <NodeEnrollment key={directory.tenantId} tenantId={directory.tenantId}
       onClose={refresh => { setEnrolling(false); if (refresh) void search({ tenantId: directory.tenantId }); }}
       onAccessLost={error => { clear(); setProblem(error); if (error.status === 401) location.replace('/login'); }} />}</SyDrawerPresence>
-    {roles && !workbench && !devicePolicy && !deviceBatch && !renaming && !traffic && <FloatingBatchBar count={selectedRoles.length} onClear={() => setSelectedRoles([])}><Button type="primary" disabled={!!busy} onClick={openBatch}>{batchUsesNewPolicy ? '设置上网策略' : '绑定策略'}</Button></FloatingBatchBar>}
+    {roles && <FloatingBatchBar count={workbench || devicePolicy || deviceBatch || renaming || traffic ? 0 : selectedRoles.length} onClear={() => setSelectedRoles([])}><Button type="primary" disabled={!!busy} onClick={openBatch}>{batchUsesNewPolicy ? '设置上网策略' : '绑定策略'}</Button></FloatingBatchBar>}
     {renaming && <RoleAliasEditor subject={renaming} onAccessLost={error => {
       clear(); setProblem(error); if (error.status === 401) location.replace('/login');
     }} onClose={reload => {
