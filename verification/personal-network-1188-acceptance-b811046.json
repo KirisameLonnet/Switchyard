@@ -188,6 +188,21 @@
             "/var/tmp/swy1188-night-run.0e0zsr/screenshots/company-router-10-64-20-11-bind-preview.png",
             "/var/tmp/swy1188-night-run.0e0zsr/screenshots/company-router-10-64-20-11-bind-confirmed.png"
           ]
+        },
+        {
+          "round": 11,
+          "batch": "A",
+          "file": "verification/personal-network-1188-b811046-round-11a.json",
+          "entry": "scenarios.localPolicy",
+          "completedAt": "2026-12-04T03:31:03.757Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.ngYlRA/screenshots/company-router-10-64-20-12-bind-preview.png",
+            "/var/tmp/swy1188-night-run.ngYlRA/screenshots/company-router-10-64-20-12-bind-confirmed.png",
+            "/var/tmp/swy1188-night-run.ngYlRA/screenshots/company-router-10-64-20-12-unbind-preview.png",
+            "/var/tmp/swy1188-night-run.ngYlRA/screenshots/company-router-10-64-20-12-unbind-confirmed.png",
+            "/var/tmp/swy1188-night-run.ngYlRA/screenshots/company-router-10-64-20-11-bind-preview.png",
+            "/var/tmp/swy1188-night-run.ngYlRA/screenshots/company-router-10-64-20-11-bind-confirmed.png"
+          ]
         }
       ]
     },
@@ -203,14 +218,33 @@
           "entry": "scenarios.residentialCrossSite",
           "completedAt": "2026-12-04T01:51:43.678532658Z",
           "screenshots": []
+        },
+        {
+          "round": 11,
+          "batch": "A",
+          "file": "verification/personal-network-1188-b811046-round-11a.json",
+          "entry": "scenarios.residentialCrossSite",
+          "completedAt": "2026-12-04T03:33:20.672785491Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.ngYlRA/screenshots/cross-site-path-candidate.png"
+          ]
         }
       ]
     },
     {
       "id": "residential-wireguard",
       "clause": "公司 WireGuard 使用宿舍家宽",
-      "result": "pending",
-      "evidence": []
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 11,
+          "batch": "A",
+          "file": "verification/personal-network-1188-b811046-round-11a.json",
+          "entry": "scenarios.residentialCrossSite",
+          "completedAt": "2026-12-04T03:35:04.714227162Z",
+          "screenshots": []
+        }
+      ]
     },
     {
       "id": "residential-successor-withdrawal",
@@ -291,5 +325,5 @@
       "evidence": []
     }
   ],
-  "recordedAt": "2026-12-04T03:30:44.224635+00:00"
+  "recordedAt": "2026-12-04T03:37:53.612507+00:00"
 }
