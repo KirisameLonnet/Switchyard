@@ -78,7 +78,14 @@ const digest = /^[a-f0-9]{64}$/;
 const revision = /^[1-9][0-9]{0,19}$/;
 const maxRevision = (1n << 64n) - 1n;
 const workPageSize = 4;
+const pfContinuationMessages = new Map([
+  ['pf-continuation-capability-required', '请更新 OPNsense 节点代理，并等待它上报续代能力。'],
+  ['pf-continuation-retained-mesh-changed', '无法确认跨站路径可以原样保留，请刷新策略后重新预览。'],
+  ['pf-continuation-predecessor-inactive', '请等待 OPNsense 确认当前跨站配置，再重试。'],
+  ['pf-continuation-retained-peer-not-ready', '请等待跨站对端重新确认转发状态，再重试。'],
+]);
 const compileMessages = new Map([
+  ...pfContinuationMessages,
   ['invalid-intent', '候选规则无法编译。'],
   ['unsupported-capability', '节点缺少这条策略所需的能力。'],
   ['ambiguous-identity', '同一入口存在无法区分的源身份。'],
@@ -465,10 +472,11 @@ function readInstallationStages(input: WireInstallation['stages'], nodes: Set<st
     if (waitingCode !== undefined || waitingSummary !== undefined) {
       if (stage !== 'activate-ingress' || (state !== 'waiting' && state !== 'failed') ||
         (waitingCode !== 'route-stage-local-observation-window-insufficient' &&
-          waitingCode !== 'route-stage-native-protection-window-insufficient') || !waitingSummary || waitingSummary.length > 120) return;
+          waitingCode !== 'route-stage-native-protection-window-insufficient' &&
+          (!waitingCode || !pfContinuationMessages.has(waitingCode))) || !waitingSummary || waitingSummary.length > 120) return;
     }
     stages.add(key);
-    output.push({ nodeId, namespaceId, stage, state, observedAt: observedAt || undefined, failure, waiting: waitingSummary });
+    output.push({ nodeId, namespaceId, stage, state, observedAt: observedAt || undefined, failure, waiting: (waitingCode && pfContinuationMessages.get(waitingCode)) || waitingSummary });
   }
   return output;
 }

@@ -47,6 +47,21 @@ func RouteStageWaitingMessage(code string) string {
 		return "等待设备重新核对本机转发条件"
 	case RouteStageProtectionWindowInsufficient:
 		return "等待设备重新建立入口保护"
+	}
+	return PFContinuationMessage(PFContinuationReason(code))
+}
+
+// PFContinuationMessage maps only recognized reasons to public diagnostics.
+func PFContinuationMessage(reason PFContinuationReason) string {
+	switch reason {
+	case ErrPFContinuationCapability:
+		return "请更新 OPNsense 节点代理，并等待它上报续代能力。"
+	case ErrPFRetainedMeshChanged:
+		return "无法确认跨站路径可以原样保留，请刷新策略后重新预览。"
+	case ErrPFContinuationInactive:
+		return "请等待 OPNsense 确认当前跨站配置，再重试。"
+	case ErrPFRetainedPeerNotReady:
+		return "请等待跨站对端重新确认转发状态，再重试。"
 	default:
 		return ""
 	}

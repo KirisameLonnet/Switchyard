@@ -38,3 +38,17 @@ func TestNativePreparationRejectionRetainsPublicCategory(t *testing.T) {
 		}
 	}
 }
+
+func TestPFContinuationRejectionDisclosesOnlyRegisteredReasons(t *testing.T) {
+	for _, code := range []domain.PFContinuationReason{
+		domain.ErrPFContinuationCapability, domain.ErrPFRetainedMeshChanged,
+		domain.ErrPFContinuationInactive, domain.ErrPFRetainedPeerNotReady,
+	} {
+		if diagnostic, ok := CompilationRejectionDiagnostic(RejectCompilation(code)); !ok || diagnostic != (PlanDiagnostic{Code: string(code)}) {
+			t.Errorf("%s did not retain its public reason: %+v", code, diagnostic)
+		}
+	}
+	if _, ok := CompilationRejectionDiagnostic(RejectCompilation(domain.PFContinuationReason("private detail"))); ok {
+		t.Fatal("unregistered continuation reason became public")
+	}
+}

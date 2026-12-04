@@ -77,7 +77,8 @@ func TestRoutedStageResponseKeepsSignedFailureSeparateFromConfirmation(t *testin
 
 func TestRoutedStageResponseAllowsOnlyPublicWaitingReasons(t *testing.T) {
 	status := &domain.RoutedWorkStatus{Phase: domain.RoutedInstallUnknown, DesiredRevision: 1}
-	for _, code := range []string{domain.RouteStageLocalWindowInsufficient, domain.RouteStageProtectionWindowInsufficient} {
+	for _, code := range []string{domain.RouteStageLocalWindowInsufficient, domain.RouteStageProtectionWindowInsufficient,
+		string(domain.ErrPFContinuationCapability), string(domain.ErrPFRetainedMeshChanged), string(domain.ErrPFContinuationInactive), string(domain.ErrPFRetainedPeerNotReady)} {
 		message := domain.RouteStageWaitingMessage(code)
 		status.Stages = []domain.RoutedStageStatus{{NodeID: "node", NamespaceID: "root", Stage: domain.ActivateIngress,
 			State: "waiting", WaitingCode: code}}
