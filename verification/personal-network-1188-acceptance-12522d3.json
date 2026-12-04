@@ -5,7 +5,7 @@
     "path": "spec/modules/console/full-delivery.yaml:84"
   },
   "candidateCommit": "12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1",
-  "status": "partial",
+  "status": "running",
   "frozenAt": "2026-12-04T04:56:07.436982+00:00",
   "supersedes": "5bac7a8cf4741f7c75e15ec1b8818a1127822a10",
   "policy": "按 Lonnet 授权，在同一冻结候选上合并多个空白 etcd 与隔离 GNS3 轮次；每轮核对安装摘要与真实浏览器和流量证据。",
@@ -91,6 +91,19 @@
       "attempt": 1,
       "file": "verification/personal-network-1188-12522d3-round-14a.json",
       "status": "passed",
+      "countsAsAcceptance": true,
+      "latestCrossBuildSha256": {
+        "switchyard-linux-amd64": "c123d0a2137bfcabade2ac8b61918cf9b817ce4726afc9bf0639c8c821499aad",
+        "switchyard-freebsd-amd64": "44521b4cf205b0397093f5b829a083b220c8977d70fd179381634fa1656c3d06"
+      },
+      "candidateCommit": "12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1"
+    },
+    {
+      "round": 15,
+      "batch": "B",
+      "attempt": 1,
+      "file": "verification/personal-network-1188-12522d3-round-15b.json",
+      "status": "running",
       "countsAsAcceptance": true,
       "latestCrossBuildSha256": {
         "switchyard-linux-amd64": "c123d0a2137bfcabade2ac8b61918cf9b817ce4726afc9bf0639c8c821499aad",
@@ -231,20 +244,56 @@
     {
       "id": "import-uci",
       "clause": "UCI 复制导入的修改改变实际流量，原始声明不变",
-      "result": "pending",
-      "evidence": []
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 15,
+          "batch": "B",
+          "file": "verification/personal-network-1188-12522d3-round-15b.json",
+          "entry": "scenarios.nativeImportAndRestart.works",
+          "completedAt": "2026-12-04T05:25:24.378Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.EaGM70/screenshots/import-preview-uci-network.v1.png",
+            "/var/tmp/swy1188-night-run.EaGM70/screenshots/import-binding-confirmation-uci-network.v1.png"
+          ]
+        }
+      ]
     },
     {
       "id": "import-pf",
       "clause": "PF 复制导入的修改改变实际流量，原始声明不变",
-      "result": "pending",
-      "evidence": []
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 15,
+          "batch": "B",
+          "file": "verification/personal-network-1188-12522d3-round-15b.json",
+          "entry": "scenarios.nativeImportAndRestart.works",
+          "completedAt": "2026-12-04T05:25:24.378Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.EaGM70/screenshots/import-preview-opnsense-filter.v1.png",
+            "/var/tmp/swy1188-night-run.EaGM70/screenshots/import-binding-confirmation-opnsense-filter.v1.png"
+          ]
+        }
+      ]
     },
     {
       "id": "import-bird",
       "clause": "BIRD 复制导入的修改改变实际流量，原始声明不变",
-      "result": "pending",
-      "evidence": []
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 15,
+          "batch": "B",
+          "file": "verification/personal-network-1188-12522d3-round-15b.json",
+          "entry": "scenarios.nativeImportAndRestart.works",
+          "completedAt": "2026-12-04T05:25:24.378Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.EaGM70/screenshots/import-preview-bird-static.v1.png",
+            "/var/tmp/swy1188-night-run.EaGM70/screenshots/import-binding-confirmation-bird-static.v1.png"
+          ]
+        }
+      ]
     },
     {
       "id": "lifecycle",
@@ -283,7 +332,7 @@
       "evidence": []
     }
   ],
-  "recordedAt": "2026-12-04T05:15:32.581052+00:00",
+  "recordedAt": "2026-12-04T05:25:50.400003+00:00",
   "taskClosureEvidence": {
     "icsm-1217": {
       "file": "verification/personal-network-1188-12522d3-round-14a.json",
