@@ -1,0 +1,201 @@
+{
+  "tasks": [
+    "icsm-937",
+    "icsm-1126"
+  ],
+  "requirements": [
+    "icsm-114",
+    "icsm-115",
+    "icsm-116",
+    "icsm-352"
+  ],
+  "date": "2026-12-04",
+  "frontendCheckout": "c3ffcf52a6465e1747068c0fd35ae8ef81e8d0fd",
+  "archive": {
+    "source": "verification/personal-network-1188-5bac7a8-round-12a.json",
+    "sourceCandidate": "5bac7a8cf4741f7c75e15ec1b8818a1127822a10",
+    "sha256": "ec09cc9e304e2d5fd26996994045943fdba48a8dea26b446f564ecb046d616df",
+    "etcd": "3.6.17",
+    "snapshot": {
+      "hash": 1737058814,
+      "revision": 786,
+      "totalKey": 433,
+      "totalSize": 5173248,
+      "version": "3.6.0"
+    },
+    "readConsistency": {
+      "snapshotRevision": 786,
+      "currentRevision": 789,
+      "unchangedKV": 430,
+      "expiredUnrelatedNativeImportLeases": 3
+    },
+    "searchResult": "round-12a 保存了真正的双节点部分失败回执和原生快照。其截图目录缺少该失败 Work 的安装详情。installation-partial-real-api.png 显示一端已确认和一端等待。"
+  },
+  "replay": {
+    "method": "由只读 etcd 副本提供 v4 的原始 Work、发布制品、节点登记与签名记录。临时本机回放入口沿用 main 的 Work 授权查询、历史和阶段投影、节点签名校验及 Work HTTP 序列化。",
+    "authorityBoundary": "归档包含意图副本及权威摘要。独立恢复权威及原 Ory 环境没有归档。以固定快照和归档登记建立仅限该 Work 的本地回放会话，etcd 凭据只有读取权限。此次回放验证历史状态显示，正式身份与三平台原生流程复用既有验收。",
+    "dataBoundary": "浏览器前后 etcd 修订均为 789，430 个现存归档键逐字节相同。恢复时的另外三条键是到期的原生导入租约。原快照的 SHA-256 在回放前后均核对通过。"
+  },
+  "work": {
+    "workId": "work-4a8fa2cf1bbded5c6548e7644c098084bf7e48738c7c893bed66f6800eeba790",
+    "phase": "ROUTED_INSTALLATION_PHASE_PARTIAL",
+    "failed": [
+      {
+        "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+        "namespaceId": "root",
+        "stage": "activate-ingress",
+        "state": "failed",
+        "observedAt": "",
+        "failureCode": "opnsense-activation-native",
+        "failureSummary": "设备未能应用或核对防火墙规则和路由。",
+        "failureAt": "2026-12-04T04:15:38.893816276Z"
+      }
+    ],
+    "confirmed": [
+      {
+        "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+        "namespaceId": "root",
+        "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+        "confirmedRevision": "4",
+        "observedDigest": "86afce31bb71c7c7077be4222e764880324cf42b1148275d2e60fac641fe98f1",
+        "conflictReason": "",
+        "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_STALE",
+        "nativeObservedAt": "2026-12-04T04:15:26.700433171Z"
+      }
+    ],
+    "otherNodes": [
+      {
+        "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+        "namespaceId": "root",
+        "phase": "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION",
+        "confirmedRevision": "3",
+        "observedDigest": "8ef0f7a3a2091ea1e1df4a118bdf254bdd65fd30c9414d44f70148cfe5296a2a",
+        "conflictReason": "",
+        "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED",
+        "nativeObservedAt": ""
+      }
+    ]
+  },
+  "browser": {
+    "scope": {
+      "tenantId": "tenant-a",
+      "resourceId": "policy-package-b8f15b6998dc3c3942c09b7a4aafaddbe37753f36d5e026821b556280505416c",
+      "workId": "work-4a8fa2cf1bbded5c6548e7644c098084bf7e48738c7c893bed66f6800eeba790",
+      "revision": "4",
+      "planHash": "045ba6dd7042b7b4793cbff730efd604599ac22c4d96bae0b7c3a63fd0c34201"
+    },
+    "http": 200,
+    "dataStatus": "partial_failed",
+    "tone": "partial",
+    "ariaLabel": "下发失败 1/2",
+    "failedNode": "company-router",
+    "failedStage": {
+      "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+      "namespaceId": "root",
+      "stage": "activate-ingress",
+      "state": "failed",
+      "observedAt": "",
+      "failureCode": "opnsense-activation-native",
+      "failureSummary": "设备未能应用或核对防火墙规则和路由。",
+      "failureAt": "2026-12-04T04:15:38.893816276Z"
+    },
+    "confirmedNode": "dorm-router",
+    "confirmedReceipt": {
+      "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+      "namespaceId": "root",
+      "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+      "confirmedRevision": "4",
+      "observedDigest": "86afce31bb71c7c7077be4222e764880324cf42b1148275d2e60fac641fe98f1",
+      "conflictReason": "",
+      "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_STALE",
+      "nativeObservedAt": "2026-12-04T04:15:26.700433171Z"
+    },
+    "screenshotSha256": "b68270c95532f8dc98a629209ae8521d3417b5ccfe237a80c6440f6a8496376d",
+    "view": {
+      "width": 1440,
+      "height": 1000
+    },
+    "chromium": "148.0.7778.96",
+    "screenshot": "web/design-review/implementation/installation-native-partial-failure.png"
+  },
+  "taskAcceptance": {
+    "icsm-937": [
+      {
+        "condition": "以真实角色列表进入节点和接口、角色绑定、对象库、策略排序与语义预览、安装及故障定位、审计与设置",
+        "evidence": [
+          "verification/console-clear-track-full-frontend-2026-12-01.json",
+          "verification/personal-network-1188-acceptance-12522d3.json"
+        ],
+        "verified": "正式浏览器 A/B/C 与扩展页通过，个人网络验收提供真实角色绑定、原生策略提交和安装读回。"
+      },
+      {
+        "condition": "两个隔离授权上下文与不同命名数据集",
+        "evidence": [
+          "verification/console-clear-track-full-frontend-2026-12-01.json",
+          "verification/personal-network-1188-acceptance-12522d3.json"
+        ],
+        "verified": "独立租户、角色目录和不同命名数据可切换，按授权读取相应的节点与资源。"
+      },
+      {
+        "condition": "真实断线、旧回执与失权",
+        "evidence": [
+          "verification/console-clear-track-full-frontend-2026-12-01.json",
+          "verification/mixed-work-console-2026-11-26.json",
+          "verification/routed-console-installations-2026-11-25.json"
+        ],
+        "verified": "浏览器覆盖离线状态、历史确认与当前目标分离、会话撤销和受保护视图清除。"
+      },
+      {
+        "condition": "实际部分失败页面",
+        "evidence": [
+          "verification/personal-network-1188-5bac7a8-round-12a.json",
+          "web/design-review/implementation/installation-native-partial-failure.png"
+        ],
+        "verified": "对照已归档的 OPNsense 原生失败和 OpenWrt 签名确认，真实浏览器显示 partial_failed 与 1/2、失败节点原因、版本 4 的已确认节点。"
+      },
+      {
+        "condition": "交付依赖与设计门槛",
+        "evidence": [
+          "spec/tasks.yaml",
+          "spec/gates.yaml"
+        ],
+        "verified": "936、911、1152–1157 已完成，1162 门槛通过。"
+      }
+    ],
+    "icsm-1126": [
+      {
+        "condition": "完整前端交付后的角色绑定、策略提交、安装和故障定位",
+        "evidence": [
+          "verification/console-clear-track-full-frontend-2026-12-01.json",
+          "verification/personal-network-1188-acceptance-12522d3.json",
+          "web/design-review/implementation/installation-native-partial-failure.png"
+        ],
+        "verified": "fd1fbea 的 A/B/C 和三平台浏览器记录覆盖主流程，1188 补真实角色和原生发布，本轮补原生部分失败的页面。"
+      },
+      {
+        "condition": "复用后端三平台正式 API、节点与流量验收",
+        "evidence": [
+          "verification/final-gns3-topology-2026-12-01.json",
+          "verification/console-clear-track-full-frontend-2026-12-01.json",
+          "verification/personal-network-1188-acceptance-12522d3.json"
+        ],
+        "verified": "512 已验收。fd1fbea 的 threePlatformAcceptance 记录同一控制面真实 Linux、OPNsense、OpenWrt 来宾和真实 Ory 会话。1188 保留后续实流量、链路恢复与浏览器记录。"
+      }
+    ]
+  },
+  "cleanup": {
+    "projectId": "5641bb14-9b59-4a35-a6d5-20683ba416b3",
+    "projectRemoved": true,
+    "qemuAfter": 0,
+    "standingConsoleListening": false,
+    "gns3Listening": false,
+    "temporaryConsoleListening": false,
+    "assetListener": false,
+    "projectOverlayRemoved": true,
+    "archivedValueBytesUnchangedDuringReplay": true,
+    "archiveReplayListening": false,
+    "archiveEtcdListening": false,
+    "privateRunDirectoriesRemoved": true,
+    "originalAndRestoredConfigctlSHA256": "755530af424f21adbc8a143655d235804ec917fc1b6f30be70a310c07c378583"
+  }
+}
