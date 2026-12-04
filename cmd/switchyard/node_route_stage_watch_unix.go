@@ -202,7 +202,7 @@ func followNodeRouteStage(ctx context.Context, receiver v1.RoutedReceiptServiceC
 		}
 	} else {
 		err = reportNodeRouteStageReceipt(ctx, receiver, permit, io.Discard,
-			func(authorize func(context.Context) ([]byte, error)) (domain.SignedRouteStageReceipt, error) {
+			func(ctx context.Context, authorize func(context.Context) ([]byte, error)) (domain.SignedRouteStageReceipt, error) {
 				return handler.prepare(ctx, permit, key, authorize)
 			})
 		if err == nil {

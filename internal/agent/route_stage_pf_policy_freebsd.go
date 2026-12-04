@@ -17,6 +17,7 @@ import (
 	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
 	"switchyard/internal/platform/opnsense"
+	"switchyard/internal/telemetry/pfstage"
 )
 
 type opnsensePolicyStage struct {
@@ -138,6 +139,7 @@ func opnsenseStagedPolicyDevices(p domain.OPNsensePolicyPreparation) map[string]
 }
 
 func verifyPreparedPFPaths(ctx context.Context, plan *compiler.OPNsenseStagedPlan) error {
+	defer pfstage.Step(ctx, pfstage.Recheck)()
 	p := plan.Native.Policy
 	digest := p.Digest()
 	for _, expected := range plan.PreparedPaths {
@@ -392,6 +394,7 @@ func protectPreparedPF(ctx context.Context, journal *nodeJournal, management *op
 	plan := artifact.OPNsense
 	p := *plan.Native.Policy
 	verify := func() error {
+		defer pfstage.Step(ctx, pfstage.Recheck)()
 		raw, err := authorize(ctx)
 		if err != nil {
 			return err
@@ -494,7 +497,7 @@ func protectPreparedPF(ctx context.Context, journal *nodeJournal, management *op
 func restoreFailedStagedPF(ctx context.Context, journal *nodeJournal, record opnsensePolicyRecord, err error) error {
 	recovery, stop := context.WithTimeout(context.WithoutCancel(ctx), 45*time.Second)
 	defer stop()
-	return errors.Join(err, restoreOPNsensePolicy(recovery, journal, record))
+	return errors.Join(err, restoreOPNsensePolicy(pfstage.WithoutTrace(recovery), journal, record))
 }
 
 func recoverFailedPFActivation(ctx context.Context, journal *nodeJournal, held opnsensePolicyRecord, failure error) error {
@@ -508,7 +511,7 @@ func recoverFailedPFActivation(ctx context.Context, journal *nodeJournal, held o
 	// before making that hold available for another activation.
 	recovery, stop := context.WithDeadline(context.WithoutCancel(ctx), held.Deadline)
 	defer stop()
-	err := opnsense.ProtectMeshPolicyTransition(recovery, journal.lock, held.Preparation, recovery.Err)
+	err := opnsense.ProtectMeshPolicyTransition(pfstage.WithoutTrace(recovery), journal.lock, held.Preparation, recovery.Err)
 	if err == nil {
 		err = recovery.Err()
 	}
@@ -653,7 +656,7 @@ func activatePreparedPF(ctx context.Context, journal *nodeJournal, management op
 	if err := errors.Join(requireOPNsenseWatch(journal), verifyActive()); err != nil {
 		return empty, restore("verify staged PF activation authority", err)
 	}
-	proof, err := savePreparedPFActivation(journal, record, permit, key, digest)
+	proof, err := savePreparedPFActivation(apply, journal, record, permit, key, digest)
 	if err != nil {
 		return empty, restore("record staged PF activation", err)
 	}
@@ -687,12 +690,13 @@ func recoverPreparedPFReceipt(ctx context.Context, journal *nodeJournal, record 
 	}
 	record.PreparedAt = time.Now().UTC()
 	record.Deadline, _ = time.Parse(time.RFC3339Nano, permit.ExpiresAt)
-	return savePreparedPFActivation(journal, record, permit, key, native)
+	return savePreparedPFActivation(ctx, journal, record, permit, key, native)
 }
 
-func savePreparedPFActivation(journal *nodeJournal, record opnsensePolicyRecord, permit domain.RouteStagePermit,
+func savePreparedPFActivation(ctx context.Context, journal *nodeJournal, record opnsensePolicyRecord, permit domain.RouteStagePermit,
 	key ed25519.PrivateKey, rulesDigest string,
 ) (domain.SignedRouteStageReceipt, error) {
+	defer pfstage.Step(ctx, pfstage.PrepareReceipt)()
 	var empty domain.SignedRouteStageReceipt
 	native := opnsenseStagedPolicyPermit(permit, record.Preparation)
 	expires, _ := time.Parse(time.RFC3339, native.ExpiresAt)
