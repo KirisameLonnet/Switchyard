@@ -210,6 +210,9 @@ func (s *Store) startPolicyPreparation(ctx context.Context, r controller.AtomicC
 	if !job.Valid() {
 		return empty, controller.ErrInvalidRequest
 	}
+	if err := compiler.ValidateNewOPNsenseMeshDNSPreparation(job); err != nil {
+		return empty, controller.RejectCompilation(err)
+	}
 	if _, err := compiler.ResolvePreparationIntent(job); err != nil {
 		return empty, controller.RejectCompilation(err)
 	}

@@ -90,6 +90,7 @@ const compileMessages = new Map([
   ['mesh-device-withdrawal-unavailable', '暂时无法单独撤下这台设备。'],
   ['openwrt-forwarding-zone-unavailable', '节点防火墙未放行此隧道的转发流量'],
   [resolverForwardingMissing, '请在 OPNsense 的 Unbound 中将托管域名转发到接入接口的 Dnsmasq。'],
+  ['opnsense-dns-alias-expiry-unsupported', '请将 OPNsense DNS 别名的空闲清理时限设为至少 3600 秒，再重新预览。'],
   ['device-source-unverified', '无法核对设备当前的接入接口或地址，请检查设备连接后重新预览。'],
   ['unknown-egress', '出口状态无法确认。'],
   ['compile-limit-exceeded', '策略的流量分类超出编译上限。'],

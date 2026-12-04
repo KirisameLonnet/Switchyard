@@ -2917,3 +2917,244 @@ evidence:
       - icsm-1051
     limitations:
       - 单个 Work、IPv4 TCP 和一次受控 ACK 丢失的显式上报重试；不代表常驻协调、混合 v2、其他持久窗口或规模验收完成。
+  - id: icsm-1286
+    title: 组件档案：复用原生邻居、DHCP、WireGuard 与签名观察
+    kind: analysis
+    result: supports
+    context: verification/personal-network-three-platform-onboarding-2026-12-03.json
+    coverage: applicable
+    configuration: 固定 GNS3 隔离拓扑中的 Linux / OPNsense / OpenWrt 及仓库原生采集器
+    scenario: 采用现有内核邻居与 DHCP 租约、WireGuard 只读观察。沿用上游开源许可与软件维护途径，部署无新服务、许可费或新托管依赖；仅维护现有平台适配，可沿用签名观察协议替换读取实现。另购/部署通用发现服务会增加授权面且无现有原生语义收益。
+    version: 固定镜像与构建见原始记录
+    strength: moderate
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论限于固定版本，其他组件组合和商业支持未验证。
+      method: 用原始隔离验收和现有组件合同界定采用与迁移条件。
+      quantified: false
+    method: 组件档案（dossier）：对照既有原生接口、项目锁定版本、原始验收及适配边界
+    covers:
+      - icsm-1174
+    provenance:
+      producedBy: 固定 GNS3 镜像原生采集与接入验收
+      at: 2026-12-04
+    limitations:
+      - 适用于原始证据列出的镜像版本和接入拓扑；不代表新兼容测试或额外供应商承诺。
+  - id: icsm-1287
+    title: 组件档案：复用现有三平台接入与控制面
+    kind: analysis
+    result: supports
+    context: verification/personal-network-three-platform-onboarding-2026-12-03.json
+    coverage: applicable
+    scenario: 采用 Apache-2.0 的 etcd CAS、已部署的 Apache-2.0 Ory 与镜像已有 fw4/configd。现有上游与系统发行维护，新增成本限接入适配及镜像验证；替换云控制面会引入凭据与存储迁移，保留 Protobuf 接入边界可替换适配器。
+    version: 固定镜像与构建见原始记录
+    strength: moderate
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论限于固定版本，其他组件组合和商业支持未验证。
+      method: 用原始隔离验收和现有组件合同界定采用与迁移条件。
+      quantified: false
+    method: 组件档案（dossier）：核对固定组件、许可、维护、集成和迁移边界
+    covers:
+      - icsm-1189
+    provenance:
+      producedBy: 已记录的现有三平台接入与控制面适配与原始隔离验收
+      at: 2026-12-04
+    limitations:
+      - 范围限于原始证据列出的版本及拓扑。组件评估复用原有验证，不承诺新版本、商业 SLA 或新路由验收。
+  - id: icsm-1288
+    title: 组件档案：复用原生路由与解析器
+    kind: analysis
+    result: supports
+    context: verification/personal-network-1188-12522d3-round-14a.json
+    coverage: applicable
+    scenario: 采用发行版已有路由守护进程、原生集合及固定 OPNsense 的 Dnsmasq/PF/Unbound；按系统包各自开源许可与上游维护，无新增订阅。承担真实版本的集合语义和转发适配；边界为原生声明与回读，换解析器需重新核验。
+    version: 固定镜像与构建见原始记录
+    strength: moderate
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论限于固定版本，其他组件组合和商业支持未验证。
+      method: 用原始隔离验收和现有组件合同界定采用与迁移条件。
+      quantified: false
+    method: 组件档案（dossier）：核对固定组件、许可、维护、集成和迁移边界
+    covers:
+      - icsm-1190
+    provenance:
+      producedBy: 已记录的原生路由与解析器适配与原始隔离验收
+      at: 2026-12-04
+    limitations:
+      - 范围限于原始证据列出的版本及拓扑。组件评估复用原有验证，不承诺新版本、商业 SLA 或新路由验收。
+  - id: icsm-1289
+    title: 组件档案：复用Ant Design、Ory 与既有导入编译器
+    kind: analysis
+    result: supports
+    context: verification/personal-network-1188-12522d3-round-15b.json
+    coverage: applicable
+    scenario: 采用仓库锁定的 MIT Ant Design/ProComponents、Apache-2.0 Ory，自有编译器继续核对 UCI/PF/BIRD。现有发行和上游维护，无新采购；成本为组件升级、认证适配与原生导入兼容，协议与导入格式保持独立，换栈将增加迁移成本。
+    version: 固定镜像与构建见原始记录
+    strength: moderate
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论限于固定版本，其他组件组合和商业支持未验证。
+      method: 用原始隔离验收和现有组件合同界定采用与迁移条件。
+      quantified: false
+    method: 组件档案（dossier）：核对固定组件、许可、维护、集成和迁移边界
+    covers:
+      - icsm-1191
+    provenance:
+      producedBy: 已记录的Ant Design、Ory 与既有导入编译器适配与原始隔离验收
+      at: 2026-12-04
+    limitations:
+      - 范围限于原始证据列出的版本及拓扑。组件评估复用原有验证，不承诺新版本、商业 SLA 或新路由验收。
+  - id: icsm-1290
+    title: 组件档案：复用etcd 事务与阶段协调器
+    kind: analysis
+    result: supports
+    context: verification/personal-network-1188-12522d3-round-14a.json
+    coverage: applicable
+    scenario: 采用已有 Apache-2.0 etcd CAS 和自有阶段协调器，将归属与派发序列绑定同一事务和签名记录。沿上游 v3 客户端维护，无新服务；锁定事务和水位语义，新协调存储须迁移和重新验证。
+    version: 固定镜像与构建见原始记录
+    strength: moderate
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论限于固定版本，其他组件组合和商业支持未验证。
+      method: 用原始隔离验收和现有组件合同界定采用与迁移条件。
+      quantified: false
+    method: 组件档案（dossier）：核对固定组件、许可、维护、集成和迁移边界
+    covers:
+      - icsm-1211
+    provenance:
+      producedBy: 已记录的etcd 事务与阶段协调器适配与原始隔离验收
+      at: 2026-12-04
+    limitations:
+      - 范围限于原始证据列出的版本及拓扑。组件评估复用原有验证，不承诺新版本、商业 SLA 或新路由验收。
+  - id: icsm-1291
+    title: 组件档案：复用现有 WireGuard、PF/fw4 原生路径
+    kind: analysis
+    result: supports
+    context: verification/personal-network-1188-12522d3-round-14a.json
+    coverage: applicable
+    scenario: 采用已部署的 WireGuard 及系统包中的 PF（BSD 系）和 fw4（随 OpenWrt 开源发行）。上游和发行包负责各自版本维护；无需新隧道服务或采购。成本是签名准备和版本联测，移植仍以作用域制品和原生回读为界。
+    version: 固定镜像与构建见原始记录
+    strength: moderate
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论限于固定版本，其他组件组合和商业支持未验证。
+      method: 用原始隔离验收和现有组件合同界定采用与迁移条件。
+      quantified: false
+    method: 组件档案（dossier）：核对固定组件、许可、维护、集成和迁移边界
+    covers:
+      - icsm-1212
+    provenance:
+      producedBy: 已记录的现有 WireGuard、PF/fw4 原生路径适配与原始隔离验收
+      at: 2026-12-04
+    limitations:
+      - 范围限于原始证据列出的版本及拓扑。组件评估复用原有验证，不承诺新版本、商业 SLA 或新路由验收。
+  - id: icsm-1292
+    title: 组件档案：复用Dnsmasq Firewall Alias IPset、PF 与 Unbound
+    kind: analysis
+    result: supports
+    context: verification/personal-network-1188-12522d3-round-14a.json
+    coverage: applicable
+    scenario: 采用随 OPNsense 发布的 Dnsmasq（GPL）、PF 与 Unbound（BSD 系），按固定镜像及上游维护；无额外递归器采购。集成成本为别名所有权、前置与重载回读，替代解析器需要重验相同 PF 和回程语义。
+    version: 固定镜像与构建见原始记录
+    strength: moderate
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论限于固定版本，其他组件组合和商业支持未验证。
+      method: 用原始隔离验收和现有组件合同界定采用与迁移条件。
+      quantified: false
+    method: 组件档案（dossier）：核对固定组件、许可、维护、集成和迁移边界
+    covers:
+      - icsm-1213
+    provenance:
+      producedBy: 已记录的Dnsmasq Firewall Alias IPset、PF 与 Unbound适配与原始隔离验收
+      at: 2026-12-04
+    limitations:
+      - 范围限于原始证据列出的版本及拓扑。组件评估复用原有验证，不承诺新版本、商业 SLA 或新路由验收。
+  - id: icsm-1293
+    title: 组件档案：复用etcd 授权读取和事务诊断
+    kind: analysis
+    result: supports
+    context: verification/personal-network-1188-12522d3-round-14a.json
+    coverage: applicable
+    scenario: 采用已锁定的 Apache-2.0 etcd v3.6.17 及 Go 客户端、现有授权栅栏与分阶段脱敏日志，无新诊断服务、采购或依赖。延续上游 v3 支持面，成本限日志映射与目标回归；替换后端需重新证明原子授权语义。
+    version: 固定镜像与构建见原始记录
+    strength: moderate
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论限于固定版本，其他组件组合和商业支持未验证。
+      method: 用原始隔离验收和现有组件合同界定采用与迁移条件。
+      quantified: false
+    method: 组件档案（dossier）：核对固定组件、许可、维护、集成和迁移边界
+    covers:
+      - icsm-1277
+    provenance:
+      producedBy: 已记录的etcd 授权读取和事务诊断适配与原始隔离验收
+      at: 2026-12-04
+    limitations:
+      - 范围限于原始证据列出的版本及拓扑。组件评估复用原有验证，不承诺新版本、商业 SLA 或新路由验收。
+  - id: icsm-1294
+    title: 组件档案：复用OPNsense 原生 DNS 声明与作用域验证
+    kind: analysis
+    result: supports
+    context: verification/personal-network-1188-12522d3-round-14a.json
+    coverage: applicable
+    scenario: 采用固定 OPNsense 26.1.11_10 的 Dnsmasq（GPL）、PF 和 Unbound（BSD 系）及原生 Cron，无额外解析器采购。维护成本是签名声明、转发和动态别名回读；3600 秒档已有实证，亚小时缺口单列 icsm-1276。
+    version: 固定镜像与构建见原始记录
+    strength: moderate
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论限于固定版本，其他组件组合和商业支持未验证。
+      method: 用原始隔离验收和现有组件合同界定采用与迁移条件。
+      quantified: false
+    method: 组件档案（dossier）：核对固定组件、许可、维护、集成和迁移边界
+    covers:
+      - icsm-1278
+    provenance:
+      producedBy: 已记录的OPNsense 原生 DNS 声明与作用域验证适配与原始隔离验收
+      at: 2026-12-04
+    limitations:
+      - 范围限于原始证据列出的版本及拓扑。组件评估复用原有验证，不承诺新版本、商业 SLA 或新路由验收。
+  - id: icsm-1295
+    title: 组件档案：复用OpenWrt 原生 netifd/fw4 与 Linux IPv6 RPDB
+    kind: analysis
+    result: supports
+    context: verification/personal-network-1188-12522d3-round-14a.json
+    coverage: applicable
+    scenario: 采用固定 ImmortalWrt 发行内置的开源 netifd/fw4 与 Linux 内核 IPv6 选路，沿用发行维护途径，无新增路由守护或订阅。成本为接口事件、选路与镜像兼容验证，替换镜像或适配器需重验双栈能力。
+    version: 固定镜像与构建见原始记录
+    strength: moderate
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论限于固定版本，其他组件组合和商业支持未验证。
+      method: 用原始隔离验收和现有组件合同界定采用与迁移条件。
+      quantified: false
+    method: 组件档案（dossier）：核对固定组件、许可、维护、集成和迁移边界
+    covers:
+      - icsm-1279
+    provenance:
+      producedBy: 已记录的OpenWrt 原生 netifd/fw4 与 Linux IPv6 RPDB适配与原始隔离验收
+      at: 2026-12-04
+    limitations:
+      - 范围限于原始证据列出的版本及拓扑。组件评估复用原有验证，不承诺新版本、商业 SLA 或新路由验收。

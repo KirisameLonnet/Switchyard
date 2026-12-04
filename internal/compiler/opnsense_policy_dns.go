@@ -11,6 +11,18 @@ import (
 )
 
 const maxOPNsenseDNSRules = 16
+const OPNsenseDNSAliasExpiryUnsupported = "opnsense-dns-alias-expiry-unsupported"
+const minOPNsenseDNSAliasIdleSeconds = 3600
+
+// New DNS policies must use the native expiry schedule supported by OPNsense.
+// Historical plans keep their original resolver declaration and verification.
+func checkOPNsenseDNSAliasExpiry(model domain.OPNsensePolicyModel) error {
+	if model.DNSResolver != nil && model.DNSResolver.IdleTimeoutSeconds < minOPNsenseDNSAliasIdleSeconds {
+		return CompileDiagnostic{Code: OPNsenseDNSAliasExpiryUnsupported, Field: "capabilities.opnsenseDns.idleTimeoutSeconds",
+			NodeID: model.NodeID, Details: "OPNsense DNS alias expiry must be at least 3600 seconds"}
+	}
+	return nil
+}
 
 func OPNsenseDNSPolicyDisplayName(inputs domain.CompilationInputs) string {
 	var c OPNsensePolicyCapabilities
@@ -172,6 +184,9 @@ func OPNsenseDNSPreparationReferences(inputs domain.CompilationInputs, candidate
 		return nil, nil
 	}
 	model := baseline.Preparation.Program.Model
+	if err := checkOPNsenseDNSAliasExpiry(model); err != nil {
+		return nil, err
+	}
 	if _, err := CompileOPNsenseDNSPolicyProgram(analysis, model, model.DNSResolver.Scope, model.DNSResolver.IngressDevice); err != nil {
 		return nil, opnsenseDNSProfileError(model.NodeID)
 	}

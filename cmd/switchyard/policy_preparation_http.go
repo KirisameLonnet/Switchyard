@@ -18,10 +18,12 @@ import (
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/auth/authorizer"
+	"switchyard/internal/compiler"
 	"switchyard/internal/controller"
 	"switchyard/internal/domain"
 	"switchyard/internal/service/browserwrite"
 	"switchyard/internal/service/inventory"
+	"switchyard/internal/service/planerror"
 	"switchyard/internal/service/preview"
 )
 
@@ -61,6 +63,9 @@ func attachPolicyPreparationHTTP(server *khttp.Server, origin string, store *etc
 		case errors.Is(err, controller.ErrInvalidRequest):
 			return kerrors.BadRequest("INVALID_REQUEST", "Invalid preparation request")
 		case errors.Is(err, controller.ErrPlanRejected):
+			if diagnostic, ok := controller.CompilationRejectionDiagnostic(err); ok && diagnostic.Code == compiler.OPNsenseDNSAliasExpiryUnsupported {
+				return planerror.Rejected(err)
+			}
 			return kerrors.New(http.StatusPreconditionFailed, "PREPARATION_REJECTED", "The candidate cannot be prepared")
 		case err != nil:
 			return kerrors.ServiceUnavailable("PREPARATION_UNAVAILABLE", "Native preparation is unavailable")

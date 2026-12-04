@@ -27,6 +27,23 @@ func OPNsenseMeshPreparationCandidate(scope domain.NodeRecoveryScope, input doma
 	return json.Marshal(input.Prior.Program)
 }
 
+// ValidateNewOPNsenseMeshDNSPreparation checks the resolver for a new signed
+// DNS preparation request without changing verification of earlier reports.
+func ValidateNewOPNsenseMeshDNSPreparation(job domain.PolicyPreparationJob) error {
+	input := job.OPNsenseMesh
+	if input == nil || input.DNS == nil {
+		return nil
+	}
+	if input.PolicyRevision != 0 {
+		return checkOPNsenseDNSAliasExpiry(input.Prior.Program.Model)
+	}
+	_, program, err := ProjectInitialOPNsenseMesh(job)
+	if err != nil {
+		return err
+	}
+	return checkOPNsenseDNSAliasExpiry(program.Model)
+}
+
 // ProjectInitialOPNsenseMesh derives one browser route from the sealed
 // disabled anchor and the node's registered sources and gateways.
 func ProjectInitialOPNsenseMesh(job domain.PolicyPreparationJob) (domain.OPNsensePolicyPreparation, domain.OPNsensePolicyProgram, error) {

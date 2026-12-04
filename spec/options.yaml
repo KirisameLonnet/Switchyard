@@ -569,13 +569,15 @@ options:
     description: 复用已部署的 Kratos 26.2.0 管理恢复码、一次性原生凭据证明和密码设置流程。产品通过专用本机信任路径只处理固定身份与操作，不开放 bootstrap 接口或公共恢复代理。
     kind: cots
     catalog: https://github.com/ory/kratos-client-go/blob/v26.2.0/docs/IdentityAPI.md
-    expected: 保留现有稳定身份，离线恢复无需 SMTP，沿用原生 Argon2id、截止和单次使用约束。此结论待实际固定版本的流程验收。
+    expected: 采用已部署的 Ory，保留稳定身份及原生 Argon2id、会话撤销、截止和单次使用约束。旧会话状态判定由 Switchyard 适配，复用同一身份库及 SDK。
     cost: Apache-2.0 OSS，已有 Go SDK、容器及 PostgreSQL；需独立限权本地通道、持久凭据操作和响应未知对账。仍依赖 Kratos 原生恢复 API 和同一租户身份库。
     evidence:
       - icsm-785
+      - icsm-787
     related:
       - icsm-718
       - icsm-720
+      - icsm-1264
   - id: icsm-780
     title: Authelia 文件或 LDAP 密码重置
     status: open
@@ -697,6 +699,9 @@ options:
     description: 扩展现有 Go 节点采集、Protobuf 与 etcd 观察服务，读取内核邻居、平台 DHCP 租约和 wg allowed-ips/latest-handshakes；不新增第三方发现服务、不读取私钥、不创建隧道，角色仍受接入点和既有授权约束。
     kind: cots
     catalog: https://www.wireguard.com/quickstart/; https://docs.opnsense.org/manual/wireguard-client.html; https://openwrt.org/docs/guide-user/base-system/dhcp
+    expected: 采用平台已有发现来源与签名观察，保留独立接入点，省去新增发现服务及授权面。
+    evidence:
+      - icsm-1286
     related:
       - icsm-1173
   - id: icsm-1189
@@ -705,6 +710,9 @@ options:
     description: 以 etcd CAS 持久化接入和发布状态，复用 Kratos、OpenWrt fw4 和 OPNsense configd 的原生能力。源码现有依赖与锁定版本继续使用。
     kind: cots
     catalog: https://etcd.io/docs/
+    expected: 采用现有事务权威、Ory 及平台服务，沿用正式接入和发布合同。
+    evidence:
+      - icsm-1287
     related:
       - icsm-1185
   - id: icsm-1190
@@ -713,6 +721,9 @@ options:
     description: 沿用 BIRD/FRR 和现有跨站链路，使用 mosdns/nftset 与 OPNsense Dnsmasq/PF 原生集合。
     kind: cots
     catalog: https://docs.opnsense.org/manual/dnsmasq.html
+    expected: 采用现有路由与解析器，继续使用经验证的原生转发和地址集合。
+    evidence:
+      - icsm-1288
     related:
       - icsm-1186
   - id: icsm-1191
@@ -721,6 +732,9 @@ options:
     description: 沿用锁定的 Ant Design/ProComponents 界面、Ory 身份及现有原生导入编译器。
     kind: cots
     catalog: https://ant.design/
+    expected: 采用现有界面组件、身份服务和规则编译器，保留既有操作与导入合同。
+    evidence:
+      - icsm-1289
     related:
       - icsm-1187
   - id: icsm-1211
@@ -730,6 +744,9 @@ options:
     kind: cots
     catalog: etcd v3.6 事务与仓库现有平台适配器
     cost: 沿用既有依赖与部署，无额外运行服务
+    expected: 采用同一事务封存来源归属和签名阶段水位，复用已有阶段协调。
+    evidence:
+      - icsm-1290
     related:
       - icsm-1202
   - id: icsm-1212
@@ -739,6 +756,9 @@ options:
     kind: cots
     catalog: 仓库既有 WireGuard 拓扑、OPNsense PF 与 OpenWrt fw4
     cost: 无新增依赖或平台
+    expected: 采用已有 WireGuard 路径和 PF/fw4 签名准备，沿用原生工具与阶段协议。
+    evidence:
+      - icsm-1291
     related:
       - icsm-1203
   - id: icsm-1213
@@ -748,6 +768,9 @@ options:
     kind: cots
     catalog: https://docs.opnsense.org/manual/dnsmasq.html#firewall-alias-ipset
     cost: 沿用现有 Dnsmasq/PF，递归链仍由当前 Unbound 配置承担
+    expected: 采用原生动态别名、PF 与 Unbound，复用阶段制品中的原生回读与回退。
+    evidence:
+      - icsm-1292
     related:
       - icsm-1204
   - id: icsm-1277
@@ -757,6 +780,9 @@ options:
     kind: cots
     catalog: etcd v3.6.17 和现有 Go 客户端
     cost: 沿用现有依赖和隔离测试，无额外运行服务。
+    expected: 采用 etcd Txn 与现有授权读取，区分超时和其他读失败。
+    evidence:
+      - icsm-1293
     related:
       - icsm-1217
   - id: icsm-1278
@@ -766,6 +792,9 @@ options:
     kind: cots
     catalog: OPNsense 26.1.11_10 的 Dnsmasq Firewall Alias IPset、PF、Cron 和 Unbound
     cost: 沿用厂商原生服务，无额外递归解析器。
+    expected: 采用已经验证的原生解析器身份、动态别名和经证明的转发链。
+    evidence:
+      - icsm-1294
     related:
       - icsm-1218
   - id: icsm-1279
@@ -775,5 +804,8 @@ options:
     kind: cots
     catalog: 本项目固定的 ImmortalWrt OpenWrt 兼容镜像中的 netifd、fw4 和 Linux IPv6 FIB/RPDB
     cost: 继续使用原生镜像组件，无新增路由守护进程。
+    expected: 采用固有接口、路由表和 fw4，按签名来源检查双栈出回程。
+    evidence:
+      - icsm-1295
     related:
       - icsm-1219
