@@ -33,6 +33,7 @@ type OPNsenseDevicePolicyPreparation struct {
 	Prior         domain.OPNsensePolicyPreparation `json:"prior"`
 	Model         domain.OPNsensePolicyModel       `json:"model"`
 	RemovalAnchor string                           `json:"removalAnchor,omitempty"`
+	Continuation  *PFContinuationPreflight         `json:"pfContinuation,omitempty"`
 }
 
 // BuildDevicePolicyPreparation selects only classifiers and egresses covered

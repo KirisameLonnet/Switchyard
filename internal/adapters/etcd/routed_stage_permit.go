@@ -87,6 +87,14 @@ func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStag
 		return empty, err
 	}
 	deps.add(withdrawal)
+	scopedPF := assignment.PFContinuation != (domain.PFRouteContinuation{})
+	if scopedPF {
+		continued, err := s.pinPFContinuationExecution(ctx, assignment)
+		if err != nil {
+			return empty, err
+		}
+		deps.add(continued)
+	}
 	permit := domain.RouteStagePermit{SchemaVersion: domain.RouteStagePermitVersion, Assignment: assignment, Target: target,
 		OperationID: operationID, AttemptFence: 1, Prerequisites: pins}
 	currentKey, historyKey := routeStagePermitKey(s.root, target), routeStageOperationKey(s.root, scope, operationID)
@@ -179,7 +187,13 @@ func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStag
 				if _, fresh := routeStageFreshness(observedAt, now); fresh {
 					return empty, ErrRoutedDependency
 				}
-				eligibility, err := s.pinUnconsumedProtection(ctx, old.Permit, publication.raw, now, pfWithdrawal)
+				var eligibility routedDependencyChecks
+				var err error
+				if scopedPF {
+					eligibility, err = s.pinPFContinuationProtectionConsumer(ctx, old.Permit, base.record.Projection, now)
+				} else {
+					eligibility, err = s.pinUnconsumedProtection(ctx, old.Permit, publication.raw, now, pfWithdrawal)
+				}
 				if err != nil {
 					return empty, err
 				}
@@ -193,7 +207,11 @@ func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStag
 		return empty, domain.ErrRouteStagePermit
 	}
 	if rows[2] == nil && renewablePFProtection(permit) && supportsRearmingPFProtection(artifact) {
-		_, protectionReadiness, err = s.pinProtectionConsumers(ctx, permit, publication.raw, pfWithdrawal)
+		if scopedPF {
+			protectionReadiness, err = s.pinPFContinuationProtectionConsumer(ctx, permit, base.record.Projection, now)
+		} else {
+			_, protectionReadiness, err = s.pinProtectionConsumers(ctx, permit, publication.raw, pfWithdrawal)
+		}
 		if err != nil {
 			return empty, err
 		}
@@ -470,6 +488,13 @@ func (s *Store) pinRouteStageContext(ctx context.Context, issued routeStageRecor
 	}
 	checks.conditions = append(checks.conditions, base.conditions...)
 	checks.conditions = append(checks.conditions, publication.conditions...)
+	if requireWithdrawalProtection && assignment.PFContinuation != (domain.PFRouteContinuation{}) {
+		retained, err := s.pinPFContinuationExecution(ctx, assignment)
+		if err != nil {
+			return empty, step, checks, err
+		}
+		checks.add(retained)
+	}
 	if requireWithdrawalProtection {
 		withdrawal, err := s.pinWithdrawalProtection(ctx, publication.raw, assignment, p.Target)
 		if err != nil {

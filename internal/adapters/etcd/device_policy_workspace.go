@@ -165,8 +165,16 @@ func (s *Store) resolveDevicePolicyChange(ctx context.Context, request controlle
 	if err != nil {
 		return empty, err
 	}
+	var continuation *pfContinuationBasis
 	if !matches {
-		return empty, ErrDevicePolicyTargetOccupied
+		basis, pins, err := s.pinDevicePolicyContinuation(ctx, request, scope, batch.Rows[0].Binding.Subject)
+		if err != nil {
+			return empty, publicPFContinuationError(err)
+		}
+		if basis == nil {
+			return empty, ErrDevicePolicyTargetOccupied
+		}
+		continuation, ownerPins = basis, pins
 	}
 	activePins = append(activePins, ownerPins...)
 	state, err := s.readAuthorityScope(ctx, request, keys, nil, false)
@@ -268,6 +276,11 @@ func (s *Store) resolveDevicePolicyChange(ctx context.Context, request controlle
 			}
 			egressIDs[policy] = compiler.DevicePolicyRegisteredEgressIDs(analysis.Resolved.Policy)
 		}
+		if continuation != nil {
+			if err := validatePFContinuationDeviceSources(continuation.meshSources, native); err != nil {
+				return empty, devicePolicyRowError(explicitBatch && changed[subject], subject, err)
+			}
+		}
 		native.Policy = frozen
 		if ids := egressIDs[policy]; len(ids) != 0 {
 			if resolver.paths == nil {
@@ -304,6 +317,12 @@ func (s *Store) resolveDevicePolicyChange(ctx context.Context, request controlle
 	}
 	if err != nil {
 		return empty, controller.RejectCompilation(err)
+	}
+	if continuation != nil {
+		if projection.OPNsense == nil {
+			return empty, controller.RejectCompilation(domain.ErrPFContinuationInactive)
+		}
+		projection.OPNsense.Continuation = &continuation.preflight
 	}
 	return resolvedDevicePolicy{projection: projection, batch: batch, roles: positions, egresses: registered, guards: uniqueDevicePolicyGuards(pins),
 		workspace: workspaceKey, owner: ownerKey, ownerNew: owner == nil}, nil

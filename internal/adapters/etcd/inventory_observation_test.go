@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -211,7 +212,7 @@ func newInventoryAuthorityFixture(t *testing.T) inventoryAuthorityFixture {
 	return newInventoryAuthorityFixtureForNode(t, "router")
 }
 
-func newInventoryAuthorityFixtureForNode(t *testing.T, nodeID string) inventoryAuthorityFixture {
+func newInventoryAuthorityFixtureForNode(t *testing.T, nodeID string, additional ...domain.NodeRecoverySigner) inventoryAuthorityFixture {
 	t.Helper()
 	authority, primary := sandboxEtcd(t), sandboxEtcd(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
@@ -236,6 +237,10 @@ func newInventoryAuthorityFixtureForNode(t *testing.T, nodeID string) inventoryA
 	head := WriterHead{AuthorityID: "authority", Epoch: "epoch-1", Generation: 1, State: "active", IntentClusterID: cluster(primary),
 		IntentRoot: root, IntentServerKeys: []string{strings.Repeat("a", 64)}, WriterCertificates: []string{digestBytes(writer.Certificate[0])},
 		RoutedSigners: []domain.NodeRecoverySigner{{Scope: node, PublicKey: base64.RawURLEncoding.EncodeToString(key)}}}
+	head.RoutedSigners = append(head.RoutedSigners, additional...)
+	slices.SortFunc(head.RoutedSigners, func(a, b domain.NodeRecoverySigner) int {
+		return strings.Compare(a.Scope.NodeID, b.Scope.NodeID)
+	})
 	authorityID := cluster(authority)
 	if err := BootstrapWriterHead(ctx, authority, primary, headKey, root, authorityID, head); err != nil {
 		t.Fatal(err)

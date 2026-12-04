@@ -105,7 +105,7 @@ func CompilePFContinuation(public []byte, proposed PFContinuationProjection, nex
 			p.DNS.Native.CurrentIncludeSHA256 != installed.DNS.Native.CandidateIncludeSHA256) {
 		return nil, domain.ErrPFContinuationInactive
 	}
-	if err := verifyPFRetainedPeers(public, next, evidence.Peers, now); err != nil {
+	if err := VerifyPFContinuationRetainedPeers(public, next, evidence.Peers, now); err != nil {
 		return nil, err
 	}
 	return raw, nil
@@ -350,7 +350,7 @@ func (a RetainedStageActivation) matches(expected domain.RouteStageIdentity, now
 	return err == nil && !at.After(now.Add(2*time.Second)) && now.Before(at.Add(domain.RouteStageReadinessLifetime))
 }
 
-func verifyPFRetainedPeers(public []byte, next domain.RouteStageAssignment, peers []RetainedStageActivation, now time.Time) error {
+func VerifyPFContinuationRetainedPeers(public []byte, next domain.RouteStageAssignment, peers []RetainedStageActivation, now time.Time) error {
 	steps, err := StagedRouteReleaseActivations(public, next.Scope.TenantID, next.Release.PlanHash)
 	if err != nil || len(steps) < 2 || len(peers) != len(steps)-1 {
 		return domain.ErrPFRetainedPeerNotReady

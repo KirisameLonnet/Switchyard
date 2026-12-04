@@ -149,16 +149,11 @@ func (s devicePolicyBrowser) findTarget(ctx context.Context, actor string, scope
 		if err != nil {
 			return controller.AtomicCommit{}, nil, err
 		}
-		revision, traffic, err := s.store.DevicePolicyTarget(ctx, request, scope)
+		revision, traffic, err := s.store.DevicePolicyTarget(ctx, request, scope, subject)
 		if err != nil {
 			return controller.AtomicCommit{}, nil, err
 		}
 		if traffic == nil {
-			if subject.Valid() {
-				if err := s.store.CheckDevicePolicyPFContinuation(ctx, request, scope, subject); err != nil {
-					return controller.AtomicCommit{}, nil, err
-				}
-			}
 			continue
 		}
 		if selected.ResourceID != "" && selected.ResourceID != request.ResourceID {
@@ -585,6 +580,10 @@ func devicePolicyPreviewMessage(view etcd.DevicePolicyPreparationView, target, p
 }
 
 func devicePolicyError(err error) error {
+	if source, known := etcd.DevicePolicyConflictSource(err); known {
+		return kerrors.Conflict("DEVICE_POLICY_TARGET_OCCUPIED", "The requested source already has native policy state").
+			WithMetadata(map[string]string{"source": source.String()})
+	}
 	switch {
 	case errors.Is(err, controller.ErrInvalidRequest):
 		return kerrors.BadRequest("INVALID_DEVICE_POLICY", "Invalid device policy request")

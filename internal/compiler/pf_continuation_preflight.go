@@ -97,3 +97,26 @@ func PFContinuationProjectionFor(public []byte, assignment domain.RouteStageAssi
 	return PFContinuationProjection{SchemaVersion: PFContinuationProjectionVersion,
 		Paths: release.IR.Mesh, PublicSteps: release.Steps, Plan: plan, LocalProgram: local}, nil
 }
+
+func DecodePFContinuationNativePreparation(raw []byte) (domain.OPNsensePolicyPreparation, error) {
+	var c OPNsensePolicyCapabilities
+	if !decodeCanonicalArtifact(raw, &c) || c.SchemaVersion != OPNsensePolicyCapabilitiesSchema ||
+		!c.EnrolledExecutionVerified || c.Preparation.ContinuationProtection == nil || !ValidOPNsensePolicyPreparation(c.Preparation) {
+		return domain.OPNsensePolicyPreparation{}, domain.ErrPolicyPreparation
+	}
+	return c.Preparation, nil
+}
+
+// VerifyPFContinuationPublicProjection binds a scoped projection to the
+// immutable mesh slice when re-observing a previously activated peer.
+func VerifyPFContinuationPublicProjection(public, raw []byte, a domain.RouteStageAssignment) error {
+	p, err := verifyScopedPFStageProjection(raw, a)
+	if err != nil {
+		return err
+	}
+	release, err := verifyPFContinuationPublicRelease(public, a)
+	if err != nil {
+		return err
+	}
+	return verifyPFContinuationProjection(release, p, a, raw)
+}

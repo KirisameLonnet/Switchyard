@@ -18,6 +18,9 @@ import (
 const scheduledRouteStageTTL = 90 * time.Second
 
 func (s *Store) reconcileRouteStages(ctx context.Context, target routedDeploymentTarget, activation compiler.StagedRouteStep) (bool, []string, error) {
+	if handled, confirmed, wake, err := s.reconcilePFContinuation(ctx, target, activation); handled {
+		return confirmed, wake, err
+	}
 	work := target.work
 	release := domain.RouteStageRelease{ResourceID: work.ResourceID, WorkID: work.WorkID, Revision: work.Revision,
 		InputGeneration: target.inputGeneration, PlanHash: work.PlanHash, ArtifactDigest: work.ArtifactDigest}

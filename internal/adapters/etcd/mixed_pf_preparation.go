@@ -242,8 +242,7 @@ func (s *Store) pinMeshInstalledPreparation(ctx context.Context, policy controll
 			return empty, noReceipt, nil, preparationRequired()
 		}
 	}
-	projected, _, err := compiler.VerifyStagedRouteNodeArtifact(record.Projection, policy.TenantID,
-		stagedScope, domain.ActivateIngress, permit.Assignment.Release.PlanHash)
+	projected, _, err := compiler.VerifyAssignedStagedRouteOperation(record.Projection, permit.Assignment, domain.ActivateIngress)
 	if err != nil || projected.Inputs.CompilerVersion != compiler.MixedRouteReleaseCompilerV3 {
 		return empty, noReceipt, nil, preparationRequired()
 	}

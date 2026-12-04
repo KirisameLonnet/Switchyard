@@ -37,6 +37,17 @@ func routedWorkScopes(raw []byte, format string, work workRecord) ([]routedWorkS
 		})
 	}
 	switch format {
+	case compiler.PFContinuationLocalReleaseSchema:
+		local, err := compiler.VerifyPFContinuationLocalRelease(raw, work.TenantID, work.ResourceID, work.PlanHash)
+		if err != nil || local.Revision != work.Revision {
+			return nil, compiler.ErrInvalidPlan
+		}
+		step, err := compiler.PFContinuationOperation(local.Projection, domain.ActivateIngress)
+		if err != nil {
+			return nil, err
+		}
+		id := step.Local.Identity(work.TenantID)
+		scopes = append(scopes, routedWorkScope{NodeRecoveryScope: id.Scope, platform: step.Local.Scope.Platform, stage: &id})
 	case compiler.MixedRoutePlanSchemaV2, compiler.MixedRoutePlanSchemaV3, compiler.LinuxDevicePolicyPlanSchema:
 		stages, err := compiler.StagedRouteReleaseActivations(raw, work.TenantID, work.PlanHash)
 		if err != nil {
@@ -120,7 +131,9 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 		return nil, nil
 	}
 	unknown := &domain.RoutedWorkStatus{Phase: domain.RoutedInstallUnknown}
-	if !compiler.IsLinuxHostPlan(format.SchemaVersion) && format.SchemaVersion != compiler.OPNsenseRoutePlanSchema && format.SchemaVersion != compiler.OPNsensePolicyReleaseSchema &&
+	localContinuation := format.SchemaVersion == compiler.PFContinuationLocalReleaseSchema
+	staged := localContinuation || compiler.IsStagedRoutePlan(format.SchemaVersion)
+	if !localContinuation && !compiler.IsLinuxHostPlan(format.SchemaVersion) && format.SchemaVersion != compiler.OPNsenseRoutePlanSchema && format.SchemaVersion != compiler.OPNsensePolicyReleaseSchema &&
 		format.SchemaVersion != compiler.MixedRoutePlanSchema && !compiler.IsStagedRoutePlan(format.SchemaVersion) &&
 		format.SchemaVersion != compiler.OpenWrtBlockReleaseSchema && format.SchemaVersion != compiler.OpenWrtRoutedReleaseSchema && format.SchemaVersion != compiler.OpenWrtPolicyReleaseSchema {
 		return nil, nil
@@ -129,7 +142,7 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 	if err != nil || s.writer == nil || len(scopes) == 0 || len(scopes) > maxRecoveryScopes {
 		return unknown, nil
 	}
-	if compiler.IsStagedRoutePlan(format.SchemaVersion) {
+	if staged {
 		stages := make([]compiler.StagedRouteScope, 0, len(scopes))
 		for _, scope := range scopes {
 			stages = append(stages, stageProjectionScope(scope.NodeRecoveryScope, string(scope.platform)))
@@ -266,7 +279,7 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 		var history string
 		switch {
 		case scope.stage != nil:
-			history = s.stagedWorkReadback(ctx, &node, work, current.Revision, *scope.stage, watermark, pending)
+			history = s.stagedWorkReadback(ctx, &node, work, current.Revision, *scope.stage, watermark, pending, localContinuation)
 			read := stageReads[i]
 			if conflict == nil && read.sample >= 0 && node.Phase == domain.RoutedInstallConfirmed && work.Revision == current.Revision {
 				s.readStagedNativeHealth(ctx, &node, nativeRows[read.sample], watermark)
@@ -384,8 +397,8 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 			}
 		}
 	}
-	if compiler.IsStagedRoutePlan(format.SchemaVersion) && current.Revision == work.Revision {
-		result.Stages, err = s.lookupRoutedStageProgress(ctx, keys, authScope, publicationKV, rows[0], work, artifact)
+	if staged && current.Revision == work.Revision {
+		result.Stages, err = s.lookupRoutedStageProgress(ctx, keys, authScope, publicationKV, rows[0], work, artifact, localContinuation)
 		if err != nil {
 			return nil, err
 		}
@@ -450,13 +463,16 @@ func (s *Store) readRoutedNativeHealth(node *domain.RoutedNodeStatus, scope rout
 }
 
 func (s *Store) stagedWorkReadback(ctx context.Context, node *domain.RoutedNodeStatus, work workRecord, desired uint64,
-	expected domain.RouteStageIdentity, watermark, pending *mvccpb.KeyValue,
+	expected domain.RouteStageIdentity, watermark, pending *mvccpb.KeyValue, localContinuation bool,
 ) string {
 	if watermark == nil {
 		if pending != nil {
 			record, valid := readRouteStageRecord(pending, s.writer.head)
 			p := record.Permit
 			release := p.Assignment.Release
+			if localContinuation {
+				release = p.Assignment.PFContinuation.LocalRelease
+			}
 			if !valid || p.Target != expected || release.ResourceID != work.ResourceID || release.Revision != work.Revision ||
 				release.WorkID != work.WorkID || release.PlanHash != work.PlanHash || release.ArtifactDigest != work.ArtifactDigest ||
 				p.AttemptFence > 1 || !p.ValidAt(time.Now()) {
@@ -469,10 +485,22 @@ func (s *Store) stagedWorkReadback(ctx context.Context, node *domain.RoutedNodeS
 	signed, ok := s.readWorkRouteStage(ctx, watermark)
 	p := signed.Receipt.Permit
 	release := p.Assignment.Release
+	retainsPublic := !localContinuation && p.Assignment.PFContinuation != (domain.PFRouteContinuation{}) && p.Target.Platform == string(compiler.RoutePlatformOPNsense)
+	if localContinuation && ok {
+		release = p.Assignment.PFContinuation.LocalRelease
+		if release == (domain.RouteStageRelease{}) {
+			node.Phase = domain.RoutedInstallAwaiting
+			return ""
+		}
+		signer, found := s.writer.head.routedSigner(expected.Scope)
+		if !found || (domain.StagedPFLocalProof{Activation: signed}).Verify(p.Assignment, signer) != nil {
+			return ""
+		}
+	}
 	if !ok || p.Target.Scope != expected.Scope || p.Target.Stage != domain.ActivateIngress ||
 		p.Target.Platform != expected.Platform || p.Target.StepID != expected.StepID ||
 		release.ResourceID != work.ResourceID || release.Revision > desired ||
-		release.Revision == work.Revision && (p.Target != expected || release.WorkID != work.WorkID ||
+		release.Revision == work.Revision && (!retainsPublic && p.Target != expected || release.WorkID != work.WorkID ||
 			release.PlanHash != work.PlanHash || release.ArtifactDigest != work.ArtifactDigest) {
 		return ""
 	}

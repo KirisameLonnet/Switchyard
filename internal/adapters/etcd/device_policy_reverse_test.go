@@ -43,7 +43,7 @@ func TestDevicePolicyReverseCapabilityMissingLeavesAuthorityUntouched(t *testing
 		if err != nil {
 			t.Fatal(err)
 		}
-		err = f.store.CheckDevicePolicyPFContinuation(f.ctx, request, f.scope.NodeRecoveryScope, subject)
+		_, _, err = f.store.DevicePolicyTarget(f.ctx, request, f.scope.NodeRecoveryScope, subject)
 		if diagnostic, ok := controller.CompilationRejectionDiagnostic(err); !ok || diagnostic.Code != string(domain.ErrPFContinuationCapability) {
 			t.Fatalf("old agent did not get the public capability reason: %+v %v", diagnostic, err)
 		}
@@ -98,11 +98,14 @@ func recheckDevicePolicyWithInstalledMesh(t *testing.T, meshSource string,
 	return view, found, source, err
 }
 
-func reverseDevicePolicySource(t *testing.T, f inventoryAuthorityFixture) (domain.RoleBindingSubject, netip.Prefix) {
+func reverseDevicePolicySource(t *testing.T, f inventoryAuthorityFixture, supported ...bool) (domain.RoleBindingSubject, netip.Prefix) {
 	t.Helper()
 	scope := f.scope.NodeRecoveryScope
 	observation := f.observation(t, uuid.NewString(), "", 1, time.Now()).Observation
 	observation.Snapshot.NativeVersion = domain.OPNsenseScopedRuleVersion
+	if len(supported) > 0 && supported[0] {
+		observation.Snapshot.PFContinuationVersion = domain.PFRouteContinuationVersion
+	}
 	attachment := &observation.Snapshot.Interfaces[0]
 	attachment.NativeConfigID, attachment.NativeName = "interfaces/lan", "igb0"
 	client := domain.InventoryClient{
