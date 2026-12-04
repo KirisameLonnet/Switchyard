@@ -1,20 +1,20 @@
 {
   "task": "icsm-1263",
-  "candidate": "0c52032bd9e1c550da93242db2e224c79b38efa5",
+  "candidate": "0872475d7b5973f56af6dd420e0c0ad8187238f2",
   "phaseOne": "verification/console-motion-phase-one-2026-12-05.json",
-  "conclusion": "晴轨动效二期定向浏览器验收通过，待 agy 与 Lonnet 评审。初检一期的合格证据沿用，暗色不适用。",
+  "conclusion": "晴轨动效二期第 1 轮修正的三项定向验收通过，待 agy 复核。其余已通过的场景沿用初检亮色证据。",
   "environment": "Chromium 153.0.8010.12，正式 Umi 构建与隔离环回 API 夹具。安装进度使用已保存 Work 的受控状态回放。视口 1440×900 和 390×844，只用亮色。390 视口用 CDP 写入 env() 安全区上 47px、下 34px、左右各 8px，模拟 standalone 媒体查询。",
   "checks": {
-    "makeCheck": "/var/tmp/swy1263-motion-p2.KqMrd9/make-check.log",
+    "makeCheck": "/var/tmp/swy1263-motion-p2-r1.CxLzII/make-check.log",
     "consoleAssets": "/var/tmp/swy1263-motion-p2.KqMrd9/console-assets.log",
     "runner": "/var/tmp/swy1263-motion-p2.KqMrd9/capture.cjs",
     "visibility": "页内可见性通过 elementFromPoint 对文本实际绘制区和控件热区核对。"
   },
   "outcomes": {
-    "a": "跨页快照退出及 Umi 晚挂载的实际内容入场，桌面 280ms、移动 450ms。安装记录切换版本时外层详情卡保持挂载。",
+    "a": "跨页快照退出及 Umi 晚挂载内容入场沿用初检。此次复测覆盖吸顶副标题及安装详情版本切换，详情外卡保持挂载。",
     "c": "批量条入场桌面 240ms、移动 360ms。草稿条入场桌面 180ms、移动 240ms。桌面工作台底层保持原位，模拟 standalone 的移动底层缩至 0.94。",
     "d": "编号查找点击入场桌面 200ms、移动 320ms，桌面 Ctrl+K 入场 150ms，关闭 140ms。端点框稳定，输入框可见。",
-    "e": "同一 Work 刷新保留阶段行 DOM 并随观测时间重排，版本切换保留外层详情。冲突面板实际可见，展开桌面 220ms、移动 320ms。",
+    "e": "初检确认刷新保留阶段行 DOM 并按观测时间重排。此次复测覆盖冲突面板的不透明外层、裁切揭开及实际可见性。",
     "f": "以更多菜单实测原生浮层入场桌面 180ms、移动 280ms，Esc 关闭，菜单项实际可见。",
     "gesture": "390 视口下拉跟手、低速回弹、下拉关闭、左缘右滑关闭及移动导航左滑均通过。真实表单 ack_unknown 锁下跳过拖拽。减弱动态保留线性拖拽，底层和抽屉缩放降为静态。",
     "safeArea": "模拟刘海与底部指示条。顶栏留白 47px，抽屉底栏合计留白 46px。关闭控件与移动导航可命中。正式控制台静态服务按名称提供 manifest 与图标。"
@@ -29,9 +29,7 @@
         "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/desktop/desktop-navigation-destination.png",
         "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/desktop/desktop-popup.png",
         "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/desktop/desktop-work-awaiting.png",
-        "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/desktop/desktop-work-confirmed.png",
-        "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/desktop/desktop-work-conflict.png",
-        "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/desktop/desktop-work-version.png"
+        "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/desktop/desktop-work-confirmed.png"
       ],
       "video": "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/desktop/video/bc7f7280dbb4b4159a8a3cfe052e087d.webm",
       "assertions": "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/desktop/assertions.json",
@@ -52,9 +50,7 @@
         "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/mobile/mobile-navigation-safe-area.png",
         "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/mobile/mobile-popup.png",
         "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/mobile/mobile-work-awaiting.png",
-        "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/mobile/mobile-work-confirmed.png",
-        "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/mobile/mobile-work-conflict.png",
-        "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/mobile/mobile-work-version.png"
+        "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/mobile/mobile-work-confirmed.png"
       ],
       "video": "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/mobile/video/c0599e06e816e6815f479569257fae4d.webm",
       "assertions": "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/mobile/assertions.json",
@@ -69,9 +65,7 @@
         "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/desktop-reduced/desktop-reduced-navigation-destination.png",
         "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/desktop-reduced/desktop-reduced-popup.png",
         "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/desktop-reduced/desktop-reduced-work-awaiting.png",
-        "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/desktop-reduced/desktop-reduced-work-confirmed.png",
-        "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/desktop-reduced/desktop-reduced-work-conflict.png",
-        "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/desktop-reduced/desktop-reduced-work-version.png"
+        "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/desktop-reduced/desktop-reduced-work-confirmed.png"
       ],
       "video": "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/desktop-reduced/video/7088f0056063cbbe84bc528b71102f40.webm",
       "assertions": "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/desktop-reduced/assertions.json",
@@ -91,13 +85,23 @@
         "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/mobile-reduced/mobile-reduced-navigation-safe-area.png",
         "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/mobile-reduced/mobile-reduced-popup.png",
         "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/mobile-reduced/mobile-reduced-work-awaiting.png",
-        "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/mobile-reduced/mobile-reduced-work-confirmed.png",
-        "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/mobile-reduced/mobile-reduced-work-conflict.png",
-        "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/mobile-reduced/mobile-reduced-work-version.png"
+        "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/mobile-reduced/mobile-reduced-work-confirmed.png"
       ],
       "video": "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/mobile-reduced/video/5c74b2c8ddd1208273fd1f0e6225a3f1.webm",
       "assertions": "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/mobile-reduced/assertions.json",
       "log": "/var/tmp/swy1263-motion-p2.KqMrd9/acceptance/mobile-reduced/browser.log"
+    }
+  },
+  "initialCandidate": "0c52032bd9e1c550da93242db2e224c79b38efa5",
+  "reviewRound1": {
+    "runner": "/var/tmp/swy1263-motion-p2-r1.CxLzII/capture.cjs",
+    "browserLog": "/var/tmp/swy1263-motion-p2-r1.CxLzII/final/browser.log",
+    "assertions": "/var/tmp/swy1263-motion-p2-r1.CxLzII/final/assertions.json",
+    "screenshots": "/var/tmp/swy1263-motion-p2-r1.CxLzII/final",
+    "conclusions": {
+      "subtitle": "以标题底边跨越 48px 线为准。桌面收入、退出触发位置分别为 47px 与 48px，390 standalone 分别为 47px 与 48px。最大偏差 1px。",
+      "version": "桌面行内 Enter、键盘查看和指针点击的浏览器动效时钟分别为 200ms、200ms 和 280ms，从动效启动到稳定帧分别采得 193.6ms、198.3ms 和 280.0ms。移动端复测版本切换时钟为 450ms。",
+      "diagnostic": "冲突面板由 clip-path inset(0 0 100% 0) 揭开至 inset(0 0 0% 0)，opacity 从 0 到 1，外层保持不透明。浏览器动效时钟桌面 220ms、移动 320ms，元素命中验证裁切生效。"
     }
   }
 }
