@@ -182,6 +182,7 @@ func testDevicePolicyPFContinuation(t *testing.T, fail bool) {
 			t.Fatalf("install scoped assignment before refreshing the peer: %v", err)
 		}
 		refreshRetainedOpenWrtReturn(t, f, mesh)
+		checkPFContinuationProtectAfterPeerRefresh(t, f, mesh)
 		assertPFContinuationConfirmed(t, f, request, mesh, work)
 		prior, err := f.store.CurrentRouteStage(f.ctx, scope, domain.ActivateIngress)
 		if err != nil || !prior.Recorded {
@@ -252,6 +253,9 @@ func testDevicePolicyPFContinuation(t *testing.T, fail bool) {
 			t.Fatalf("reconcile scoped assignment: %v", err)
 		}
 		failed = advancePFContinuationNativeFixture(t, f, scope, f.signing, true)
+		if !failed {
+			refreshOpenWrtAfterLocalPreparation(t, f, mesh)
+		}
 	}
 	if !failed {
 		t.Fatal("the candidate never reached scoped activation")
@@ -261,7 +265,7 @@ func testDevicePolicyPFContinuation(t *testing.T, fail bool) {
 		!bytes.Equal(after.Kvs[0].Value, before.Kvs[0].Value) {
 		t.Fatalf("failed activation replaced the original confirmation: %v", err)
 	}
-	assertPFContinuationPeerUnchanged(t, f, peerPrefix, peerBefore, false)
+	assertPFContinuationPeerUnchanged(t, f, peerPrefix, peerBefore, true)
 	readback, found, err := f.store.LookupWork(f.ctx, controller.AtomicWorkRead{TenantID: scope.TenantID, ResourceID: target,
 		WorkID: work.WorkID, AuthorizationFence: fence})
 	if err != nil || !found || readback.Installation == nil {
@@ -273,6 +277,49 @@ func testDevicePolicyPFContinuation(t *testing.T, fail bool) {
 		}
 	}
 	t.Fatalf("failure reason was not projected to the local Work: %+v", readback.Installation)
+}
+
+func checkPFContinuationProtectAfterPeerRefresh(t *testing.T, f inventoryAuthorityFixture, mesh pfContinuationMeshFixture) {
+	t.Helper()
+	scope := f.scope.NodeRecoveryScope
+	resource := RoutedResourceScope{TenantID: scope.TenantID, ResourceID: mesh.Inputs.ResourceID}
+	advancePFContinuationNativeFixture(t, f, scope, f.signing, false)
+	if _, err := f.store.ReconcileRoutedResource(f.ctx, resource); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.CurrentRouteStage(f.ctx, scope, domain.ProtectIngress); !errors.Is(err, domain.ErrRouteStageNotIssued) {
+		t.Fatalf("old OpenWrt sample should not start protection: %v", err)
+	}
+	if !refreshOpenWrtAfterLocalPreparation(t, f, mesh) {
+		t.Fatal("missing local native preparations before refreshing the peer")
+	}
+	if _, err := f.store.ReconcileRoutedResource(f.ctx, resource); err != nil {
+		t.Fatal(err)
+	}
+	protect, err := f.store.CurrentRouteStage(f.ctx, scope, domain.ProtectIngress)
+	if err != nil || protect.Recorded {
+		t.Fatalf("a new peer sample should issue the PF protection permit immediately: %v", err)
+	}
+	start, _ := time.Parse(time.RFC3339Nano, protect.Permit.IssuedAt)
+	end, _ := time.Parse(time.RFC3339Nano, protect.Permit.ExpiresAt)
+	if end.Sub(start) != maximumScheduledNativeActivation {
+		t.Fatalf("protection permit duration %s, want %s", end.Sub(start), maximumScheduledNativeActivation)
+	}
+}
+
+func refreshOpenWrtAfterLocalPreparation(t *testing.T, f inventoryAuthorityFixture, mesh pfContinuationMeshFixture) bool {
+	t.Helper()
+	for _, stage := range []domain.NativeStage{domain.PrepareEgress, domain.PrepareReturn} {
+		local, err := f.store.CurrentRouteStage(f.ctx, f.scope.NodeRecoveryScope, stage)
+		if err != nil && !errors.Is(err, domain.ErrRouteStageNotIssued) {
+			t.Fatal(err)
+		}
+		if !local.Recorded || local.Permit.Assignment.PFContinuation == (domain.PFRouteContinuation{}) {
+			return false
+		}
+	}
+	verifyRetainedOpenWrtCanReport(t, f, mesh)
+	return true
 }
 
 func refreshRetainedOpenWrtReturn(t *testing.T, f inventoryAuthorityFixture, mesh pfContinuationMeshFixture) {
@@ -534,6 +581,7 @@ func assertPFContinuationConfirmed(t *testing.T, f inventoryAuthorityFixture, re
 			return
 		}
 		advancePFContinuationNativeFixture(t, f, scope, f.signing, false)
+		refreshOpenWrtAfterLocalPreparation(t, f, mesh)
 	}
 	t.Fatal("PF continuation did not finish")
 }

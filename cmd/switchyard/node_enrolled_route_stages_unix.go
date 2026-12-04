@@ -7,7 +7,6 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"os"
-	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
 
@@ -20,7 +19,7 @@ func runEnrolledRouteStages(ctx context.Context, directory string) {
 	encoder := json.NewEncoder(os.Stdout)
 	for ctx.Err() == nil {
 		pollEnrolledRouteStages(ctx, directory, last, encoder)
-		waitRoutedRetry(ctx, 5*time.Second)
+		waitRoutedRetry(ctx, domain.EnrolledRouteStagePollInterval)
 	}
 }
 

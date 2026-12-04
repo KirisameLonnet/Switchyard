@@ -3,6 +3,7 @@ package etcd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -24,6 +25,7 @@ type routeStageRecord struct {
 }
 
 const minimumScheduledNativeActivation = 18 * time.Second
+const maximumScheduledNativeActivation = 24 * time.Second
 
 func routeStagePermitKey(root string, target domain.RouteStageIdentity) string {
 	return routeStageScopeKey(root, target.Scope) + "/current/" + component(target.StepID)
@@ -88,7 +90,8 @@ func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStag
 	}
 	deps.add(withdrawal)
 	scopedPF := assignment.PFContinuation != (domain.PFRouteContinuation{})
-	if scopedPF {
+	scopedPFProtection := scopedPF && stage == domain.ProtectIngress
+	if scopedPF && !scopedPFProtection {
 		continued, err := s.pinPFContinuationExecution(ctx, assignment)
 		if err != nil {
 			return empty, err
@@ -118,6 +121,14 @@ func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStag
 		conditions = append(conditions, recordCondition(key, rows[i]))
 	}
 	if rows[1] != nil {
+		if scopedPFProtection {
+			continued, err := s.pinPFContinuationExecution(ctx, assignment)
+			if err != nil {
+				return empty, err
+			}
+			deps.add(continued)
+			conditions = append(conditions, continued.conditions...)
+		}
 		known, ok := readRouteStageRecord(rows[1], s.writer.head)
 		if !ok || !sameDurableAssignment(rows[0], rows[1]) || !known.Permit.ValidAt(now) {
 			return empty, domain.ErrRouteStagePermit
@@ -206,7 +217,7 @@ func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStag
 	} else if rows[2] != nil {
 		return empty, domain.ErrRouteStagePermit
 	}
-	if rows[2] == nil && renewablePFProtection(permit) && supportsRearmingPFProtection(artifact) {
+	if rows[2] == nil && (scopedPFProtection || renewablePFProtection(permit) && supportsRearmingPFProtection(artifact)) {
 		if scopedPF {
 			protectionReadiness, err = s.pinPFContinuationProtectionConsumer(ctx, permit, base.record.Projection, now)
 		} else {
@@ -216,6 +227,26 @@ func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStag
 			return empty, err
 		}
 		conditions = append(conditions, protectionReadiness.conditions...)
+	}
+	if scopedPFProtection {
+		continued, err := s.pinPFContinuationExecution(ctx, assignment)
+		if err != nil && (!continued.requiresOpenWrtPeerRefresh || !errors.Is(err, domain.ErrPFRetainedPeerNotReady)) {
+			return empty, err
+		}
+		deps.add(continued)
+		if continued.requiresOpenWrtPeerRefresh {
+			now = time.Now()
+			window := min(lifetime, maximumScheduledNativeActivation)
+			continued.expiresAt = deps.expiresAt
+			if err := checkPFContinuationProtectionWindow(now, window, protectionReadiness, continued); err != nil {
+				return empty, err
+			}
+			if err != nil {
+				return empty, err
+			}
+			lifetime = window
+		}
+		conditions = append(conditions, continued.conditions...)
 	}
 	requestedTTL := lifetime
 	scheduledActivation := stage == domain.ActivateIngress &&
@@ -324,7 +355,7 @@ func routeStageExecutionWindow(now time.Time, lifetime time.Duration, dependenci
 		// Each claim and the final receipt recheck current signed samples.
 		// Renewing a sample does not extend the native rollback deadline.
 		horizon = dependencies.protectionEnds
-		lifetime = min(lifetime, 24*time.Second)
+		lifetime = min(lifetime, maximumScheduledNativeActivation)
 	}
 	if !horizon.IsZero() {
 		lifetime = min(lifetime, horizon.Sub(now))

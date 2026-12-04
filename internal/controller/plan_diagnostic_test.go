@@ -43,6 +43,7 @@ func TestPFContinuationRejectionDisclosesOnlyRegisteredReasons(t *testing.T) {
 	for _, code := range []domain.PFContinuationReason{
 		domain.ErrPFContinuationCapability, domain.ErrPFRetainedMeshChanged,
 		domain.ErrPFContinuationInactive, domain.ErrPFRetainedPeerNotReady,
+		domain.ErrPFPeerRefreshTimeout,
 	} {
 		if diagnostic, ok := CompilationRejectionDiagnostic(RejectCompilation(code)); !ok || diagnostic != (PlanDiagnostic{Code: string(code)}) {
 			t.Errorf("%s did not retain its public reason: %+v", code, diagnostic)

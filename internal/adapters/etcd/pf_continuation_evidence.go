@@ -190,6 +190,10 @@ func (s *Store) readRetainedStageActivation(ctx context.Context, release domain.
 		checks.conditions = append(checks.conditions, recordCondition(key, rows[i]))
 	}
 	checks.expiresAt = horizon
+	checks.latestStageReportRevision = ready.ModRevision
+	if sample != nil {
+		checks.latestStageReportRevision = rows[2].ModRevision
+	}
 	return compiler.RetainedStageActivation{Ready: domain.RouteStagePin{Identity: target, AssignmentFence: a.Fence,
 		AttemptFence: p.AttemptFence, ReceiptDigest: digestBytes(ready.Value), ReadyRevision: ready.ModRevision},
 		Receipt: proof, Observation: sample, Signer: signer}, checks, nil

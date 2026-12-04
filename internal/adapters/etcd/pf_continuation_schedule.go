@@ -116,9 +116,29 @@ func (s *Store) reconcilePFContinuation(ctx context.Context, target routedDeploy
 	if a == (domain.RouteStageAssignment{}) || a.Release.WorkID != target.work.WorkID {
 		return false, false, nil, nil
 	}
+	for _, stage := range target.stagedScopes {
+		id := stage.Identity(a.Scope.TenantID)
+		if id.Stage != domain.ActivateIngress || id.Platform != string(compiler.RoutePlatformOpenWrt) || id.Scope == scope {
+			continue
+		}
+		key := routeStageAssignmentKey(s.root, id.Scope)
+		view, err := s.txn(ctx).Then(clientv3.OpGet(key)).Commit()
+		if err != nil {
+			continue
+		}
+		rows, err := transactionReads(view.Responses, 1)
+		if err != nil {
+			continue
+		}
+		peer, err := s.readStagedRouteAssignment(rows[0], id.Scope)
+		if err == nil && peer.Assignment.Release == a.Release && peer.Assignment.Platform == id.Platform {
+			fence := peer.Assignment.Fence
+			wakeKeys = append(wakeKeys, routeStageReadyKey(s.root, id, fence), routeStageObservationKey(s.root, id, fence))
+		}
+	}
 	if err := s.assignPFContinuation(ctx, pinned); err != nil {
 		s.projectPFContinuationWaiting(ctx, pinned, err)
-		return true, false, nil, err
+		return true, false, wakeKeys, err
 	}
 	for _, stage := range []domain.NativeStage{domain.PrepareEgress, domain.PrepareReturn, domain.ProtectIngress, domain.ActivateIngress} {
 		artifact, step, err := compiler.VerifyAssignedStagedRouteOperation(intent.Projection, a, stage)
@@ -247,20 +267,37 @@ func (s *Store) pinPFContinuationExecution(ctx context.Context, a domain.RouteSt
 		return empty, domain.ErrPFRetainedMeshChanged
 	}
 	var peers []compiler.RetainedStageActivation
+	openWrtSampleMissing := false
 	for _, step := range steps {
 		id := step.Identity(a.Scope.TenantID)
 		if id.Scope == a.Scope {
 			continue
 		}
+		if id.Platform == string(compiler.RoutePlatformOpenWrt) {
+			checks.requiresOpenWrtPeerRefresh = true
+		}
 		peer, pins, err := s.readRetainedStageActivation(ctx, a.Release, id)
 		if err != nil {
-			return empty, domain.ErrPFRetainedPeerNotReady
+			return checks, domain.ErrPFRetainedPeerNotReady
+		}
+		if id.Platform == string(compiler.RoutePlatformOpenWrt) {
+			if peer.Observation == nil {
+				openWrtSampleMissing = true
+			} else if revision := pins.latestStageReportRevision; checks.peerActivationReportRevision == 0 ||
+				revision < checks.peerActivationReportRevision {
+				checks.peerActivationReportRevision = revision
+				checks.peerActivationObservedAt, _ = time.Parse(time.RFC3339Nano, peer.Observation.Observation.ObservedAt)
+			}
 		}
 		peers = append(peers, peer)
 		checks.add(pins)
 	}
+	if openWrtSampleMissing {
+		checks.peerActivationReportRevision = 0
+		checks.peerActivationObservedAt = time.Time{}
+	}
 	if err := compiler.VerifyPFContinuationRetainedPeers(mesh.raw, a, peers, time.Now()); err != nil {
-		return empty, err
+		return checks, err
 	}
 	return checks, nil
 }
@@ -310,6 +347,28 @@ func (s *Store) pinPFContinuationProtectionConsumer(ctx context.Context, permit 
 	checks.conditions = []clientv3.Cmp{recordCondition(permitKey, rows[0]), recordCondition(readyKey, nil)}
 	checks.add(prepared)
 	return checks, nil
+}
+
+// Readiness compares the exact durable peer sample against the local
+// preparation receipts. An old but still valid peer sample may not start
+// a hold that would leave too little time for native activation.
+func checkPFContinuationProtectionWindow(now time.Time, window time.Duration, local, peer routedDependencyChecks) error {
+	if local.localPreparationReadyRevision == 0 || local.localPreparationReadyAt.IsZero() ||
+		local.expiresAt.IsZero() || !now.Before(local.expiresAt) {
+		return ErrRoutedDependency
+	}
+	if peer.peerActivationReportRevision > local.localPreparationReadyRevision &&
+		!peer.peerActivationObservedAt.IsZero() && !peer.expiresAt.Before(now.Add(window)) {
+		return nil
+	}
+	last := local.localPreparationReadyAt
+	if peer.peerActivationObservedAt.After(last) {
+		last = peer.peerActivationObservedAt
+	}
+	if now.Sub(last) >= 3*domain.EnrolledRouteStagePollInterval {
+		return domain.ErrPFPeerRefreshTimeout
+	}
+	return domain.ErrPFRetainedPeerNotReady
 }
 
 // pinPFContinuationGuardConflict retains the public dependency guard for a

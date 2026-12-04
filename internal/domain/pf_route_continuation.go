@@ -14,6 +14,7 @@ const (
 	ErrPFRetainedMeshChanged    PFContinuationReason = "pf-continuation-retained-mesh-changed"
 	ErrPFContinuationInactive   PFContinuationReason = "pf-continuation-predecessor-inactive"
 	ErrPFRetainedPeerNotReady   PFContinuationReason = "pf-continuation-retained-peer-not-ready"
+	ErrPFPeerRefreshTimeout     PFContinuationReason = "pf-continuation-peer-refresh-timeout"
 )
 
 func (r PFContinuationReason) Error() string { return string(r) }

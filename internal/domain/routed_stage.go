@@ -13,11 +13,12 @@ import (
 )
 
 const (
-	RouteStagePermitVersion     = "switchyard.route-stage-permit.v2"
-	RouteStageReceiptVersion    = "switchyard.route-stage-receipt.v2"
-	RouteStagePermitLifetime    = 3 * time.Minute
-	RouteStageReadinessLifetime = 30 * time.Second
-	maxRouteStagePrerequisites  = 128
+	RouteStagePermitVersion        = "switchyard.route-stage-permit.v2"
+	RouteStageReceiptVersion       = "switchyard.route-stage-receipt.v2"
+	RouteStagePermitLifetime       = 3 * time.Minute
+	RouteStageReadinessLifetime    = 30 * time.Second
+	EnrolledRouteStagePollInterval = 5 * time.Second
+	maxRouteStagePrerequisites     = 128
 )
 
 var ErrRouteStagePermit = errors.New("native route stage permit is invalid or stale")

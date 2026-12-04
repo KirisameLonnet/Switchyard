@@ -62,6 +62,8 @@ func PFContinuationMessage(reason PFContinuationReason) string {
 		return "请等待 OPNsense 确认当前跨站配置，再重试。"
 	case ErrPFRetainedPeerNotReady:
 		return "请等待跨站对端重新确认转发状态，再重试。"
+	case ErrPFPeerRefreshTimeout:
+		return "跨站对端未及时确认转发状态，请检查 OpenWrt 节点连接。"
 	default:
 		return ""
 	}

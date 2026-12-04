@@ -83,6 +83,7 @@ const pfContinuationMessages = new Map([
   ['pf-continuation-retained-mesh-changed', '无法确认跨站路径可以原样保留，请刷新策略后重新预览。'],
   ['pf-continuation-predecessor-inactive', '请等待 OPNsense 确认当前跨站配置，再重试。'],
   ['pf-continuation-retained-peer-not-ready', '请等待跨站对端重新确认转发状态，再重试。'],
+  ['pf-continuation-peer-refresh-timeout', '跨站对端未及时确认转发状态，请检查 OpenWrt 节点连接。'],
 ]);
 const compileMessages = new Map([
   ...pfContinuationMessages,

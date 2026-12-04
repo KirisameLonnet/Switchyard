@@ -216,6 +216,10 @@ func (s *Store) pinRouteStageDependencyForObservation(ctx context.Context, assig
 	}
 	if local {
 		fence.localExpiresAt = horizon
+		if target.Stage == domain.PrepareEgress || target.Stage == domain.PrepareReturn {
+			fence.localPreparationReadyAt, _ = time.Parse(time.RFC3339Nano, signed.Receipt.ObservedAt)
+			fence.localPreparationReadyRevision = ready.ModRevision
+		}
 	}
 	fence.conditions = append(fence.conditions, recordCondition(key, ready), recordCondition(observationKey, observation))
 	if len(inputs) >= 3 {
