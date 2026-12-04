@@ -39,6 +39,15 @@ func VerifyStagedRoutePermit(raw []byte, permit domain.RouteStagePermit, now tim
 	return artifact, operation, nil
 }
 
+// VerifyAssignedStagedRouteOperation verifies the exact stage using the
+// projection and public plan hash bound to the published assignment.
+func VerifyAssignedStagedRouteOperation(raw []byte, assignment domain.RouteStageAssignment, stage domain.NativeStage,
+) (StagedRouteNodeArtifact, StagedRouteOperation, error) {
+	scope := StagedRouteScope{RouteScope: RouteScope{NodeID: assignment.Scope.NodeID, NamespaceID: assignment.Scope.NamespaceID},
+		Platform: RoutePlatform(assignment.Platform)}
+	return VerifyStagedRouteNodeArtifact(raw, assignment.Scope.TenantID, scope, stage, assignment.Release.PlanHash)
+}
+
 func (s StagedRouteStep) Identity(tenant string) domain.RouteStageIdentity {
 	return domain.RouteStageIdentity{
 		Scope:    domain.NodeRecoveryScope{TenantID: tenant, NodeID: s.Scope.NodeID, NamespaceID: s.Scope.NamespaceID},
