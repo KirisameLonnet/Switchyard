@@ -1,4 +1,4 @@
-import { SyDrawer, SyStepPanels, syMotionTable } from './motion-primitives';
+import { SyDrawer, SyDrawerPresence, SyStepPanels, syMotionTable } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Collapse, Form, Input, Popconfirm, Select, Space, Steps, Table } from 'antd';
 import { ControlError, controlMessage } from '../api/control';
@@ -136,7 +136,7 @@ export function DomainGroups({ tenantId, libraryId, editable, onSessionExpired }
         { title: '域名', render: (_, row) => row.included ?? 0 }, { title: '例外', render: (_, row) => row.excluded ?? 0 },
         { title: '操作', render: (_, row) => <Button type="link" disabled={busy || !!editor} onClick={() => void open(row.reference)}>{editable ? '编辑' : '查看'}</Button> },
       ]} />
-    {editor && <SyDrawer rootClassName="sy-drawer" width={620} open title={current ? editable ? '编辑域名组' : '查看域名组' : '新建域名组'}
+    <SyDrawerPresence>{editor && <SyDrawer rootClassName="sy-drawer" width={620} open title={current ? editable ? '编辑域名组' : '查看域名组' : '新建域名组'}
       onClose={busy || retry ? undefined : close} closable={!busy && !retry} keyboard={!busy && !retry} maskClosable={!busy && !retry}
       footer={<div className="sy-binding-footer"><Space>
         {retry ? <Popconfirm title="域名组可能已经保存，关闭后请刷新核对。" onConfirm={() => { close(); if (lifetime.current) void load(lifetime.current.signal); }}
@@ -167,6 +167,6 @@ export function DomainGroups({ tenantId, libraryId, editable, onSessionExpired }
         {!!current?.summary?.reference && <Collapse className="sy-binding-details" size="small" items={[{ key: 'technical', label: '技术详情',
           children: <HashChip label="版本摘要" value={current.summary.reference.sha256} /> }]} />}
       </div>
-    </SyDrawer>}
+    </SyDrawer>}</SyDrawerPresence>
   </section>;
 }

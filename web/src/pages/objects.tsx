@@ -111,13 +111,13 @@ export default function ObjectsPage() {
     <SyDrawerPresence>{selected?.libraryId && <ObjectWorkbench key={selected.resourceId} scope={{ tenantId: directory.tenantId, libraryId: selected.libraryId, resourceId: selected.resourceId }} title={name(selected)} section={tab === 'services' ? 'service' : 'address'}
       resources={directory.resources} published={selected.revision !== '0'} editable={selected.operations.includes('commit-intent')} onLocked={setLocked} onAccessLost={accessLost}
       onClose={() => { setSelected(undefined); setLocked(false); void refresh(); }} />}</SyDrawerPresence>
-    {referenced?.libraryId && <SyDrawer rootClassName="sy-drawer" width={540} title="对象库引用" open onClose={() => setReferenced(undefined)}
+    <SyDrawerPresence>{referenced?.libraryId && <SyDrawer rootClassName="sy-drawer" width={540} title="对象库引用" open onClose={() => setReferenced(undefined)}
       footer={<div className="sy-binding-footer"><Button onClick={() => setReferenced(undefined)}>关闭</Button></div>}>
       <div className="sy-binding-flow">
         <div className="sy-binding-identity"><strong>{name(referenced)}</strong></div>
         <ObjectLibraryReferenceList tenantId={directory.tenantId} libraryId={referenced.libraryId} resources={directory.resources} onAccessLost={accessLost} />
       </div>
-    </SyDrawer>}
+    </SyDrawer>}</SyDrawerPresence>
     {naming && <ObjectLibraryName tenantId={directory.tenantId} libraryId={naming.libraryId} archive={naming.archive} resources={directory.resources} onAccessLost={accessLost} onClose={saved => {
       setNaming(undefined);
       if (saved) void refresh();

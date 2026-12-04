@@ -157,14 +157,14 @@ export function SySharedPill({ className = '' }: { className?: string }) {
   const { enabled, mobile } = useContext(MotionPreference);
   return <m.span aria-hidden="true" className={`sy-active-pill ${className}`} data-sy-layout=""
     layoutId={enabled ? 'sy-active-pill' : undefined} initial={false}
-    transition={{ layout: { type: 'spring', stiffness: 460, damping: 34, mass: 0.85, visualDuration: mobile ? 0.4 : 0.26 } }} />;
+    transition={{ layout: { type: 'spring', duration: mobile ? 0.4 : 0.26, bounce: 0.12 } }} />;
 }
 
 export function SyTabs({ items, activeKey, className = '', ...props }: TabsProps) {
   const index = items?.findIndex(item => item.key === activeKey) ?? -1;
-  const previous = useRef(index);
-  const direction = index >= previous.current ? 1 : -1;
-  useLayoutEffect(() => { previous.current = index; }, [index]);
+  const [selection, setSelection] = useState({ index, direction: 1 });
+  const direction = index === selection.index ? selection.direction : index > selection.index ? 1 : -1;
+  if (index !== selection.index) setSelection({ index, direction });
   return <SyMotionGroup>
     <Tabs {...props} activeKey={activeKey} className={`sy-motion-tabs ${className}`} animated={false}
       items={items?.map(item => ({ ...item,
@@ -176,10 +176,16 @@ export function SyTabs({ items, activeKey, className = '', ...props }: TabsProps
 
 function RetainedTabPanel({ active, direction, children }: { active: boolean; direction: number; children: ReactNode }) {
   const { enabled, mobile } = useContext(MotionPreference);
+  const [entry, setEntry] = useState({ active, animate: active && enabled });
+  if (active !== entry.active || (!enabled && entry.animate)) {
+    setEntry({ active, animate: active && enabled });
+  }
   const duration = enabled ? (mobile ? 0.26 : 0.18) : 0;
   return <m.div data-sy-slide="" data-sy-current={active} {...(!active ? { inert: '' } : {})}
-    initial={enabled && active ? { x: 16 * direction, opacity: 0 } : false}
-    animate={active ? { x: 0, opacity: 1 } : { x: enabled ? -16 * direction : 0, opacity: 0 }}
+    initial={entry.animate ? { x: 16 * direction, opacity: 0 } : false}
+    animate={active
+      ? { x: entry.animate ? [16 * direction, 0] : 0, opacity: entry.animate ? [0, 1] : 1 }
+      : { x: enabled ? -16 * direction : 0, opacity: 0 }}
     transition={{ duration, ease, opacity: { delay: active ? duration * 0.5 : 0, duration: duration * (active ? 0.5 : 0.3), ease } }}>
     {children}
   </m.div>;

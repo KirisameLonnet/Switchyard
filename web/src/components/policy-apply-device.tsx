@@ -1,6 +1,6 @@
-import { SySegmented } from './motion-primitives';
+import { SyDrawer, SySegmented } from './motion-primitives';
 import { useEffect, useState } from 'react';
-import { Button, Drawer, Form, Select, Space, Table } from 'antd';
+import { Button, Form, Select, Space, Table } from 'antd';
 import { ControlError, controlMessage } from '../api/control';
 import type { ConsoleResource } from '../api/console-directory';
 import { readInventoryRows, type CatalogItem } from '../api/inventory';
@@ -106,7 +106,7 @@ export function PolicyApplyDevice({ tenantId, policy, resources, roleGroups, onC
   const cannotApply = hasUnavailableMembers || exceedsBatchLimit;
   const firstBatch = [...batches.keys()].find(key => !submitted.includes(key));
 
-  return <Drawer rootClassName="sy-drawer" title="选择要应用策略的设备" width={560} open onClose={onClose}
+  return <SyDrawer rootClassName="sy-drawer" title="选择要应用策略的设备" width={560} open onClose={onClose}
     footer={<div className="sy-binding-footer"><Space>
       <Button onClick={onClose}>取消</Button>
       {mode === 'single' ? <Button type="primary" disabled={!link || loading} href={link}>继续配置</Button> :
@@ -145,5 +145,5 @@ export function PolicyApplyDevice({ tenantId, policy, resources, roleGroups, onC
           }))} /></Form.Item>
       </Form>}
     </div>
-  </Drawer>;
+  </SyDrawer>;
 }

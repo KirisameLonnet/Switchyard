@@ -299,7 +299,7 @@ export function AppShell({ tenant, tenants = [], onSwitchTenant, scope, user, on
         const cap = capabilities?.[item.key];
         return {
           key: item.key,
-          icon: <span className="ant-menu-item-icon">{item.icon}{item.key === selected && <SySharedPill />}</span>,
+          icon: <span className="ant-menu-item-icon">{item.key === selected && <SySharedPill />}{item.icon}</span>,
           disabled: cap?.disabled,
           label: cap?.disabled && cap.reason
             ? <Tooltip title={cap.reason}><span>{item.label}</span></Tooltip>

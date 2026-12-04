@@ -7,10 +7,10 @@
 .sy-active-pill { position: absolute; display: block; pointer-events: none; background: var(--sy-iris-500); }
 .sy-motion-tabs .ant-tabs-ink-bar { display: none; }
 .sy-motion-tabs .ant-tabs-nav-list { transition-property: transform; }
-.sy-motion-tabs .ant-tabs-content-holder { position: relative; }
+.sy-motion-tabs .ant-tabs-content-holder { position: relative; overflow: clip; }
 .sy-motion-tabs .ant-tabs-tabpane-hidden { display: block; position: absolute; inset: 0; pointer-events: none; }
 .sy-motion-tab-label { display: inline-flex; position: relative; align-items: center; min-height: 100%; }
-.sy-motion-tab-label .sy-active-pill { inset: auto 0 -12px; height: 2px; border-radius: 999px; }
+.sy-motion-tab-label .sy-active-pill { inset: auto 0 -10px; height: 2px; border-radius: 999px; }
 .sy-motion-segmented .ant-segmented-thumb {
   /* Let rc-segmented clear its native thumb after transform transitionend. */
   opacity: 0;
@@ -29,7 +29,15 @@
   box-shadow: var(--sy-shadow-1);
 }
 .sy-motion-nav .ant-menu-item::before { display: none; }
-.sy-motion-nav .sy-active-pill { inset: 50% auto auto 0; width: 3px; height: 18px; margin-top: -9px; border-radius: 0 2px 2px 0; }
+.sy-motion-nav .sy-active-pill {
+  inset: 50% auto auto 4px;
+  width: 3px;
+  height: 18px;
+  margin-top: -9px;
+  margin-inline-start: 0;
+  border-radius: 0 2px 2px 0;
+  transition: none;
+}
 
 .sy-motion-tbody { position: relative; }
 .sy-drawer .ant-drawer-content-wrapper { --sy-drawer-motion: 260ms; }

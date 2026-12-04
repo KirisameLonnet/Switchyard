@@ -1,4 +1,4 @@
-import { SyDrawer, SyStepSlide, syMotionTable } from './motion-primitives';
+import { SyDrawer, SyDrawerPresence, SyStepSlide, syMotionTable } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Collapse, Form, Input, Popconfirm, Radio, Select, Space, Steps, Table } from 'antd';
 import createClient from 'openapi-fetch';
@@ -128,7 +128,7 @@ export function DNSRuleSources({ tenantId, libraryId, editable, onAccessLost }: 
         { title: '例外', key: 'excluded', render: (_, row) => row.excluded ?? 0 },
         { title: '操作', key: 'edit', render: (_, row) => editable && <Button type="link" disabled={!!drawer} onClick={() => open(row)}>更新</Button> },
       ]} />
-    {drawer && <SyDrawer rootClassName="sy-drawer" open width={620} title={drawer.existing ? '更新规则源' : '导入规则源'}
+    <SyDrawerPresence>{drawer && <SyDrawer rootClassName="sy-drawer" open width={620} title={drawer.existing ? '更新规则源' : '导入规则源'}
       onClose={busy || retry ? undefined : close} closable={!busy && !retry} keyboard={!busy && !retry} maskClosable={!busy && !retry}
       footer={<div className="sy-binding-footer"><Space>
         {retry ? <Popconfirm title="关闭后无法继续重试本次保存，规则源可能已经更新。" onConfirm={() => {
@@ -185,6 +185,6 @@ export function DNSRuleSources({ tenantId, libraryId, editable, onAccessLost }: 
           </Form.Item>}
         </Form>}</SyStepSlide>
       </div>
-    </SyDrawer>}
+    </SyDrawer>}</SyDrawerPresence>
   </section>;
 }
