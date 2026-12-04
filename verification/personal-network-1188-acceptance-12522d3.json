@@ -5,7 +5,7 @@
     "path": "spec/modules/console/full-delivery.yaml:84"
   },
   "candidateCommit": "12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1",
-  "status": "awaiting-ui-review",
+  "status": "passed",
   "frozenAt": "2026-12-04T04:56:07.436982+00:00",
   "supersedes": "5bac7a8cf4741f7c75e15ec1b8818a1127822a10",
   "policy": "按 Lonnet 授权，在同一冻结候选上合并多个空白 etcd 与隔离 GNS3 轮次；每轮核对安装摘要与真实浏览器和流量证据。",
@@ -578,16 +578,36 @@
             "/var/tmp/swy1188-night-run.cHRUdO/screenshots/settings.png"
           ]
         }
-      ]
+      ],
+      "review": {
+        "reviewer": "agy",
+        "decision": "PASS",
+        "p0": [],
+        "p1": [],
+        "icsm1162": "PASS"
+      }
     },
     {
       "id": "review",
       "clause": "agy 集中评审",
-      "result": "pending",
-      "evidence": []
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 16,
+          "batch": "C",
+          "file": "verification/personal-network-1188-12522d3-round-16c.json",
+          "entry": "review",
+          "completedAt": "2026-12-04T05:54:16.615615+00:00",
+          "reviewPackage": "/var/tmp/swy1188-night-run.cHRUdO/agy-ui-review-package-12522d3.json"
+        }
+      ],
+      "decision": "PASS",
+      "p0": [],
+      "p1": [],
+      "icsm1162": "PASS"
     }
   ],
-  "recordedAt": "2026-12-04T05:48:30.107521+00:00",
+  "recordedAt": "2026-12-04T05:54:16.615615+00:00",
   "taskClosureEvidence": {
     "icsm-1217": {
       "file": "verification/personal-network-1188-12522d3-round-14a.json",

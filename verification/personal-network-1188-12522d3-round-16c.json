@@ -1424,6 +1424,13 @@
     "reviewComparison": {
       "path": "/var/tmp/swy1188-night-run.cHRUdO/agy-ui-review-package-12522d3.json",
       "sha256": "406532487f02c0f4ab990d1d18cb0d7935644f8f56c0ae5c93f62e81adae039b"
+    },
+    "review": {
+      "reviewer": "agy",
+      "decision": "PASS",
+      "p0": [],
+      "p1": [],
+      "icsm1162": "PASS"
     }
   },
   "browserStepRetries": [],
@@ -1431,5 +1438,40 @@
   "round": 16,
   "batch": "C",
   "attempt": 1,
-  "countsAsAcceptance": true
+  "countsAsAcceptance": true,
+  "review": {
+    "reviewer": "agy",
+    "result": "passed",
+    "decision": "PASS",
+    "p0": [],
+    "p1": [],
+    "icsm1162": "PASS",
+    "candidateCommit": "12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1",
+    "frontendEntry": {
+      "file": "umi.a97cc145.js",
+      "sha256": "b34da783b329c61b8cc415af7ccfa2a35d1d492d7837b8aea1a6f17a888520e5"
+    },
+    "coverage": {
+      "pages": 9,
+      "baselineUICommit": "0d255b2e8fe432beb9da142b0ad24b7c0b168bc0",
+      "adjustments": [
+        "设备策略抽屉底栏左右动作组分离，390px 无溢出。",
+        "分阶段安装按确认时间单调升序，时间数字等宽对齐。",
+        "成员权限表头单行无竖排，未命名哈希节点的缩写、Tooltip 与技术详情经 tenant-members.tsx 源码核实。",
+        "对象库四个空态卡片顶边均为 181.98px，并具备居中空文案、刷新及新建入口。",
+        "原有配置抽屉中的节点名与配置来源左轴 0px 对齐，并保持 24px 间距。",
+        "既有链路批 A 的目的端口占满网格列并与按钮底边对齐，批 C 无可核对稳定出口的空态正常。"
+      ]
+    },
+    "reviewScope": "动效 Gate 第 11、12 条延后。",
+    "recordedAt": "2026-12-04T05:54:16.615615+00:00",
+    "comparison": {
+      "path": "/var/tmp/swy1188-night-run.cHRUdO/agy-ui-review-package-12522d3.json",
+      "sha256": "406532487f02c0f4ab990d1d18cb0d7935644f8f56c0ae5c93f62e81adae039b"
+    },
+    "screenshotManifest": {
+      "path": "/var/tmp/swy1188-night-run.cHRUdO/official-screenshots-final.json",
+      "sha256": "da2856ac7864214c45b99adb44fd913fb8fbac7c4626c3f60c35184f02fb3f87"
+    }
+  }
 }
