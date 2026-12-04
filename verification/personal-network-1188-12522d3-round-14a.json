@@ -1,6 +1,6 @@
 {
   "task": "icsm-1188",
-  "recordedAt": "2026-12-04T05:08:10.583613+00:00",
+  "recordedAt": "2026-12-04T05:11:13.963759+00:00",
   "build": {
     "candidateCommit": "12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1",
     "latestCrossBuildSha256": {
@@ -125,6 +125,20 @@
         "description": "使用 OpenWrt 原生 ifdown/ifup 使已声明 IPv6 WireGuard 地址和 AllowedIPs 生效并检查活体。OPNsense DNS 清理声明为 3600 秒，需核对厂商每 15 分钟任务。IPv4 和 IPv6 的缺转发拒绝均关联各自真实 POST。",
         "priorEvidence": "verification/personal-network-1188-5bac7a8-round-13a.json",
         "followupTask": "icsm-1276"
+      },
+      {
+        "kind": "fixture",
+        "scenario": "DNS 准备前等待可核对的路径签名",
+        "countsAgainstProductBudget": false,
+        "description": "首次负面只读路径检查暂报未验证，未发送 DNS POST。恢复转发后的独立浏览器只读查验证实两族路径已有新鲜签名，同一 v3 Work 和草稿续跑。夹具为 GET 增加一次短轮询，保持 POST 的严格响应关联。",
+        "before": {
+          "path": "/var/tmp/swy1188-night-run.OSSLcG/browser-home-before-dns-path-recheck.json",
+          "sha256": "fe80e5babdcfafb0e004dd889bb0b7f0003eef734bd76209ab072aca69ce3a74"
+        },
+        "freshReadback": {
+          "path": "/var/tmp/swy1188-night-run.OSSLcG/dns-14-native-catalog-after-restored.json",
+          "sha256": "3c386fe4fd36abad3ae08d8e39455d736050461a520932fb53b585886141a74a"
+        }
       }
     ]
   },
@@ -522,7 +536,7 @@
       "logs": []
     },
     "residentialCrossSite": {
-      "result": "failed",
+      "result": "passed",
       "failure": null,
       "response": null,
       "works": [
@@ -705,6 +719,96 @@
             ]
           },
           "action": "home-v2"
+        },
+        {
+          "workId": "work-09f30ba3dbd944fa6d18c59948a59e2cb00de7262ca6bf1bf0d92629ed537f1c",
+          "revision": "3",
+          "resourceId": "policy-package-da8c439a425126306ece80622c2633cbc0c02eb6194254412c1e92fba0da1ce7",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "3",
+            "nodes": [
+              {
+                "nodeId": "node-07ab8290c389c8bbfab7762deb20bbbbe49a6043dca304b415be9c225e9ff121",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "3",
+                "observedDigest": "776dc7add73dda8d8a47db6ad4f63b19e685f71ffadf512da15716acfb6ba9c4",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              },
+              {
+                "nodeId": "node-14abf093f3d81636043ca2511a7a28cdf3fab3a69a943bdd01f5c3b192314ace",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "3",
+                "observedDigest": "81f32789037a4343e2305871791bb5090b1e2af699dbdcccbeed3dc4bb972ae2",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              }
+            ],
+            "stages": [
+              {
+                "nodeId": "node-14abf093f3d81636043ca2511a7a28cdf3fab3a69a943bdd01f5c3b192314ace",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:09:03.210276029Z"
+              },
+              {
+                "nodeId": "node-14abf093f3d81636043ca2511a7a28cdf3fab3a69a943bdd01f5c3b192314ace",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:08:44.342304492Z"
+              },
+              {
+                "nodeId": "node-07ab8290c389c8bbfab7762deb20bbbbe49a6043dca304b415be9c225e9ff121",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:08:49.128979667Z"
+              },
+              {
+                "nodeId": "node-14abf093f3d81636043ca2511a7a28cdf3fab3a69a943bdd01f5c3b192314ace",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:08:44.868902685Z"
+              },
+              {
+                "nodeId": "node-07ab8290c389c8bbfab7762deb20bbbbe49a6043dca304b415be9c225e9ff121",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:08:55.765541111Z"
+              },
+              {
+                "nodeId": "node-07ab8290c389c8bbfab7762deb20bbbbe49a6043dca304b415be9c225e9ff121",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:08:52.448221634Z"
+              },
+              {
+                "nodeId": "node-07ab8290c389c8bbfab7762deb20bbbbe49a6043dca304b415be9c225e9ff121",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:09:16.316752824Z"
+              },
+              {
+                "nodeId": "node-14abf093f3d81636043ca2511a7a28cdf3fab3a69a943bdd01f5c3b192314ace",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:09:26.113921684Z"
+              }
+            ]
+          },
+          "action": "home-withdraw-lan"
         }
       ],
       "traffic": [
@@ -800,6 +904,37 @@
               }
             ]
           }
+        },
+        {
+          "device": "lan-pf-3",
+          "label": "lan-withdrawn",
+          "status": 403,
+          "src": "198.51.100.2",
+          "expected": 403,
+          "site": {
+            "code": 0,
+            "output": []
+          }
+        },
+        {
+          "device": "wg-pf-1",
+          "label": "wg-retained",
+          "status": 200,
+          "src": "198.18.1.30",
+          "expected": 200,
+          "site": {
+            "code": 0,
+            "output": [
+              {
+                "alerts": 4,
+                "allowed": true,
+                "at": "2026-12-04T05:09:27.608190691Z",
+                "request": "/1188-wg-retained-1796360968084",
+                "service": "residential-only",
+                "source": "198.18.1.30"
+              }
+            ]
+          }
         }
       ],
       "preparationStarts": [
@@ -814,6 +949,12 @@
           "at": "2026-12-04T05:05:29.336Z",
           "verifiedUntil": "2026-12-04T05:06:50Z",
           "action": "initial preparation"
+        },
+        {
+          "label": "DNS ipv4 without forwarding",
+          "at": "2026-12-04T05:11:04.711Z",
+          "verifiedUntil": "2026-12-04T05:12:27Z",
+          "action": "initial preparation"
         }
       ],
       "retries": [],
@@ -827,6 +968,11 @@
           "action": "home-v2",
           "http": 200,
           "requestSha256": "f3441278be8ba62e004efc917362cae6a80e190231da0883773539f7e4e2759d"
+        },
+        {
+          "action": "home-withdraw-lan",
+          "http": 200,
+          "requestSha256": "6d491d94dac9df4f9ab3347b8ab14793ec7680dc4927d302977ed34a95c78f7d"
         }
       ],
       "logs": [
@@ -1383,10 +1529,768 @@
           "inputGeneration": "2",
           "candidateDigest": "",
           "compileCode": null
+        },
+        {
+          "label": "DNS ipv4 without forwarding checked",
+          "http": 200,
+          "at": "2026-12-04T05:09:57.638Z",
+          "state": "unavailable",
+          "reason": "forward-path-unverified",
+          "inputGeneration": null,
+          "candidateDigest": null,
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv4 without forwarding checked",
+          "http": 200,
+          "at": "2026-12-04T05:11:04.709Z",
+          "state": "proposed",
+          "reason": "",
+          "inputGeneration": null,
+          "candidateDigest": null,
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv4 without forwarding",
+          "http": 200,
+          "at": "2026-12-04T05:11:05.022Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv4 without forwarding",
+          "http": 200,
+          "at": "2026-12-04T05:11:07.054Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv4 without forwarding",
+          "http": 200,
+          "at": "2026-12-04T05:11:09.089Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv4 without forwarding",
+          "http": 200,
+          "at": "2026-12-04T05:11:11.164Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv4 without forwarding",
+          "http": 200,
+          "at": "2026-12-04T05:11:13.238Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         }
       ],
       "stageFailureSnapshots": [],
-      "nativeTiming": {},
+      "nativeTiming": {
+        "ioSampleIntervalSeconds": 1,
+        "attempts": [
+          {
+            "activation": {
+              "operation": "stage-auto-c064641e935e6a7eb8e8f20fe1aaeedc7743283db0406044c823b60514083a6a",
+              "started_at": "2026-12-04T05:05:23.259588505Z",
+              "readback_finished_at": "2026-12-04T05:05:26.407634567Z",
+              "elapsed_to_readback_ms": 3148,
+              "readback_ms": 440,
+              "result": "confirmed"
+            },
+            "ioDuring": [
+              {
+                "at": "2026-12-04T05:05:23.374077+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.05,
+                    "avg300": 0.43,
+                    "total": 2238885649.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.04,
+                    "avg300": 0.35,
+                    "total": 2078141330.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T05:05:24.374488+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.04,
+                    "avg300": 0.43,
+                    "total": 2238885649.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.04,
+                    "avg300": 0.35,
+                    "total": 2078141330.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T05:05:25.374884+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.04,
+                    "avg300": 0.43,
+                    "total": 2238887394.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.04,
+                    "avg300": 0.35,
+                    "total": 2078142982.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T05:05:26.375280+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.04,
+                    "avg300": 0.43,
+                    "total": 2238887418.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.04,
+                    "avg300": 0.34,
+                    "total": 2078143002.0
+                  }
+                }
+              }
+            ],
+            "lastBefore": {
+              "at": "2026-12-04T05:05:22.373684+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.0,
+                  "avg60": 0.05,
+                  "avg300": 0.43,
+                  "total": 2238883304.0
+                },
+                "full": {
+                  "avg10": 0.0,
+                  "avg60": 0.04,
+                  "avg300": 0.35,
+                  "total": 2078139019.0
+                }
+              }
+            },
+            "firstAfter": {
+              "at": "2026-12-04T05:05:27.375653+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.0,
+                  "avg60": 0.04,
+                  "avg300": 0.43,
+                  "total": 2238887418.0
+                },
+                "full": {
+                  "avg10": 0.0,
+                  "avg60": 0.04,
+                  "avg300": 0.34,
+                  "total": 2078143002.0
+                }
+              }
+            }
+          },
+          {
+            "activation": {
+              "operation": "stage-auto-6e9312a18048424d44a77b9940c229d2cbbf74c0e833e0f8b9cd15e758dbdf86",
+              "started_at": "2026-12-04T05:07:26.910826775Z",
+              "readback_finished_at": "2026-12-04T05:07:31.139960655Z",
+              "elapsed_to_readback_ms": 4229,
+              "readback_ms": 838,
+              "result": "confirmed"
+            },
+            "ioDuring": [
+              {
+                "at": "2026-12-04T05:07:27.431147+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.14,
+                    "avg60": 0.08,
+                    "avg300": 0.31,
+                    "total": 2239189010.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.02,
+                    "avg300": 0.23,
+                    "total": 2078403123.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T05:07:28.431548+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.12,
+                    "avg60": 0.08,
+                    "avg300": 0.31,
+                    "total": 2239190121.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.02,
+                    "avg300": 0.23,
+                    "total": 2078404170.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T05:07:29.431958+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.12,
+                    "avg60": 0.08,
+                    "avg300": 0.31,
+                    "total": 2239197899.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.02,
+                    "avg300": 0.23,
+                    "total": 2078411086.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T05:07:30.432348+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.09,
+                    "avg60": 0.08,
+                    "avg300": 0.31,
+                    "total": 2239197979.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.02,
+                    "avg300": 0.23,
+                    "total": 2078411165.0
+                  }
+                }
+              }
+            ],
+            "lastBefore": {
+              "at": "2026-12-04T05:07:26.430741+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.14,
+                  "avg60": 0.08,
+                  "avg300": 0.31,
+                  "total": 2239188990.0
+                },
+                "full": {
+                  "avg10": 0.0,
+                  "avg60": 0.02,
+                  "avg300": 0.23,
+                  "total": 2078403106.0
+                }
+              }
+            },
+            "firstAfter": {
+              "at": "2026-12-04T05:07:31.432693+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.09,
+                  "avg60": 0.08,
+                  "avg300": 0.31,
+                  "total": 2239197979.0
+                },
+                "full": {
+                  "avg10": 0.0,
+                  "avg60": 0.02,
+                  "avg300": 0.23,
+                  "total": 2078411165.0
+                }
+              }
+            }
+          },
+          {
+            "activation": {
+              "operation": "stage-auto-182b2834ac44e4cc434c9fcfc9c3f430f3edfc000d4927d086bf78b956bc701c",
+              "started_at": "2026-12-04T05:09:22.262197556Z",
+              "readback_finished_at": "2026-12-04T05:09:25.850409804Z",
+              "elapsed_to_readback_ms": 3588,
+              "readback_ms": 499,
+              "result": "confirmed"
+            },
+            "ioDuring": [
+              {
+                "at": "2026-12-04T05:09:22.478686+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.01,
+                    "avg300": 0.2,
+                    "total": 2239427956.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.0,
+                    "avg300": 0.14,
+                    "total": 2078596492.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T05:09:23.479180+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.01,
+                    "avg300": 0.2,
+                    "total": 2239427956.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.0,
+                    "avg300": 0.14,
+                    "total": 2078596492.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T05:09:24.479603+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.01,
+                    "avg300": 0.2,
+                    "total": 2239431022.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.0,
+                    "avg300": 0.14,
+                    "total": 2078599120.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T05:09:25.479984+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.01,
+                    "avg300": 0.2,
+                    "total": 2239431045.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.0,
+                    "avg300": 0.14,
+                    "total": 2078599143.0
+                  }
+                }
+              }
+            ],
+            "lastBefore": {
+              "at": "2026-12-04T05:09:21.478248+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.0,
+                  "avg60": 0.01,
+                  "avg300": 0.2,
+                  "total": 2239427935.0
+                },
+                "full": {
+                  "avg10": 0.0,
+                  "avg60": 0.0,
+                  "avg300": 0.14,
+                  "total": 2078596471.0
+                }
+              }
+            },
+            "firstAfter": {
+              "at": "2026-12-04T05:09:26.480372+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.0,
+                  "avg60": 0.01,
+                  "avg300": 0.2,
+                  "total": 2239431045.0
+                },
+                "full": {
+                  "avg10": 0.0,
+                  "avg60": 0.0,
+                  "avg300": 0.14,
+                  "total": 2078599143.0
+                }
+              }
+            }
+          },
+          {
+            "activation": {
+              "operation": "stage-auto-c064641e935e6a7eb8e8f20fe1aaeedc7743283db0406044c823b60514083a6a",
+              "started_at": "2026-12-04T05:05:23.259588505Z",
+              "readback_finished_at": "2026-12-04T05:05:26.407634567Z",
+              "elapsed_to_readback_ms": 3148,
+              "readback_ms": 440,
+              "result": "confirmed"
+            },
+            "ioDuring": [
+              {
+                "at": "2026-12-04T05:05:23.374077+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.05,
+                    "avg300": 0.43,
+                    "total": 2238885649.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.04,
+                    "avg300": 0.35,
+                    "total": 2078141330.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T05:05:24.374488+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.04,
+                    "avg300": 0.43,
+                    "total": 2238885649.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.04,
+                    "avg300": 0.35,
+                    "total": 2078141330.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T05:05:25.374884+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.04,
+                    "avg300": 0.43,
+                    "total": 2238887394.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.04,
+                    "avg300": 0.35,
+                    "total": 2078142982.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T05:05:26.375280+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.04,
+                    "avg300": 0.43,
+                    "total": 2238887418.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.04,
+                    "avg300": 0.34,
+                    "total": 2078143002.0
+                  }
+                }
+              }
+            ],
+            "lastBefore": {
+              "at": "2026-12-04T05:05:22.373684+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.0,
+                  "avg60": 0.05,
+                  "avg300": 0.43,
+                  "total": 2238883304.0
+                },
+                "full": {
+                  "avg10": 0.0,
+                  "avg60": 0.04,
+                  "avg300": 0.35,
+                  "total": 2078139019.0
+                }
+              }
+            },
+            "firstAfter": {
+              "at": "2026-12-04T05:05:27.375653+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.0,
+                  "avg60": 0.04,
+                  "avg300": 0.43,
+                  "total": 2238887418.0
+                },
+                "full": {
+                  "avg10": 0.0,
+                  "avg60": 0.04,
+                  "avg300": 0.34,
+                  "total": 2078143002.0
+                }
+              }
+            }
+          },
+          {
+            "activation": {
+              "operation": "stage-auto-6e9312a18048424d44a77b9940c229d2cbbf74c0e833e0f8b9cd15e758dbdf86",
+              "started_at": "2026-12-04T05:07:26.910826775Z",
+              "readback_finished_at": "2026-12-04T05:07:31.139960655Z",
+              "elapsed_to_readback_ms": 4229,
+              "readback_ms": 838,
+              "result": "confirmed"
+            },
+            "ioDuring": [
+              {
+                "at": "2026-12-04T05:07:27.431147+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.14,
+                    "avg60": 0.08,
+                    "avg300": 0.31,
+                    "total": 2239189010.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.02,
+                    "avg300": 0.23,
+                    "total": 2078403123.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T05:07:28.431548+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.12,
+                    "avg60": 0.08,
+                    "avg300": 0.31,
+                    "total": 2239190121.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.02,
+                    "avg300": 0.23,
+                    "total": 2078404170.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T05:07:29.431958+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.12,
+                    "avg60": 0.08,
+                    "avg300": 0.31,
+                    "total": 2239197899.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.02,
+                    "avg300": 0.23,
+                    "total": 2078411086.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T05:07:30.432348+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.09,
+                    "avg60": 0.08,
+                    "avg300": 0.31,
+                    "total": 2239197979.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.02,
+                    "avg300": 0.23,
+                    "total": 2078411165.0
+                  }
+                }
+              }
+            ],
+            "lastBefore": {
+              "at": "2026-12-04T05:07:26.430741+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.14,
+                  "avg60": 0.08,
+                  "avg300": 0.31,
+                  "total": 2239188990.0
+                },
+                "full": {
+                  "avg10": 0.0,
+                  "avg60": 0.02,
+                  "avg300": 0.23,
+                  "total": 2078403106.0
+                }
+              }
+            },
+            "firstAfter": {
+              "at": "2026-12-04T05:07:31.432693+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.09,
+                  "avg60": 0.08,
+                  "avg300": 0.31,
+                  "total": 2239197979.0
+                },
+                "full": {
+                  "avg10": 0.0,
+                  "avg60": 0.02,
+                  "avg300": 0.23,
+                  "total": 2078411165.0
+                }
+              }
+            }
+          },
+          {
+            "activation": {
+              "operation": "stage-auto-182b2834ac44e4cc434c9fcfc9c3f430f3edfc000d4927d086bf78b956bc701c",
+              "started_at": "2026-12-04T05:09:22.262197556Z",
+              "readback_finished_at": "2026-12-04T05:09:25.850409804Z",
+              "elapsed_to_readback_ms": 3588,
+              "readback_ms": 499,
+              "result": "confirmed"
+            },
+            "ioDuring": [
+              {
+                "at": "2026-12-04T05:09:22.478686+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.01,
+                    "avg300": 0.2,
+                    "total": 2239427956.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.0,
+                    "avg300": 0.14,
+                    "total": 2078596492.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T05:09:23.479180+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.01,
+                    "avg300": 0.2,
+                    "total": 2239427956.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.0,
+                    "avg300": 0.14,
+                    "total": 2078596492.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T05:09:24.479603+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.01,
+                    "avg300": 0.2,
+                    "total": 2239431022.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.0,
+                    "avg300": 0.14,
+                    "total": 2078599120.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T05:09:25.479984+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.01,
+                    "avg300": 0.2,
+                    "total": 2239431045.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.0,
+                    "avg300": 0.14,
+                    "total": 2078599143.0
+                  }
+                }
+              }
+            ],
+            "lastBefore": {
+              "at": "2026-12-04T05:09:21.478248+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.0,
+                  "avg60": 0.01,
+                  "avg300": 0.2,
+                  "total": 2239427935.0
+                },
+                "full": {
+                  "avg10": 0.0,
+                  "avg60": 0.0,
+                  "avg300": 0.14,
+                  "total": 2078596471.0
+                }
+              }
+            },
+            "firstAfter": {
+              "at": "2026-12-04T05:09:26.480372+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.0,
+                  "avg60": 0.01,
+                  "avg300": 0.2,
+                  "total": 2239431045.0
+                },
+                "full": {
+                  "avg10": 0.0,
+                  "avg60": 0.0,
+                  "avg300": 0.14,
+                  "total": 2078599143.0
+                }
+              }
+            }
+          }
+        ]
+      },
       "formalPreviews": [
         {
           "action": "home-v1",
@@ -1403,8 +2307,59 @@
       ]
     },
     "dnsPort53": {
-      "result": "not-run",
-      "evidence": {},
+      "result": "failed",
+      "evidence": {
+        "packets": [],
+        "group": {
+          "summary": {
+            "reference": {
+              "tenantId": "tenant-a",
+              "libraryId": "library-c16fdbbd454235032d7b2da33b162191aad71ab294921eb12ef6125941a8c429",
+              "groupId": "domain-group-7b454a42281bd124cd99a52021819fe5839941fcf808cfd154d49da9154af592",
+              "revision": "1",
+              "sha256": "c32cb26f1596bf365fd3b472e869eb36a27ed7bcda84a332ad69b800a45e3889"
+            },
+            "name": "走家宽的测试域名",
+            "included": 1,
+            "excluded": 0
+          },
+          "patterns": [
+            {
+              "kind": "suffix",
+              "name": "route.example.net",
+              "excluded": false
+            }
+          ],
+          "sources": [],
+          "savedAt": "2026-12-04T05:09:53.497211627Z"
+        },
+        "resumedFrom": {
+          "workId": "work-09f30ba3dbd944fa6d18c59948a59e2cb00de7262ca6bf1bf0d92629ed537f1c",
+          "revision": "3"
+        },
+        "unboundWithoutByFamily": {
+          "ipv4": {
+            "code": 0,
+            "output": []
+          }
+        },
+        "formalPreview": [],
+        "rawBrowserReportSha256": "71fcbd9375b5fba4a332500e8de2eda5c360d684626306e73980b49f2ff9a474",
+        "forwardingProofByFamily": {
+          "ipv4": {
+            "removed": {
+              "exitCode": 0,
+              "forwardingLines": []
+            }
+          }
+        },
+        "nativeResolverIdleTimeoutSeconds": 3600,
+        "nativeResolverDeclarationProof": "/var/tmp/swy1188-night-run.OSSLcG/dns-3600-native-declaration.json",
+        "residentialHttp": [],
+        "beforeAliasMembership": [],
+        "afterAliasMembership": [],
+        "normalPort53": []
+      },
       "logs": [
         "/var/tmp/swy1188-night-run.OSSLcG/browser-home.json",
         "/var/tmp/swy1188-night-run.OSSLcG/dual-underlay.json"

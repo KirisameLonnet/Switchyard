@@ -187,8 +187,19 @@
     {
       "id": "residential-successor-withdrawal",
       "clause": "同一跨站策略连续变更和解绑",
-      "result": "pending",
-      "evidence": []
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 14,
+          "batch": "A",
+          "file": "verification/personal-network-1188-12522d3-round-14a.json",
+          "entry": "scenarios.residentialCrossSite",
+          "completedAt": "2026-12-04T05:09:26.113921684Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.OSSLcG/screenshots/subjects-device-policy.png"
+          ]
+        }
+      ]
     },
     {
       "id": "multihop",
@@ -263,5 +274,5 @@
       "evidence": []
     }
   ],
-  "recordedAt": "2026-12-04T05:08:10.583613+00:00"
+  "recordedAt": "2026-12-04T05:11:13.963759+00:00"
 }
