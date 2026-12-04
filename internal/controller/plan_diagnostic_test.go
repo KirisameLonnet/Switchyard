@@ -30,8 +30,8 @@ func TestPlanRejectionDisclosesOnlySafeDefiniteDiagnostics(t *testing.T) {
 	}
 }
 
-func TestMeshPreparationRejectionRetainsPublicCategory(t *testing.T) {
-	for _, code := range []string{PlanDiagnosticMeshTargetInUse, domain.PolicyPreparationOpenWrtForwarding} {
+func TestNativePreparationRejectionRetainsPublicCategory(t *testing.T) {
+	for _, code := range []string{PlanDiagnosticMeshTargetInUse, domain.PolicyPreparationOpenWrtForwarding, compiler.OPNsenseDNSAliasExpiryUnsupported} {
 		err := RejectCompilation(compiler.CompileDiagnostic{Code: code, Details: "private device details"})
 		if got, ok := CompilationRejectionDiagnostic(err); !ok || got != (PlanDiagnostic{Code: code}) {
 			t.Errorf("%s did not retain its category: %+v", code, got)
