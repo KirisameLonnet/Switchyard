@@ -95,6 +95,18 @@
           "dns"
         ]
       }
+    },
+    {
+      "round": 11,
+      "batch": "A",
+      "attempt": 1,
+      "file": "verification/personal-network-1188-b811046-round-11a-preflight.json",
+      "status": "fixture-preflight-failed",
+      "countsAsAcceptance": false,
+      "latestCrossBuildSha256": {
+        "switchyard-linux-amd64": "f89b078c4ee04b17d017f4ff409fb20a645bf67b9ae329ec5abd82a17c83bb64",
+        "switchyard-freebsd-amd64": "df55c230d46746c60d53c3c757d3c06b377a5079d2ca767ce1991b38ec231c78"
+      }
     }
   ],
   "scenarios": [
@@ -250,5 +262,5 @@
       "evidence": []
     }
   ],
-  "recordedAt": "2026-12-04T02:38:18.742412+00:00"
+  "recordedAt": "2026-12-04T02:51:02.385170+00:00"
 }
