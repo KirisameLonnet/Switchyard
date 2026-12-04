@@ -13,10 +13,11 @@ import (
 )
 
 const (
-	RouteStagePermitVersion    = "switchyard.route-stage-permit.v2"
-	RouteStageReceiptVersion   = "switchyard.route-stage-receipt.v2"
-	RouteStagePermitLifetime   = 3 * time.Minute
-	maxRouteStagePrerequisites = 128
+	RouteStagePermitVersion     = "switchyard.route-stage-permit.v2"
+	RouteStageReceiptVersion    = "switchyard.route-stage-receipt.v2"
+	RouteStagePermitLifetime    = 3 * time.Minute
+	RouteStageReadinessLifetime = 30 * time.Second
+	maxRouteStagePrerequisites  = 128
 )
 
 var ErrRouteStagePermit = errors.New("native route stage permit is invalid or stale")
@@ -34,17 +35,18 @@ type RouteStageRelease struct {
 // RouteStageAssignment is shared by all stages of a particular native
 // namespace. Renewing an individual stage does not advance this fence.
 type RouteStageAssignment struct {
-	Scope                   NodeRecoveryScope `json:"scope"`
-	Platform                string            `json:"platform"`
-	AuthorityID             string            `json:"authorityId"`
-	Epoch                   string            `json:"epoch"`
-	AuthorityGeneration     uint64            `json:"authorityGeneration"`
-	Fence                   uint64            `json:"assignmentFence"`
-	Release                 RouteStageRelease `json:"release"`
-	ProjectedArtifactDigest string            `json:"projectedArtifactSha256"`
-	ExpectedRevision        uint64            `json:"expectedRevision"`
-	PredecessorDigest       string            `json:"predecessorReceiptSha256,omitempty"`
-	TakeoverDigest          string            `json:"takeoverReceiptSha256,omitempty"`
+	Scope                   NodeRecoveryScope   `json:"scope"`
+	Platform                string              `json:"platform"`
+	AuthorityID             string              `json:"authorityId"`
+	Epoch                   string              `json:"epoch"`
+	AuthorityGeneration     uint64              `json:"authorityGeneration"`
+	Fence                   uint64              `json:"assignmentFence"`
+	Release                 RouteStageRelease   `json:"release"`
+	ProjectedArtifactDigest string              `json:"projectedArtifactSha256"`
+	ExpectedRevision        uint64              `json:"expectedRevision"`
+	PredecessorDigest       string              `json:"predecessorReceiptSha256,omitempty"`
+	TakeoverDigest          string              `json:"takeoverReceiptSha256,omitempty"`
+	PFContinuation          PFRouteContinuation `json:"pfContinuation,omitzero"`
 }
 
 type RouteStageIdentity struct {
@@ -96,6 +98,9 @@ func (p RouteStagePermit) Valid() bool {
 			!proofDigest(dependency.ReceiptDigest) || i > 0 && p.Prerequisites[i-1].Identity.StepID >= id.StepID {
 			return false
 		}
+		if p.Assignment.PFContinuation != (PFRouteContinuation{}) && id.Scope != p.Target.Scope {
+			return false
+		}
 		if id.Scope == p.Target.Scope &&
 			(id.Platform != p.Target.Platform || dependency.AssignmentFence != p.Assignment.Fence) {
 			return false
@@ -120,7 +125,11 @@ func (a RouteStageAssignment) Valid() bool {
 	if a.TakeoverDigest != "" && (!proofDigest(a.TakeoverDigest) || a.PredecessorDigest == "") {
 		return false
 	}
-	if a.PredecessorDigest != "" && (!proofDigest(a.PredecessorDigest) || a.Fence <= 1 ||
+	if a.PFContinuation != (PFRouteContinuation{}) {
+		if !a.validPFContinuation() {
+			return false
+		}
+	} else if a.PredecessorDigest != "" && (!proofDigest(a.PredecessorDigest) || a.Fence <= 1 ||
 		a.ExpectedRevision == 0 || a.ExpectedRevision >= r.Revision) {
 		return false
 	}

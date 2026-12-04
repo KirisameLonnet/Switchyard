@@ -15,7 +15,7 @@ import (
 	"switchyard/internal/domain"
 )
 
-const routeStageReadinessLifetime = 30 * time.Second
+const routeStageReadinessLifetime = domain.RouteStageReadinessLifetime
 
 func routeStageReceiptKey(root string, scope domain.NodeRecoveryScope, operationID string) string {
 	return routeStageScopeKey(root, scope) + "/receipts/" + component(operationID)

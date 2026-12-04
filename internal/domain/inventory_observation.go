@@ -88,14 +88,15 @@ type InventoryInterface struct {
 }
 
 type InventorySnapshot struct {
-	NativeVersion string                      `json:"nativeVersion,omitempty"`
-	Complete      bool                        `json:"complete"`
-	Visibility    SubjectVisibility           `json:"visibility"`
-	Interfaces    []InventoryInterface        `json:"interfaces"`
-	Clients       *InventoryClientCensus      `json:"clients,omitempty"`
-	DNSRuntime    []DNSRuntimeObservation     `json:"dnsRuntime,omitempty"`
-	Forwarding    []InventoryForwardingSample `json:"forwarding,omitempty"`
-	LinuxMesh     *InventoryLinuxMeshCapacity `json:"linuxMesh,omitempty"`
+	NativeVersion         string                      `json:"nativeVersion,omitempty"`
+	Complete              bool                        `json:"complete"`
+	Visibility            SubjectVisibility           `json:"visibility"`
+	Interfaces            []InventoryInterface        `json:"interfaces"`
+	Clients               *InventoryClientCensus      `json:"clients,omitempty"`
+	DNSRuntime            []DNSRuntimeObservation     `json:"dnsRuntime,omitempty"`
+	Forwarding            []InventoryForwardingSample `json:"forwarding,omitempty"`
+	LinuxMesh             *InventoryLinuxMeshCapacity `json:"linuxMesh,omitempty"`
+	PFContinuationVersion uint16                      `json:"pfContinuationVersion,omitempty"`
 }
 
 // Hash validates the canonical full-snapshot contract before digesting it.
@@ -214,7 +215,8 @@ func (o InventoryObservation) signable() ([]byte, error) {
 	}
 	digest, err := o.Snapshot.Hash()
 	if err != nil || o.SnapshotHash != digest || !o.validDNSRuntime() ||
-		o.Snapshot.LinuxMesh != nil && o.Source.Kind != InventoryLinuxNetlink {
+		o.Snapshot.LinuxMesh != nil && o.Source.Kind != InventoryLinuxNetlink ||
+		o.Snapshot.PFContinuationVersion != 0 && (o.Source.Kind != InventoryOPNsenseConfigd || o.Scope.NamespaceID != "root") {
 		return nil, ErrInventoryObservation
 	}
 	for _, sample := range o.Snapshot.Forwarding {

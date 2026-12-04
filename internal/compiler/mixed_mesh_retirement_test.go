@@ -1,6 +1,8 @@
 package compiler
 
 import (
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -40,5 +42,45 @@ func TestMeshRetirementRequiresIngressProtectionAndExactCleanupStages(t *testing
 	}
 	if validMixedV2Steps(release) {
 		t.Fatal("the relay cannot clean up without the confirmed ingress hold")
+	}
+}
+
+func TestPFRetirementRollbackKeepsLocalPolicyAndBlocksRemovedMesh(t *testing.T) {
+	model, policy := opnsensePolicyFixture()
+	before, err := CompileOPNsensePolicyProgram(model.TenantID, policy, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mesh := before.Model.Sources[1]
+	local, err := OPNsenseMeshWithdrawalProgram(before, []domain.OPNsensePolicySource{mesh})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := domain.OPNsensePolicyPreparation{Program: local, WithdrawFrom: &before,
+		MeshLocal: &domain.OPNsenseMeshLocalBaseline{Program: local}}
+	if plan.Removal != nil || !OPNsensePolicyWithdrawsMesh(plan) {
+		t.Fatal("retirement retaining local PF rules must keep its hold despite having no Removal record")
+	}
+	protected, err := OPNsensePolicyTransitionProtection(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var localIndex int
+	for _, rule := range protected.Rules {
+		if rule.SubjectID == mesh.SubjectID {
+			if rule.Action == domain.ActionRoute || rule.Gateway != nil {
+				t.Fatal("retirement rollback restored a withdrawn mesh route-to")
+			}
+		} else {
+			if localIndex >= len(local.Rules) || !reflect.DeepEqual(rule, local.Rules[localIndex]) {
+				t.Fatal("retirement protection changed a retained local rule")
+			}
+			localIndex++
+		}
+	}
+	if localIndex != len(local.Rules) || !slices.ContainsFunc(protected.Rules, func(rule domain.OPNsensePolicyRule) bool {
+		return rule.SubjectID == mesh.SubjectID && rule.Action == domain.ActionBlock
+	}) {
+		t.Fatal("retirement protection omitted retained local rules or the retired source block")
 	}
 }

@@ -20,7 +20,21 @@ func (a RouteStageAssignment) verifyPredecessorIdentity(previous SignedRouteStag
 		previous.Verify(p, signer) != nil || p.Target.Stage != ActivateIngress ||
 		a.Scope != old.Scope || a.Platform != old.Platform || a.AuthorityID != old.AuthorityID ||
 		a.Release.ResourceID != old.Release.ResourceID || a.Fence <= old.Fence ||
-		a.ExpectedRevision != old.Release.Revision || a.Release.Revision <= old.Release.Revision {
+		a.ExpectedRevision != old.Release.Revision {
+		return ErrRouteStagePermit
+	}
+	if a.PFContinuation != (PFRouteContinuation{}) {
+		if a.Release != old.Release || a.PFContinuation.InputGeneration <= old.DeploymentInputGeneration() {
+			return ErrRouteStagePermit
+		}
+		if old.PFContinuation != (PFRouteContinuation{}) &&
+			(a.PFContinuation.LocalRelease.Revision <= old.PFContinuation.LocalRelease.Revision ||
+				a.PFContinuation.RetainedMeshDigest != old.PFContinuation.RetainedMeshDigest) {
+			return ErrRouteStagePermit
+		}
+		return nil
+	}
+	if a.Release.Revision <= old.Release.Revision {
 		return ErrRouteStagePermit
 	}
 	return nil
