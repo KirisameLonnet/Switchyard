@@ -185,7 +185,9 @@ func TestDnsmasqPFActivationRequiresDetachedAlias(t *testing.T) {
 	}
 	alias := plan.Aliases()[0]
 	cron := fmt.Sprintf("0,15,30,45\t*\t*\t*\t*\t(/sbin/pfctl -qt '%s' -T expire '3600') > /dev/null\n", alias.Name)
-	if !hasDnsmasqPFIdleCron([]byte(cron), alias) || hasDnsmasqPFIdleCron([]byte(strings.Replace(cron, "3600", "3601", 1)), alias) {
+	if !hasDnsmasqPFIdleCron([]byte(cron), alias) ||
+		hasDnsmasqPFIdleCron([]byte(strings.Replace(cron, "3600", "3601", 1)), alias) ||
+		hasDnsmasqPFIdleCron([]byte(strings.Replace(cron, "0,15,30,45", "0", 1)), alias) {
 		t.Fatal("installed alias expiry syntax was not checked exactly")
 	}
 	native := "-pa----\t" + alias.Name + "\n\tAddresses:   0\n\tReferences: [ Anchors: 0 Rules: 0 ]\n"

@@ -108,6 +108,9 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 				return empty, mixedPathDiagnostic(scope, "the prepared PF program does not match the policy at this origin")
 			}
 			if dns := plan.Native.Policy.Program.DNS; dns != nil {
+				if err := checkOPNsenseDNSAliasExpiry(plan.Native.Policy.Program.Model); err != nil {
+					return empty, err
+				}
 				result.IR.PFDNSConditions = append(result.IR.PFDNSConditions, dns.Conditions...)
 			}
 			managed[scope.NodeID] = []RouteScope{scope}

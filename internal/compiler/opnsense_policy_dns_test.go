@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/netip"
 	"strings"
 	"testing"
@@ -14,7 +15,7 @@ func TestOPNsenseDNSPublicationPinsPreparationAndGroupVersion(t *testing.T) {
 	model.Sources = model.Sources[:1]
 	model.DNSResolver = &domain.OPNsenseDNSResolver{Scope: domain.DNSResolverScope{
 		Node: domain.NodeRecoveryScope{TenantID: "tenant", NodeID: "node", NamespaceID: "root"}, IngressPointID: "lan", ResolverID: "resolver", Generation: 1,
-	}, IngressDevice: "vtnet2", IdleTimeoutSeconds: 300}
+	}, IngressDevice: "vtnet2", IdleTimeoutSeconds: 3600}
 	m, err := NewDNSDomainMatcher(domain.DNSDomainGroup{Version: domain.DNSGroupVersion{TenantID: "tenant", LibraryID: "library", GroupID: "example", Revision: 1},
 		Include: []domain.DNSDomainPattern{{Kind: domain.DNSSuffix, Name: "example.test"}}})
 	if err != nil {
@@ -45,8 +46,39 @@ func TestOPNsenseDNSPublicationPinsPreparationAndGroupVersion(t *testing.T) {
 	inputs := domain.CompilationInputs{TenantID: "tenant", Capabilities: snapshot(domain.SnapshotCapabilities, capBytes),
 		Inventory: snapshot(domain.SnapshotInventory, []byte(`{"schemaVersion":"switchyard.compile-inventory.v1","complete":true,"ingress":[{"tenantId":"tenant","subjectId":"domestic","nodeId":"node","namespaceId":"root","interface":"vtnet2","sources":["10.64.20.11/32"]}]}`)),
 		Sources:   snapshot(domain.SnapshotSources, []byte(`{"schemaVersion":"switchyard.compile-rule-sources.v1","tenantId":"tenant","sources":[]}`))}
+	for _, seconds := range []uint32{60, 3599} {
+		legacyResolver := *model.DNSResolver
+		legacyResolver.IdleTimeoutSeconds = seconds
+		legacy := initial
+		legacy.Preparation.Program.Model.DNSResolver = &legacyResolver
+		legacyBytes, _ := json.Marshal(legacy)
+		legacyInputs := inputs
+		legacyInputs.Capabilities = snapshot(domain.SnapshotCapabilities, legacyBytes)
+		refs, err := OPNsenseDNSPreparationReferences(legacyInputs, draft)
+		var diagnostic CompileDiagnostic
+		if len(refs) != 0 || !errors.As(err, &diagnostic) || diagnostic.Code != OPNsenseDNSAliasExpiryUnsupported {
+			t.Fatalf("%d seconds: got references %v and error %v", seconds, refs, err)
+		}
+		mesh := domain.PolicyPreparationJob{OPNsenseMesh: &domain.OPNsenseMeshPreparation{
+			PolicyRevision: 1, DNS: &domain.OPNsenseMeshDNSSelection{Group: group}, Prior: legacy.Preparation,
+		}}
+		err = ValidateNewOPNsenseMeshDNSPreparation(mesh)
+		if !errors.As(err, &diagnostic) || diagnostic.Code != OPNsenseDNSAliasExpiryUnsupported {
+			t.Fatalf("%d seconds: mesh preflight got %v", seconds, err)
+		}
+		legacyJob := domain.PolicyPreparationJob{Baseline: legacyInputs, Candidate: draft, OPNsenseDNSGroups: []domain.DNSDomainGroup{group}}
+		if _, err := OPNsenseDNSPreparationProgram(legacyJob, legacy); err != nil {
+			t.Fatalf("%d seconds: historical signed declaration no longer reconstructs: %v", seconds, err)
+		}
+	}
 	if refs, err := OPNsenseDNSPreparationReferences(inputs, draft); err != nil || len(refs) != 1 || refs[0] != group.Version {
 		t.Fatalf("preparation lost version reference: %v %v", refs, err)
+	}
+	mesh := domain.PolicyPreparationJob{OPNsenseMesh: &domain.OPNsenseMeshPreparation{
+		PolicyRevision: 1, DNS: &domain.OPNsenseMeshDNSSelection{Group: group}, Prior: initial.Preparation,
+	}}
+	if err := ValidateNewOPNsenseMeshDNSPreparation(mesh); err != nil {
+		t.Fatal(err)
 	}
 	job := domain.PolicyPreparationJob{Baseline: inputs, Candidate: draft, OPNsenseDNSGroups: []domain.DNSDomainGroup{group}}
 	if _, err := ResolvePreparationIntent(job); err != nil {
@@ -85,6 +117,18 @@ func TestOPNsenseDNSPublicationPinsPreparationAndGroupVersion(t *testing.T) {
 	artifact, err := ProjectOPNsenseRouteArtifact(raw, "tenant", "node", "root", hash)
 	if err != nil || VerifyOPNsenseNodeArtifact(artifact, "tenant", "node", "root", hash) != nil {
 		t.Fatal("scoped signed artifact did not verify", err)
+	}
+	legacyResolver := *model.DNSResolver
+	legacyResolver.IdleTimeoutSeconds = 60
+	legacyPrepared := prepared
+	legacyPrepared.Program.Model.DNSResolver = &legacyResolver
+	legacyBytes, _ := json.Marshal(OPNsensePolicyCapabilities{SchemaVersion: OPNsensePolicyCapabilitiesSchema, Preparation: legacyPrepared})
+	legacySnapshots := append([]domain.Snapshot(nil), snapshots...)
+	legacySnapshots[2] = snapshot(domain.SnapshotCapabilities, legacyBytes)
+	_, _, err = CompileArtifact("tenant", OPNsensePolicyReleaseCompiler, legacySnapshots)
+	var diagnostic CompileDiagnostic
+	if !errors.As(err, &diagnostic) || diagnostic.Code != OPNsenseDNSAliasExpiryUnsupported {
+		t.Fatalf("previously prepared subhour policy generated new release: %v", err)
 	}
 	result, err := InspectPublishedTraffic(raw, "tenant", "policy", hash, PublishedTrafficQuery{NodeID: "node", NamespaceID: "root", RoleID: "domestic",
 		IngressPointID: "lan", SubjectID: "domestic", Interface: "vtnet2", Flow: domain.Flow{Source: netip.MustParseAddr("10.64.20.11"),

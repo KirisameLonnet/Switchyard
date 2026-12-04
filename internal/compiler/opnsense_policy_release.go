@@ -68,6 +68,11 @@ func compileOPNsensePolicyRelease(tenant string, inputs domain.SnapshotManifest,
 	if err != nil {
 		return empty, err
 	}
+	if p.Program.DNS != nil {
+		if err := checkOPNsenseDNSAliasExpiry(p.Program.Model); err != nil {
+			return empty, err
+		}
+	}
 	program, err := recompileOPNsensePolicy(analysis, p.Program)
 	if err != nil {
 		return empty, err

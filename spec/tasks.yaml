@@ -16373,6 +16373,16 @@ tasks:
     source:
       - icsm-1178
       - icsm-1218
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-1276-dns-subhour#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1276-dns-subhour
+      since: 2026-12-04T06:15:59.241Z
+      until: 2026-12-04T18:15:59.241Z
+      epoch: 1
   - id: icsm-1280
     title: Research mature COTS for icsm-1211
     status: done

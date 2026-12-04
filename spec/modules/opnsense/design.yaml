@@ -132,6 +132,8 @@ designDescriptions:
 
           客户端先向网关的原生 Unbound 发送 DNS 查询。用户在 OPNsense 的 Query Forwarding / Domain Override 中将托管后缀转发到本入口 Dnsmasq 的监听地址和端口。Switchyard 只读核对生效的转发配置，未能核实的后缀会在预检中报告并阻止发布。
 
+          新建或更新带 DNS 别名的策略时，预检拒绝小于 3600 秒的空闲清理时限，以 opnsense-dns-alias-expiry-unsupported 报告，拒绝的候选不得生成 Work。3600 秒原生档沿用 0,15,30,45 的 Cron 周期。既有 Work 的读取、精确恢复及签名验证继续使用发布时冻结的原生声明。
+
           只编译 Dnsmasq 可以按原意表示的域名后缀关系。无法保真表达的精确域名与子树例外会拒绝。原生 PF 空闲时间不是 DNS TTL，集合是解析器作用域共享，不能按客户端追溯。现网 Unbound 没有 dnstap，不能假设可采集 dnstap。verification/opnsense-dns-native-2026-12-02.json 记录独立原生阶段、真实 LAN A/AAAA 查询和回退。参考：https://docs.opnsense.org/manual/dnsmasq.html#firewall-alias-ipset 。
 
           域名策略候选按规则顺序生成 PF 自动化规则。受管设备、接口、静态目的范围与协议端口先限定作用域并分配规则专用标签，出口规则同时要求此标签与精确 DNS 集合版本。未命中时在同一受管范围内应用阻断默认动作。内网与管理地址排除在两个规则的可选范围之外。预检核对解析器、租约、未被占用的标签、首跳和回程，并通过厂商模型和 PF 语法校验。verification/opnsense-dns-policy-projection-2026-12-03.json 记录实验节点上的厂商模型及语法验证。

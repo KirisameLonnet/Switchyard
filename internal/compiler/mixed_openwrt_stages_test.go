@@ -426,7 +426,7 @@ func preparePFMeshDNSFixture(t *testing.T, caps OPNsensePolicyCapabilities, fact
 	model := p.Program.Model
 	model.DNSResolver = &domain.OPNsenseDNSResolver{Scope: domain.DNSResolverScope{
 		Node: scope.NodeRecoveryScope, IngressPointID: scope.IngressPointID, ResolverID: "resolver", Generation: 1,
-	}, IngressDevice: "lan", IdleTimeoutSeconds: 300}
+	}, IngressDevice: "lan", IdleTimeoutSeconds: 3600}
 	matcher, err := NewDNSDomainMatcher(domain.DNSDomainGroup{Version: domain.DNSGroupVersion{TenantID: "tenant", LibraryID: "library", GroupID: "example", Revision: 1},
 		Include: []domain.DNSDomainPattern{{Kind: domain.DNSSuffix, Name: "example.test"}}})
 	if err != nil {
