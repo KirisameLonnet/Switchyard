@@ -133,6 +133,34 @@ func verifyPFProtectionHistory(t *testing.T, successor bool) {
 	}
 }
 
+func TestPFRetirementKeepingLocalHasBoundedNativeProtection(t *testing.T) {
+	local := domain.OPNsensePolicyProgram{Model: domain.OPNsensePolicyModel{
+		Sources: []domain.OPNsensePolicySource{{SubjectID: "local"}},
+	}}
+	previous := domain.OPNsensePolicyProgram{Model: domain.OPNsensePolicyModel{
+		Sources: []domain.OPNsensePolicySource{{SubjectID: "local"}, {SubjectID: "mesh"}},
+	}}
+	artifact := compiler.StagedRouteNodeArtifact{
+		Inputs: domain.SnapshotManifest{CompilerVersion: compiler.MixedRouteReleaseCompilerV3},
+		OPNsense: &compiler.OPNsenseStagedPlan{
+			Native: compiler.OPNsenseNativePlan{Policy: &domain.OPNsensePolicyPreparation{
+				Program: local, WithdrawFrom: &previous,
+				StagedLocal: &domain.OPNsenseStagedLocalBaseline{Program: &local},
+			}},
+		},
+	}
+	if !supportsRearmingPFProtection(artifact) {
+		t.Fatal("withdrawal retaining local rules must publish its native protection cutoff to downstream activation")
+	}
+	if canRearmPFProtection(artifact, domain.RouteStageAssignment{}) {
+		t.Fatal("withdrawal cannot renew without a confirmed predecessor")
+	}
+	confirmed := domain.RouteStageAssignment{PredecessorDigest: strings.Repeat("a", 64)}
+	if !canRearmPFProtection(artifact, confirmed) {
+		t.Fatal("withdrawal with a confirmed predecessor must use the existing guarded renewal")
+	}
+}
+
 func TestInitialPFRearmRequiresPreparedOrdinaryPublication(t *testing.T) {
 	prepared := compiler.OPNsenseStagedPlan{
 		Native:        compiler.OPNsenseNativePlan{Policy: &domain.OPNsensePolicyPreparation{}},
