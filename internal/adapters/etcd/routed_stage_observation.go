@@ -209,8 +209,8 @@ func (s *Store) pinRouteStageObservation(ctx context.Context, target domain.Rout
 	var checks routedDependencyChecks
 	if requireDependencies {
 		base, checks, err = s.pinRouteStageExecution(ctx, issued, at)
-		if err != nil && target.Platform == "openwrt" && target.Stage == domain.ActivateIngress {
-			base, checks, err = s.pinPFContinuationPeerObservation(ctx, issued, at)
+		if err != nil && target.Platform == "openwrt" && (target.Stage == domain.ActivateIngress || target.Stage == domain.PrepareReturn) {
+			base, checks, err = s.pinPFContinuationPeerObservation(ctx, issued, rows[0], at)
 		}
 	} else {
 		base, _, checks, err = s.pinRouteStageContext(ctx, issued, at, false)

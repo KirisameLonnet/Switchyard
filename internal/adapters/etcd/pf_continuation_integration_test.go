@@ -178,6 +178,10 @@ func testDevicePolicyPFContinuation(t *testing.T, fail bool) {
 	}
 
 	if !fail {
+		if _, err := f.store.ReconcileRoutedResource(f.ctx, RoutedResourceScope{TenantID: scope.TenantID, ResourceID: mesh.Inputs.ResourceID}); err != nil {
+			t.Fatalf("install scoped assignment before refreshing the peer: %v", err)
+		}
+		refreshRetainedOpenWrtReturn(t, f, mesh)
 		assertPFContinuationConfirmed(t, f, request, mesh, work)
 		prior, err := f.store.CurrentRouteStage(f.ctx, scope, domain.ActivateIngress)
 		if err != nil || !prior.Recorded {
@@ -238,7 +242,7 @@ func testDevicePolicyPFContinuation(t *testing.T, fail bool) {
 		if err != nil || json.Unmarshal(intent.intent.Assignment.Projection, &final) != nil || final.LocalProgram != nil {
 			t.Fatalf("unbind left native rules for the local policy: %v", err)
 		}
-		assertPFContinuationPeerUnchanged(t, f, peerPrefix, peerBefore)
+		assertPFContinuationPeerUnchanged(t, f, peerPrefix, peerBefore, true)
 		verifyRetainedOpenWrtCanReport(t, f, mesh)
 		return
 	}
@@ -257,7 +261,7 @@ func testDevicePolicyPFContinuation(t *testing.T, fail bool) {
 		!bytes.Equal(after.Kvs[0].Value, before.Kvs[0].Value) {
 		t.Fatalf("failed activation replaced the original confirmation: %v", err)
 	}
-	assertPFContinuationPeerUnchanged(t, f, peerPrefix, peerBefore)
+	assertPFContinuationPeerUnchanged(t, f, peerPrefix, peerBefore, false)
 	readback, found, err := f.store.LookupWork(f.ctx, controller.AtomicWorkRead{TenantID: scope.TenantID, ResourceID: target,
 		WorkID: work.WorkID, AuthorizationFence: fence})
 	if err != nil || !found || readback.Installation == nil {
@@ -269,6 +273,120 @@ func testDevicePolicyPFContinuation(t *testing.T, fail bool) {
 		}
 	}
 	t.Fatalf("failure reason was not projected to the local Work: %+v", readback.Installation)
+}
+
+func refreshRetainedOpenWrtReturn(t *testing.T, f inventoryAuthorityFixture, mesh pfContinuationMeshFixture) {
+	t.Helper()
+	peer := mesh.peerSigner.Scope
+	current, err := f.store.CurrentRouteStage(f.ctx, peer, domain.PrepareReturn)
+	if err != nil || !current.Recorded {
+		t.Fatalf("original OpenWrt return must be signed: %v", err)
+	}
+	p := current.Permit
+	pf, err := f.store.readPFContinuationIntent(f.ctx, mesh.pf)
+	if err != nil || pf.intent.Assignment.Assignment.Fence != 2 || p.Assignment.Fence != 1 {
+		t.Fatalf("expected PF fence 2 and OpenWrt fence 1: %v", err)
+	}
+	assigned, err := f.primary.Get(f.ctx, routeStageAssignmentKey(f.root, mesh.pf))
+	if err != nil || len(assigned.Kvs) != 1 {
+		t.Fatalf("PF assignment missing: %v", err)
+	}
+	record, err := f.store.readStagedRouteAssignment(assigned.Kvs[0], mesh.pf)
+	if err != nil || record.Assignment.Fence != 2 {
+		t.Fatalf("PF continuation lacks an installed assignment: %v", err)
+	}
+	ready, err := f.primary.Get(f.ctx, routeStageReadyKey(f.root, p.Target, p.Assignment.Fence))
+	if err != nil || len(ready.Kvs) != 1 {
+		t.Fatalf("peer return ready missing: %v", err)
+	}
+	proof, valid := readSignedRouteStage(ready.Kvs[0], f.store.writer.head)
+	if !valid {
+		t.Fatal("OpenWrt return ready has an invalid signature")
+	}
+	issued, err := f.store.readRouteStageOperation(f.ctx, p.Target, p.OperationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at, _ := time.Parse(time.RFC3339Nano, proof.Receipt.ObservedAt)
+	if _, _, err := f.store.pinRouteStageExecution(f.ctx, issued, at); err == nil {
+		t.Fatal("current PF dependencies should reject the old OpenWrt return permit")
+	}
+	wrongReady := *ready.Kvs[0]
+	wrongReady.ModRevision++
+	if _, _, err := f.store.pinPFContinuationPeerObservation(f.ctx, issued, &wrongReady, at); err == nil {
+		t.Fatal("accepted a return ready revision that the OpenWrt activation never referenced")
+	}
+	wrongRelease := issued
+	wrongRelease.Permit.Assignment.Release.Revision++
+	if _, _, err := f.store.pinPFContinuationPeerObservation(f.ctx, wrongRelease, ready.Kvs[0], at); err == nil {
+		t.Fatal("accepted a return permit from a different release")
+	}
+	if _, _, err := f.store.pinPFContinuationPeerObservation(f.ctx, issued, nil, at); err == nil {
+		t.Fatal("accepted a new return preparation without its durable receipt")
+	}
+	for _, stage := range []domain.NativeStage{domain.PrepareEgress, domain.PrepareReturn, domain.ProtectIngress, domain.ActivateIngress} {
+		held, err := f.store.CurrentRouteStage(f.ctx, peer, stage)
+		if err != nil || !held.Recorded {
+			t.Fatalf("read held peer stage %s: %v", stage, err)
+		}
+		claim := held.Permit
+		if stage != domain.PrepareReturn && stage != domain.ActivateIngress {
+			// These stages can still run their regular checks on the original
+			// assignment. The archived proof cannot authorize a new claim.
+			claim.OperationID = "unexpected-peer-claim"
+		}
+		if _, err := f.store.ClaimRouteStage(f.ctx, claim); err == nil {
+			t.Fatalf("archived proof authorized an installation claim for %s", stage)
+		}
+		if _, err := f.store.IssueRouteStage(f.ctx, p.Assignment, stage, "unexpected-new-peer-stage", time.Second); err == nil {
+			t.Fatalf("archived proof authorized issue for %s", stage)
+		}
+		if stage == domain.PrepareEgress || stage == domain.ProtectIngress {
+			other, err := f.store.readRouteStageOperation(f.ctx, held.Permit.Target, held.Permit.OperationID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := f.store.pinPFContinuationPeerObservation(f.ctx, other, nil, at); err == nil {
+				t.Fatalf("archived proof authorized observations for %s", stage)
+			}
+		}
+	}
+	newReturn := proof.Receipt
+	newReturn.Permit.OperationID = "unexpected-new-peer-return-receipt"
+	signed, err := domain.SignRouteStageReceipt(newReturn, mesh.peerKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.RecordRouteStageReceipt(f.ctx, signed); err == nil {
+		t.Fatal("archived proof admitted a new OpenWrt preparation receipt")
+	}
+	digest, err := proof.Digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	observationKey := routeStageObservationKey(f.root, p.Target, p.Assignment.Fence)
+	var previous int64
+	for range 2 {
+		if _, err := f.store.ClaimRouteStageObservation(f.ctx, proof); err != nil {
+			t.Fatalf("retained return observation claim: %v", err)
+		}
+		observation, err := domain.SignRouteStageObservation(domain.RouteStageObservation{
+			SchemaVersion: domain.RouteStageObservationVersion, Target: p.Target, OperationID: p.OperationID, ReceiptDigest: digest,
+			ObservationDigest: proof.Receipt.ObservationDigest, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano),
+		}, mesh.peerKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.store.RecordRouteStageObservation(f.ctx, observation); err != nil {
+			t.Fatalf("retained return observation report: %v", err)
+		}
+		stored, err := f.primary.Get(f.ctx, observationKey)
+		if err != nil || len(stored.Kvs) != 1 || stored.Kvs[0].ModRevision <= previous {
+			t.Fatalf("return observation did not advance its own revision: %v", err)
+		}
+		previous = stored.Kvs[0].ModRevision
+	}
+	verifyRetainedOpenWrtCanReport(t, f, mesh)
 }
 
 func verifyRetainedOpenWrtCanReport(t *testing.T, f inventoryAuthorityFixture, mesh pfContinuationMeshFixture) {
@@ -300,7 +418,7 @@ func verifyRetainedOpenWrtCanReport(t *testing.T, f inventoryAuthorityFixture, m
 	if err := f.store.RecordRouteStageObservation(f.ctx, report); err != nil {
 		issued, _ := f.store.readRouteStageOperation(f.ctx, p.Target, p.OperationID)
 		at, _ := time.Parse(time.RFC3339Nano, proof.Receipt.ObservedAt)
-		_, _, fallbackErr := f.store.pinPFContinuationPeerObservation(f.ctx, issued, at)
+		_, _, fallbackErr := f.store.pinPFContinuationPeerObservation(f.ctx, issued, nil, at)
 		for _, pin := range p.Prerequisites {
 			if pin.Identity.Platform == "opnsense" {
 				_, archiveErr := f.store.pinArchivedPFDependencyForPeer(f.ctx, p.Assignment.Release, pin)
@@ -347,16 +465,25 @@ func reportPFContinuationPreparationFixture(t *testing.T, f inventoryAuthorityFi
 	}
 }
 
-func assertPFContinuationPeerUnchanged(t *testing.T, f inventoryAuthorityFixture, prefix string, peerBefore *clientv3.GetResponse) {
+func assertPFContinuationPeerUnchanged(t *testing.T, f inventoryAuthorityFixture, prefix string, peerBefore *clientv3.GetResponse, allowObservations bool) {
 	t.Helper()
 	peerAfter, err := f.primary.Get(f.ctx, prefix, clientv3.WithPrefix())
-	if err != nil || len(peerAfter.Kvs) != len(peerBefore.Kvs) {
-		t.Fatalf("OpenWrt acquired a new key during PF continuation: %v", err)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for i, row := range peerBefore.Kvs {
-		if !bytes.Equal(row.Key, peerAfter.Kvs[i].Key) || row.ModRevision != peerAfter.Kvs[i].ModRevision {
-			t.Fatal("OpenWrt acquired a new permit or assignment")
+	before := make(map[string]int64, len(peerBefore.Kvs))
+	for _, row := range peerBefore.Kvs {
+		before[string(row.Key)] = row.ModRevision
+	}
+	for _, row := range peerAfter.Kvs {
+		key := string(row.Key)
+		if (!allowObservations || !strings.HasPrefix(key, prefix+"/observations/")) && before[key] != row.ModRevision {
+			t.Fatalf("OpenWrt changed a non-observation record: %s", key)
 		}
+		delete(before, key)
+	}
+	if len(before) != 0 {
+		t.Fatal("OpenWrt deleted an existing stage record")
 	}
 }
 
