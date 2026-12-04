@@ -208,6 +208,11 @@ type inventoryAuthorityFixture struct {
 
 func newInventoryAuthorityFixture(t *testing.T) inventoryAuthorityFixture {
 	t.Helper()
+	return newInventoryAuthorityFixtureForNode(t, "router")
+}
+
+func newInventoryAuthorityFixtureForNode(t *testing.T, nodeID string) inventoryAuthorityFixture {
+	t.Helper()
 	authority, primary := sandboxEtcd(t), sandboxEtcd(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	t.Cleanup(cancel)
@@ -225,7 +230,7 @@ func newInventoryAuthorityFixture(t *testing.T) inventoryAuthorityFixture {
 	}
 	const root, headKey = "/switchyard-inventory", "/recovery/head"
 	writer := tls.Certificate{Certificate: [][]byte{[]byte("fixture inventory controller certificate")}}
-	node := domain.NodeRecoveryScope{TenantID: "tenant", NodeID: "router", NamespaceID: "root"}
+	node := domain.NodeRecoveryScope{TenantID: "tenant", NodeID: nodeID, NamespaceID: "root"}
 	scope := domain.InventoryObservationScope{NodeRecoveryScope: node, IngressPointID: "lan"}
 	source := domain.InventorySource{Kind: domain.InventoryLinuxNetlink, NativeKey: "native-domain"}
 	head := WriterHead{AuthorityID: "authority", Epoch: "epoch-1", Generation: 1, State: "active", IntentClusterID: cluster(primary),

@@ -101,12 +101,16 @@ func (s devicePolicyBrowser) roleScope(ctx context.Context, actor string, subjec
 	if record == nil || record.Discovery == nil || record.NodeID != subject.NodeID || record.IngressPointID != subject.IngressPointID {
 		return domain.NodeRecoveryScope{}, controller.ErrIntentNotFound
 	}
+	scope := domain.NodeRecoveryScope{TenantID: subject.TenantID, NodeID: subject.NodeID, NamespaceID: record.Discovery.NamespaceID}
 	if allocate {
+		if _, _, err := s.findTarget(ctx, actor, scope, subject); err != nil {
+			return domain.NodeRecoveryScope{}, err
+		}
 		if err := s.grants.GrantDevicePolicyRole(ctx, actor, subject, grant); err != nil {
 			return domain.NodeRecoveryScope{}, err
 		}
 	}
-	return domain.NodeRecoveryScope{TenantID: subject.TenantID, NodeID: subject.NodeID, NamespaceID: record.Discovery.NamespaceID}, nil
+	return scope, nil
 }
 
 func (s devicePolicyBrowser) authorizedTarget(ctx context.Context, actor, tenant, resource string) (controller.AtomicCommit, error) {
@@ -127,7 +131,7 @@ func (s devicePolicyBrowser) authorizedTarget(ctx context.Context, actor, tenant
 	return controller.AtomicCommit{TenantID: tenant, ResourceID: resource, ActorID: actor, AuthorizationFence: fence}, nil
 }
 
-func (s devicePolicyBrowser) findTarget(ctx context.Context, actor string, scope domain.NodeRecoveryScope) (controller.AtomicCommit, *domain.LinuxBlockScope, error) {
+func (s devicePolicyBrowser) findTarget(ctx context.Context, actor string, scope domain.NodeRecoveryScope, subject domain.RoleBindingSubject) (controller.AtomicCommit, *domain.LinuxBlockScope, error) {
 	var selected controller.AtomicCommit
 	var destinations *domain.LinuxBlockScope
 	targets := s.targets
@@ -150,6 +154,11 @@ func (s devicePolicyBrowser) findTarget(ctx context.Context, actor string, scope
 			return controller.AtomicCommit{}, nil, err
 		}
 		if traffic == nil {
+			if subject.Valid() {
+				if err := s.store.CheckDevicePolicyPFContinuation(ctx, request, scope, subject); err != nil {
+					return controller.AtomicCommit{}, nil, err
+				}
+			}
 			continue
 		}
 		if selected.ResourceID != "" && selected.ResourceID != request.ResourceID {
@@ -186,7 +195,7 @@ func (s devicePolicyBrowser) open(ctx khttp.Context) error {
 	}
 	var destinations *domain.LinuxBlockScope
 	if !meshManaged {
-		_, destinations, err = s.findTarget(ctx, actor, scope)
+		_, destinations, err = s.findTarget(ctx, actor, scope, subject)
 		if err != nil {
 			return devicePolicyError(err)
 		}
@@ -479,7 +488,7 @@ func (s devicePolicyBrowser) prepare(ctx khttp.Context) error {
 	if err != nil {
 		return devicePolicyError(err)
 	}
-	target, destinations, err := s.findTarget(ctx, actor, scope)
+	target, destinations, err := s.findTarget(ctx, actor, scope, subject)
 	if err != nil {
 		return devicePolicyError(err)
 	}
