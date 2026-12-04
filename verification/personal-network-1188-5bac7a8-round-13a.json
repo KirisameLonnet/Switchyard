@@ -1,0 +1,2873 @@
+{
+  "task": "icsm-1188",
+  "recordedAt": "2026-12-04T04:45:29.726909+00:00",
+  "build": {
+    "candidateCommit": "5bac7a8cf4741f7c75e15ec1b8818a1127822a10",
+    "latestCrossBuildSha256": {
+      "switchyard-linux-amd64": "ddd6f6b73942254932c5cd7542dddf7de65d397b86b276b912694851fa5025b2",
+      "switchyard-freebsd-amd64": "bfbbe325a49ee9d88667290282cd2383841a0b0f1db98b5958b00d5cdb01632c"
+    },
+    "webManifestSha256": "a4acc527cf2f05dc5534fc0249c53bb3e1c2086a777562818985bf1831a17ab9",
+    "entry": {
+      "file": "umi.a97cc145.js",
+      "sha256": "b34da783b329c61b8cc415af7ccfa2a35d1d492d7837b8aea1a6f17a888520e5"
+    },
+    "installedDigests": {
+      "opnsense": {
+        "expected": "bfbbe325a49ee9d88667290282cd2383841a0b0f1db98b5958b00d5cdb01632c",
+        "matches": true
+      },
+      "openwrt": {
+        "expected": "ddd6f6b73942254932c5cd7542dddf7de65d397b86b276b912694851fa5025b2",
+        "matches": true
+      },
+      "relay-a": {
+        "expected": "ddd6f6b73942254932c5cd7542dddf7de65d397b86b276b912694851fa5025b2",
+        "matches": true
+      }
+    }
+  },
+  "checks": {
+    "make check": {
+      "exitCode": 0,
+      "log": "/var/tmp/swy1188-gns3.ETAtCD/pf-dns-make-check.log"
+    },
+    "targetedTests": {
+      "exitCode": 0,
+      "names": [
+        "TestMixedV3BindsPFResolverToPreparedIngress/direct_PF_DNS_preview_references_its_prepared_group",
+        "TestMixedV3BindsPFResolverToPreparedIngress/group_revision_differs_from_the_PF_preparation",
+        "TestMixedV3BindsPFResolverToPreparedIngress/group_digest_differs_from_the_PF_preparation",
+        "TestMeshAllocationNeedsNoPerHostPreparation/Linux_mesh_requires_its_resolver"
+      ],
+      "log": "/var/tmp/swy1188-gns3.ETAtCD/pf-dns-targeted-tests.log"
+    }
+  },
+  "environment": {
+    "directory": "/var/tmp/swy1188-night-run.1REn4E",
+    "blankControlPlane": {
+      "authorityRevision": 3,
+      "initialAuthorizationKeys": 4,
+      "mode": "empty-personal-network",
+      "tenantDataKeys": 0,
+      "tenantId": "tenant-a"
+    },
+    "temporaryEnvironmentCleanup": null,
+    "logs": [
+      "/var/tmp/swy1188-night-run.1REn4E/controller-resources.txt",
+      "/var/tmp/swy1188-night-run.1REn4E/controller.log",
+      "/var/tmp/swy1188-night-run.1REn4E/etcd-health-start.txt",
+      "/var/tmp/swy1188-night-run.1REn4E/etcd-shm-start.txt",
+      "/var/tmp/swy1188-night-run.1REn4E/tunnel-preflight.json",
+      "/var/tmp/swy1188-night-run.1REn4E/controller-scheduler.txt",
+      "/var/tmp/swy1188-night-run.1REn4E/qemu-scheduler.json",
+      "/var/tmp/swy1188-night-run.1REn4E/etcd-8443-samples.ndjson",
+      "/var/tmp/swy1188-night-run.1REn4E/etcd-8444-samples.ndjson",
+      "/var/tmp/swy1188-night-run.1REn4E/host-load-samples.ndjson"
+    ],
+    "batchAClientSchedule": {
+      "projectID": "0a4eaf11-eb15-4e8b-ba03-db732bc9dd25",
+      "rosterCount": 15,
+      "activeClients": [
+        "lan-pf-1",
+        "lan-pf-2",
+        "lan-pf-3",
+        "wg-pf-1"
+      ],
+      "stopped": [
+        "lan-wrt-1",
+        "lan-wrt-2",
+        "lan-wrt-3",
+        "lan-wrt-4",
+        "lan-wrt-5",
+        "wg-wrt-1",
+        "wg-wrt-2",
+        "wg-wrt-3",
+        "lan-pf-4",
+        "lan-pf-5",
+        "wg-pf-2"
+      ],
+      "at": "2026-12-04T04:29:58.217Z"
+    },
+    "preflightLogs": [
+      "/var/tmp/swy1188-night-run.1REn4E/tunnel-preflight.json",
+      "/var/tmp/swy1188-night-run.1REn4E/batch-a-client-schedule.json"
+    ],
+    "gns3": {
+      "listener": "127.0.0.1:3080",
+      "configuration": "/var/tmp/swy1188-gns3.ETAtCD/gns3.conf",
+      "version": "2.2.61"
+    },
+    "liveTemporaryConsoleProof": {
+      "projectId": "0a4eaf11-eb15-4e8b-ba03-db732bc9dd25",
+      "recordedAt": "2026-12-04T04:28:01.698625+00:00",
+      "temporarySerialConsolesReady": 22,
+      "recoveredGuest": "wg-pf-1",
+      "originalQemuExitCode": 1,
+      "recoveryAction": "restarted the exact stopped temporary guest, before onboarding",
+      "gns3NodesSha256": "168cefe61df445cd80bee3385329447f54a35fecc145cf91ac9c5b179b6c8fc8"
+    }
+  },
+  "repairs": {
+    "budget": 2,
+    "used": 0,
+    "items": [
+      {
+        "kind": "fixture",
+        "scenario": "空白 DNS 联合复验",
+        "countsAgainstProductBudget": false,
+        "description": "只补 icsm-1178 的 DNS 联合。空白控制面上重建前置接入与跨站发布。原生 Dnsmasq 声明 idleTimeoutSeconds=3600，核对厂商每 15 分钟的清理。分别撤掉转发验证两个地址族明确 412，再恢复并发布。保持同一冻结制品。",
+        "followupTask": "icsm-1276"
+      },
+      {
+        "kind": "fixture",
+        "countsAgainstProductBudget": false,
+        "scenario": "空白环境临时 WireGuard 客户端启动",
+        "description": "首次启动 wg-pf-1 的临时 QEMU 退出 1，无串口。只重启该同一临时客户端，核对 GNS3 的 22 台均 started 且串口就绪后继续。",
+        "proof": "/var/tmp/swy1188-night-run.1REn4E/gns3-live-console-proof.json"
+      },
+      {
+        "kind": "fixture",
+        "scenario": "使 OpenWrt 的原生 UCI IPv6 WireGuard 配置生效",
+        "countsAgainstProductBudget": false,
+        "description": "原脚本只对已启动的 wg_site 执行 network reload。UCI 含双栈声明，活体地址、AllowedIPs 和控制面签名目录仍仅 IPv4。以原生 ifdown/ifup 使相同 UCI 生效，下轮同样在夹具中原生重启并核对。",
+        "nativeBefore": "/var/tmp/swy1188-night-run.1REn4E/dns-ipv6-openwrt-before-native-ifup.json",
+        "nativeAfter": "/var/tmp/swy1188-night-run.1REn4E/dns-ipv6-openwrt-after-native-ifup.json",
+        "futureFixtureSha256": "36fbc3e75921ca950a0d099e5deb3e17e72b215000a6715ab48e2f8a3298b69c"
+      },
+      {
+        "kind": "fixture",
+        "scenario": "关联每个缺转发检查的真实 POST",
+        "countsAgainstProductBudget": false,
+        "description": "撤回首次脚本把 IPv4 的 412 缓存误关联给 IPv6 的本地断言。复验校验同一次 IPv6 路径准备 POST 的状态和原因。",
+        "firstBrowserReportSha256": "613b0fcd0fcf65806a1a545dce76d3b73c4afd4dc885ed39d9302269dbe740ca",
+        "resumeRunnerSha256": "fe4edaebaf04f24ea8dd5f567df974602a7dc218765bc7e1d939ab4c1041aa5d"
+      }
+    ]
+  },
+  "acceptanceScripts": {
+    "browser-bind.cjs": {
+      "path": "/var/tmp/swy1188-night-run.1REn4E/browser-bind.cjs",
+      "sha256": "59a0407a0816cf53ef9fba9da54af9c50bf28472d621a093e92ad596b095f230"
+    },
+    "browser-import.cjs": {
+      "path": "/var/tmp/swy1188-night-run.1REn4E/browser-import.cjs",
+      "sha256": "a5aa385e608b43fae94233f72789e15071f9fa4c382609967fcd84fe8a3f155c"
+    },
+    "browser-home.cjs": {
+      "path": "/var/tmp/swy1188-night-run.1REn4E/browser-home.cjs",
+      "sha256": "1353d74ae98fb701ce362b4958522143aa0221029d68752fa052ebed621bc4a4"
+    },
+    "swy1188-final-accounts.cjs": {
+      "path": "/var/tmp/swy1188-night-run.1REn4E/swy1188-final-accounts.cjs",
+      "sha256": "6ac0dd547b52531c967216f02ecfe99ba37c01dc158af22b8ec47fb49d37dc8a"
+    },
+    "swy1188-final-mesh.cjs": {
+      "path": "/var/tmp/swy1188-night-run.1REn4E/swy1188-final-mesh.cjs",
+      "sha256": "2966c0bb0be222fbdd311b3df2cb34db49e11ebf9c693b127264d0e2e82ff4d8"
+    },
+    "tunnel-preflight.cjs": {
+      "path": "/var/tmp/swy1188-night-run.1REn4E/tunnel-preflight.cjs",
+      "sha256": "525974a0f84ae1cb543723b42e6205ef5869555f78ec327afa82b9377942ea24"
+    }
+  },
+  "signedNativePreparationReports": [],
+  "scenarios": {
+    "onboarding": {
+      "result": "passed",
+      "nodes": [
+        {
+          "alias": "company-router",
+          "platform": "OPNsense",
+          "enrollmentId": "646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+          "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+          "status": 200,
+          "state": "ready"
+        },
+        {
+          "alias": "dorm-router",
+          "platform": "OpenWrt",
+          "enrollmentId": "b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+          "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+          "status": 200,
+          "state": "ready"
+        },
+        {
+          "alias": "relay-a",
+          "platform": "Linux",
+          "enrollmentId": "3fb47563e9bc00576ee6bbb52e4b612499d3ec9ca1b3818202fac5390e6c16b2",
+          "nodeId": "node-3fb47563e9bc00576ee6bbb52e4b612499d3ec9ca1b3818202fac5390e6c16b2",
+          "status": 200,
+          "state": "ready"
+        }
+      ],
+      "logs": [
+        "/var/tmp/swy1188-night-run.1REn4E/browser-onboarding.log"
+      ]
+    },
+    "devices": {
+      "result": "passed",
+      "counts": {
+        "lan": 10,
+        "wg": 5
+      },
+      "roster": [
+        {
+          "alias": "company-router",
+          "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+          "devices": [
+            {
+              "alias": "lan-pf-2",
+              "subjectId": "role-2325172a19417fb232c41191576e0db4fc64cba1cf1d45655cdb162bb8366b25",
+              "observedAddresses": [
+                "10.64.20.12/32"
+              ]
+            },
+            {
+              "alias": "wg-pf-1",
+              "subjectId": "role-534c00b41626aadd24f18a9d316cba86ca4c775d9f936567b7afb097238848bd",
+              "observedAddresses": [
+                "10.66.20.11/32",
+                "fd00:66:20::11/128"
+              ]
+            },
+            {
+              "alias": "lan-pf-4",
+              "subjectId": "role-5047915afcbf33dd6766b3cd87183b78de9379ee37410217817cbee2f5e1c6ab",
+              "observedAddresses": [
+                "10.64.20.14/32"
+              ]
+            },
+            {
+              "alias": "wg-pf-2",
+              "subjectId": "role-3a3cdecfd15c5fe7abd3953c81050c56610878da45222b4f6e03befb14ddd522",
+              "observedAddresses": [
+                "10.66.20.12/32"
+              ]
+            },
+            {
+              "alias": "lan-pf-5",
+              "subjectId": "role-b1b976ab2b0150c36ed89df920871da3dd776f22a34b49e52ecbbe4ff85d515c",
+              "observedAddresses": [
+                "10.64.20.15/32"
+              ]
+            },
+            {
+              "alias": "lan-pf-3",
+              "subjectId": "role-007e9a96196971e60960df7ebe88b158d2bba7d457529b5308704e23640011dc",
+              "observedAddresses": [
+                "10.64.20.13/32"
+              ]
+            },
+            {
+              "alias": "lan-pf-1",
+              "subjectId": "role-499637e07e24fe0697125778f744cb05153646a5258b484bf2937babe3e0126e",
+              "observedAddresses": [
+                "10.64.20.11/32"
+              ]
+            }
+          ]
+        },
+        {
+          "alias": "dorm-router",
+          "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+          "devices": [
+            {
+              "alias": "wg-wrt-2",
+              "subjectId": "role-610f95f6f7593c65fb4fa026fd4a146b07f6a14aaca9cadee6d843eba54d36c2",
+              "observedAddresses": [
+                "10.66.10.12/32"
+              ]
+            },
+            {
+              "alias": "wg-wrt-3",
+              "subjectId": "role-329b75d415a9ae1753e72bb2cf06db5c7a72a00cc3200f5369342d2b8469ceff",
+              "observedAddresses": [
+                "10.66.10.13/32"
+              ]
+            },
+            {
+              "alias": "lan-wrt-3",
+              "subjectId": "role-23c660f39844a2b72f4a4bf2ca78a8b86ee849208aa253c182d5abfd81e63ac0",
+              "observedAddresses": [
+                "10.64.10.13/32"
+              ]
+            },
+            {
+              "alias": "wg-wrt-1",
+              "subjectId": "role-10259b7044bf44db88b20189b7daaa9bd58eea98c8c671e679496cec69925500",
+              "observedAddresses": [
+                "10.66.10.11/32"
+              ]
+            },
+            {
+              "alias": "lan-wrt-5",
+              "subjectId": "role-d9da06b21638e06c65d67dc3f2620d0317885fc2ae060160794dadf93cf3f6c7",
+              "observedAddresses": [
+                "10.64.10.15/32"
+              ]
+            },
+            {
+              "alias": "lan-wrt-2",
+              "subjectId": "role-63b2c5124796000a7e839624594de4e2a017795719f556cb9a125d9b410fe683",
+              "observedAddresses": [
+                "10.64.10.12/32"
+              ]
+            },
+            {
+              "alias": "lan-wrt-4",
+              "subjectId": "role-8155e5a91fc040dcc0bfbaa96dfbe818c03cf8b1c65109dc2297ae8659306297",
+              "observedAddresses": [
+                "10.64.10.14/32"
+              ]
+            },
+            {
+              "alias": "lan-wrt-1",
+              "subjectId": "role-607eb697d03ace1534239ec5e9f10c55759799f6ef7276319a6b7cedee27d369",
+              "observedAddresses": [
+                "10.64.10.11/32"
+              ]
+            }
+          ]
+        }
+      ],
+      "logs": [
+        "/var/tmp/swy1188-night-run.1REn4E/browser-devices.json",
+        "/var/tmp/swy1188-night-run.1REn4E/browser-devices.log"
+      ]
+    },
+    "localPolicy": {
+      "result": "not-run",
+      "works": [],
+      "traffic": [],
+      "logs": []
+    },
+    "multihopAndLinkRecovery": {
+      "result": "not-run",
+      "work": [],
+      "traffic": {},
+      "logs": [
+        "/var/tmp/swy1188-night-run.1REn4E/controller.log"
+      ]
+    },
+    "nativeImportAndRestart": {
+      "result": "not-run",
+      "failure": null,
+      "response": null,
+      "works": [],
+      "traffic": {},
+      "browserBindingPreparation": [],
+      "recovery": {},
+      "governance": {},
+      "logs": []
+    },
+    "residentialCrossSite": {
+      "result": "passed",
+      "failure": {
+        "stage": "DNS IPv6 signed Work readback",
+        "reason": "{\"code\":412,\"reason\":\"PLAN_REJECTED\",\"message\":\"The candidate cannot compile with the current inputs\",\"metadata\":{\"compileCode\":\"unreachable-path\",\"compileField\":\"inventory.witnesses\",\"compileNodeId\":\"node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f\"}}"
+      },
+      "response": {
+        "uri": "/v1/topology-path:prepare",
+        "method": "POST",
+        "status": 503,
+        "body": {
+          "code": 503,
+          "reason": "TOPOLOGY_UNAVAILABLE",
+          "message": "The verified topology is unavailable",
+          "metadata": {}
+        }
+      },
+      "works": [
+        {
+          "workId": "work-81356a1e2e920de398216662a03fa921638cbbdb5a2b6e10d461a538fc90f4ae",
+          "revision": "1",
+          "resourceId": "policy-package-7be8e6d140fb84ec35c8f8ba605f2a767a8282f5c2a1087cf74da90ecd0c2095",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "1",
+            "nodes": [
+              {
+                "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "1",
+                "observedDigest": "bd5dd2848e354c401e7101758d818b8e5b2ce2674a6dde31d5c7b87ebec2bf77",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              },
+              {
+                "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "1",
+                "observedDigest": "66ef6878437dedc67d746af12d7be5aa1d4051c3624db74763b48fe73c54d853",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              }
+            ],
+            "stages": [
+              {
+                "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:31:37.788323946Z"
+              },
+              {
+                "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:31:41.346707287Z"
+              },
+              {
+                "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:31:37.427374984Z"
+              },
+              {
+                "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:31:53.087836629Z"
+              },
+              {
+                "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:31:47.456577619Z"
+              },
+              {
+                "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:31:44.277684801Z"
+              },
+              {
+                "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:32:07.14078888Z"
+              },
+              {
+                "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:32:14.249652868Z"
+              }
+            ]
+          },
+          "action": "home-v1"
+        },
+        {
+          "workId": "work-c1d8f98f1de851e5f769a2ed01a726d96a983a31021dec1ec8e84dd19aff9a3e",
+          "revision": "2",
+          "resourceId": "policy-package-7be8e6d140fb84ec35c8f8ba605f2a767a8282f5c2a1087cf74da90ecd0c2095",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "2",
+            "nodes": [
+              {
+                "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "2",
+                "observedDigest": "758c8231329a0c7157ff648d4b64daf8ec40c80c16cc99e18d77fc1da54c2c37",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              },
+              {
+                "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "2",
+                "observedDigest": "50ba29deee638e7a8ac3e86d89abe91845c189669be9d36f9049b611e4b58844",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+                "nativeObservedAt": "2026-12-04T04:34:20.615226797Z"
+              }
+            ],
+            "stages": [
+              {
+                "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:33:33.812825267Z"
+              },
+              {
+                "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:33:32.678138559Z"
+              },
+              {
+                "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:33:33.29493781Z"
+              },
+              {
+                "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:33:56.892811487Z"
+              },
+              {
+                "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:33:35.957721785Z"
+              },
+              {
+                "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:33:48.010219637Z"
+              },
+              {
+                "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:34:08.788018447Z"
+              },
+              {
+                "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:34:19.963371941Z"
+              }
+            ]
+          },
+          "action": "home-v2"
+        },
+        {
+          "workId": "work-867ace48f6bbf83e92dba876b216a4c019da7ca4129053d6efc2d7b7eaf2c70f",
+          "revision": "3",
+          "resourceId": "policy-package-7be8e6d140fb84ec35c8f8ba605f2a767a8282f5c2a1087cf74da90ecd0c2095",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "3",
+            "nodes": [
+              {
+                "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "3",
+                "observedDigest": "daa14ff01046b3aae68b3537e641fc98082813ec551373fe91f36bf2fb965b3a",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              },
+              {
+                "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "3",
+                "observedDigest": "5b9ba16470280f9719781b27c3601868eb1fec1d8946629b1ec3a68ea403e8ca",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+                "nativeObservedAt": "2026-12-04T04:36:34.673035364Z"
+              }
+            ],
+            "stages": [
+              {
+                "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:35:35.43163079Z"
+              },
+              {
+                "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:35:35.750126801Z"
+              },
+              {
+                "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:35:35.003202417Z"
+              },
+              {
+                "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:36:04.642599834Z"
+              },
+              {
+                "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:35:39.111156099Z"
+              },
+              {
+                "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:35:52.419220588Z"
+              },
+              {
+                "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:36:23.442046903Z"
+              },
+              {
+                "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:36:33.710740217Z"
+              }
+            ]
+          },
+          "action": "home-withdraw-lan"
+        },
+        {
+          "workId": "work-ff9a3db6634960f6b0b6916863911d48bc9c83e22ad805f78612a35456f63c32",
+          "revision": "4",
+          "resourceId": "policy-package-7be8e6d140fb84ec35c8f8ba605f2a767a8282f5c2a1087cf74da90ecd0c2095",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "4",
+            "nodes": [
+              {
+                "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "4",
+                "observedDigest": "b590c4d61fd1799f05d6524afd5e936893bb05b599b3b5db4f41f28022d37fc1",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              },
+              {
+                "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "4",
+                "observedDigest": "8d9b7e9b50fae96f0c1ef41abbd8aa42a6a796f9b901ee2919ed60470bb03dab",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              }
+            ],
+            "stages": [
+              {
+                "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:37:58.854416864Z"
+              },
+              {
+                "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:38:00.429464887Z"
+              },
+              {
+                "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:37:58.48929555Z"
+              },
+              {
+                "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:38:15.805706594Z"
+              },
+              {
+                "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:38:06.310136295Z"
+              },
+              {
+                "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:38:03.363279371Z"
+              },
+              {
+                "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:38:22.809893556Z"
+              },
+              {
+                "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:38:32.35218198Z"
+              }
+            ]
+          },
+          "action": "DNS IPv4"
+        }
+      ],
+      "traffic": [
+        {
+          "device": "lan-pf-3",
+          "label": "lan-baseline",
+          "status": 403,
+          "src": "198.51.100.2",
+          "expected": 403,
+          "site": {
+            "code": 0,
+            "output": []
+          }
+        },
+        {
+          "device": "wg-pf-1",
+          "label": "wg-baseline",
+          "status": 403,
+          "src": "198.51.100.2",
+          "expected": 403,
+          "site": {
+            "code": 0,
+            "output": []
+          }
+        },
+        {
+          "device": "lan-pf-3",
+          "label": "lan-v1",
+          "status": 200,
+          "src": "198.18.1.30",
+          "expected": 200,
+          "site": {
+            "code": 0,
+            "output": [
+              {
+                "alerts": 2,
+                "allowed": true,
+                "at": "2026-12-04T04:32:15.27906012Z",
+                "request": "/1188-lan-v1-1796358735554",
+                "service": "residential-only",
+                "source": "198.18.1.30"
+              }
+            ]
+          }
+        },
+        {
+          "device": "wg-pf-1",
+          "label": "wg-v1",
+          "status": 403,
+          "src": "198.51.100.2",
+          "expected": 403,
+          "site": {
+            "code": 0,
+            "output": []
+          }
+        },
+        {
+          "device": "lan-pf-3",
+          "label": "lan-v2",
+          "status": 200,
+          "src": "198.18.1.30",
+          "expected": 200,
+          "site": {
+            "code": 0,
+            "output": [
+              {
+                "alerts": 3,
+                "allowed": true,
+                "at": "2026-12-04T04:34:21.443553081Z",
+                "request": "/1188-lan-v2-1796358861718",
+                "service": "residential-only",
+                "source": "198.18.1.30"
+              }
+            ]
+          }
+        },
+        {
+          "device": "wg-pf-1",
+          "label": "wg-v2",
+          "status": 200,
+          "src": "198.18.1.30",
+          "expected": 200,
+          "site": {
+            "code": 0,
+            "output": [
+              {
+                "alerts": 3,
+                "allowed": true,
+                "at": "2026-12-04T04:34:22.049043178Z",
+                "request": "/1188-wg-v2-1796358862325",
+                "service": "residential-only",
+                "source": "198.18.1.30"
+              }
+            ]
+          }
+        },
+        {
+          "device": "lan-pf-3",
+          "label": "lan-withdrawn",
+          "status": 403,
+          "src": "198.51.100.2",
+          "expected": 403,
+          "site": {
+            "code": 0,
+            "output": []
+          }
+        },
+        {
+          "device": "wg-pf-1",
+          "label": "wg-retained",
+          "status": 200,
+          "src": "198.18.1.30",
+          "expected": 200,
+          "site": {
+            "code": 0,
+            "output": [
+              {
+                "alerts": 4,
+                "allowed": true,
+                "at": "2026-12-04T04:36:36.13433278Z",
+                "request": "/1188-wg-retained-1796358996412",
+                "service": "residential-only",
+                "source": "198.18.1.30"
+              }
+            ]
+          }
+        }
+      ],
+      "preparationStarts": [
+        {
+          "label": "home-v1",
+          "at": "2026-12-04T04:30:28.717Z",
+          "verifiedUntil": "2026-12-04T04:31:34Z",
+          "action": "initial preparation"
+        },
+        {
+          "label": "home-v2",
+          "at": "2026-12-04T04:32:16.841Z",
+          "verifiedUntil": "2026-12-04T04:33:34Z",
+          "action": "initial preparation"
+        },
+        {
+          "label": "home-v2",
+          "at": "2026-12-04T04:32:23.243Z",
+          "verifiedUntil": "2026-12-04T04:33:34Z",
+          "action": "prepare after checking the path again"
+        },
+        {
+          "label": "DNS ipv4 without forwarding",
+          "at": "2026-12-04T04:37:05.385Z",
+          "verifiedUntil": "2026-12-04T04:37:47Z",
+          "action": "initial preparation"
+        },
+        {
+          "label": "DNS IPv4",
+          "at": "2026-12-04T04:37:28.116Z",
+          "verifiedUntil": "2026-12-04T04:39:19.763878412Z",
+          "action": "initial preparation"
+        },
+        {
+          "label": "DNS ipv6 without forwarding",
+          "at": "2026-12-04T04:44:13.001Z",
+          "verifiedUntil": "2026-12-04T04:45:51.042945894Z",
+          "action": "initial preparation"
+        },
+        {
+          "label": "DNS IPv6",
+          "at": "2026-12-04T04:44:21.854Z",
+          "verifiedUntil": "2026-12-04T04:45:51.751381896Z",
+          "action": "initial preparation"
+        },
+        {
+          "label": "DNS IPv6",
+          "at": "2026-12-04T04:45:02.858Z",
+          "verifiedUntil": "2026-12-04T04:45:55Z",
+          "action": "prepare after checking the path again"
+        }
+      ],
+      "retries": [
+        {
+          "label": "home-v2",
+          "at": "2026-12-04T04:32:21.035Z",
+          "http": 409,
+          "reason": "PREPARATION_CHANGED",
+          "action": "return to the path check and prepare again"
+        },
+        {
+          "label": "DNS IPv6",
+          "at": "2026-12-04T04:45:00.781Z",
+          "http": 503,
+          "reason": "TOPOLOGY_UNAVAILABLE",
+          "action": "return to the path check and prepare again"
+        }
+      ],
+      "submissionAttempts": [
+        {
+          "action": "home-v1",
+          "http": 200,
+          "requestSha256": "4de54be629d47e70825e5d8a8303f0cdc8b7367431cfe8132a764a2f5af1ae48"
+        },
+        {
+          "action": "home-v2",
+          "http": 200,
+          "requestSha256": "204271ee9338b78830169b16e70dac902e65b085861684313e23d687d8fe5aff"
+        },
+        {
+          "action": "home-withdraw-lan",
+          "http": 200,
+          "requestSha256": "506cad5534e07449808f7aa5bc23cae86fd27e61276f9c7c7112b2e5c047947e"
+        },
+        {
+          "action": "DNS IPv4",
+          "http": 200,
+          "requestSha256": "6e0061099ad916be7d96884c06cea144a9abd0ac9b54383d057c5c99db162e1b"
+        }
+      ],
+      "logs": [
+        "/var/tmp/swy1188-night-run.1REn4E/browser-home.json",
+        "/var/tmp/swy1188-night-run.1REn4E/home.log"
+      ],
+      "pathResponses": [
+        {
+          "label": "home-v1 checked",
+          "http": 200,
+          "at": "2026-12-04T04:30:28.716Z",
+          "state": "preparable",
+          "reason": "ingress-preparation-required",
+          "inputGeneration": null,
+          "candidateDigest": null,
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:30:28.888Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:30:30.863Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:30:32.844Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:30:34.823Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:30:36.798Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:30:38.793Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:30:40.765Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:30:42.730Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:30:44.718Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:30:46.691Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:30:48.697Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:30:50.660Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:30:52.590Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:30:54.528Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:30:56.478Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:30:58.421Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:31:00.405Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:31:02.335Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:31:04.274Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:31:06.199Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:31:08.133Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:31:10.067Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:31:12.003Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:31:13.955Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:31:15.885Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:31:17.819Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:31:19.760Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:31:21.747Z",
+          "state": "proposed",
+          "reason": "",
+          "inputGeneration": "1",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 checked",
+          "http": 200,
+          "at": "2026-12-04T04:32:16.839Z",
+          "state": "preparable",
+          "reason": "ingress-preparation-required",
+          "inputGeneration": null,
+          "candidateDigest": null,
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:32:17.027Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:32:19.012Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 409,
+          "at": "2026-12-04T04:32:21.034Z",
+          "state": null,
+          "reason": null,
+          "inputGeneration": null,
+          "candidateDigest": null,
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 observed again",
+          "http": 200,
+          "at": "2026-12-04T04:32:22.413Z",
+          "state": "preparable",
+          "reason": "ingress-preparation-required",
+          "inputGeneration": null,
+          "candidateDigest": null,
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:32:23.497Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:32:25.668Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:32:27.860Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:32:30.096Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:32:32.269Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:32:34.446Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:32:36.650Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:32:38.820Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:32:41.003Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:32:43.190Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:32:45.401Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:32:47.587Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:32:49.799Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:32:52.014Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:32:54.178Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:32:56.381Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:32:58.548Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:33:00.702Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:33:02.848Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:33:05.017Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:33:07.237Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:33:09.384Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:33:11.546Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:33:13.714Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:33:15.883Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:33:18.045Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:33:20.217Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:33:22.595Z",
+          "state": "proposed",
+          "reason": "",
+          "inputGeneration": "2",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv4 without forwarding checked",
+          "http": 200,
+          "at": "2026-12-04T04:37:05.383Z",
+          "state": "proposed",
+          "reason": "",
+          "inputGeneration": null,
+          "candidateDigest": null,
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv4 without forwarding",
+          "http": 200,
+          "at": "2026-12-04T04:37:05.585Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv4 without forwarding",
+          "http": 200,
+          "at": "2026-12-04T04:37:07.594Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv4 without forwarding",
+          "http": 200,
+          "at": "2026-12-04T04:37:09.636Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv4 without forwarding",
+          "http": 200,
+          "at": "2026-12-04T04:37:11.646Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv4 without forwarding",
+          "http": 200,
+          "at": "2026-12-04T04:37:13.662Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv4 without forwarding",
+          "http": 200,
+          "at": "2026-12-04T04:37:15.649Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv4 without forwarding",
+          "http": 200,
+          "at": "2026-12-04T04:37:17.653Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv4 without forwarding",
+          "http": 200,
+          "at": "2026-12-04T04:37:19.802Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv4 without forwarding",
+          "http": 200,
+          "at": "2026-12-04T04:37:21.863Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv4 without forwarding",
+          "http": 200,
+          "at": "2026-12-04T04:37:23.916Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4 checked",
+          "http": 200,
+          "at": "2026-12-04T04:37:28.112Z",
+          "state": "proposed",
+          "reason": "",
+          "inputGeneration": null,
+          "candidateDigest": null,
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T04:37:28.445Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T04:37:30.525Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T04:37:32.607Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T04:37:34.783Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T04:37:36.835Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T04:37:38.903Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T04:37:40.997Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T04:37:43.045Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T04:37:45.094Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T04:37:47.146Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T04:37:49.221Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T04:37:51.344Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T04:37:53.377Z",
+          "state": "proposed",
+          "reason": "",
+          "inputGeneration": "4",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv6 without forwarding checked",
+          "http": 200,
+          "at": "2026-12-04T04:38:40.355Z",
+          "state": "unavailable",
+          "reason": "forward-path-unverified",
+          "inputGeneration": null,
+          "candidateDigest": null,
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6 checked",
+          "http": 200,
+          "at": "2026-12-04T04:38:42.364Z",
+          "state": "unavailable",
+          "reason": "forward-path-unverified",
+          "inputGeneration": null,
+          "candidateDigest": null,
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv6 without forwarding checked",
+          "http": 200,
+          "at": "2026-12-04T04:44:12.998Z",
+          "state": "preparable",
+          "reason": "ingress-preparation-required",
+          "inputGeneration": null,
+          "candidateDigest": null,
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv6 without forwarding",
+          "http": 200,
+          "at": "2026-12-04T04:44:13.246Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv6 without forwarding",
+          "http": 200,
+          "at": "2026-12-04T04:44:15.270Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv6 without forwarding",
+          "http": 200,
+          "at": "2026-12-04T04:44:17.305Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6 checked",
+          "http": 200,
+          "at": "2026-12-04T04:44:21.852Z",
+          "state": "preparable",
+          "reason": "ingress-preparation-required",
+          "inputGeneration": null,
+          "candidateDigest": null,
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T04:44:22.129Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T04:44:24.146Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T04:44:26.147Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T04:44:28.222Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T04:44:30.222Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T04:44:32.229Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T04:44:34.209Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T04:44:36.239Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T04:44:38.243Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T04:44:40.238Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T04:44:42.517Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T04:44:44.579Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T04:44:46.714Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T04:44:48.730Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T04:44:50.796Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T04:44:52.835Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T04:44:54.813Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T04:44:56.782Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T04:44:58.734Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 503,
+          "at": "2026-12-04T04:45:00.778Z",
+          "state": null,
+          "reason": null,
+          "inputGeneration": null,
+          "candidateDigest": null,
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6 observed again",
+          "http": 200,
+          "at": "2026-12-04T04:45:01.992Z",
+          "state": "preparable",
+          "reason": "terminal-preparation-required",
+          "inputGeneration": null,
+          "candidateDigest": null,
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:45:03.137Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:45:05.315Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:45:07.469Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:45:09.648Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:45:11.804Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:45:13.950Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:45:16.104Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:45:18.353Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:45:20.524Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6 console prepare",
+          "http": 200,
+          "at": "2026-12-04T04:45:22.877Z",
+          "state": "proposed",
+          "reason": "",
+          "inputGeneration": "5",
+          "candidateDigest": "",
+          "compileCode": null
+        }
+      ],
+      "stageFailureSnapshots": [],
+      "nativeTiming": {
+        "ioSampleIntervalSeconds": 1,
+        "attempts": [
+          {
+            "activation": {
+              "operation": "stage-auto-418b513286011c9e29dc77674043b03a6f8e0cc6e497fd3d58102785e8e3839d",
+              "started_at": "2026-12-04T04:32:11.197239582Z",
+              "readback_finished_at": "2026-12-04T04:32:14.028793474Z",
+              "elapsed_to_readback_ms": 2831,
+              "readback_ms": 371,
+              "result": "confirmed"
+            },
+            "ioDuring": [
+              {
+                "at": "2026-12-04T04:32:11.428302+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.13,
+                    "avg60": 0.13,
+                    "avg300": 0.28,
+                    "total": 2221291442.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.06,
+                    "avg300": 0.21,
+                    "total": 2063728409.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T04:32:12.428594+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.13,
+                    "avg60": 0.13,
+                    "avg300": 0.28,
+                    "total": 2221291442.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.06,
+                    "avg300": 0.21,
+                    "total": 2063728409.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T04:32:13.428933+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.11,
+                    "avg60": 0.13,
+                    "avg300": 0.28,
+                    "total": 2221293874.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.06,
+                    "avg300": 0.21,
+                    "total": 2063730608.0
+                  }
+                }
+              }
+            ],
+            "lastBefore": {
+              "at": "2026-12-04T04:32:10.428010+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.16,
+                  "avg60": 0.14,
+                  "avg300": 0.28,
+                  "total": 2221291424.0
+                },
+                "full": {
+                  "avg10": 0.0,
+                  "avg60": 0.06,
+                  "avg300": 0.22,
+                  "total": 2063728394.0
+                }
+              }
+            },
+            "firstAfter": {
+              "at": "2026-12-04T04:32:14.429283+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.11,
+                  "avg60": 0.13,
+                  "avg300": 0.28,
+                  "total": 2221295039.0
+                },
+                "full": {
+                  "avg10": 0.0,
+                  "avg60": 0.06,
+                  "avg300": 0.21,
+                  "total": 2063731705.0
+                }
+              }
+            }
+          },
+          {
+            "activation": {
+              "operation": "stage-auto-80db973401ea5842c1bbde3b0c273152539a0b7fd3f9c4a62d16b18d08b50dc0",
+              "started_at": "2026-12-04T04:34:16.146615568Z",
+              "readback_finished_at": "2026-12-04T04:34:19.592960236Z",
+              "elapsed_to_readback_ms": 3446,
+              "readback_ms": 551,
+              "result": "confirmed"
+            },
+            "ioDuring": [
+              {
+                "at": "2026-12-04T04:34:16.477391+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.02,
+                    "avg300": 0.18,
+                    "total": 2221491778.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.01,
+                    "avg300": 0.13,
+                    "total": 2063909484.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T04:34:17.477814+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.02,
+                    "avg300": 0.18,
+                    "total": 2221493633.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.01,
+                    "avg300": 0.13,
+                    "total": 2063911225.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T04:34:18.478268+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.02,
+                    "avg300": 0.18,
+                    "total": 2221494120.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.01,
+                    "avg300": 0.13,
+                    "total": 2063911650.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T04:34:19.478644+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.02,
+                    "avg300": 0.17,
+                    "total": 2221494167.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.01,
+                    "avg300": 0.13,
+                    "total": 2063911697.0
+                  }
+                }
+              }
+            ],
+            "lastBefore": {
+              "at": "2026-12-04T04:34:15.477030+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.0,
+                  "avg60": 0.02,
+                  "avg300": 0.18,
+                  "total": 2221491724.0
+                },
+                "full": {
+                  "avg10": 0.0,
+                  "avg60": 0.01,
+                  "avg300": 0.13,
+                  "total": 2063909430.0
+                }
+              }
+            },
+            "firstAfter": {
+              "at": "2026-12-04T04:34:20.479039+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.0,
+                  "avg60": 0.02,
+                  "avg300": 0.17,
+                  "total": 2221494400.0
+                },
+                "full": {
+                  "avg10": 0.0,
+                  "avg60": 0.01,
+                  "avg300": 0.13,
+                  "total": 2063911890.0
+                }
+              }
+            }
+          },
+          {
+            "activation": {
+              "operation": "stage-auto-825d02faf418f72ac91686d1689a6cb4950fa5b6419b3815661a457ba7a28a5f",
+              "started_at": "2026-12-04T04:36:30.399307277Z",
+              "readback_finished_at": "2026-12-04T04:36:33.466531553Z",
+              "elapsed_to_readback_ms": 3067,
+              "readback_ms": 380,
+              "result": "confirmed"
+            },
+            "ioDuring": [
+              {
+                "at": "2026-12-04T04:36:30.531172+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.03,
+                    "avg300": 0.12,
+                    "total": 2221726386.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.02,
+                    "avg300": 0.09,
+                    "total": 2064120175.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T04:36:31.531513+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.03,
+                    "avg300": 0.12,
+                    "total": 2221726401.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.02,
+                    "avg300": 0.09,
+                    "total": 2064120190.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T04:36:32.531882+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.03,
+                    "avg300": 0.12,
+                    "total": 2221726608.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.02,
+                    "avg300": 0.09,
+                    "total": 2064120391.0
+                  }
+                }
+              }
+            ],
+            "lastBefore": {
+              "at": "2026-12-04T04:36:29.530732+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.0,
+                  "avg60": 0.03,
+                  "avg300": 0.12,
+                  "total": 2221725924.0
+                },
+                "full": {
+                  "avg10": 0.0,
+                  "avg60": 0.02,
+                  "avg300": 0.09,
+                  "total": 2064119738.0
+                }
+              }
+            },
+            "firstAfter": {
+              "at": "2026-12-04T04:36:33.532338+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.0,
+                  "avg60": 0.03,
+                  "avg300": 0.12,
+                  "total": 2221727413.0
+                },
+                "full": {
+                  "avg10": 0.0,
+                  "avg60": 0.02,
+                  "avg300": 0.09,
+                  "total": 2064121119.0
+                }
+              }
+            }
+          },
+          {
+            "activation": {
+              "operation": "stage-auto-232c990a84f361e0389609231ba4fc43786965c38f0cb0c303391d1c20f138fa",
+              "started_at": "2026-12-04T04:38:27.639352687Z",
+              "readback_finished_at": "2026-12-04T04:38:32.110070691Z",
+              "elapsed_to_readback_ms": 4470,
+              "readback_ms": 577,
+              "result": "confirmed"
+            },
+            "ioDuring": [
+              {
+                "at": "2026-12-04T04:38:28.578972+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.1,
+                    "avg60": 0.09,
+                    "avg300": 0.1,
+                    "total": 2221977244.0
+                  },
+                  "full": {
+                    "avg10": 0.1,
+                    "avg60": 0.09,
+                    "avg300": 0.07,
+                    "total": 2064347263.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T04:38:29.579419+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.08,
+                    "avg60": 0.09,
+                    "avg300": 0.1,
+                    "total": 2221979238.0
+                  },
+                  "full": {
+                    "avg10": 0.08,
+                    "avg60": 0.08,
+                    "avg300": 0.07,
+                    "total": 2064349205.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T04:38:30.579869+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.08,
+                    "avg60": 0.09,
+                    "avg300": 0.1,
+                    "total": 2221979238.0
+                  },
+                  "full": {
+                    "avg10": 0.08,
+                    "avg60": 0.08,
+                    "avg300": 0.07,
+                    "total": 2064349205.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T04:38:31.580329+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.07,
+                    "avg60": 0.08,
+                    "avg300": 0.1,
+                    "total": 2221979238.0
+                  },
+                  "full": {
+                    "avg10": 0.07,
+                    "avg60": 0.08,
+                    "avg300": 0.07,
+                    "total": 2064349205.0
+                  }
+                }
+              }
+            ],
+            "lastBefore": {
+              "at": "2026-12-04T04:38:27.578545+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.1,
+                  "avg60": 0.09,
+                  "avg300": 0.1,
+                  "total": 2221977244.0
+                },
+                "full": {
+                  "avg10": 0.1,
+                  "avg60": 0.09,
+                  "avg300": 0.07,
+                  "total": 2064347263.0
+                }
+              }
+            },
+            "firstAfter": {
+              "at": "2026-12-04T04:38:32.580722+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.07,
+                  "avg60": 0.08,
+                  "avg300": 0.1,
+                  "total": 2221980036.0
+                },
+                "full": {
+                  "avg10": 0.07,
+                  "avg60": 0.08,
+                  "avg300": 0.07,
+                  "total": 2064349845.0
+                }
+              }
+            }
+          }
+        ]
+      },
+      "formalPreviews": [
+        {
+          "action": "home-v1",
+          "http": 200,
+          "planHash": "eee951793ddaac64da9a6d9d944e734e63c993b2c67949b48d4b7e40e55841b7",
+          "candidateDigest": "26fedca1bed1102b87c9ef40c388f6b352aaab8af27bf1bd6d4ba78c44796360"
+        },
+        {
+          "action": "home-v2",
+          "http": 200,
+          "planHash": "1b73d1c433b33446820381ba5e30056af4da26f1acb436ccc31c3067e95680d5",
+          "candidateDigest": "4cc853c6782050b190e3d80c94434d9106d2ea85cc463ee73709ff504aac50e9"
+        }
+      ]
+    },
+    "dnsPort53": {
+      "result": "failed",
+      "evidence": {
+        "packets": [],
+        "group": {
+          "summary": {
+            "reference": {
+              "tenantId": "tenant-a",
+              "libraryId": "library-f7c3f99191a72e6979f58f462200e179ce829d3b8845de803ca725448f1b96da",
+              "groupId": "domain-group-d847bcbf9ce28bea4b6e613c6f3221b01433e4695b6f226153739a3c3566c293",
+              "revision": "1",
+              "sha256": "9b1f3e26e6e8d8b19cc2973644476c7c6334aa34d013d1e07d6f6390a9fc201e"
+            },
+            "name": "走家宽的测试域名",
+            "included": 1,
+            "excluded": 0
+          },
+          "patterns": [
+            {
+              "kind": "suffix",
+              "name": "route.example.net",
+              "excluded": false
+            }
+          ],
+          "sources": [],
+          "savedAt": "2026-12-04T04:37:01.594923206Z"
+        },
+        "unboundWithoutByFamily": {
+          "ipv4": {
+            "code": 0,
+            "output": []
+          },
+          "ipv6": {
+            "code": 0,
+            "output": []
+          }
+        },
+        "negativeByFamily": {
+          "ipv4": {
+            "uri": "/v1/topology-path:prepare",
+            "status": 412,
+            "body": {
+              "code": 412,
+              "reason": "PLAN_REJECTED",
+              "message": "Check the native Unbound forwarding configuration",
+              "metadata": {
+                "compileCode": "resolver-forwarding-missing",
+                "missingSuffixes": "route.example.net"
+              }
+            },
+            "method": "POST"
+          },
+          "ipv6": {
+            "uri": "/v1/topology-path:prepare",
+            "method": "POST",
+            "status": 412,
+            "body": {
+              "code": 412,
+              "reason": "PLAN_REJECTED",
+              "message": "Check the native Unbound forwarding configuration",
+              "metadata": {
+                "compileCode": "resolver-forwarding-missing",
+                "missingSuffixes": "route.example.net"
+              }
+            }
+          }
+        },
+        "unboundWithByFamily": {
+          "ipv4": {
+            "code": 0,
+            "output": []
+          },
+          "ipv6": {
+            "code": 0,
+            "output": []
+          }
+        },
+        "resumedFrom": {
+          "workId": "work-ff9a3db6634960f6b0b6916863911d48bc9c83e22ad805f78612a35456f63c32",
+          "revision": "4"
+        },
+        "formalPreview": [
+          {
+            "action": "DNS IPv4",
+            "http": 200,
+            "planHash": "9bf177ed4e79790bf6255a3a9a6c9980143e9293d63739906d40f63388693e0c",
+            "candidateDigest": "a8dc9b37b6e6f36cd315a7821c8dcb8c02ab74563fe5995e6187e5363d639371"
+          },
+          {
+            "action": "DNS IPv6",
+            "http": 412,
+            "reason": "PLAN_REJECTED",
+            "compileCode": "unreachable-path"
+          }
+        ],
+        "rawBrowserReportSha256": "b917dc72ab47ac3fc7010aaf28bc0add5dfa123ef676c5ac27fcc4876082e9cd",
+        "forwardingProofByFamily": {
+          "ipv4": {
+            "removed": {
+              "exitCode": 0,
+              "forwardingLines": []
+            },
+            "restored": {
+              "exitCode": 0,
+              "forwardingLines": [
+                "route.example.net. IN forward 10.66.20.1",
+                "name: \"route.example.net\"",
+                "forward-addr: 10.66.20.1@5353"
+              ]
+            },
+            "check": {
+              "endpoint": "/v1/topology-path:prepare",
+              "method": "POST",
+              "http": 412,
+              "reason": "PLAN_REJECTED",
+              "compileCode": "resolver-forwarding-missing",
+              "missingSuffixes": "route.example.net"
+            }
+          },
+          "ipv6": {
+            "removed": {
+              "exitCode": 0,
+              "forwardingLines": []
+            },
+            "restored": {
+              "exitCode": 0,
+              "forwardingLines": [
+                "route.example.net. IN forward 10.66.20.1",
+                "name: \"route.example.net\"",
+                "forward-addr: 10.66.20.1@5353"
+              ]
+            },
+            "check": {
+              "endpoint": "/v1/topology-path:prepare",
+              "method": "POST",
+              "http": 412,
+              "reason": "PLAN_REJECTED",
+              "compileCode": "resolver-forwarding-missing",
+              "missingSuffixes": "route.example.net"
+            }
+          }
+        },
+        "nativeResolverIdleTimeoutSeconds": 3600,
+        "nativeResolverDeclarationProof": "/var/tmp/swy1188-night-run.1REn4E/dns-3600-native-declaration.json",
+        "unverifiedIPv6PathNegative": {
+          "result": "passed",
+          "operatorOutcome": "未验证的 IPv6 路径明确拒绝",
+          "before": {
+            "family": "ipv6",
+            "source": "fd00:66:20::11",
+            "destination": "2001:db8:90::90",
+            "http": 200,
+            "state": "unavailable",
+            "reason": "forward-path-unverified"
+          },
+          "after": {
+            "family": "ipv6",
+            "source": "fd00:66:20::11",
+            "destination": "2001:db8:90::90",
+            "http": 200,
+            "state": "preparable",
+            "reason": "ingress-preparation-required"
+          },
+          "nativeAndSignedEvidence": [
+            {
+              "path": "/var/tmp/swy1188-night-run.1REn4E/dns-ipv6-openwrt-before-native-ifup.json",
+              "sha256": "f5b42d316135c0bec3e4ce0c7c6c3d0e24c17856ef4e391b332380a58dbbe3db"
+            },
+            {
+              "path": "/var/tmp/swy1188-night-run.1REn4E/dns-ipv6-openwrt-after-native-ifup.json",
+              "sha256": "177e852837d0323c2051036b633e952e326909b80e5fb85be6fe72149fbbc695"
+            },
+            {
+              "path": "/var/tmp/swy1188-night-run.1REn4E/dns-ipv6-openwrt-native-ifup.json",
+              "sha256": "483b0a5ccd98cbb227d83dde547c5b49382867d2e28e34982b106a4c77f2a8d5"
+            },
+            {
+              "path": "/var/tmp/swy1188-night-run.1REn4E/dns-ipv6-signed-inventory.json",
+              "sha256": "9798a7f6780114fe7c57e1dbb1de6dc1b23bb50de1411910d899a80de199a396"
+            },
+            {
+              "path": "/var/tmp/swy1188-night-run.1REn4E/dns-ipv6-signed-inventory-after-native-ifup.json",
+              "sha256": "75684cb60d24c158624ef43180e282b157660500481e419bd5231bbd36f36037"
+            }
+          ]
+        },
+        "residentialHttp": [],
+        "beforeAliasMembership": [],
+        "afterAliasMembership": [],
+        "normalPort53": []
+      },
+      "logs": [
+        "/var/tmp/swy1188-night-run.1REn4E/browser-home.json",
+        "/var/tmp/swy1188-night-run.1REn4E/dual-underlay.json"
+      ]
+    },
+    "accountAndRevocation": {
+      "result": "not-run",
+      "failure": null,
+      "operations": [],
+      "membershipReadbacks": [],
+      "accessChecks": [],
+      "logs": []
+    }
+  },
+  "screenshots": {
+    "result": "not-run",
+    "manifest": [],
+    "pages": [],
+    "directory": "/var/tmp/swy1188-night-run.1REn4E/screenshots"
+  },
+  "browserStepRetries": [],
+  "status": "running",
+  "round": 13,
+  "batch": "A",
+  "attempt": 1,
+  "countsAsAcceptance": true
+}

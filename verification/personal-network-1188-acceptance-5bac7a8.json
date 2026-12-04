@@ -5,7 +5,7 @@
     "path": "spec/modules/console/full-delivery.yaml:84"
   },
   "candidateCommit": "5bac7a8cf4741f7c75e15ec1b8818a1127822a10",
-  "status": "partial",
+  "status": "running",
   "frozenAt": "2026-12-04T03:59:27.172047+00:00",
   "supersedes": "b811046822f38c855fbf440bc59338c5f6eaef3a",
   "policy": "按 Lonnet 授权，在同一冻结候选上合并多个空白 etcd 与隔离 GNS3 轮次；每轮核对安装摘要与真实浏览器和流量证据。",
@@ -71,6 +71,19 @@
       "attempt": 1,
       "file": "verification/personal-network-1188-5bac7a8-round-12a.json",
       "status": "failed",
+      "countsAsAcceptance": true,
+      "latestCrossBuildSha256": {
+        "switchyard-linux-amd64": "ddd6f6b73942254932c5cd7542dddf7de65d397b86b276b912694851fa5025b2",
+        "switchyard-freebsd-amd64": "bfbbe325a49ee9d88667290282cd2383841a0b0f1db98b5958b00d5cdb01632c"
+      },
+      "candidateCommit": "5bac7a8cf4741f7c75e15ec1b8818a1127822a10"
+    },
+    {
+      "round": 13,
+      "batch": "A",
+      "attempt": 1,
+      "file": "verification/personal-network-1188-5bac7a8-round-13a.json",
+      "status": "running",
       "countsAsAcceptance": true,
       "latestCrossBuildSha256": {
         "switchyard-linux-amd64": "ddd6f6b73942254932c5cd7542dddf7de65d397b86b276b912694851fa5025b2",
@@ -199,11 +212,14 @@
       "result": "failed",
       "evidence": [],
       "lastFailure": {
-        "round": 12,
+        "round": 13,
         "batch": "A",
-        "file": "verification/personal-network-1188-5bac7a8-round-12a.json",
-        "entry": "scenarios.dnsPort53.nativeActivationDiagnosis",
-        "condition": "正式预览 200、缺转发显式 412；60 秒 External 别名的原生清理每小时运行，OPNsense 激活拒绝。实包和 IPv6 尚未取得。"
+        "file": "verification/personal-network-1188-5bac7a8-round-13a.json",
+        "entry": "scenarios.dnsPort53",
+        "condition": {
+          "stage": "DNS IPv6 signed Work readback",
+          "reason": "{\"code\":412,\"reason\":\"PLAN_REJECTED\",\"message\":\"The candidate cannot compile with the current inputs\",\"metadata\":{\"compileCode\":\"unreachable-path\",\"compileField\":\"inventory.witnesses\",\"compileNodeId\":\"node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f\"}}"
+        }
       }
     },
     {
@@ -261,7 +277,7 @@
       "evidence": []
     }
   ],
-  "recordedAt": "2026-12-04T04:19:08.811404+00:00",
+  "recordedAt": "2026-12-04T04:45:29.726909+00:00",
   "dnsNativePruningFollowup": {
     "task": "icsm-1276",
     "evidenceRound": "verification/personal-network-1188-5bac7a8-round-12a.json"
