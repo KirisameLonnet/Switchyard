@@ -1,6 +1,7 @@
 import { SyDrawer, SyStepPanels } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Form, Input, Popconfirm, Space, Steps } from 'antd';
+import { Button, Form, Input, Space, Steps } from 'antd';
+import { SyPopconfirm as Popconfirm } from './popup-motion';
 import { InlineStateBanner } from './clear-track';
 
 const settingsPath = '/self-service/settings';

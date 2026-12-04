@@ -1,6 +1,7 @@
 import { SyDrawer, SySegmented, SyStepSlide } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Collapse, Form, Input, Popconfirm, Space, Steps } from 'antd';
+import { Button, Collapse, Form, Input, Space, Steps } from 'antd';
+import { SyPopconfirm as Popconfirm } from './popup-motion';
 import createClient from 'openapi-fetch';
 import type { components, paths } from '../api/schema.gen';
 import { ControlError, controlMessage } from '../api/control';

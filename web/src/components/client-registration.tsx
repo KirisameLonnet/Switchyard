@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Collapse, Drawer, Form, Input, Popconfirm, Space, Steps } from 'antd';
+import { Button, Collapse, Drawer, Form, Input, Space, Steps } from 'antd';
+import { SyPopconfirm as Popconfirm } from './popup-motion';
 import { ControlError } from '../api/control';
 import { clientRegistrationRequest, registerDiscoveredClient, registeredRoleURL } from '../api/inventory';
 import type { DiscoveredClient, IngressSubject, RegisterClientRequest } from '../api/inventory';

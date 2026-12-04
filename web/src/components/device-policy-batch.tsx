@@ -140,7 +140,7 @@ export function DevicePolicyBatch({ items, resources, preferredPolicy, onClose, 
 
   const locked = !!busy || phase === 'ack_unknown';
   const nodeName = resources.find(resource => resource.resourceId === nodeId)?.alias || nodeId;
-  return <SyDrawer rootClassName="sy-drawer" open width={760} title="批量设置上网策略" onClose={locked ? undefined : onClose}
+  return <SyDrawer batchSheet rootClassName="sy-drawer" open width={760} title="批量设置上网策略" onClose={locked ? undefined : onClose}
     closable={!locked} keyboard={!locked} maskClosable={!locked}
     footer={installation ? <div className="sy-binding-footer"><Button type="primary" onClick={onClose}>完成</Button></div> :
       <PlanHashFooter state={phase} stage={review ? 'confirm' : 'configure'} previewDisabled={!canPreview}

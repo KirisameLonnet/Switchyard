@@ -2,7 +2,8 @@ import { SyDrawer, SySegmented, SyStepPanels, SyTabs } from './motion-primitives
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRightOutlined, InfoCircleOutlined, ReloadOutlined } from '@ant-design/icons';
-import { Button, Collapse, Descriptions, Form, Input, Select, Space, Spin, Steps, Tooltip, Typography } from 'antd';
+import { Button, Collapse, Descriptions, Form, Input, Select, Space, Spin, Steps, Typography } from 'antd';
+import { SyTooltip as Tooltip } from './popup-motion';
 import type { ConsoleResource } from '../api/console-directory';
 import { ControlError, controlMessage, getIntent, type CurrentIntent } from '../api/control';
 import { listInventory, type CatalogItem, type CatalogPage, type ObservedInterface } from '../api/inventory';
@@ -36,7 +37,7 @@ export function BindingWorkbench({ roles, resources, onClose, onAccessLost }: Pr
         onAbandon={onClose} footerHost={activeKey === key ? footerHost : null}
         onState={(lock, label) => { setLocked(old => old[key] === lock ? old : { ...old, [key]: lock }); setOutcomes(old => old[key] === label ? old : { ...old, [key]: label }); }} /> };
   });
-  return <SyDrawer rootClassName="sy-drawer" width={720} open title={roles.length === 1 ? '策略绑定' : `批量绑定 · ${roles.length} 个角色`}
+  return <SyDrawer batchSheet rootClassName="sy-drawer" width={720} open title={roles.length === 1 ? '策略绑定' : `批量绑定 · ${roles.length} 个角色`}
     footer={<div ref={setFooterHost} />} onClose={() => { if (!anyLocked) onClose(); }} closable={!anyLocked} maskClosable={!anyLocked} keyboard={!anyLocked}>
     {roles.length === 1 ? items[0].children : <><Typography.Text type="secondary">共 {roles.length} 项{['已提交', '结果未知', '不支持'].map(label => {
       const count = Object.values(outcomes).filter(value => value === label).length;

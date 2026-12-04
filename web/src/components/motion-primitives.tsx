@@ -5,6 +5,7 @@ import {
   Children, createContext, forwardRef, useContext, useEffect, useId, useLayoutEffect, useRef,
   useState, useSyncExternalStore, type ComponentPropsWithoutRef, type ReactNode,
 } from 'react';
+import { useMobileSheet } from './mobile-sheet';
 import '../theme/motion.css';
 
 const ease = [0.32, 0.72, 0, 1] as const;
@@ -46,14 +47,15 @@ function useViewportQuiet() {
   return quiet;
 }
 
-const MotionPreference = createContext({ enabled: false, mobile: false });
+const MotionPreference = createContext({ enabled: false, mobile: false, quiet: false });
+export const useSyMotion = () => useContext(MotionPreference);
 const currentMobile = () => window.matchMedia(mobileQuery).matches;
 
 export function SyMotionRoot({ children, reduced }: { children: ReactNode; reduced: boolean }) {
   const quiet = useViewportQuiet();
   const mobile = useSyncExternalStore(subscribeMobile, currentMobile, () => false);
   const enabled = !quiet && !reduced;
-  return <MotionPreference.Provider value={{ enabled, mobile }}>
+  return <MotionPreference.Provider value={{ enabled, mobile, quiet }}>
     <LazyMotion features={loadFeatures} strict>
       <MotionConfig reducedMotion="user" transition={enabled ? { ease } : { duration: 0 }}>
         {children}
@@ -92,15 +94,16 @@ const SlidePanel = forwardRef<HTMLDivElement, { slide: Slide; children: ReactNod
   },
 );
 
-export function SyStepSlide({ step, index, kind = 'step', children }: {
-  step: string; index: number; kind?: 'step' | 'tab' | 'empty'; children: ReactNode;
+export function SyStepSlide({ step, index, kind = 'step', keyboard = false, children }: {
+  step: string; index: number; kind?: 'step' | 'tab' | 'empty' | 'view'; keyboard?: boolean; children: ReactNode;
 }) {
   const { enabled, mobile } = useContext(MotionPreference);
   const prior = useRef(index);
   const direction = index >= prior.current ? 1 : -1;
   useLayoutEffect(() => { prior.current = index; }, [index]);
-  const slide = { enabled, direction, vertical: kind === 'empty', distance: kind === 'tab' ? 16 : kind === 'empty' ? 6 : 24,
-    duration: kind === 'step' ? (mobile ? 0.3 : 0.21) : (mobile ? 0.26 : 0.18) };
+  const duration = kind === 'view' ? (mobile ? 0.45 : keyboard ? 0.2 : 0.28) :
+    kind === 'step' ? (mobile ? 0.3 : 0.21) : (mobile ? 0.26 : 0.18);
+  const slide = { enabled, direction, duration, vertical: kind === 'empty', distance: kind === 'tab' ? 16 : kind === 'empty' ? 6 : 24 };
   return <div className="sy-slide-stack">
     <AnimatePresence initial={false} mode="popLayout" custom={slide}>
       <SlidePanel key={step} slide={slide}>{children}</SlidePanel>
@@ -140,13 +143,72 @@ export function SyDrawerPresence({ children }: { children: ReactNode }) {
   return <AnimatePresence>{children}</AnimatePresence>;
 }
 
-export function SyDrawer({ open, afterOpenChange, ...props }: DrawerProps) {
+export function SyDrawer({ open, afterOpenChange, batchSheet = false, rootClassName = 'sy-drawer', ...props }: DrawerProps & { batchSheet?: boolean }) {
   const [present, remove] = usePresence();
-  useEffect(() => { if (!open && !present) remove?.(); }, [open, present, remove]);
-  return <Drawer {...props} open={open && present} afterOpenChange={visible => {
+  const { enabled, quiet } = useSyMotion();
+  const sheet = useMobileSheet({ ...props, enabled, quiet, requestedOpen: !!open && present, batch: batchSheet });
+  useEffect(() => { if (!open && !present && !sheet.open) remove?.(); }, [open, present, sheet.open, remove]);
+  return <Drawer {...props} {...sheet} rootClassName={rootClassName + sheet.rootClassName} afterOpenChange={visible => {
     afterOpenChange?.(visible);
     if (!visible && !present) remove?.();
   }} />;
+}
+
+export function SyPresenceBar({ visible, kind, children }: { visible: boolean; kind: 'batch' | 'draft'; children: ReactNode }) {
+  const { enabled, mobile } = useSyMotion();
+  const batch = kind === 'batch';
+  const duration = batch ? (mobile ? 0.36 : 0.24) : (mobile ? 0.24 : 0.18);
+  const atRest = { opacity: 1, y: 0, scale: 1 };
+  const away = { opacity: 0, y: enabled ? batch ? 16 : -8 : 0, scale: enabled && batch ? 0.96 : 1 };
+  return <AnimatePresence initial={false}>
+    {visible && <PresenceBarContent kind={kind} atRest={atRest} away={away} duration={duration}>{children}</PresenceBarContent>}
+  </AnimatePresence>;
+}
+
+function PresenceBarContent({ kind, atRest, away, duration, children }: {
+  kind: 'batch' | 'draft'; atRest: { opacity: number; y: number; scale: number };
+  away: { opacity: number; y: number; scale: number }; duration: number; children: ReactNode;
+}) {
+  const present = useIsPresent();
+  const { enabled } = useSyMotion();
+  return <m.div className={kind === 'batch' ? 'sy-island' : 'sy-policy-draft'} data-sy-slide="" data-sy-current={present}
+    role={kind === 'batch' ? 'region' : undefined} aria-label={kind === 'batch' ? '批量操作' : undefined}
+    aria-hidden={present ? undefined : true} {...(!present ? { inert: '' } : {})}
+    initial={enabled ? away : false} animate={atRest} exit={enabled ? away : { ...atRest, opacity: 0 }}
+    transition={enabled ? { duration, ease } : { duration: 0 }}>
+    {children}
+  </m.div>;
+}
+
+export function SyPulse({ signal, className, children, kind, active = true }: {
+  signal: string | number; className?: string; children: ReactNode; kind: 'count' | 'confirmation'; active?: boolean;
+}) {
+  const { enabled } = useSyMotion();
+  const previous = useRef(signal);
+  const [pulse, setPulse] = useState(false);
+  useLayoutEffect(() => {
+    const changed = previous.current !== signal;
+    previous.current = signal;
+    if (!enabled || !active) setPulse(false);
+    else if (changed) setPulse(true);
+  }, [signal, enabled, active]);
+  return <m.span className={className} data-sy-slide="" initial={false}
+    animate={{ scale: enabled && active && pulse ? kind === 'count' ? [1, 1.08, 1] : [0.88, 1.06, 1] : 1 }}
+    transition={enabled ? { duration: 0.24, ease } : { duration: 0 }}
+    onAnimationComplete={() => setPulse(false)}>{children}</m.span>;
+}
+
+export function SyDiagnosticReveal({ expanded, children }: { expanded: boolean; children: ReactNode }) {
+  const { enabled, mobile } = useSyMotion();
+  const revealed = { opacity: 1, clipPath: 'inset(0 0 0% 0)' };
+  const clipped = { opacity: 0, clipPath: 'inset(0 0 100% 0)' };
+  return <div className="sy-diagnostic-reveal">
+    <m.div data-sy-slide="" initial={enabled && expanded ? clipped : false}
+      animate={expanded ? revealed : clipped}
+      transition={{ duration: expanded && enabled ? (mobile ? 0.32 : 0.22) : 0, ease }}>
+      {children}
+    </m.div>
+  </div>;
 }
 
 export function SyMotionGroup({ children }: { children: ReactNode }) {

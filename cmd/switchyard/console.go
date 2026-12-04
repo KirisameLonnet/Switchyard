@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const consoleCSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'"
+const consoleCSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'"
 const maxConsoleEntryBytes = 256 << 10
 
 type consoleHandler struct {
@@ -79,11 +79,15 @@ func (h *consoleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	switch path.Ext(name) {
-	case ".js":
+	switch {
+	case path.Ext(name) == ".js":
 		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
-	case ".css":
+	case path.Ext(name) == ".css":
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	case name == "manifest.webmanifest":
+		w.Header().Set("Content-Type", "application/manifest+json")
+	case name == "app-icon-192.png" || name == "app-icon-512.png":
+		w.Header().Set("Content-Type", "image/png")
 	default:
 		http.NotFound(w, r)
 		return

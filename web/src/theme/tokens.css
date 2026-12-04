@@ -124,7 +124,14 @@
 [data-tone='denied']      { --st-bg:#FFFFFF; --st-bd:#E4E7EC; --st-fg:#344054; --st-dot:#475467; --st-bd-style:solid; }
 
 /* 基础 */
-html { color-scheme: light; }
+html {
+  color-scheme: light;
+  --sy-safe-top: env(safe-area-inset-top, 0px);
+  --sy-safe-right: env(safe-area-inset-right, 0px);
+  --sy-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --sy-safe-left: env(safe-area-inset-left, 0px);
+}
+html, body { overscroll-behavior-y: contain; }
 body {
   margin: 0; background: var(--sy-canvas); color: var(--sy-text-1);
   font: var(--sy-fw-regular) var(--sy-fs-14)/var(--sy-lh-14) var(--sy-font-sans);
@@ -146,9 +153,9 @@ body {
 .ant-table-tbody > tr:focus-visible > td { box-shadow: var(--sy-focus-ring-inset); }
 
 /* 动效原语 */
-@keyframes sy-breathe { 0%,100% { box-shadow: 0 0 0 0 rgba(109,94,245,0); } 50% { box-shadow: 0 0 0 4px rgba(109,94,245,.16); } }
+@keyframes sy-breathe { 0%,100% { opacity: 1; } 50% { opacity: .76; } }
 @keyframes sy-spin { to { transform: rotate(360deg); } }
-@keyframes sy-flow { to { stroke-dashoffset: -12; } }
+@keyframes sy-flow { 0%,100% { opacity: 1; } 50% { opacity: .56; } }
 @keyframes sy-pop { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
 @keyframes sy-rise { from { transform: translateY(16px) scale(.98); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes sy-fade-down { from { transform: translateY(-6px); opacity: 0; } to { transform: none; opacity: 1; } }

@@ -100,9 +100,9 @@ export function DiscoveredClients({ tenantId, nodes }: Props) {
       {page && <CursorPager pageSize={8} pageSizeOptions={[8]} onPageSize={() => {}} sortHint={`本页 ${page.data.items.length} 条`} hasPrev={!busy && page.previous.length > 0} hasNext={!busy && !!page.data.nextPageToken}
         onPrev={() => void load(page.previous.at(-1), page.previous.slice(0, -1))} onNext={() => void load(page.data.nextPageToken, [...page.previous, page.token])} />}
     </div>
-    {!registration && <FloatingBatchBar count={batch.length} onClear={() => setChecked([])}>
+    <FloatingBatchBar count={registration ? 0 : batch.length} onClear={() => setChecked([])}>
       <Button type="primary" onClick={() => setRegistration(batch)}>登记为角色</Button>
-    </FloatingBatchBar>}
+    </FloatingBatchBar>
     {registration && <ClientRegistration clients={registration}
       onClose={refresh => { setRegistration(undefined); if (refresh) void load(); }}
       onAccessLost={error => {

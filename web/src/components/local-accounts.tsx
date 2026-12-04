@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Collapse, Drawer, Dropdown, Form, Input, Popconfirm, Space, Steps, Table } from 'antd';
+import { Button, Collapse, Drawer, Dropdown, Form, Input, Space, Steps, Table } from 'antd';
+import { SyPopconfirm as Popconfirm } from './popup-motion';
 import createClient from 'openapi-fetch';
 import { ControlError, controlMessage } from '../api/control';
 import type { components, paths } from '../api/schema.gen';

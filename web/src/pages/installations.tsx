@@ -1,4 +1,4 @@
-import { SyDrawerPresence, SyEmptyDataSwap } from '../components/motion-primitives';
+import { SyDrawerPresence, SyEmptyDataSwap, SyStepSlide } from '../components/motion-primitives';
 import { useEffect, useRef, useState } from 'react';
 import { SearchOutlined } from '@ant-design/icons';
 import { Button, Empty, Space, Table, Tag } from 'antd';
@@ -27,6 +27,8 @@ export default function InstallationsPage() {
   const [problem, setProblem] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController>();
+  const [switchingDetail, setSwitchingDetail] = useState(false);
+  const [detailKeyboard, setDetailKeyboard] = useState(false);
   const [initial] = useState(() => Object.fromEntries(new URLSearchParams(location.search)));
   const resources = directory.resources.filter(r => r.operations.some(op => op === 'operation.get-commit-work' || op === 'operation.list-commit-work'));
   const selected = resources.find(r => r.resourceId === resourceId);
@@ -106,10 +108,11 @@ export default function InstallationsPage() {
     };
   }, [busy, directory.tenantId, resourceId, selected, selectedWorkId, selectedRevision, selectedPlan, selectedArtifact]);
 
-  function begin() {
+  function begin(keepWork = false) {
     request.current?.abort();
     const controller = new AbortController(); request.current = controller;
-    setProblem(undefined); setWork(undefined); setStale(false); setAuditOpen(false); setTraffic(undefined); setBusy(true);
+    setProblem(undefined); if (!keepWork) setWork(undefined);
+    setStale(false); setAuditOpen(false); setTraffic(undefined); setBusy(true); setSwitchingDetail(false);
     return controller;
   }
   function failed(error: unknown, controller: AbortController) {
@@ -153,14 +156,17 @@ export default function InstallationsPage() {
     } catch (error) { failed(error, controller); }
     finally { if (!controller.signal.aborted) setBusy(false); }
   }
-  async function openWork(row: WorkSummary, refresh = false) {
+  async function openWork(row: WorkSummary, refresh = false, keyboard = false) {
     if (!selected?.operations.includes('operation.get-commit-work')) return;
     const previous = refresh ? work : undefined;
-    const controller = begin();
-    if (previous) setWork(previous);
+    const controller = begin(true);
+    setSwitchingDetail(!refresh);
     try {
       const loaded = await readWork(resourceId, row, row, controller.signal);
-      if (!controller.signal.aborted) setWork(loaded);
+      if (!controller.signal.aborted) {
+        setDetailKeyboard(keyboard);
+        setWork(loaded);
+      }
     } catch (error) {
       failed(error, controller);
       if (!controller.signal.aborted && previous && !(error instanceof ControlError && [401, 403, 404].includes(error.status))) { setWork(previous); setStale(true); }
@@ -172,6 +178,7 @@ export default function InstallationsPage() {
     try { await logout(); location.assign('/login'); }
     catch (error) { failed(error, controller); setBusy(false); }
   }
+  const historyBusy = busy && !switchingDetail;
   const status = problem instanceof ControlError && problem.status === 403 ? 'forbidden' : problem instanceof ControlError && problem.status === 404 ? 'not_found' : 'unknown';
   return <ConsoleLayout directory={directory} page="installations" context={[directory.tenantId, ...(selected ? [resourceLabel(selected)] : [])]}
     jumpResourceId={resourceId} busy={busy} onLogout={exitSession}>
@@ -188,14 +195,14 @@ export default function InstallationsPage() {
         title={problem instanceof ControlError && problem.status === 503 ? '服务暂时不可用' : controlMessage(problem)}
         actions={<Button onClick={() => void load(resourceId)}>重试</Button>} /></div>}
       <SyEmptyDataSwap hasData={!!history?.items.length}>{history && history.items.length > 0 && <>
-        <Table<WorkSummary> className="sy-table" size="small" rowKey="workId" dataSource={history.items} pagination={false} loading={busy}
+        <Table<WorkSummary> className="sy-table" size="small" rowKey="workId" dataSource={history.items} pagination={false} loading={historyBusy}
           rowClassName={row => `sy-role-row${work?.workId === row.workId ? ' sy-install-selected' : ''}`}
-          onRow={row => ({ tabIndex: 0, onClick: event => { if (!busy && !(event.target as HTMLElement).closest('button')) void openWork(row); },
-            onKeyDown: event => { if (!busy && event.target === event.currentTarget && event.key === 'Enter') void openWork(row); } })}
+          onRow={row => ({ tabIndex: 0, onClick: event => { if (!historyBusy && !(event.target as HTMLElement).closest('button')) void openWork(row); },
+            onKeyDown: event => { if (!historyBusy && event.target === event.currentTarget && event.key === 'Enter') void openWork(row, false, true); } })}
           columns={[
             { title: '版本', key: 'revision', render: (_, row, index) => <Space>版本 {row.revision}{!beforeRevision && index === 0 && <Tag>当前最新</Tag>}</Space> },
             { title: '变更类型', key: 'kind', render: (_, row) => selected?.kind === 'object-library' || selected?.kind === 'egress-target' || !row.planHash ? '仅保存配置' : '策略变更' },
-            { title: '操作', key: 'open', width: 100, render: (_, row) => <Button type="link" disabled={busy || !selected?.operations.includes('operation.get-commit-work')} aria-label={`查看版本 ${row.revision} 的安装记录`} onClick={() => void openWork(row)}>查看</Button> },
+            { title: '操作', key: 'open', width: 100, render: (_, row) => <Button type="link" disabled={historyBusy || !selected?.operations.includes('operation.get-commit-work')} aria-label={`查看版本 ${row.revision} 的安装记录`} onClick={event => void openWork(row, false, event.detail === 0)}>查看</Button> },
           ]} />
         {(beforeRevision || history.nextBeforeRevision) && <div className="sy-pager"><Space>
           {beforeRevision && <Button disabled={busy} onClick={() => void load(resourceId)}>查看最新</Button>}
@@ -208,10 +215,13 @@ export default function InstallationsPage() {
       {!busy && selected && !selected.operations.includes('operation.list-commit-work') && !work && problem === undefined &&
         <Empty className="sy-install-empty" image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前权限仅支持按编号查看记录" />}</SyEmptyDataSwap>
     </div>
-    {work && <section className="sy-surface sy-install-detail" aria-label="安装详情"><div className="sy-install-detail-heading"><h2>版本 {work.revision}</h2><Space>{selected?.operations.includes('audit.get-event') && <Button onClick={() => setAuditOpen(true)}>查看关联审计</Button>}<Button disabled={busy} onClick={() => void openWork(work, true)}>刷新状态</Button></Space></div>
+    {work && <section className="sy-surface sy-install-detail" aria-label="安装详情" aria-busy={switchingDetail || undefined}>
+      <SyStepSlide kind="view" keyboard={detailKeyboard} step={work.workId} index={history?.items.findIndex(row => row.workId === work.workId) ?? 0}>
+      <div className="sy-install-detail-heading"><h2>版本 {work.revision}</h2><Space>{selected?.operations.includes('audit.get-event') && <Button onClick={() => setAuditOpen(true)}>查看关联审计</Button>}<Button disabled={busy} onClick={() => void openWork(work, true)}>刷新状态</Button></Space></div>
       <WorkRecord work={work} resourceId={resourceId} resources={directory.resources} configurationOnly={selected?.kind === 'object-library' || selected?.kind === 'egress-target'} verified stale={stale}
         onInspectTraffic={work.planHash && !stale ? (nodeId, namespaceId, nodeName) => setTraffic({ tenantId: directory.tenantId, resourceId,
           workId: work.workId, revision: work.revision, nodeId, namespaceId, nodeName }) : undefined} />
+      </SyStepSlide>
     </section>}
     <SyDrawerPresence>{auditOpen && work && <AuditDetail scope={{ tenantId: directory.tenantId, resourceId }} work={work} eventId={work.workId} onClose={() => setAuditOpen(false)} onAccessLost={error => { request.current?.abort(); setAuditOpen(false); setTraffic(undefined); setWork(undefined); setHistory(undefined); setProblem(error); if (error instanceof ControlError && error.status === 401) location.replace('/login'); }} />}</SyDrawerPresence>
     <SyDrawerPresence>{traffic && <TrafficDiagnosticDrawer context={traffic} resources={directory.resources} onClose={() => setTraffic(undefined)} onAccessLost={error => {
