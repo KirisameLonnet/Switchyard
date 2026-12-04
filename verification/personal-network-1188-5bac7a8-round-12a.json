@@ -52,7 +52,12 @@
       "tenantDataKeys": 0,
       "tenantId": "tenant-a"
     },
-    "temporaryEnvironmentCleanup": null,
+    "temporaryEnvironmentCleanup": {
+      "projectId": "adb515e8-e497-458b-97cb-bff259db6e7c",
+      "projectRemoved": true,
+      "qemuAfter": 0,
+      "standingConsoleListening": false
+    },
     "logs": [
       "/var/tmp/swy1188-night-run.JV7puh/controller-resources.txt",
       "/var/tmp/swy1188-night-run.JV7puh/controller.log",
@@ -2072,7 +2077,7 @@
         "diagnosticTest": "TestCapturedOPNsense60SecondAliasSchedule",
         "diagnosticTestExitCode": 0,
         "productCodeChanged": false,
-        "currentEnvironmentPreserved": true,
+        "currentEnvironmentPreserved": false,
         "logs": [
           {
             "path": "/var/tmp/swy1188-night-run.JV7puh/opnsense-dns-ipv4-errors.json",
@@ -2098,7 +2103,20 @@
             "path": "/var/tmp/swy1188-night-run.JV7puh/dns-compilation-generation-readback.json",
             "sha256": "80df980f11ad44dd0ae1c20309f7544a5e21096a79b01c58246dcae8989a2d7d"
           }
-        ]
+        ],
+        "authoritySnapshot": {
+          "sha256": "ec09cc9e304e2d5fd26996994045943fdba48a8dea26b446f564ecb046d616df",
+          "size": 5173280,
+          "privatePath": "/var/tmp/swy1188-night-run.JV7puh/round-12a-etcd-snapshot.db",
+          "workId": "work-4a8fa2cf1bbded5c6548e7644c098084bf7e48738c7c893bed66f6800eeba790",
+          "verifiedPresent": true,
+          "access": "local mode 0600, private isolated etcd snapshot"
+        },
+        "resolution": {
+          "directorDecision": "保持同一候选，以新空白环境的 3600 秒原生声明补验 DNS；原 Work 无重试，由隔离 etcd 快照保留。",
+          "followupTask": "icsm-1276",
+          "countsAgainstProductFixBudget": false
+        }
       }
     },
     "accountAndRevocation": {

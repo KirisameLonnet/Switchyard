@@ -16302,3 +16302,14 @@ tasks:
     description: 评估负载下的原生激活许可发证窗口。两次 GNS3 实测：第九轮 PF 首版在下游签报到达时剩余 18.577 秒，发证下限 18 秒，余量 577 ms；候选 b811046 的批 A OpenWrt 解绑激活实际发证时剩余 27.195 秒，发证下限 27 秒，余量 195 ms。评估在发证前预留调度余量，或在签名样本临界时先刷新样本再发证。保留签名依赖、原生回退边界及现有许可时长。证据见 verification/personal-network-1188-full-2026-12-04-night-09.json 和 verification/personal-network-1188-b811046-round-11a.json。
     source:
       - icsm-1178
+  - id: icsm-1276
+    title: OPNsense DNS 别名亚小时清理预检与原生 Cron 不一致
+    status: ready
+    priority: medium
+    intent: explore
+    parent: icsm-1126
+    notes: 5bac7a8cf4741f7c75e15ec1b8818a1127822a10，verification/personal-network-1188-5bac7a8-round-12a.json 的 scenarios.dnsPort53.nativeActivationDiagnosis。实际 Cron、PF 表和设备日志含 SHA-256。原 Work 保留。
+    description: 节点原生声明 IdleTimeoutSeconds=60 时，OPNsense 26.1.11_10 的 External 别名在 root crontab 生成 0 * * * * 每小时清理。产品预检接受 60 秒，激活检查却要求 * * * * *，导致 IPv4 正式预览和提交通过后 Work v4 部分安装，OPNsense 返回 opnsense-activation-native。期望在能力声明或预检时显式拒绝该原生周期并给出可读原因码，或另外设计有作用域、可核对的自有每分钟任务。验证 3600 秒原生 0,15,30,45 档及小于 3600 秒反例。
+    source:
+      - icsm-1178
+      - icsm-1218
