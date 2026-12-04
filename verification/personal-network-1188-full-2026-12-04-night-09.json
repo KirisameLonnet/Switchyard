@@ -1006,8 +1006,24 @@
       }
     },
     "residentialCrossSite": {
-      "result": "running",
-      "failure": null,
+      "result": "failed",
+      "failure": {
+        "workId": "work-d16a35f0594dee6ec19072b9722141c7e845592619ad48dfd951c96c5d279b8c",
+        "phase": "ROUTED_INSTALLATION_PHASE_PARTIAL",
+        "pfNewActivationPermits": [],
+        "assignmentFence": 1,
+        "releasedRevision": 1,
+        "predecessor": null,
+        "pfHoldAttempt": 4,
+        "pfHoldExpiresAt": "2026-12-04T01:05:03.014562598Z",
+        "pfEffectiveHoldCutoff": "2026-12-04T01:05:03+00:00",
+        "openWrtSignedActivationAttempt": 5,
+        "openWrtSignedObservation": "2026-12-04T01:04:44.422983464Z",
+        "openWrtSignedRecordRevision": 648,
+        "secondsRemainingAtTerminalObservation": 18.577017,
+        "pfIssuanceMinimumSeconds": 18,
+        "reason": "终点确认时，PF 首版入口只剩约 18.58 秒保护。窗口内未产生 PF 激活许可。旧保护到期且存在同发布下游签名后，completedProtectionConsumer 要求有前序摘要，首发排除；历史保护核验也排除无前序的普通首发。即使后来环境好转，同一 Work 仍不能续设。"
+      },
       "response": null,
       "works": [],
       "traffic": [
@@ -1047,7 +1063,142 @@
       "logs": [
         "/var/tmp/swy1188-night-run.ZpNbhB/browser-home.json",
         "/var/tmp/swy1188-night-run.ZpNbhB/home.log"
-      ]
+      ],
+      "trace": [
+        {
+          "path": "/var/tmp/swy1188-night-run.ZpNbhB/home.log",
+          "sha256": "14c56f2b67751dd4e09d8e49be19fda51eac4b23c354eb4dc268f097bfb8b802"
+        },
+        {
+          "path": "/var/tmp/swy1188-night-run.ZpNbhB/browser-home.json",
+          "sha256": "1a387b8211b21a8294fe31dab289f4d7aedde1fce96d9d90b5c47737557af5b5"
+        },
+        {
+          "path": "/var/tmp/swy1188-night-run.ZpNbhB/r9-home-v1-final-company-router.ndjson",
+          "sha256": "89b987a15e25e05209f2d44f23514622757cb09c4301e91a0665b9fcf8a1e112"
+        },
+        {
+          "path": "/var/tmp/swy1188-night-run.ZpNbhB/r9-home-v1-final-dorm-router.ndjson",
+          "sha256": "841f92aa8da9e87b5799388e8493be1450fc78a87ca543916d3c7e00cb065afd"
+        },
+        {
+          "path": "/var/tmp/swy1188-night-run.ZpNbhB/r9-home-v1-pf-stages-latest.json",
+          "sha256": "dbcb661aeafe74e3cadaf94dc0894a3eeb8e39d47c44e5289c0147b8e6cd9704"
+        },
+        {
+          "path": "/var/tmp/swy1188-night-run.ZpNbhB/r9-home-v1-openwrt-activation-first.log.json",
+          "sha256": "051c2690f52c63c170eaef791368b90dd1c40dc7c595e38f8b61cad84f8dca39"
+        },
+        {
+          "path": "/var/tmp/swy1188-night-run.ZpNbhB/r9-home-v1-window-finding.json",
+          "sha256": "a9786ec16bb327d1ffca08735f52b871ef830362cad18d95c09e818f540c1122"
+        }
+      ],
+      "lastReadback": {
+        "phase": "ROUTED_INSTALLATION_PHASE_PARTIAL",
+        "desiredRevision": "1",
+        "nodes": [
+          {
+            "nodeId": "node-be8eedb167bc0ed39dd378b0fbcf2a6f40d8b9dc57f61a9601e6d2bf4c2098f1",
+            "namespaceId": "root",
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "confirmedRevision": "1",
+            "observedDigest": "b986e1b7864c4ca5282f21455e18ccb055305da8f278272c24f04f96b07d6605",
+            "conflictReason": "",
+            "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+            "nativeObservedAt": ""
+          },
+          {
+            "nodeId": "node-c80895e3e1f794834f9f7a94d6f68de5f0148e017fde864dc7bde9af7c3fd873",
+            "namespaceId": "root",
+            "phase": "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION",
+            "confirmedRevision": "0",
+            "observedDigest": "",
+            "conflictReason": "",
+            "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED",
+            "nativeObservedAt": ""
+          }
+        ],
+        "stages": [
+          {
+            "nodeId": "node-c80895e3e1f794834f9f7a94d6f68de5f0148e017fde864dc7bde9af7c3fd873",
+            "namespaceId": "root",
+            "stage": "prepare-return",
+            "state": "confirmed",
+            "observedAt": "2026-12-04T00:55:37.205466593Z"
+          },
+          {
+            "nodeId": "node-c80895e3e1f794834f9f7a94d6f68de5f0148e017fde864dc7bde9af7c3fd873",
+            "namespaceId": "root",
+            "stage": "prepare-egress",
+            "state": "confirmed",
+            "observedAt": "2026-12-04T00:55:35.830527842Z"
+          },
+          {
+            "nodeId": "node-c80895e3e1f794834f9f7a94d6f68de5f0148e017fde864dc7bde9af7c3fd873",
+            "namespaceId": "root",
+            "stage": "protect-ingress",
+            "state": "confirmed",
+            "observedAt": "2026-12-04T01:03:46.555450335Z"
+          },
+          {
+            "nodeId": "node-be8eedb167bc0ed39dd378b0fbcf2a6f40d8b9dc57f61a9601e6d2bf4c2098f1",
+            "namespaceId": "root",
+            "stage": "prepare-egress",
+            "state": "confirmed",
+            "observedAt": "2026-12-04T00:57:46.099727861Z"
+          },
+          {
+            "nodeId": "node-be8eedb167bc0ed39dd378b0fbcf2a6f40d8b9dc57f61a9601e6d2bf4c2098f1",
+            "namespaceId": "root",
+            "stage": "protect-ingress",
+            "state": "confirmed",
+            "observedAt": "2026-12-04T00:56:18.851563611Z"
+          },
+          {
+            "nodeId": "node-be8eedb167bc0ed39dd378b0fbcf2a6f40d8b9dc57f61a9601e6d2bf4c2098f1",
+            "namespaceId": "root",
+            "stage": "prepare-return",
+            "state": "confirmed",
+            "observedAt": "2026-12-04T00:55:45.031259775Z"
+          },
+          {
+            "nodeId": "node-be8eedb167bc0ed39dd378b0fbcf2a6f40d8b9dc57f61a9601e6d2bf4c2098f1",
+            "namespaceId": "root",
+            "stage": "activate-ingress",
+            "state": "confirmed",
+            "observedAt": "2026-12-04T01:04:44.422983464Z"
+          },
+          {
+            "nodeId": "node-c80895e3e1f794834f9f7a94d6f68de5f0148e017fde864dc7bde9af7c3fd873",
+            "namespaceId": "root",
+            "stage": "activate-ingress",
+            "state": "waiting",
+            "observedAt": ""
+          }
+        ]
+      },
+      "observedInstallationAttempts": [
+        {
+          "action": "home-v1",
+          "node": "openwrt",
+          "stage": "activate-ingress",
+          "state": "unknown",
+          "recordedAt": "2026-12-04T00:59:13.698Z",
+          "routeSnapshot": [
+            {
+              "node": "openwrt",
+              "file": "/var/tmp/swy1188-night-run.ZpNbhB/failure-route-snapshots/home-v1-openwrt-activate-ingress-openwrt.json",
+              "sha256": "93d54ddd6aac7010191a600eda3c15b3baa766cd930831a89c572b4558f20c0e",
+              "result": "captured"
+            }
+          ]
+        }
+      ],
+      "nativeActivationTiming": {
+        "ioSampleIntervalSeconds": 1,
+        "attempts": []
+      }
     },
     "dnsPort53": {
       "result": "not-run",
@@ -1055,7 +1206,8 @@
       "logs": [
         "/var/tmp/swy1188-night-run.ZpNbhB/browser-home.json",
         "/var/tmp/swy1188-night-run.ZpNbhB/dual-underlay.json"
-      ]
+      ],
+      "blockedBy": "PF 首版无激活许可，联合 DNS 未开始。"
     },
     "accountAndRevocation": {
       "result": "not-run",

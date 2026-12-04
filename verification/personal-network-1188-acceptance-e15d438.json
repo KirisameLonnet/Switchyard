@@ -99,23 +99,30 @@
     {
       "id": "residential-lan",
       "clause": "公司 LAN 使用宿舍家宽",
-      "result": "pending",
+      "result": "failed",
       "evidence": [],
-      "needed": "同候选两端签名与 LAN HTTP / 出口地址。"
+      "needed": "同候选两端签名与 LAN HTTP / 出口地址。",
+      "lastFailure": {
+        "round": 9,
+        "file": "verification/personal-network-1188-full-2026-12-04-night-09.json",
+        "entry": "scenarios.residentialCrossSite.failure"
+      }
     },
     {
       "id": "residential-wireguard",
       "clause": "公司 WireGuard 使用宿舍家宽",
       "result": "pending",
       "evidence": [],
-      "needed": "同候选两端签名与 WireGuard HTTP / 出口地址。"
+      "needed": "同候选两端签名与 WireGuard HTTP / 出口地址。",
+      "blockedBy": "首版 PF 入口未签名确认；未发布后继版本。"
     },
     {
       "id": "residential-successor-withdrawal",
       "clause": "同一跨站策略连续变更和解绑",
       "result": "pending",
       "evidence": [],
-      "needed": "两版签名与流量，解绑一个设备后另一个继续走家宽。"
+      "needed": "两版签名与流量，解绑一个设备后另一个继续走家宽。",
+      "blockedBy": "首版 PF 入口未签名确认；未发布后继版本。"
     },
     {
       "id": "multihop",
@@ -136,7 +143,8 @@
       "clause": "双栈 DNS 分流",
       "result": "pending",
       "evidence": [],
-      "needed": "与 PF 跨站入口联合下发。默认网关 53 上的 A/AAAA、PF 别名变化、缺原生 Unbound 转发后的拒绝。"
+      "needed": "与 PF 跨站入口联合下发。默认网关 53 上的 A/AAAA、PF 别名变化、缺原生 Unbound 转发后的拒绝。",
+      "blockedBy": "首版 PF 入口未签名确认；未发布后继版本。"
     },
     {
       "id": "import-uci",
