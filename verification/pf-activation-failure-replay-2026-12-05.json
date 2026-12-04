@@ -352,5 +352,58 @@
     "projectVMsRemaining": 0,
     "temporaryTAPRemoved": true,
     "persistentEnvironmentUnchanged": true
+  },
+  "restartRecoveryReview": {
+    "date": "2026-12-05",
+    "reviewedCandidate": "37d7bfe49665694bb8322efff11541d869ad5c3f",
+    "testedCandidate": "a4f2e11b83c5284647ecc57f6487f3dbc59f5710",
+    "productCorrection": "3d4d33308054f05e23a2da80d66d15a346fdf043",
+    "scope": "重启后的回执恢复、签报持久化和失败准入。运行单测、真实隔离 etcd 和 FreeBSD 交叉构建。沿用原 GNS3 的断链补报证据。",
+    "originalBlockingPath": [
+      "internal/adapters/etcd/routed_stage_permit.go:217",
+      "internal/adapters/etcd/pf_continuation_schedule.go:348",
+      "internal/adapters/etcd/pf_continuation_evidence.go:83",
+      "internal/agent/route_stage_activate_freebsd.go:59",
+      "internal/agent/opnsense_watch_freebsd.go:197"
+    ],
+    "powerLossOrProcessKilled": {
+      "reviewFinding": "领取已落账、执行进程在失败 defer 前退出时，原 watchdog 只恢复签名前序，作用域会继续等待签名失败。",
+      "recovery": "回执恢复入口要求精确的已签名前序、原 Protect 证明、已领取且过期的 Activate，并核对两个截止。节点在原生锁内复核已恢复的 PF 规则，以实际读回时刻签署失败并写入 journal。既有执行器补报。入账 CAS 保留已确认水位，重新发布仍需前序的新鲜签名观测。",
+      "failureCode": "opnsense-activation-interrupted",
+      "sources": [
+        "internal/adapters/etcd/routed_stage_receipt_recovery.go:25",
+        "internal/adapters/etcd/pf_continuation_rollback.go:110",
+        "internal/agent/route_stage_activate_freebsd.go:264",
+        "internal/adapters/etcd/routed_stage_failure.go:98"
+      ]
+    },
+    "journalLostOrNodePermanentlyOffline": {
+      "journalLost": "同一签名身份下若能恢复完整检查点并核对原生摘要，可沿用重启恢复。没有检查点时，新发布仍缺少精确原生前序。",
+      "nodePermanentlyOffline": "本地续代取不到前序读回，跨站新发布也取不到该节点的签名原生准备。现有 authority 代次由独立恢复流程产生，要求节点签名恢复证明。节点退役遇到路由历史等引用时拒绝。",
+      "followUpTask": "icsm-1316",
+      "sources": [
+        "internal/agent/route_stage_pf_policy_freebsd.go:158",
+        "internal/adapters/etcd/mixed_pf_preparation.go:129",
+        "internal/adapters/etcd/recovery_reservation.go:64",
+        "internal/adapters/etcd/route_takeover.go:43",
+        "internal/adapters/etcd/node_retirement.go:71"
+      ]
+    },
+    "tests": {
+      "unit": {
+        "pass": 16,
+        "skip": 0,
+        "fail": 0,
+        "logSHA256": "dbb49f93cc9b215221cbaa68edf1b742b00c507363e1ace566e90f336cd0caed"
+      },
+      "isolatedEtcd": {
+        "pass": 8,
+        "skip": 0,
+        "fail": 0,
+        "logSHA256": "a69233803b851534b67bef41a94fa0e060099468014ee30959a671376553b2c5"
+      },
+      "makeCheck": "passed",
+      "freebsdAmd64SHA256": "e18757a9cdf494cadfc6c60442fc1cbc6b3cc4a6d42d9b8cffde73c0eb01b7d9"
+    }
   }
 }
