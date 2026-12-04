@@ -14,6 +14,7 @@ import (
 
 	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
+	"switchyard/internal/telemetry/pfstage"
 )
 
 const routeStageJournalLimit = 256 << 10
@@ -120,6 +121,7 @@ func prepareRouteStage(ctx context.Context, journalPath string, stage domain.Nat
 		}
 		return previous.Proof, nil
 	}
+	defer pfstage.Step(ctx, pfstage.PrepareReceipt)()
 	measurement := routeStageMeasurement{SchemaVersion: format.version,
 		Permit: permit, ObservedAt: at.Format(time.RFC3339Nano), ObservationDigest: observed}
 	digest, err := routeStageMeasurementDigest(measurement)

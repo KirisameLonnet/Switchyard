@@ -10,6 +10,7 @@ import (
 
 	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
+	"switchyard/internal/telemetry/pfstage"
 )
 
 // ObserveMeshPolicyProtection verifies the exact protective rows on both the
@@ -23,6 +24,7 @@ func ObserveMeshPolicyTransition(ctx context.Context, p domain.OPNsensePolicyPre
 }
 
 func observeMeshPolicyProtection(ctx context.Context, p domain.OPNsensePolicyPreparation, transition bool) (string, error) {
+	defer pfstage.Step(ctx, pfstage.Readback)()
 	if !compiler.ValidOPNsensePolicyPreparation(p) {
 		return "", ErrPolicy
 	}

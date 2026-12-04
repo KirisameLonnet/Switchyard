@@ -13,6 +13,7 @@ import (
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/agent"
 	"switchyard/internal/domain"
+	"switchyard/internal/telemetry/pfstage"
 )
 
 func readNodeRouteStagePermit(ctx context.Context, receiver v1.RoutedReceiptServiceClient, input singleArgument,
@@ -61,13 +62,16 @@ func discoverNodeRouteStage(ctx context.Context, receiver v1.RoutedReceiptServic
 
 func reportNodeRouteStageReceipt(ctx context.Context, receiver v1.RoutedReceiptServiceClient,
 	permit domain.RouteStagePermit, out io.Writer,
-	prepare func(func(context.Context) ([]byte, error)) (domain.SignedRouteStageReceipt, error),
-) error {
+	prepare func(context.Context, func(context.Context) ([]byte, error)) (domain.SignedRouteStageReceipt, error),
+) (resultErr error) {
+	ctx, finish := pfstage.Begin(ctx, permit, "node")
+	defer func() { finish(resultErr) }()
 	permitRaw, err := json.Marshal(permit)
 	if err != nil {
 		return err
 	}
-	proof, prepareErr := prepare(func(ctx context.Context) ([]byte, error) {
+	proof, prepareErr := prepare(ctx, func(ctx context.Context) ([]byte, error) {
+		defer pfstage.Step(ctx, pfstage.Claim)()
 		reply, err := receiver.ClaimRouteStage(ctx, &v1.ClaimRouteStageRequest{Permit: permitRaw})
 		if err != nil {
 			return nil, err
@@ -77,7 +81,10 @@ func reportNodeRouteStageReceipt(ctx context.Context, receiver v1.RoutedReceiptS
 	if prepareErr != nil && proof.Receipt.FailureCode == "" {
 		return prepareErr
 	}
+	pfstage.Observe(ctx, proof.Receipt.ObservedAt)
+	step := pfstage.Step(ctx, pfstage.PrepareReceipt)
 	raw, err := json.Marshal(proof)
+	step()
 	if err != nil {
 		return errors.Join(prepareErr, err)
 	}

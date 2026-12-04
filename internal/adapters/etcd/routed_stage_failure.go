@@ -9,6 +9,7 @@ import (
 	clientv3 "go.etcd.io/etcd/client/v3"
 
 	"switchyard/internal/domain"
+	"switchyard/internal/telemetry/pfstage"
 )
 
 func routeStageFailureKey(root string, target domain.RouteStageIdentity, fence uint64) string {
@@ -25,7 +26,7 @@ func readRouteStageFailure(row *mvccpb.KeyValue, head WriterHead) (domain.Signed
 	return proof, found && proof.VerifyFailure(permit, signer) == nil
 }
 
-func (s *Store) recordRouteStageFailure(ctx context.Context, signed domain.SignedRouteStageReceipt) error {
+func (s *Store) recordRouteStageFailure(ctx context.Context, signed domain.SignedRouteStageReceipt) (resultErr error) {
 	permit := signed.Receipt.Permit
 	signer, found := s.writer.head.routedSigner(permit.Target.Scope)
 	at, err := time.Parse(time.RFC3339Nano, signed.Receipt.ObservedAt)
@@ -33,6 +34,9 @@ func (s *Store) recordRouteStageFailure(ctx context.Context, signed domain.Signe
 		err != nil || at.After(time.Now().Add(5*time.Second)) {
 		return domain.ErrRouteStageReceipt
 	}
+	ctx, finish := pfstage.Begin(ctx, permit, "controller")
+	defer func() { finish(resultErr) }()
+	pfstage.Observe(ctx, signed.Receipt.ObservedAt)
 	assignment, err := s.pinRouteStageAssignment(ctx, permit.Assignment)
 	if err != nil {
 		return err
@@ -70,7 +74,9 @@ func (s *Store) recordRouteStageFailure(ctx context.Context, signed domain.Signe
 		checks = append(checks, recordCondition(key, rows[i]))
 	}
 	// A failure never writes the successful receipt, readiness, or watermark.
+	step := pfstage.Step(ctx, pfstage.ReceiptCAS)
 	written, err := s.txn(ctx).If(checks...).Then(clientv3.OpPut(keys[2], string(raw))).Commit()
+	step()
 	if err != nil {
 		return err
 	}
