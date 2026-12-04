@@ -5,7 +5,7 @@
     "path": "spec/modules/console/full-delivery.yaml:84"
   },
   "candidateCommit": "b811046822f38c855fbf440bc59338c5f6eaef3a",
-  "status": "running",
+  "status": "partial",
   "frozenAt": "2026-12-04T01:28:51.004754+00:00",
   "supersedes": "e15d4389264d3c8e6b1bd2a172bd5fad03ad63e3",
   "policy": "按 Lonnet 授权，在同一冻结候选上合并多个空白 etcd 与隔离 GNS3 轮次；每轮核对安装摘要与真实浏览器和流量证据。",
@@ -113,7 +113,7 @@
       "batch": "A",
       "attempt": 2,
       "file": "verification/personal-network-1188-b811046-round-11a.json",
-      "status": "running",
+      "status": "withdrawal-timeout",
       "countsAsAcceptance": true,
       "latestCrossBuildSha256": {
         "switchyard-linux-amd64": "f89b078c4ee04b17d017f4ff409fb20a645bf67b9ae329ec5abd82a17c83bb64",
@@ -249,8 +249,18 @@
     {
       "id": "residential-successor-withdrawal",
       "clause": "同一跨站策略连续变更和解绑",
-      "result": "pending",
-      "evidence": []
+      "result": "failed",
+      "evidence": [],
+      "lastFailure": {
+        "round": 11,
+        "batch": "A",
+        "file": "verification/personal-network-1188-b811046-round-11a.json",
+        "entry": "scenarios.residentialCrossSite",
+        "condition": {
+          "stage": "withdraw only the LAN device from the same cross-site policy",
+          "reason": "home-withdraw-lan"
+        }
+      }
     },
     {
       "id": "multihop",
@@ -325,5 +335,5 @@
       "evidence": []
     }
   ],
-  "recordedAt": "2026-12-04T03:37:53.612507+00:00"
+  "recordedAt": "2026-12-04T03:40:59.445180+00:00"
 }

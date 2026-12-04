@@ -1,6 +1,6 @@
 {
   "task": "icsm-1188",
-  "recordedAt": "2026-12-04T03:37:53.612507+00:00",
+  "recordedAt": "2026-12-04T03:40:59.445180+00:00",
   "build": {
     "candidateCommit": "b811046822f38c855fbf440bc59338c5f6eaef3a",
     "latestCrossBuildSha256": {
@@ -603,7 +603,10 @@
     },
     "residentialCrossSite": {
       "result": "failed",
-      "failure": null,
+      "failure": {
+        "stage": "withdraw only the LAN device from the same cross-site policy",
+        "reason": "home-withdraw-lan"
+      },
       "response": null,
       "works": [
         {
@@ -821,7 +824,7 @@
                 "namespaceId": "root",
                 "stage": "protect-ingress",
                 "state": "confirmed",
-                "observedAt": "2026-12-04T03:36:33.809004207Z"
+                "observedAt": "2026-12-04T03:38:26.629375916Z"
               },
               {
                 "nodeId": "node-52c6cb11d28d6a5c74dd585ce17239d6af616285366dfff44ffcff65db3d38b3",
@@ -1417,7 +1420,246 @@
         }
       ],
       "stageFailureSnapshots": [],
-      "nativeTiming": {}
+      "nativeTiming": {
+        "ioSampleIntervalSeconds": 1,
+        "attempts": [
+          {
+            "activation": {
+              "operation": "stage-auto-c85d4d397dff6905ea1ccbcc3ee2507c9acccdfb0bb4493e1f9ef3a9dc3c1db8",
+              "started_at": "2026-12-04T03:33:17.290081248Z",
+              "readback_finished_at": "2026-12-04T03:33:20.442985516Z",
+              "elapsed_to_readback_ms": 3152,
+              "readback_ms": 455,
+              "result": "confirmed"
+            },
+            "ioDuring": [
+              {
+                "at": "2026-12-04T03:33:17.948664+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.96,
+                    "avg60": 1.64,
+                    "avg300": 26.54,
+                    "total": 2180100609.0
+                  },
+                  "full": {
+                    "avg10": 0.93,
+                    "avg60": 1.49,
+                    "avg300": 23.26,
+                    "total": 2029217114.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T03:33:18.949051+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.96,
+                    "avg60": 1.64,
+                    "avg300": 26.54,
+                    "total": 2180100843.0
+                  },
+                  "full": {
+                    "avg10": 0.93,
+                    "avg60": 1.49,
+                    "avg300": 23.26,
+                    "total": 2029217318.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T03:33:19.949429+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.79,
+                    "avg60": 1.59,
+                    "avg300": 26.35,
+                    "total": 2180100848.0
+                  },
+                  "full": {
+                    "avg10": 0.76,
+                    "avg60": 1.44,
+                    "avg300": 23.1,
+                    "total": 2029217323.0
+                  }
+                }
+              }
+            ],
+            "lastBefore": {
+              "at": "2026-12-04T03:33:16.948252+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 1.18,
+                  "avg60": 1.7,
+                  "avg300": 26.72,
+                  "total": 2180100609.0
+                },
+                "full": {
+                  "avg10": 1.13,
+                  "avg60": 1.54,
+                  "avg300": 23.42,
+                  "total": 2029217114.0
+                }
+              }
+            },
+            "firstAfter": {
+              "at": "2026-12-04T03:33:20.949817+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.79,
+                  "avg60": 1.59,
+                  "avg300": 26.35,
+                  "total": 2180101950.0
+                },
+                "full": {
+                  "avg10": 0.76,
+                  "avg60": 1.44,
+                  "avg300": 23.1,
+                  "total": 2029218377.0
+                }
+              }
+            }
+          },
+          {
+            "activation": {
+              "operation": "stage-auto-43ffecef54c6eca6fe5cb45f3ec7a3fb568e8590b12f8c5e71718ce9775ece60",
+              "started_at": "2026-12-04T03:35:00.491544564Z",
+              "readback_finished_at": "2026-12-04T03:35:04.389247522Z",
+              "elapsed_to_readback_ms": 3897,
+              "readback_ms": 545,
+              "result": "confirmed"
+            },
+            "ioDuring": [
+              {
+                "at": "2026-12-04T03:35:00.988304+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.32,
+                    "avg300": 18.7,
+                    "total": 2180303627.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.29,
+                    "avg300": 16.4,
+                    "total": 2029401041.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T03:35:01.988694+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.31,
+                    "avg300": 18.57,
+                    "total": 2180303627.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.28,
+                    "avg300": 16.28,
+                    "total": 2029401041.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T03:35:02.989093+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.31,
+                    "avg300": 18.57,
+                    "total": 2180304665.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.28,
+                    "avg300": 16.28,
+                    "total": 2029402012.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T03:35:03.989492+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.3,
+                    "avg300": 18.45,
+                    "total": 2180305848.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.27,
+                    "avg300": 16.17,
+                    "total": 2029403159.0
+                  }
+                }
+              }
+            ],
+            "lastBefore": {
+              "at": "2026-12-04T03:34:59.987903+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.0,
+                  "avg60": 0.32,
+                  "avg300": 18.7,
+                  "total": 2180303617.0
+                },
+                "full": {
+                  "avg10": 0.0,
+                  "avg60": 0.29,
+                  "avg300": 16.4,
+                  "total": 2029401032.0
+                }
+              }
+            },
+            "firstAfter": {
+              "at": "2026-12-04T03:35:04.989936+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.0,
+                  "avg60": 0.3,
+                  "avg300": 18.45,
+                  "total": 2180306167.0
+                },
+                "full": {
+                  "avg10": 0.0,
+                  "avg60": 0.27,
+                  "avg300": 16.17,
+                  "total": 2029403451.0
+                }
+              }
+            }
+          }
+        ]
+      },
+      "withdrawalDiagnostics": {
+        "workId": "work-a2364c9aff1cfb903e30d27e4da8dd357869826db3178fd7e0fa4126cda90b74",
+        "revision": "3",
+        "submissionCount": 1,
+        "browserConfirmationWindowSeconds": 240,
+        "phaseAtDeadline": "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION",
+        "snapshots": [
+          {
+            "node": "company-router",
+            "path": "/var/tmp/swy1188-night-run.ngYlRA/round-11a-withdrawal-stage-company-router.ndjson",
+            "sha256": "f5aeeaf849089a4574d0435a8dbb583dd67cf1631ba053c0b9b1ac417f3f0309",
+            "activationPermitObserved": false,
+            "latestProtectionAttempt": 4
+          },
+          {
+            "node": "dorm-router",
+            "path": "/var/tmp/swy1188-night-run.ngYlRA/round-11a-withdrawal-stage-dorm-router.ndjson",
+            "sha256": "6a655e2b957e9b5586759b420c61ae70904407910597cb4c7d606c27d72b59a1",
+            "activationPermitObserved": false,
+            "latestProtectionAttempt": 3
+          }
+        ],
+        "detail": "两个节点没有记录本次解绑的激活许可。PF 已能为同一 Work 续设入口保护。保留临时环境，只读跟踪原 Work。"
+      }
     },
     "dnsPort53": {
       "result": "not-run",
@@ -1443,7 +1685,7 @@
     "directory": "/var/tmp/swy1188-night-run.ngYlRA/screenshots"
   },
   "browserStepRetries": [],
-  "status": "running",
+  "status": "withdrawal-timeout",
   "round": 11,
   "batch": "A",
   "attempt": 2,
