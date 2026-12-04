@@ -110,7 +110,7 @@ func validStagedPreparedPFPolicy(tenant string, policy domain.Policy, conditions
 			return slices.Contains(pin.Forward, scope) || slices.Contains(pin.Return, scope)
 		})
 	}
-	exits := make(map[string]map[string]string)
+	exits := make(map[domain.OPNsensePolicySource]map[string]string)
 	witnessed := 0
 	for _, pin := range pins {
 		if pin.Forward[0] != scope {
@@ -124,7 +124,8 @@ func validStagedPreparedPFPolicy(tenant string, policy domain.Policy, conditions
 			return false
 		}
 		rule := native.Rules[index]
-		if !matchesPreparedPFSubject(tenant, scope, pin, rule.SubjectID) {
+		if !matchesPreparedPFSubject(tenant, scope, pin, rule.SubjectID) ||
+			rule.Source.Addr().BitLen() != rule.Gateway.NextHop.BitLen() {
 			return false
 		}
 		conditionIndex := slices.IndexFunc(conditions, func(condition domain.DNSRuleCondition) bool { return condition.RuleID == rule.RuleID })
@@ -139,14 +140,17 @@ func validStagedPreparedPFPolicy(tenant string, policy domain.Policy, conditions
 				return false
 			}
 		}
-		if exits[rule.SubjectID] == nil {
-			exits[rule.SubjectID] = make(map[string]string)
+		source := domain.OPNsensePolicySource{
+			SubjectID: rule.SubjectID, InterfaceKey: rule.InterfaceKey, Device: rule.Device, Source: rule.Source,
 		}
-		previous := exits[rule.SubjectID][pin.EgressID]
+		if exits[source] == nil {
+			exits[source] = make(map[string]string)
+		}
+		previous := exits[source][pin.EgressID]
 		if previous != "" && previous != rule.EgressID {
 			return false
 		}
-		exits[rule.SubjectID][pin.EgressID] = rule.EgressID
+		exits[source][pin.EgressID] = rule.EgressID
 		witnessed++
 	}
 	if witnessed != len(plan.PreparedPaths) {
@@ -165,7 +169,7 @@ func validStagedPreparedPFPolicy(tenant string, policy domain.Policy, conditions
 				match.Sources, match.NegateSources = nil, false
 			}
 			if rule.Action.Kind == domain.ActionRoute {
-				rule.Action.Egress = exits[source.SubjectID][rule.Action.Egress]
+				rule.Action.Egress = exits[source][rule.Action.Egress]
 			}
 			local.Rules = append(local.Rules, rule)
 		}
