@@ -5,7 +5,7 @@
     "path": "spec/modules/console/full-delivery.yaml:84"
   },
   "candidateCommit": "12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1",
-  "status": "running",
+  "status": "partial",
   "frozenAt": "2026-12-04T04:56:07.436982+00:00",
   "supersedes": "5bac7a8cf4741f7c75e15ec1b8818a1127822a10",
   "policy": "按 Lonnet 授权，在同一冻结候选上合并多个空白 etcd 与隔离 GNS3 轮次；每轮核对安装摘要与真实浏览器和流量证据。",
@@ -90,7 +90,7 @@
       "batch": "A",
       "attempt": 1,
       "file": "verification/personal-network-1188-12522d3-round-14a.json",
-      "status": "running",
+      "status": "passed",
       "countsAsAcceptance": true,
       "latestCrossBuildSha256": {
         "switchyard-linux-amd64": "c123d0a2137bfcabade2ac8b61918cf9b817ce4726afc9bf0639c8c821499aad",
@@ -216,8 +216,17 @@
     {
       "id": "dns",
       "clause": "双栈 DNS 分流",
-      "result": "pending",
-      "evidence": []
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 14,
+          "batch": "A",
+          "file": "verification/personal-network-1188-12522d3-round-14a.json",
+          "entry": "scenarios.dnsPort53",
+          "completedAt": "2026-12-04T05:14:28.974Z",
+          "screenshots": []
+        }
+      ]
     },
     {
       "id": "import-uci",
@@ -274,5 +283,5 @@
       "evidence": []
     }
   ],
-  "recordedAt": "2026-12-04T05:11:13.963759+00:00"
+  "recordedAt": "2026-12-04T05:15:32.581052+00:00"
 }

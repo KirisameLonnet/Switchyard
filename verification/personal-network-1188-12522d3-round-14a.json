@@ -1,6 +1,6 @@
 {
   "task": "icsm-1188",
-  "recordedAt": "2026-12-04T05:11:13.963759+00:00",
+  "recordedAt": "2026-12-04T05:15:32.581052+00:00",
   "build": {
     "candidateCommit": "12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1",
     "latestCrossBuildSha256": {
@@ -67,7 +67,12 @@
       "tenantDataKeys": 0,
       "tenantId": "tenant-a"
     },
-    "temporaryEnvironmentCleanup": null,
+    "temporaryEnvironmentCleanup": {
+      "projectId": "2dea8296-97ec-4cc9-94c2-6a03acda5465",
+      "projectRemoved": true,
+      "qemuAfter": 0,
+      "standingConsoleListening": false
+    },
     "logs": [
       "/var/tmp/swy1188-night-run.OSSLcG/controller-resources.txt",
       "/var/tmp/swy1188-night-run.OSSLcG/controller.log",
@@ -538,7 +543,20 @@
     "residentialCrossSite": {
       "result": "passed",
       "failure": null,
-      "response": null,
+      "response": {
+        "uri": "/v1/topology-path:prepare",
+        "method": "POST",
+        "status": 412,
+        "body": {
+          "code": 412,
+          "reason": "PLAN_REJECTED",
+          "message": "Check the native Unbound forwarding configuration",
+          "metadata": {
+            "compileCode": "resolver-forwarding-missing",
+            "missingSuffixes": "route.example.net"
+          }
+        }
+      },
       "works": [
         {
           "workId": "work-a83af27bb655485c75195777dc7fcdc25dbb37189e51419207db49dba2145ef0",
@@ -809,6 +827,186 @@
             ]
           },
           "action": "home-withdraw-lan"
+        },
+        {
+          "workId": "work-a394ae2b2eb69a49f0ffa8dbbc859f5b3ad6ab6dbe1532f918378aeca0e50c90",
+          "revision": "4",
+          "resourceId": "policy-package-da8c439a425126306ece80622c2633cbc0c02eb6194254412c1e92fba0da1ce7",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "4",
+            "nodes": [
+              {
+                "nodeId": "node-07ab8290c389c8bbfab7762deb20bbbbe49a6043dca304b415be9c225e9ff121",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "4",
+                "observedDigest": "74640167301fcd7cfec012b595574bf14b1bc2ea1bf19df3a28d54961932187f",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+                "nativeObservedAt": "2026-12-04T05:12:21.027081781Z"
+              },
+              {
+                "nodeId": "node-14abf093f3d81636043ca2511a7a28cdf3fab3a69a943bdd01f5c3b192314ace",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "4",
+                "observedDigest": "532391070f77d475777788a60f2541050baa14056ec4ca3377a285e99387aec2",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              }
+            ],
+            "stages": [
+              {
+                "nodeId": "node-14abf093f3d81636043ca2511a7a28cdf3fab3a69a943bdd01f5c3b192314ace",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:11:59.215213873Z"
+              },
+              {
+                "nodeId": "node-14abf093f3d81636043ca2511a7a28cdf3fab3a69a943bdd01f5c3b192314ace",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:11:41.072787011Z"
+              },
+              {
+                "nodeId": "node-07ab8290c389c8bbfab7762deb20bbbbe49a6043dca304b415be9c225e9ff121",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:11:45.18587941Z"
+              },
+              {
+                "nodeId": "node-14abf093f3d81636043ca2511a7a28cdf3fab3a69a943bdd01f5c3b192314ace",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:11:41.551550881Z"
+              },
+              {
+                "nodeId": "node-07ab8290c389c8bbfab7762deb20bbbbe49a6043dca304b415be9c225e9ff121",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:11:51.601193065Z"
+              },
+              {
+                "nodeId": "node-07ab8290c389c8bbfab7762deb20bbbbe49a6043dca304b415be9c225e9ff121",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:11:48.452119406Z"
+              },
+              {
+                "nodeId": "node-07ab8290c389c8bbfab7762deb20bbbbe49a6043dca304b415be9c225e9ff121",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:12:09.877689812Z"
+              },
+              {
+                "nodeId": "node-14abf093f3d81636043ca2511a7a28cdf3fab3a69a943bdd01f5c3b192314ace",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:12:22.414822898Z"
+              }
+            ]
+          },
+          "action": "DNS IPv4"
+        },
+        {
+          "workId": "work-0058b161896ea50c5ba0b91e9111a7a907f82a74c06af5085588871259b0e589",
+          "revision": "5",
+          "resourceId": "policy-package-da8c439a425126306ece80622c2633cbc0c02eb6194254412c1e92fba0da1ce7",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "5",
+            "nodes": [
+              {
+                "nodeId": "node-07ab8290c389c8bbfab7762deb20bbbbe49a6043dca304b415be9c225e9ff121",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "5",
+                "observedDigest": "22f141c972c5741befb55e281137a69cfb038501158029db6e0e7472d4d27871",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              },
+              {
+                "nodeId": "node-14abf093f3d81636043ca2511a7a28cdf3fab3a69a943bdd01f5c3b192314ace",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "5",
+                "observedDigest": "7c24d7167603604d8f60f18bf2e89a496b1ae8867de4fa0cb5a6cfd4330aa932",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              }
+            ],
+            "stages": [
+              {
+                "nodeId": "node-14abf093f3d81636043ca2511a7a28cdf3fab3a69a943bdd01f5c3b192314ace",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:14:05.947364679Z"
+              },
+              {
+                "nodeId": "node-14abf093f3d81636043ca2511a7a28cdf3fab3a69a943bdd01f5c3b192314ace",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:13:39.421215132Z"
+              },
+              {
+                "nodeId": "node-07ab8290c389c8bbfab7762deb20bbbbe49a6043dca304b415be9c225e9ff121",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:13:39.343631667Z"
+              },
+              {
+                "nodeId": "node-14abf093f3d81636043ca2511a7a28cdf3fab3a69a943bdd01f5c3b192314ace",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:13:39.930659743Z"
+              },
+              {
+                "nodeId": "node-07ab8290c389c8bbfab7762deb20bbbbe49a6043dca304b415be9c225e9ff121",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:13:42.523946938Z"
+              },
+              {
+                "nodeId": "node-07ab8290c389c8bbfab7762deb20bbbbe49a6043dca304b415be9c225e9ff121",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:13:53.891507993Z"
+              },
+              {
+                "nodeId": "node-07ab8290c389c8bbfab7762deb20bbbbe49a6043dca304b415be9c225e9ff121",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:14:14.401626605Z"
+              },
+              {
+                "nodeId": "node-14abf093f3d81636043ca2511a7a28cdf3fab3a69a943bdd01f5c3b192314ace",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T05:14:24.030839793Z"
+              }
+            ]
+          },
+          "action": "DNS IPv6"
         }
       ],
       "traffic": [
@@ -955,6 +1153,24 @@
           "at": "2026-12-04T05:11:04.711Z",
           "verifiedUntil": "2026-12-04T05:12:27Z",
           "action": "initial preparation"
+        },
+        {
+          "label": "DNS IPv4",
+          "at": "2026-12-04T05:11:19.399Z",
+          "verifiedUntil": "2026-12-04T05:12:27Z",
+          "action": "initial preparation"
+        },
+        {
+          "label": "DNS ipv6 without forwarding",
+          "at": "2026-12-04T05:12:32.115Z",
+          "verifiedUntil": "2026-12-04T05:14:29.883611396Z",
+          "action": "initial preparation"
+        },
+        {
+          "label": "DNS IPv6",
+          "at": "2026-12-04T05:12:36.360Z",
+          "verifiedUntil": "2026-12-04T05:14:29.883611396Z",
+          "action": "initial preparation"
         }
       ],
       "retries": [],
@@ -973,6 +1189,16 @@
           "action": "home-withdraw-lan",
           "http": 200,
           "requestSha256": "6d491d94dac9df4f9ab3347b8ab14793ec7680dc4927d302977ed34a95c78f7d"
+        },
+        {
+          "action": "DNS IPv4",
+          "http": 200,
+          "requestSha256": "3a72df18f822ddff0ac61139baa71405d2f54888dd7960a8d9a016b6c5c505b4"
+        },
+        {
+          "action": "DNS IPv6",
+          "http": 200,
+          "requestSha256": "80d325967fb3de381e12f7fb5112ecf2f6a0efc3cbcfac46fe7f18fd3b6867f6"
         }
       ],
       "logs": [
@@ -1597,6 +1823,416 @@
           "state": "preparing",
           "reason": "terminal-preparation-pending",
           "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv4 without forwarding",
+          "http": 200,
+          "at": "2026-12-04T05:11:15.330Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4 checked",
+          "http": 200,
+          "at": "2026-12-04T05:11:19.396Z",
+          "state": "proposed",
+          "reason": "",
+          "inputGeneration": null,
+          "candidateDigest": null,
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T05:11:19.782Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T05:11:21.985Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T05:11:24.066Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T05:11:26.262Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T05:11:28.679Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T05:11:30.819Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T05:11:32.987Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T05:11:35.006Z",
+          "state": "proposed",
+          "reason": "",
+          "inputGeneration": "4",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv6 without forwarding checked",
+          "http": 200,
+          "at": "2026-12-04T05:12:32.112Z",
+          "state": "preparable",
+          "reason": "ingress-preparation-required",
+          "inputGeneration": null,
+          "candidateDigest": null,
+          "compileCode": null
+        },
+        {
+          "label": "DNS ipv6 without forwarding",
+          "http": 200,
+          "at": "2026-12-04T05:12:32.390Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6 checked",
+          "http": 200,
+          "at": "2026-12-04T05:12:36.358Z",
+          "state": "preparable",
+          "reason": "ingress-preparation-required",
+          "inputGeneration": null,
+          "candidateDigest": null,
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:12:36.673Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:12:38.720Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:12:40.758Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:12:42.773Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:12:44.841Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:12:46.933Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:12:48.963Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:12:51.010Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:12:53.204Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:12:55.276Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:12:57.326Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:12:59.412Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:13:01.523Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:13:03.641Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:13:05.644Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:13:07.602Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:13:09.603Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:13:11.611Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:13:13.565Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:13:15.527Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:13:17.486Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:13:19.482Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:13:21.443Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:13:23.426Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:13:25.392Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:13:27.386Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:13:29.339Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv6",
+          "http": 200,
+          "at": "2026-12-04T05:13:31.478Z",
+          "state": "proposed",
+          "reason": "",
+          "inputGeneration": "5",
           "candidateDigest": "",
           "compileCode": null
         }
@@ -2307,9 +2943,90 @@
       ]
     },
     "dnsPort53": {
-      "result": "failed",
+      "result": "passed",
       "evidence": {
-        "packets": [],
+        "packets": [
+          {
+            "protocol": "udp",
+            "answer": {
+              "code": 0,
+              "output": [
+                "wg-pf-1:~# DNS_RESULT 10.66.20.1:53 udp udp-check.route.example.net TypeA 203.0.113.90",
+                "DNS_RESULT 10.66.20.1:53 udp udp-check.route.example.net TypeAAAA 2001:db8:90::90"
+              ]
+            }
+          },
+          {
+            "protocol": "tcp",
+            "answer": {
+              "code": 0,
+              "output": [
+                "wg-pf-1:~# DNS_RESULT 10.66.20.1:53 tcp tcp-check.route.example.net TypeA 203.0.113.90",
+                "DNS_RESULT 10.66.20.1:53 tcp tcp-check.route.example.net TypeAAAA 2001:db8:90::90"
+              ]
+            }
+          },
+          {
+            "destination": "203.0.113.90",
+            "result": {
+              "code": 0,
+              "output": [
+                "HTTP/1.1 200 OK",
+                {
+                  "alerts": 4,
+                  "allowed": true,
+                  "at": "2026-12-04T05:14:27.268717999Z",
+                  "request": "/dns-53-1796361267736",
+                  "service": "residential-only",
+                  "source": "198.18.1.30"
+                }
+              ]
+            },
+            "recognized": {
+              "code": 0,
+              "output": [
+                {
+                  "alerts": 4,
+                  "allowed": true,
+                  "at": "2026-12-04T05:14:27.268717999Z",
+                  "request": "/dns-53-1796361267736",
+                  "service": "residential-only",
+                  "source": "198.18.1.30"
+                }
+              ]
+            }
+          },
+          {
+            "destination": "[2001:db8:90::90]",
+            "result": {
+              "code": 0,
+              "output": [
+                "HTTP/1.1 200 OK",
+                {
+                  "alerts": 4,
+                  "allowed": true,
+                  "at": "2026-12-04T05:14:27.879210921Z",
+                  "request": "/dns-53-1796361268346",
+                  "service": "domestic",
+                  "source": "2001:db8:181::30"
+                }
+              ]
+            },
+            "recognized": {
+              "code": 0,
+              "output": [
+                {
+                  "alerts": 4,
+                  "allowed": true,
+                  "at": "2026-12-04T05:14:27.879210921Z",
+                  "request": "/dns-53-1796361268346",
+                  "service": "domestic",
+                  "source": "2001:db8:181::30"
+                }
+              ]
+            }
+          }
+        ],
         "group": {
           "summary": {
             "reference": {
@@ -2341,29 +3058,237 @@
           "ipv4": {
             "code": 0,
             "output": []
+          },
+          "ipv6": {
+            "code": 0,
+            "output": []
           }
         },
-        "formalPreview": [],
-        "rawBrowserReportSha256": "71fcbd9375b5fba4a332500e8de2eda5c360d684626306e73980b49f2ff9a474",
+        "negativeByFamily": {
+          "ipv4": {
+            "uri": "/v1/topology-path:prepare",
+            "method": "POST",
+            "status": 412,
+            "body": {
+              "code": 412,
+              "reason": "PLAN_REJECTED",
+              "message": "Check the native Unbound forwarding configuration",
+              "metadata": {
+                "compileCode": "resolver-forwarding-missing",
+                "missingSuffixes": "route.example.net"
+              }
+            }
+          },
+          "ipv6": {
+            "uri": "/v1/topology-path:prepare",
+            "method": "POST",
+            "status": 412,
+            "body": {
+              "code": 412,
+              "reason": "PLAN_REJECTED",
+              "message": "Check the native Unbound forwarding configuration",
+              "metadata": {
+                "compileCode": "resolver-forwarding-missing",
+                "missingSuffixes": "route.example.net"
+              }
+            }
+          }
+        },
+        "unboundWithByFamily": {
+          "ipv4": {
+            "code": 0,
+            "output": []
+          },
+          "ipv6": {
+            "code": 0,
+            "output": []
+          }
+        },
+        "readOnlyPathChecks": [
+          {
+            "label": "DNS ipv6 without forwarding",
+            "at": "2026-12-04T05:12:29.615Z",
+            "state": "unavailable",
+            "reason": "forward-path-unverified"
+          }
+        ],
+        "nativePruning": {
+          "code": 0,
+          "output": []
+        },
+        "beforeAlias": {
+          "code": 0,
+          "output": [
+            "ALIAS sy_dns_898c8de1b7d1c50cd6359842"
+          ]
+        },
+        "afterAlias": {
+          "code": 0,
+          "output": [
+            "ALIAS sy_dns_898c8de1b7d1c50cd6359842"
+          ]
+        },
+        "result": "passed",
+        "formalPreview": [
+          {
+            "action": "DNS IPv4",
+            "http": 200,
+            "planHash": "d42239f1acfa5c2aa8bcda5c06500c04cedf53aea632cf48a2f7ec672bc6cf22",
+            "candidateDigest": "0157ef27ebee9bb1471ab2f1b4e6452b65918756363fef8a5f6fd1afb19def2b"
+          },
+          {
+            "action": "DNS IPv6",
+            "http": 200,
+            "planHash": "47c599e2c58724be60cd53f9f499d780bf3f63b7c994a522c7454ea59406a547",
+            "candidateDigest": "676aa1dfbbd3e7dd803d510b20741a54f6fa88af3fb2325282d5dbfad8edd567"
+          }
+        ],
+        "rawBrowserReportSha256": "b22c234cc7284a9eec740b155592c9366a74e3111ca8ad6029e95caa43d43251",
+        "immutablePreparedGenerations": [
+          {
+            "backend": "switchyard.mixed-route.release.v3",
+            "capabilitySha256": "414598135e41e457ef88928b00aa0d41bc440eed529ec27a8d4047d3e958d19e",
+            "generation": 4,
+            "inputSha256": "de5c0054d6127fa08dc377c4575b9a8cefe712d7446a2ee5d9f6fbcef17913a9",
+            "linuxMeshPoolCount": 0,
+            "linuxResolverCount": 0,
+            "preparedPFGroupVersions": [
+              {
+                "tenantId": "tenant-a",
+                "libraryId": "library-c16fdbbd454235032d7b2da33b162191aad71ab294921eb12ef6125941a8c429",
+                "groupId": "domain-group-7b454a42281bd124cd99a52021819fe5839941fcf808cfd154d49da9154af592",
+                "revision": "1",
+                "sha256": "c32cb26f1596bf365fd3b472e869eb36a27ed7bcda84a332ad69b800a45e3889"
+              }
+            ],
+            "resourceId": "policy-package-da8c439a425126306ece80622c2633cbc0c02eb6194254412c1e92fba0da1ce7",
+            "signedPFPreparationCount": 1
+          },
+          {
+            "backend": "switchyard.mixed-route.release.v3",
+            "capabilitySha256": "a0d796983223cda0ec000eaf61d35d98f9a70d8ac945455d8aac53f30d5c2967",
+            "generation": 5,
+            "inputSha256": "b272359218fd66345be0fdc426aa55e5dd4dfed1b3cb9d2db35b0d3cae07dc05",
+            "linuxMeshPoolCount": 0,
+            "linuxResolverCount": 0,
+            "preparedPFGroupVersions": [
+              {
+                "tenantId": "tenant-a",
+                "libraryId": "library-c16fdbbd454235032d7b2da33b162191aad71ab294921eb12ef6125941a8c429",
+                "groupId": "domain-group-7b454a42281bd124cd99a52021819fe5839941fcf808cfd154d49da9154af592",
+                "revision": "1",
+                "sha256": "c32cb26f1596bf365fd3b472e869eb36a27ed7bcda84a332ad69b800a45e3889"
+              }
+            ],
+            "resourceId": "policy-package-da8c439a425126306ece80622c2633cbc0c02eb6194254412c1e92fba0da1ce7",
+            "signedPFPreparationCount": 1
+          }
+        ],
         "forwardingProofByFamily": {
           "ipv4": {
             "removed": {
               "exitCode": 0,
               "forwardingLines": []
+            },
+            "restored": {
+              "exitCode": 0,
+              "forwardingLines": [
+                "route.example.net. IN forward 10.66.20.1",
+                "name: \"route.example.net\"",
+                "forward-addr: 10.66.20.1@5353"
+              ]
+            },
+            "check": {
+              "endpoint": "/v1/topology-path:prepare",
+              "method": "POST",
+              "http": 412,
+              "reason": "PLAN_REJECTED",
+              "compileCode": "resolver-forwarding-missing",
+              "missingSuffixes": "route.example.net"
+            }
+          },
+          "ipv6": {
+            "removed": {
+              "exitCode": 0,
+              "forwardingLines": []
+            },
+            "restored": {
+              "exitCode": 0,
+              "forwardingLines": [
+                "route.example.net. IN forward 10.66.20.1",
+                "name: \"route.example.net\"",
+                "forward-addr: 10.66.20.1@5353"
+              ]
+            },
+            "check": {
+              "endpoint": "/v1/topology-path:prepare",
+              "method": "POST",
+              "http": 412,
+              "reason": "PLAN_REJECTED",
+              "compileCode": "resolver-forwarding-missing",
+              "missingSuffixes": "route.example.net"
             }
           }
         },
+        "expiryCronEvidence": [
+          "0,15,30,45\t*\t*\t*\t*\t(/sbin/pfctl -qt 'sy_dns_898c8de1b7d1c50cd6359842' -T expire '3600') > /dev/null"
+        ],
         "nativeResolverIdleTimeoutSeconds": 3600,
         "nativeResolverDeclarationProof": "/var/tmp/swy1188-night-run.OSSLcG/dns-3600-native-declaration.json",
-        "residentialHttp": [],
-        "beforeAliasMembership": [],
-        "afterAliasMembership": [],
-        "normalPort53": []
+        "residentialHttp": [
+          {
+            "destination": "203.0.113.90",
+            "source": [
+              "198.18.1.30"
+            ],
+            "http": [
+              "200"
+            ]
+          },
+          {
+            "destination": "[2001:db8:90::90]",
+            "source": [
+              "2001:db8:181::30"
+            ],
+            "http": [
+              "200"
+            ]
+          }
+        ],
+        "beforeAliasMembership": [
+          "ALIAS sy_dns_898c8de1b7d1c50cd6359842"
+        ],
+        "afterAliasMembership": [
+          "ALIAS sy_dns_898c8de1b7d1c50cd6359842",
+          "203.0.113.90",
+          "2001:db8:90::90"
+        ],
+        "normalPort53": [
+          {
+            "transport": "udp",
+            "answers": [
+              "DNS_RESULT 10.66.20.1:53 udp udp-check.route.example.net TypeAAAA 2001:db8:90::90"
+            ]
+          },
+          {
+            "transport": "tcp",
+            "answers": [
+              "DNS_RESULT 10.66.20.1:53 tcp tcp-check.route.example.net TypeAAAA 2001:db8:90::90"
+            ]
+          }
+        ]
       },
       "logs": [
         "/var/tmp/swy1188-night-run.OSSLcG/browser-home.json",
-        "/var/tmp/swy1188-night-run.OSSLcG/dual-underlay.json"
-      ]
+        "/var/tmp/swy1188-night-run.OSSLcG/dual-underlay.json",
+        "/var/tmp/swy1188-night-run.OSSLcG/dns-compilation-generation-readback.json"
+      ],
+      "continuation": {
+        "initialHarnessExitCode": 1,
+        "continuationExitCode": 0,
+        "sameBlankEnvironment": true,
+        "method": "复核签名路径后沿原 v3 Work 与草稿继续。首次未发出 DNS POST。"
+      }
     },
     "accountAndRevocation": {
       "result": "not-run",
@@ -2381,7 +3306,7 @@
     "directory": "/var/tmp/swy1188-night-run.OSSLcG/screenshots"
   },
   "browserStepRetries": [],
-  "status": "running",
+  "status": "passed",
   "round": 14,
   "batch": "A",
   "attempt": 1,
