@@ -200,9 +200,11 @@ export function SyPulse({ signal, className, children, kind, active = true }: {
 
 export function SyDiagnosticReveal({ expanded, children }: { expanded: boolean; children: ReactNode }) {
   const { enabled, mobile } = useSyMotion();
+  const revealed = { opacity: 1, clipPath: 'inset(0 0 0% 0)' };
+  const clipped = { opacity: 0, clipPath: 'inset(0 0 100% 0)' };
   return <div className="sy-diagnostic-reveal">
-    <m.div data-sy-slide="" initial={enabled && expanded ? { opacity: 0, y: -6 } : false}
-      animate={expanded ? { opacity: enabled ? [0, 1] : 1, y: enabled ? [-6, 0] : 0 } : { opacity: 0, y: 0 }}
+    <m.div data-sy-slide="" initial={enabled && expanded ? clipped : false}
+      animate={expanded ? revealed : clipped}
       transition={{ duration: expanded && enabled ? (mobile ? 0.32 : 0.22) : 0, ease }}>
       {children}
     </m.div>

@@ -306,7 +306,7 @@ export function AppShell({ tenant, tenants = [], onSwitchTenant, scope, user, on
       if (!current) return;
       intersection = new IntersectionObserver(([entry]) => {
         setScrolled(!entry.isIntersecting && entry.boundingClientRect.top < 48);
-      }, { rootMargin: '48px 0px 0px' });
+      }, { rootMargin: '-48px 0px 0px 0px' });
       intersection.observe(current);
     }
     const content = new MutationObserver(bindHeading);

@@ -163,7 +163,10 @@ export default function InstallationsPage() {
     setSwitchingDetail(!refresh);
     try {
       const loaded = await readWork(resourceId, row, row, controller.signal);
-      if (!controller.signal.aborted) setWork(loaded);
+      if (!controller.signal.aborted) {
+        setDetailKeyboard(keyboard);
+        setWork(loaded);
+      }
     } catch (error) {
       failed(error, controller);
       if (!controller.signal.aborted && previous && !(error instanceof ControlError && [401, 403, 404].includes(error.status))) { setWork(previous); setStale(true); }
