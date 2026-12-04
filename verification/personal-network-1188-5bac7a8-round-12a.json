@@ -1,6 +1,6 @@
 {
   "task": "icsm-1188",
-  "recordedAt": "2026-12-04T04:12:33.398192+00:00",
+  "recordedAt": "2026-12-04T04:13:52.928506+00:00",
   "build": {
     "candidateCommit": "5bac7a8cf4741f7c75e15ec1b8818a1127822a10",
     "latestCrossBuildSha256": {
@@ -483,7 +483,7 @@
       "logs": []
     },
     "residentialCrossSite": {
-      "result": "failed",
+      "result": "passed",
       "failure": null,
       "response": null,
       "works": [
@@ -672,27 +672,27 @@
           "revision": "3",
           "resourceId": "policy-package-b8f15b6998dc3c3942c09b7a4aafaddbe37753f36d5e026821b556280505416c",
           "routedInstallation": {
-            "phase": "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION",
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
             "desiredRevision": "3",
             "nodes": [
               {
                 "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
                 "namespaceId": "root",
-                "phase": "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION",
-                "confirmedRevision": "2",
-                "observedDigest": "f25cd461e9d0cf6b6665c558c9ffaf62d9dd3b6cc4808a4a4de264345e0fd935",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "3",
+                "observedDigest": "700cc7f14dc2d229100034052433ef936a844e08bcc80e3030bac726ec64663c",
                 "conflictReason": "",
-                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
                 "nativeObservedAt": ""
               },
               {
                 "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
                 "namespaceId": "root",
-                "phase": "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION",
-                "confirmedRevision": "2",
-                "observedDigest": "9260e548361f45319305365e21e31417c389ae6d12ff12776cc873605cccac15",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "3",
+                "observedDigest": "8ef0f7a3a2091ea1e1df4a118bdf254bdd65fd30c9414d44f70148cfe5296a2a",
                 "conflictReason": "",
-                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
                 "nativeObservedAt": ""
               }
             ],
@@ -701,8 +701,8 @@
                 "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
                 "namespaceId": "root",
                 "stage": "protect-ingress",
-                "state": "waiting",
-                "observedAt": ""
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:12:53.160013003Z"
               },
               {
                 "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
@@ -729,29 +729,29 @@
                 "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
                 "namespaceId": "root",
                 "stage": "protect-ingress",
-                "state": "running",
-                "observedAt": ""
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:12:32.187298Z"
               },
               {
                 "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
                 "namespaceId": "root",
                 "stage": "prepare-return",
-                "state": "running",
-                "observedAt": ""
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:12:44.447283164Z"
               },
               {
                 "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
                 "namespaceId": "root",
                 "stage": "activate-ingress",
-                "state": "waiting",
-                "observedAt": ""
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:13:06.160271721Z"
               },
               {
                 "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
                 "namespaceId": "root",
                 "stage": "activate-ingress",
-                "state": "waiting",
-                "observedAt": ""
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:13:16.223239782Z"
               }
             ]
           },
@@ -851,6 +851,37 @@
               }
             ]
           }
+        },
+        {
+          "device": "lan-pf-3",
+          "label": "lan-withdrawn",
+          "status": 403,
+          "src": "198.51.100.2",
+          "expected": 403,
+          "site": {
+            "code": 0,
+            "output": []
+          }
+        },
+        {
+          "device": "wg-pf-1",
+          "label": "wg-retained",
+          "status": 200,
+          "src": "198.18.1.30",
+          "expected": 200,
+          "site": {
+            "code": 0,
+            "output": [
+              {
+                "alerts": 4,
+                "allowed": true,
+                "at": "2026-12-04T04:13:18.224977895Z",
+                "request": "/1188-wg-retained-1796357599050",
+                "service": "residential-only",
+                "source": "198.18.1.30"
+              }
+            ]
+          }
         }
       ],
       "preparationStarts": [
@@ -864,6 +895,12 @@
           "label": "home-v2",
           "at": "2026-12-04T04:09:19.560Z",
           "verifiedUntil": "2026-12-04T04:10:51.256948455Z",
+          "action": "initial preparation"
+        },
+        {
+          "label": "DNS without forwarding",
+          "at": "2026-12-04T04:13:49.270Z",
+          "verifiedUntil": "2026-12-04T04:15:20Z",
           "action": "initial preparation"
         }
       ],
@@ -1589,6 +1626,36 @@
           "inputGeneration": "2",
           "candidateDigest": "",
           "compileCode": null
+        },
+        {
+          "label": "DNS without forwarding checked",
+          "http": 200,
+          "at": "2026-12-04T04:13:49.268Z",
+          "state": "proposed",
+          "reason": "",
+          "inputGeneration": null,
+          "candidateDigest": null,
+          "compileCode": null
+        },
+        {
+          "label": "DNS without forwarding",
+          "http": 200,
+          "at": "2026-12-04T04:13:49.537Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS without forwarding",
+          "http": 200,
+          "at": "2026-12-04T04:13:51.646Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         }
       ],
       "stageFailureSnapshots": [],
@@ -1609,8 +1676,43 @@
       ]
     },
     "dnsPort53": {
-      "result": "not-run",
-      "evidence": {},
+      "result": "failed",
+      "evidence": {
+        "packets": [],
+        "group": {
+          "summary": {
+            "reference": {
+              "tenantId": "tenant-a",
+              "libraryId": "library-6835735af35efee50970644034f4211eafea047e342471d352eda5f265a9118d",
+              "groupId": "domain-group-b68ebb7cb8264d6b9ecfe54fa3fbfcb4d273f58d548dd2ebc56d9397da9d78fd",
+              "revision": "1",
+              "sha256": "555306a0ae11f7a4345ede9b708b3586b4dae9a336d8c051a0acbb667ac80a03"
+            },
+            "name": "走家宽的测试域名",
+            "included": 1,
+            "excluded": 0
+          },
+          "patterns": [
+            {
+              "kind": "suffix",
+              "name": "route.example.net",
+              "excluded": false
+            }
+          ],
+          "sources": [],
+          "savedAt": "2026-12-04T04:13:44.373772647Z"
+        },
+        "unboundWithout": {
+          "exitCode": 0,
+          "forwardingLines": []
+        },
+        "formalPreview": [],
+        "rawBrowserReportSha256": "5d7efe078528e0dfce974ed727561dd6ad1559b1d07aa04ab90a85334dc9fc42",
+        "residentialHttp": [],
+        "beforeAliasMembership": [],
+        "afterAliasMembership": [],
+        "normalPort53": []
+      },
       "logs": [
         "/var/tmp/swy1188-night-run.JV7puh/browser-home.json",
         "/var/tmp/swy1188-night-run.JV7puh/dual-underlay.json"
