@@ -52,7 +52,12 @@
       "tenantDataKeys": 0,
       "tenantId": "tenant-a"
     },
-    "temporaryEnvironmentCleanup": null,
+    "temporaryEnvironmentCleanup": {
+      "projectId": "0a4eaf11-eb15-4e8b-ba03-db732bc9dd25",
+      "projectRemoved": true,
+      "qemuAfter": 0,
+      "standingConsoleListening": false
+    },
     "logs": [
       "/var/tmp/swy1188-night-run.1REn4E/controller-resources.txt",
       "/var/tmp/swy1188-night-run.1REn4E/controller.log",
@@ -106,6 +111,13 @@
       "originalQemuExitCode": 1,
       "recoveryAction": "restarted the exact stopped temporary guest, before onboarding",
       "gns3NodesSha256": "168cefe61df445cd80bee3385329447f54a35fecc145cf91ac9c5b179b6c8fc8"
+    },
+    "retainedIPv4WorkAuthoritySnapshot": {
+      "privatePath": "/var/tmp/swy1188-night-run.1REn4E/round-13a-etcd-snapshot.db",
+      "sha256": "fe920f628268f0cfe534f23b746d18962f8c41a43df0143c9e2dc60534e9a1db",
+      "workId": "work-ff9a3db6634960f6b0b6916863911d48bc9c83e22ad805f78612a35456f63c32",
+      "verifiedPresent": true,
+      "size": 5496864
     }
   },
   "repairs": {
@@ -3063,7 +3075,18 @@
             "path": "/var/tmp/swy1188-night-run.1REn4E/dns-v6-annotated-diagnostics.json",
             "sha256": "9b598647989fbe429d9f6b40eed73e9042510981cf3a6a7402b8e0cf8eb0a0cf"
           }
-        ]
+        ],
+        "laterCandidateExactReplay": {
+          "exitCode": 0,
+          "generation": 5,
+          "inputSha256": "07fd631a93280f25cabfd8737e79b6e050d98ec55a6386e87417f17b1bbdc844",
+          "intentSha256": "9bc670e2e7c0191253d7e99953a7d093284881bd5b474999c2d10fb118f88183",
+          "nativeArtifactSha256": "b07222b8fd20c15268123683146eae6dd13e685678f757c24879edfaf194ff88",
+          "planHash": "5c5fe129031c2d291d95aa22f21fdea18f3929f5845cb52e7c730748e9684601",
+          "log": "/var/tmp/swy1188-night-run.1REn4E/dns-v6-fixed-compiler-replay.json",
+          "candidateCommit": "12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1",
+          "logSha256": "99c4e0805e011308471346b5924f8e5c6e0c274cd93a89c0a1f262b48d6c3847"
+        }
       }
     },
     "accountAndRevocation": {

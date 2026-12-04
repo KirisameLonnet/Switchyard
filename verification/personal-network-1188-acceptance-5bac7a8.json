@@ -5,7 +5,7 @@
     "path": "spec/modules/console/full-delivery.yaml:84"
   },
   "candidateCommit": "5bac7a8cf4741f7c75e15ec1b8818a1127822a10",
-  "status": "partial",
+  "status": "superseded",
   "frozenAt": "2026-12-04T03:59:27.172047+00:00",
   "supersedes": "b811046822f38c855fbf440bc59338c5f6eaef3a",
   "policy": "按 Lonnet 授权，在同一冻结候选上合并多个空白 etcd 与隔离 GNS3 轮次；每轮核对安装摘要与真实浏览器和流量证据。",
@@ -274,9 +274,10 @@
       "evidence": []
     }
   ],
-  "recordedAt": "2026-12-04T04:49:15.048866+00:00",
+  "recordedAt": "2026-12-04T04:56:07.436982+00:00",
   "dnsNativePruningFollowup": {
     "task": "icsm-1276",
     "evidenceRound": "verification/personal-network-1188-5bac7a8-round-12a.json"
-  }
+  },
+  "supersededBy": "12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1"
 }

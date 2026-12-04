@@ -1,0 +1,199 @@
+{
+  "task": "icsm-1188",
+  "requirement": {
+    "id": "icsm-1178",
+    "path": "spec/modules/console/full-delivery.yaml:84"
+  },
+  "candidateCommit": "12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1",
+  "status": "running",
+  "frozenAt": "2026-12-04T04:56:07.436982+00:00",
+  "supersedes": "5bac7a8cf4741f7c75e15ec1b8818a1127822a10",
+  "policy": "按 Lonnet 授权，在同一冻结候选上合并多个空白 etcd 与隔离 GNS3 轮次；每轮核对安装摘要与真实浏览器和流量证据。",
+  "build": {
+    "latestCrossBuildSha256": {
+      "switchyard-linux-amd64": "c123d0a2137bfcabade2ac8b61918cf9b817ce4726afc9bf0639c8c821499aad",
+      "switchyard-freebsd-amd64": "44521b4cf205b0397093f5b829a083b220c8977d70fd179381634fa1656c3d06"
+    },
+    "webManifestSha256": "a4acc527cf2f05dc5534fc0249c53bb3e1c2086a777562818985bf1831a17ab9",
+    "entry": {
+      "file": "umi.a97cc145.js",
+      "sha256": "b34da783b329c61b8cc415af7ccfa2a35d1d492d7837b8aea1a6f17a888520e5"
+    },
+    "bundle": "/var/tmp/swy1188-frozen.12522d3.DkNI6Z"
+  },
+  "checks": {
+    "make check": {
+      "exitCode": 0,
+      "log": "/var/tmp/swy1188-gns3.ETAtCD/pf-dual-egress-make-check.log"
+    },
+    "targetedTests": {
+      "exitCode": 0,
+      "names": [
+        "TestPreparedPFPolicyKeepsEgressesScopedToSignedSource/single_IPv4_source",
+        "TestPreparedPFPolicyKeepsEgressesScopedToSignedSource/one_role_and_egress_with_two_address_families",
+        "TestPreparedPFPolicyKeepsEgressesScopedToSignedSource/same_source_and_egress_with_conflicting_gateways",
+        "TestPreparedPFPolicyKeepsEgressesScopedToSignedSource/IPv4_source_with_an_IPv6_gateway",
+        "TestPreparedPFPolicyKeepsEgressesScopedToSignedSource/IPv6_source_with_an_IPv4_gateway",
+        "TestMixedV3BindsPFResolverToPreparedIngress/direct_PF_DNS_preview_references_its_prepared_group",
+        "TestMixedV3BindsPFResolverToPreparedIngress/group_revision_differs_from_the_PF_preparation",
+        "TestMixedV3BindsPFResolverToPreparedIngress/group_digest_differs_from_the_PF_preparation",
+        "TestMeshAllocationNeedsNoPerHostPreparation/Linux_mesh_requires_its_resolver"
+      ],
+      "log": "/var/tmp/swy1188-gns3.ETAtCD/pf-dual-egress-targeted-tests.log",
+      "failureBeforeFix": "/var/tmp/swy1188-gns3.ETAtCD/pf-dual-egress-before-regression.log"
+    },
+    "exactOfflineReplay": {
+      "exitCode": 0,
+      "generation": 5,
+      "inputSha256": "07fd631a93280f25cabfd8737e79b6e050d98ec55a6386e87417f17b1bbdc844",
+      "intentSha256": "9bc670e2e7c0191253d7e99953a7d093284881bd5b474999c2d10fb118f88183",
+      "nativeArtifactSha256": "b07222b8fd20c15268123683146eae6dd13e685678f757c24879edfaf194ff88",
+      "planHash": "5c5fe129031c2d291d95aa22f21fdea18f3929f5845cb52e7c730748e9684601",
+      "log": "/var/tmp/swy1188-night-run.1REn4E/dns-v6-fixed-compiler-replay.json"
+    }
+  },
+  "dnsFix": "仅当直连 PF/OpenWrt 的 DNS 条件由已核实的 PF 准备完整覆盖时移出 Linux 专用冻结路径。预览和提交仍用 authorizedDNSDomainGroup 对每个 PF 引用核对读权限、精确修订和摘要，并固定授权读条件。保留 Unbound 转发前置和发证窗口。",
+  "dualStackPFFix": "按精确签名 PF 来源（角色、原生接口和来源前缀）与逻辑出口绑定原生网关；同来源冲突和来源与网关地址族不一致均拒绝。只读重放旧候选第 5 代精确输入与草稿通过，浏览器及实际双栈流量在本候选重新取证。",
+  "dnsNativePruningFollowup": {
+    "task": "icsm-1276",
+    "evidenceRound": "verification/personal-network-1188-5bac7a8-round-12a.json"
+  },
+  "batches": {
+    "A": [
+      "enroll",
+      "devices",
+      "local-policy",
+      "residential-lan",
+      "residential-wireguard",
+      "residential-successor-withdrawal",
+      "dns"
+    ],
+    "B": [
+      "import-uci",
+      "import-pf",
+      "import-bird",
+      "multihop",
+      "link-recovery",
+      "account-revocation"
+    ],
+    "C": [
+      "lifecycle",
+      "failures",
+      "restart",
+      "screenshots",
+      "review"
+    ]
+  },
+  "rounds": [],
+  "scenarios": [
+    {
+      "id": "enroll",
+      "clause": "三平台从接入向导开始",
+      "result": "pending",
+      "evidence": []
+    },
+    {
+      "id": "devices",
+      "clause": "管理 10 个 LAN 与 5 个 WireGuard 客户端",
+      "result": "pending",
+      "evidence": []
+    },
+    {
+      "id": "local-policy",
+      "clause": "本地设备策略下发、连续修改和解绑，并保留其他设备的行为",
+      "result": "pending",
+      "evidence": []
+    },
+    {
+      "id": "residential-lan",
+      "clause": "公司 LAN 使用宿舍家宽",
+      "result": "pending",
+      "evidence": []
+    },
+    {
+      "id": "residential-wireguard",
+      "clause": "公司 WireGuard 使用宿舍家宽",
+      "result": "pending",
+      "evidence": []
+    },
+    {
+      "id": "residential-successor-withdrawal",
+      "clause": "同一跨站策略连续变更和解绑",
+      "result": "pending",
+      "evidence": []
+    },
+    {
+      "id": "multihop",
+      "clause": "两组设备分别使用 B 与 C 的出口",
+      "result": "pending",
+      "evidence": []
+    },
+    {
+      "id": "link-recovery",
+      "clause": "断链保护",
+      "result": "pending",
+      "evidence": []
+    },
+    {
+      "id": "dns",
+      "clause": "双栈 DNS 分流",
+      "result": "pending",
+      "evidence": []
+    },
+    {
+      "id": "import-uci",
+      "clause": "UCI 复制导入的修改改变实际流量，原始声明不变",
+      "result": "pending",
+      "evidence": []
+    },
+    {
+      "id": "import-pf",
+      "clause": "PF 复制导入的修改改变实际流量，原始声明不变",
+      "result": "pending",
+      "evidence": []
+    },
+    {
+      "id": "import-bird",
+      "clause": "BIRD 复制导入的修改改变实际流量，原始声明不变",
+      "result": "pending",
+      "evidence": []
+    },
+    {
+      "id": "lifecycle",
+      "clause": "资源生命周期",
+      "result": "pending",
+      "evidence": []
+    },
+    {
+      "id": "account-revocation",
+      "clause": "账户与撤权",
+      "result": "pending",
+      "evidence": []
+    },
+    {
+      "id": "failures",
+      "clause": "异常",
+      "result": "pending",
+      "evidence": []
+    },
+    {
+      "id": "restart",
+      "clause": "重启续跑",
+      "result": "pending",
+      "evidence": []
+    },
+    {
+      "id": "screenshots",
+      "clause": "同一最新构建的真实全站截图",
+      "result": "pending",
+      "evidence": []
+    },
+    {
+      "id": "review",
+      "clause": "agy 集中评审",
+      "result": "pending",
+      "evidence": []
+    }
+  ],
+  "recordedAt": "2026-12-04T04:56:07.436982+00:00"
+}
