@@ -217,14 +217,36 @@
     {
       "id": "multihop",
       "clause": "两组设备分别使用 B 与 C 的出口",
-      "result": "pending",
-      "evidence": []
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 15,
+          "batch": "B",
+          "file": "verification/personal-network-1188-12522d3-round-15b.json",
+          "entry": "scenarios.multihopAndLinkRecovery",
+          "completedAt": "2026-12-04T05:28:20.014432+00:00",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.EaGM70/screenshots/mesh-installation.png"
+          ]
+        }
+      ]
     },
     {
       "id": "link-recovery",
       "clause": "断链保护",
-      "result": "pending",
-      "evidence": []
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 15,
+          "batch": "B",
+          "file": "verification/personal-network-1188-12522d3-round-15b.json",
+          "entry": "scenarios.multihopAndLinkRecovery",
+          "completedAt": "2026-12-04T05:28:20.014432+00:00",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.EaGM70/screenshots/mesh-installation.png"
+          ]
+        }
+      ]
     },
     {
       "id": "dns",
@@ -332,7 +354,7 @@
       "evidence": []
     }
   ],
-  "recordedAt": "2026-12-04T05:25:50.400003+00:00",
+  "recordedAt": "2026-12-04T05:28:20.014432+00:00",
   "taskClosureEvidence": {
     "icsm-1217": {
       "file": "verification/personal-network-1188-12522d3-round-14a.json",
