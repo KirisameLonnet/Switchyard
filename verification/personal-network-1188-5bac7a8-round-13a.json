@@ -1,6 +1,6 @@
 {
   "task": "icsm-1188",
-  "recordedAt": "2026-12-04T04:45:29.726909+00:00",
+  "recordedAt": "2026-12-04T04:49:15.048866+00:00",
   "build": {
     "candidateCommit": "5bac7a8cf4741f7c75e15ec1b8818a1127822a10",
     "latestCrossBuildSha256": {
@@ -2749,6 +2749,46 @@
           }
         ],
         "rawBrowserReportSha256": "b917dc72ab47ac3fc7010aaf28bc0add5dfa123ef676c5ac27fcc4876082e9cd",
+        "immutablePreparedGenerations": [
+          {
+            "backend": "switchyard.mixed-route.release.v3",
+            "capabilitySha256": "d1541083346ee79a360c8440321b1e3063817d243b87f150ea14d206db649a7c",
+            "generation": 4,
+            "inputSha256": "e9b5a30680b60afbf44c727cfbf55b04a83fbc5542c07ba8af15471b0ba6c58b",
+            "linuxMeshPoolCount": 0,
+            "linuxResolverCount": 0,
+            "preparedPFGroupVersions": [
+              {
+                "tenantId": "tenant-a",
+                "libraryId": "library-f7c3f99191a72e6979f58f462200e179ce829d3b8845de803ca725448f1b96da",
+                "groupId": "domain-group-d847bcbf9ce28bea4b6e613c6f3221b01433e4695b6f226153739a3c3566c293",
+                "revision": "1",
+                "sha256": "9b1f3e26e6e8d8b19cc2973644476c7c6334aa34d013d1e07d6f6390a9fc201e"
+              }
+            ],
+            "resourceId": "policy-package-7be8e6d140fb84ec35c8f8ba605f2a767a8282f5c2a1087cf74da90ecd0c2095",
+            "signedPFPreparationCount": 1
+          },
+          {
+            "backend": "switchyard.mixed-route.release.v3",
+            "capabilitySha256": "b7b458db59b603813e51b03592aa99b2cfd1a291a143a4462c8c6d76238331b2",
+            "generation": 5,
+            "inputSha256": "07fd631a93280f25cabfd8737e79b6e050d98ec55a6386e87417f17b1bbdc844",
+            "linuxMeshPoolCount": 0,
+            "linuxResolverCount": 0,
+            "preparedPFGroupVersions": [
+              {
+                "tenantId": "tenant-a",
+                "libraryId": "library-f7c3f99191a72e6979f58f462200e179ce829d3b8845de803ca725448f1b96da",
+                "groupId": "domain-group-d847bcbf9ce28bea4b6e613c6f3221b01433e4695b6f226153739a3c3566c293",
+                "revision": "1",
+                "sha256": "9b1f3e26e6e8d8b19cc2973644476c7c6334aa34d013d1e07d6f6390a9fc201e"
+              }
+            ],
+            "resourceId": "policy-package-7be8e6d140fb84ec35c8f8ba605f2a767a8282f5c2a1087cf74da90ecd0c2095",
+            "signedPFPreparationCount": 1
+          }
+        ],
         "forwardingProofByFamily": {
           "ipv4": {
             "removed": {
@@ -2846,8 +2886,185 @@
       },
       "logs": [
         "/var/tmp/swy1188-night-run.1REn4E/browser-home.json",
-        "/var/tmp/swy1188-night-run.1REn4E/dual-underlay.json"
-      ]
+        "/var/tmp/swy1188-night-run.1REn4E/dual-underlay.json",
+        "/var/tmp/swy1188-night-run.1REn4E/dns-compilation-generation-readback.json"
+      ],
+      "ipv6FormalPreviewDiagnosis": {
+        "currentGeneration": 5,
+        "currentInputSha256": "07fd631a93280f25cabfd8737e79b6e050d98ec55a6386e87417f17b1bbdc844",
+        "savedCandidateSha256": "9bc670e2e7c0191253d7e99953a7d093284881bd5b474999c2d10fb118f88183",
+        "nativeIdleTimeoutSeconds": 3600,
+        "ipv4ActiveWork": {
+          "workId": "work-ff9a3db6634960f6b0b6916863911d48bc9c83e22ad805f78612a35456f63c32",
+          "revision": "4"
+        },
+        "ipv6PreviewHttp": 412,
+        "ipv6Submitted": false,
+        "witnesses": [
+          {
+            "destination": "2001:db8:90::90",
+            "exit": {
+              "tenantId": "tenant-a",
+              "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+              "namespaceId": "root"
+            },
+            "origin": {
+              "tenantId": "tenant-a",
+              "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+              "namespaceId": "root"
+            },
+            "sampledAt": "2026-12-04T04:45:22.628271203Z",
+            "signedReports": [
+              {
+                "interfaces": [
+                  {
+                    "addressFamilies": [
+                      "ipv4",
+                      "ipv6"
+                    ],
+                    "name": "wg1"
+                  },
+                  {
+                    "addressFamilies": [
+                      "ipv4",
+                      "ipv6"
+                    ],
+                    "name": "wg0"
+                  }
+                ],
+                "observedAt": "2026-12-04T04:44:52.505056509Z",
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+                  "namespaceId": "root"
+                },
+                "sourceKind": "opnsense-configd"
+              },
+              {
+                "interfaces": [
+                  {
+                    "addressFamilies": [
+                      "ipv4",
+                      "ipv6"
+                    ],
+                    "name": "tun2"
+                  },
+                  {
+                    "addressFamilies": [
+                      "ipv4",
+                      "ipv6"
+                    ],
+                    "name": "wg_site"
+                  }
+                ],
+                "observedAt": "2026-12-04T04:45:20.393684859Z",
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+                  "namespaceId": "root"
+                },
+                "sourceKind": "openwrt-netifd"
+              }
+            ],
+            "source": "fd00:66:20::11"
+          },
+          {
+            "destination": "203.0.113.90",
+            "exit": {
+              "tenantId": "tenant-a",
+              "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+              "namespaceId": "root"
+            },
+            "origin": {
+              "tenantId": "tenant-a",
+              "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+              "namespaceId": "root"
+            },
+            "sampledAt": "2026-12-04T04:45:22.690633749Z",
+            "signedReports": [
+              {
+                "interfaces": [
+                  {
+                    "addressFamilies": [
+                      "ipv4",
+                      "ipv6"
+                    ],
+                    "name": "wg1"
+                  },
+                  {
+                    "addressFamilies": [
+                      "ipv4",
+                      "ipv6"
+                    ],
+                    "name": "wg0"
+                  }
+                ],
+                "observedAt": "2026-12-04T04:44:52.505056509Z",
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f",
+                  "namespaceId": "root"
+                },
+                "sourceKind": "opnsense-configd"
+              },
+              {
+                "interfaces": [
+                  {
+                    "addressFamilies": [
+                      "ipv4",
+                      "ipv6"
+                    ],
+                    "name": "tun2"
+                  },
+                  {
+                    "addressFamilies": [
+                      "ipv4",
+                      "ipv6"
+                    ],
+                    "name": "wg_site"
+                  }
+                ],
+                "observedAt": "2026-12-04T04:45:20.393684859Z",
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-b1491588f445975277a19b95e2beddca43590c9fa0539c0940af981528d3e098",
+                  "namespaceId": "root"
+                },
+                "sourceKind": "openwrt-netifd"
+              }
+            ],
+            "source": "10.66.20.11"
+          }
+        ],
+        "precompileGate": {
+          "code": "unreachable-path",
+          "details": "the prepared PF program does not match the candidate policy and DNS groups",
+          "field": "inventory.witnesses",
+          "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f"
+        },
+        "offlineCompilerError": {
+          "code": "unreachable-path",
+          "details": "the prepared PF program does not match the policy at this origin",
+          "field": "inventory.witnesses",
+          "nodeId": "node-646469d268295f35f3f6787eae66b74f69e6cc86d286e40250d352037ec6594f"
+        },
+        "rootCause": "validStagedPreparedPFPolicy 按设备角色和逻辑出口记录唯一原生网关，未区分同角色的签名来源。双栈共享一个逻辑家宽出口，IPv6 的 LAB_DORM6 与 IPv4 的 LAB_DORM 都有效，但被当作同一来源网关矛盾而拒绝。",
+        "smallestProposal": "用精确已签名的 OPNsensePolicySource（含接口、来源前缀及设备角色）加逻辑出口作为索引；同一来源同一出口的网关冲突仍拒绝。加入同角色双栈与单一来源网关冲突的正反回归。",
+        "evidenceFiles": [
+          {
+            "path": "/var/tmp/swy1188-night-run.1REn4E/dns-v6-compile-diagnostic.json",
+            "sha256": "9b598647989fbe429d9f6b40eed73e9042510981cf3a6a7402b8e0cf8eb0a0cf"
+          },
+          {
+            "path": "/var/tmp/swy1188-night-run.1REn4E/dns-v6-annotated-guards.log",
+            "sha256": "2644a7343892a690f7bb02f5862bd7812d0ba282f6113eb7382bfb33fa0a4ec0"
+          },
+          {
+            "path": "/var/tmp/swy1188-night-run.1REn4E/dns-v6-annotated-diagnostics.json",
+            "sha256": "9b598647989fbe429d9f6b40eed73e9042510981cf3a6a7402b8e0cf8eb0a0cf"
+          }
+        ]
+      }
     },
     "accountAndRevocation": {
       "result": "not-run",
@@ -2865,7 +3082,7 @@
     "directory": "/var/tmp/swy1188-night-run.1REn4E/screenshots"
   },
   "browserStepRetries": [],
-  "status": "running",
+  "status": "failed",
   "round": 13,
   "batch": "A",
   "attempt": 1,
