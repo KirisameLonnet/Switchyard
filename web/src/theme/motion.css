@@ -1,4 +1,6 @@
 .sy-slide-stack { position: relative; min-width: 0; overflow: clip; }
+.sy-binding-flow > .sy-slide-stack,
+.sy-binding-flow > .sy-slide-stack > [data-sy-slide] { display: grid; gap: inherit; }
 .sy-step-panel[data-sy-current='false'] { position: absolute; inset: 0 0 auto; pointer-events: none; }
 [data-sy-current='false'] { pointer-events: none; }
 

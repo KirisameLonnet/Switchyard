@@ -130,8 +130,7 @@ function PersistentPanel({ active, children }: { active: boolean; children: Reac
   const duration = enabled ? (mobile ? 0.3 : 0.21) : 0;
   return <m.div className="sy-step-panel" data-sy-slide="" data-sy-current={active} aria-hidden={active ? undefined : true}
     {...(!active ? { inert: '' } : {})} initial={false}
-    animate={active ? { x: 0, opacity: 1, visibility: 'visible' }
-      : { x: enabled ? -24 : 0, opacity: 0, transitionEnd: { visibility: 'hidden' } }}
+    animate={active ? { x: 0, opacity: 1 } : { x: enabled ? -24 : 0, opacity: 0 }}
     transition={{ duration, ease, opacity: { delay: active ? duration * 0.5 : 0, duration: duration * (active ? 0.5 : 0.3), ease } }}>
     {children}
   </m.div>;
@@ -180,8 +179,7 @@ function RetainedTabPanel({ active, direction, children }: { active: boolean; di
   const duration = enabled ? (mobile ? 0.26 : 0.18) : 0;
   return <m.div data-sy-slide="" data-sy-current={active} {...(!active ? { inert: '' } : {})}
     initial={enabled && active ? { x: 16 * direction, opacity: 0 } : false}
-    animate={active ? { x: 0, opacity: 1, visibility: 'visible' }
-      : { x: enabled ? -16 * direction : 0, opacity: 0, transitionEnd: { visibility: 'hidden' } }}
+    animate={active ? { x: 0, opacity: 1 } : { x: enabled ? -16 * direction : 0, opacity: 0 }}
     transition={{ duration, ease, opacity: { delay: active ? duration * 0.5 : 0, duration: duration * (active ? 0.5 : 0.3), ease } }}>
     {children}
   </m.div>;
