@@ -1,6 +1,6 @@
 {
   "task": "icsm-1188",
-  "recordedAt": "2026-12-04T03:45:09.211484+00:00",
+  "recordedAt": "2026-12-04T03:49:51.288064+00:00",
   "build": {
     "candidateCommit": "b811046822f38c855fbf440bc59338c5f6eaef3a",
     "latestCrossBuildSha256": {
@@ -2025,7 +2025,53 @@
       "logs": [
         "/var/tmp/swy1188-night-run.ngYlRA/browser-home.json",
         "/var/tmp/swy1188-night-run.ngYlRA/dual-underlay.json"
-      ]
+      ],
+      "compilationTriage": {
+        "negativeForwarding": {
+          "uri": "/v1/topology-path:prepare",
+          "status": 412,
+          "body": {
+            "code": 412,
+            "reason": "PLAN_REJECTED",
+            "message": "Check the native Unbound forwarding configuration",
+            "metadata": {
+              "compileCode": "resolver-forwarding-missing",
+              "missingSuffixes": "route.example.net"
+            }
+          }
+        },
+        "forwardingRestored": true,
+        "preparedInputGeneration": 4,
+        "positivePreview": {
+          "http": 412,
+          "reason": "PLAN_REJECTED",
+          "compileCode": "unsupported-capability",
+          "compileField": "rules.match.destinationDomainGroups",
+          "submitted": false
+        },
+        "readOnlyOfflineReplay": {
+          "backend": "switchyard.mixed-route.release.v3",
+          "candidateSha256": "d5a3c06b7c8920853768339d6ac0dba535b1091c7b96c42f1b2e1f56838aef44",
+          "currentInputSha256": "b43b35cf306684f3baf1f61705123130d39c62f3bbdc35d861009c92ec8e4055",
+          "generation": 4,
+          "hasSingleNodePreparationBackend": false,
+          "linuxMeshPools": 0,
+          "linuxResolverCount": 0,
+          "offlineArtifactBytes": 34006,
+          "offlineArtifactSha256": "5e086882b47415a1e71f25ae4b9d4012a60f761cb6fb450b3be445b9f9923a47",
+          "offlineCompilerError": "<nil>",
+          "offlinePlanHash": "915a061b518c11470239e0498cb3b4ca37cf47a1ec444d60a5e22354ad74fc69",
+          "precompileGate": "cannot compile intent: unsupported-capability rules.match.destinationDomainGroups: no Linux mesh resolver is registered",
+          "preparedPFCount": 1,
+          "preparedPFDNSConditions": 1
+        },
+        "rawProof": {
+          "path": "/var/tmp/swy1188-night-run.ngYlRA/pf-dns-compile-diagnostic.json",
+          "sha256": "261b8781219d963b5de6d4cc5f9dd8855e5a31b6d0d21cb223329897f5c4b99e"
+        },
+        "cause": "usePolicyPreparation 将分阶段路由交给 LinuxMeshDNSReferences；后者对已由签名 PF 准备绑定的域名条件仍强制要求 Linux mesh resolver。精确的同套输入由混合 v3 编译器离线生成了原生制品。浏览器入口在该编译前拒绝。",
+        "proposedScope": "仅在已核实属于直连 PF/OpenWrt 且被签名 PF 准备完整覆盖的域名条件上跳过 Linux 专属解析器前置。保留未覆盖条件、混合 Linux 源、授权、转发、冻结代次和全部发证窗口的现有校验。"
+      }
     },
     "accountAndRevocation": {
       "result": "not-run",
@@ -2043,7 +2089,7 @@
     "directory": "/var/tmp/swy1188-night-run.ngYlRA/screenshots"
   },
   "browserStepRetries": [],
-  "status": "running",
+  "status": "dns-preview-rejected",
   "round": 11,
   "batch": "A",
   "attempt": 2,
