@@ -1,6 +1,6 @@
 {
   "task": "icsm-1188",
-  "recordedAt": "2026-12-04T01:49:37.429517+00:00",
+  "recordedAt": "2026-12-04T02:38:18.742412+00:00",
   "build": {
     "candidateCommit": "b811046822f38c855fbf440bc59338c5f6eaef3a",
     "latestCrossBuildSha256": {
@@ -487,10 +487,59 @@
       "logs": []
     },
     "residentialCrossSite": {
-      "result": "failed",
+      "result": "interrupted",
       "failure": null,
       "response": null,
-      "works": [],
+      "works": [
+        {
+          "action": "home-v1",
+          "revision": "1",
+          "workId": "work-a752ea25739b66121c955d9cacfe6066ae5fa061920a40aad01141ae696bb1c5",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "stages": [
+              {
+                "nodeId": "node-ceb465d6a2b97817857b7dba48d39dd7d69fa603cb8915f1e3b3ee2dfaaf4c3b",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T01:51:32.323851438Z"
+              },
+              {
+                "nodeId": "node-0d10b0999226de604731aa36975a0609e102d0e5b562f1d193e7bc375e242fad",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T01:51:43.678532658Z"
+              }
+            ]
+          }
+        },
+        {
+          "action": "home-v2",
+          "revision": "2",
+          "workId": "work-23a21eb746ac41adb8ce99076da663b3d93abbc48138b40edbf4f8d2020e8e1a",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION",
+            "stages": [
+              {
+                "nodeId": "node-ceb465d6a2b97817857b7dba48d39dd7d69fa603cb8915f1e3b3ee2dfaaf4c3b",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "waiting",
+                "observedAt": ""
+              },
+              {
+                "nodeId": "node-0d10b0999226de604731aa36975a0609e102d0e5b562f1d193e7bc375e242fad",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "waiting",
+                "observedAt": ""
+              }
+            ]
+          }
+        }
+      ],
       "traffic": [
         {
           "device": "lan-pf-3",
@@ -513,6 +562,20 @@
             "code": 0,
             "output": []
           }
+        },
+        {
+          "device": "lan-pf-3",
+          "label": "lan-v1",
+          "status": 200,
+          "src": "198.18.1.30",
+          "expected": 200
+        },
+        {
+          "device": "wg-pf-1",
+          "label": "wg-v1",
+          "status": 403,
+          "src": "198.51.100.2",
+          "expected": 403
         }
       ],
       "preparationStarts": [
@@ -524,7 +587,18 @@
         }
       ],
       "retries": [],
-      "submissionAttempts": [],
+      "submissionAttempts": [
+        {
+          "action": "home-v1",
+          "http": 200,
+          "requestSha256": "307c84d0fd9051864066b6cd238b24ede08eb19f1f88dfc256c9bb1f95f84a5f"
+        },
+        {
+          "action": "home-v2",
+          "http": 200,
+          "requestSha256": "bb66aa9e5b2e06fc525d9d212f757fb3feaeb884d03ba56cd2947e84aa037b25"
+        }
+      ],
       "logs": [
         "/var/tmp/swy1188-night-run.0e0zsr/browser-home.json",
         "/var/tmp/swy1188-night-run.0e0zsr/home.log"
@@ -616,7 +690,12 @@
         }
       ],
       "stageFailureSnapshots": [],
-      "nativeTiming": {}
+      "nativeTiming": {},
+      "recoveredEvidence": {
+        "path": "/var/tmp/swy1188-night-run.0e0zsr/browser-home.json",
+        "sha256": "0e84fcece0fb4988641ff3810a4e2c56413581240ea46bb847c40a3bbbc7c15e",
+        "detail": "提交前次阶段证据后，浏览器日志记录两端首版激活及实流量。第二版已提交，剩余场景未形成完成证据。"
+      }
     },
     "dnsPort53": {
       "result": "not-run",
@@ -642,9 +721,21 @@
     "directory": "/var/tmp/swy1188-night-run.0e0zsr/screenshots"
   },
   "browserStepRetries": [],
-  "status": "running",
+  "status": "interrupted",
   "round": 10,
   "batch": "A",
   "attempt": 2,
-  "countsAsAcceptance": true
+  "countsAsAcceptance": true,
+  "interruption": {
+    "category": "host-reboot",
+    "hostBootAt": "2026-12-04T02:28:33+00:00",
+    "productFailure": false,
+    "countsAgainstRepairBudget": false,
+    "detail": "批 A 因宿主机重启中断，不是产品失败，不占预算。重启后原隔离运行环境不可续跑。",
+    "pending": [
+      "residential-wireguard",
+      "residential-successor-withdrawal",
+      "dns"
+    ]
+  }
 }
