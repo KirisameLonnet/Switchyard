@@ -1,6 +1,6 @@
 {
   "task": "icsm-1188",
-  "recordedAt": "2026-12-04T05:28:20.014432+00:00",
+  "recordedAt": "2026-12-04T05:31:41.875462+00:00",
   "build": {
     "candidateCommit": "12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1",
     "latestCrossBuildSha256": {
@@ -67,7 +67,12 @@
       "tenantDataKeys": 0,
       "tenantId": "tenant-a"
     },
-    "temporaryEnvironmentCleanup": null,
+    "temporaryEnvironmentCleanup": {
+      "projectId": "6d5f6f86-7626-4712-b89d-9a7c775a17d0",
+      "projectRemoved": true,
+      "qemuAfter": 0,
+      "standingConsoleListening": false
+    },
     "logs": [
       "/var/tmp/swy1188-night-run.EaGM70/controller-resources.txt",
       "/var/tmp/swy1188-night-run.EaGM70/controller.log",
@@ -98,6 +103,26 @@
         "scenario": "沿用已核对的双栈原生前置",
         "description": "开放前用 OpenWrt 原生 ifdown/ifup 应用 UCI 已声明的 wg_site 双栈配置，OPNsense 采用 3600 秒原生档。",
         "priorEvidence": "verification/personal-network-1188-5bac7a8-round-13a.json"
+      },
+      {
+        "kind": "fixture",
+        "scenario": "账户撤权复选框定位",
+        "countsAgainstProductBudget": false,
+        "description": "权限模块为单开折叠面板。切换租户面板后，节点复选框正收起，首次脚本在不可见元素上超时，未发撤权请求。续跑保留同一账户和原授予，依据 aria-expanded 核对面板后完成真实撤权。",
+        "previousBrowserReport": {
+          "path": "/var/tmp/swy1188-night-run.EaGM70/browser-account-cycle-first-attempt.json",
+          "sha256": "0e67f665f8b02f2a8138ff6d67c7c5576e9dc84c2cbde1d01579de30d9c53183"
+        }
+      },
+      {
+        "kind": "fixture",
+        "scenario": "账户撤权确认按钮定位",
+        "countsAgainstProductBudget": false,
+        "description": "折叠面板修正后撤权预览真实返回 200。旧脚本把确认按钮限在固定 Drawer footer 选择器，实际对话框的可见确认按钮可交互，但未发送 POST。改为在同一对话框定位唯一可见确认按钮，复用同一账户。",
+        "previousBrowserReport": {
+          "path": "/var/tmp/swy1188-night-run.EaGM70/browser-account-cycle-second-attempt.json",
+          "sha256": "3602fcc7a23358b96992bffea2a9f19d72c8d61aa3b75bba7ccdb2b1e52d13e8"
+        }
       }
     ]
   },
@@ -1082,11 +1107,8 @@
       ]
     },
     "accountAndRevocation": {
-      "result": "failed",
-      "failure": {
-        "stage": "revoke scoped tenant access",
-        "reason": "locator.uncheck: Timeout 28000ms exceeded."
-      },
+      "result": "passed",
+      "failure": null,
       "operations": [
         {
           "step": "create a temporary account",
@@ -1192,6 +1214,166 @@
           "postSent": true,
           "outcome": "response",
           "http": 200
+        },
+        {
+          "step": "restore a session for the same temporary account after the fixture timeout",
+          "endpoint": "/v1/local-accounts:resetPassword",
+          "postSent": true,
+          "outcome": "response",
+          "http": 200
+        },
+        {
+          "step": "revoke scoped tenant access",
+          "endpoint": "/v1/tenant-members:preview",
+          "postSent": true,
+          "outcome": "response",
+          "http": 200,
+          "request": {
+            "expectedRevision": "19",
+            "grants": [],
+            "actorId": "ory:v1:4d8b0ac33f6e978dcf28eeae712b34eb08c0fece18be91d78b909e628fbeebba",
+            "hasPlan": false,
+            "hasOperationId": false
+          },
+          "preview": {
+            "beforeGrants": [
+              {
+                "resourceId": "node-ebccbd90a4bfe8fcfd17b22fa23a26614e01344a45c5359852b28a48a016ac6e",
+                "operation": "inventory.list-clients"
+              },
+              {
+                "resourceId": "node-ebccbd90a4bfe8fcfd17b22fa23a26614e01344a45c5359852b28a48a016ac6e",
+                "operation": "inventory.list-interfaces"
+              },
+              {
+                "resourceId": "node-ebccbd90a4bfe8fcfd17b22fa23a26614e01344a45c5359852b28a48a016ac6e",
+                "operation": "inventory.list-subjects"
+              },
+              {
+                "resourceId": "tenant-a",
+                "operation": "inventory.list-nodes"
+              }
+            ],
+            "afterGrants": [],
+            "boundActor": true,
+            "hasPlan": true
+          }
+        },
+        {
+          "step": "revoke scoped tenant access",
+          "endpoint": "/v1/tenant-members:submit",
+          "postSent": false,
+          "clickFailure": "locator.click: Timeout 21000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('dialog', { name: '管理成员权限', exact: true }).locator('.ant-drawer-footer').getByRole('button', { name: '确认变更', exact: true })\u001b[22m\n",
+          "outcome": "no-post",
+          "failureDetail": "locator.click: Timeout 21000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('dialog', { name: '管理成员权限', exact: true }).locator('.ant-drawer-footer').getByRole('button', { name: '确认变更', exact: true })\u001b[22m\n",
+          "dialog": [
+            {
+              "text": "管理成员权限\n配置\n2确认变更\nbrowser-acceptance-6ee3386283\n移除权限\ncompany-router\n查看发现的设备、查看接口、查看接入角色\n当前租户\n查看节点清单\n确认后，此账户将失去在当前租户的访问权限。\n技术详情\n返回修改\n确认变更",
+              "buttons": [
+                {
+                  "label": "",
+                  "disabled": false,
+                  "loading": false,
+                  "visible": true,
+                  "receivesPointer": true
+                },
+                {
+                  "label": "返回修改",
+                  "disabled": false,
+                  "loading": false,
+                  "visible": true,
+                  "receivesPointer": true
+                },
+                {
+                  "label": "确认变更",
+                  "disabled": false,
+                  "loading": false,
+                  "visible": true,
+                  "receivesPointer": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "step": "restore a session for the same temporary account after the fixture timeout",
+          "endpoint": "/v1/local-accounts:resetPassword",
+          "postSent": true,
+          "outcome": "response",
+          "http": 200
+        },
+        {
+          "step": "revoke scoped tenant access",
+          "endpoint": "/v1/tenant-members:preview",
+          "postSent": true,
+          "outcome": "response",
+          "http": 200,
+          "request": {
+            "expectedRevision": "19",
+            "grants": [],
+            "actorId": "ory:v1:4d8b0ac33f6e978dcf28eeae712b34eb08c0fece18be91d78b909e628fbeebba",
+            "hasPlan": false,
+            "hasOperationId": false
+          },
+          "preview": {
+            "beforeGrants": [
+              {
+                "resourceId": "node-ebccbd90a4bfe8fcfd17b22fa23a26614e01344a45c5359852b28a48a016ac6e",
+                "operation": "inventory.list-clients"
+              },
+              {
+                "resourceId": "node-ebccbd90a4bfe8fcfd17b22fa23a26614e01344a45c5359852b28a48a016ac6e",
+                "operation": "inventory.list-interfaces"
+              },
+              {
+                "resourceId": "node-ebccbd90a4bfe8fcfd17b22fa23a26614e01344a45c5359852b28a48a016ac6e",
+                "operation": "inventory.list-subjects"
+              },
+              {
+                "resourceId": "tenant-a",
+                "operation": "inventory.list-nodes"
+              }
+            ],
+            "afterGrants": [],
+            "boundActor": true,
+            "hasPlan": true
+          }
+        },
+        {
+          "step": "revoke scoped tenant access",
+          "endpoint": "/v1/tenant-members:submit",
+          "postSent": true,
+          "outcome": "response",
+          "http": 200,
+          "request": {
+            "expectedRevision": "19",
+            "grants": [],
+            "actorId": "ory:v1:4d8b0ac33f6e978dcf28eeae712b34eb08c0fece18be91d78b909e628fbeebba",
+            "hasPlan": true,
+            "hasOperationId": true
+          },
+          "authorizationRevision": "20"
+        },
+        {
+          "step": "disable, re-enable and disable temporary account",
+          "endpoint": "/v1/local-accounts:setEnabled",
+          "postSent": true,
+          "outcome": "response",
+          "http": 200
+        },
+        {
+          "step": "disable, re-enable and disable temporary account",
+          "endpoint": "/v1/local-accounts:setEnabled",
+          "postSent": true,
+          "outcome": "response",
+          "http": 200
+        },
+        {
+          "step": "disable, re-enable and disable temporary account",
+          "endpoint": "/v1/local-accounts:setEnabled",
+          "postSent": true,
+          "outcome": "response",
+          "http": 200
         }
       ],
       "membershipReadbacks": [
@@ -1248,6 +1430,121 @@
               }
             ]
           }
+        },
+        {
+          "step": "resume original temporary account and role",
+          "http": 200,
+          "tenantId": "tenant-a",
+          "authorizationRevision": "19",
+          "member": {
+            "actorId": "ory:v1:4d8b0ac33f6e978dcf28eeae712b34eb08c0fece18be91d78b909e628fbeebba",
+            "grants": [
+              {
+                "resourceId": "node-ebccbd90a4bfe8fcfd17b22fa23a26614e01344a45c5359852b28a48a016ac6e",
+                "operation": "inventory.list-clients"
+              },
+              {
+                "resourceId": "node-ebccbd90a4bfe8fcfd17b22fa23a26614e01344a45c5359852b28a48a016ac6e",
+                "operation": "inventory.list-interfaces"
+              },
+              {
+                "resourceId": "node-ebccbd90a4bfe8fcfd17b22fa23a26614e01344a45c5359852b28a48a016ac6e",
+                "operation": "inventory.list-subjects"
+              },
+              {
+                "resourceId": "tenant-a",
+                "operation": "inventory.list-nodes"
+              }
+            ]
+          }
+        },
+        {
+          "step": "before revocation",
+          "http": 200,
+          "tenantId": "tenant-a",
+          "authorizationRevision": "19",
+          "member": {
+            "actorId": "ory:v1:4d8b0ac33f6e978dcf28eeae712b34eb08c0fece18be91d78b909e628fbeebba",
+            "grants": [
+              {
+                "resourceId": "node-ebccbd90a4bfe8fcfd17b22fa23a26614e01344a45c5359852b28a48a016ac6e",
+                "operation": "inventory.list-clients"
+              },
+              {
+                "resourceId": "node-ebccbd90a4bfe8fcfd17b22fa23a26614e01344a45c5359852b28a48a016ac6e",
+                "operation": "inventory.list-interfaces"
+              },
+              {
+                "resourceId": "node-ebccbd90a4bfe8fcfd17b22fa23a26614e01344a45c5359852b28a48a016ac6e",
+                "operation": "inventory.list-subjects"
+              },
+              {
+                "resourceId": "tenant-a",
+                "operation": "inventory.list-nodes"
+              }
+            ]
+          }
+        },
+        {
+          "step": "resume original temporary account and role",
+          "http": 200,
+          "tenantId": "tenant-a",
+          "authorizationRevision": "19",
+          "member": {
+            "actorId": "ory:v1:4d8b0ac33f6e978dcf28eeae712b34eb08c0fece18be91d78b909e628fbeebba",
+            "grants": [
+              {
+                "resourceId": "node-ebccbd90a4bfe8fcfd17b22fa23a26614e01344a45c5359852b28a48a016ac6e",
+                "operation": "inventory.list-clients"
+              },
+              {
+                "resourceId": "node-ebccbd90a4bfe8fcfd17b22fa23a26614e01344a45c5359852b28a48a016ac6e",
+                "operation": "inventory.list-interfaces"
+              },
+              {
+                "resourceId": "node-ebccbd90a4bfe8fcfd17b22fa23a26614e01344a45c5359852b28a48a016ac6e",
+                "operation": "inventory.list-subjects"
+              },
+              {
+                "resourceId": "tenant-a",
+                "operation": "inventory.list-nodes"
+              }
+            ]
+          }
+        },
+        {
+          "step": "before revocation",
+          "http": 200,
+          "tenantId": "tenant-a",
+          "authorizationRevision": "19",
+          "member": {
+            "actorId": "ory:v1:4d8b0ac33f6e978dcf28eeae712b34eb08c0fece18be91d78b909e628fbeebba",
+            "grants": [
+              {
+                "resourceId": "node-ebccbd90a4bfe8fcfd17b22fa23a26614e01344a45c5359852b28a48a016ac6e",
+                "operation": "inventory.list-clients"
+              },
+              {
+                "resourceId": "node-ebccbd90a4bfe8fcfd17b22fa23a26614e01344a45c5359852b28a48a016ac6e",
+                "operation": "inventory.list-interfaces"
+              },
+              {
+                "resourceId": "node-ebccbd90a4bfe8fcfd17b22fa23a26614e01344a45c5359852b28a48a016ac6e",
+                "operation": "inventory.list-subjects"
+              },
+              {
+                "resourceId": "tenant-a",
+                "operation": "inventory.list-nodes"
+              }
+            ]
+          }
+        },
+        {
+          "step": "after revoke scoped tenant access",
+          "http": 200,
+          "tenantId": "tenant-a",
+          "authorizationRevision": "20",
+          "member": null
         }
       ],
       "accessChecks": [
@@ -1289,11 +1586,330 @@
           "node": "company-router",
           "http": 503,
           "reason": "AUTHENTICATION_UNAVAILABLE"
+        },
+        {
+          "step": "same-account-live-session-before-revocation",
+          "node": "company-router",
+          "http": 200
+        },
+        {
+          "step": "same-account-live-session-before-revocation",
+          "node": "company-router",
+          "http": 200
+        },
+        {
+          "step": "renewed-session-after-revocation",
+          "http": 403,
+          "reason": "PERMISSION_DENIED"
+        },
+        {
+          "step": "company-after-revocation",
+          "node": "company-router",
+          "http": 403,
+          "reason": "PERMISSION_DENIED"
+        },
+        {
+          "step": "session-after-account-disabled",
+          "node": "company-router",
+          "http": 401,
+          "reason": "UNAUTHENTICATED"
+        },
+        {
+          "step": "login-after-account-enabled",
+          "http": 200,
+          "complete": true,
+          "tenantCount": 0
+        },
+        {
+          "step": "tenant-directory-still-revoked",
+          "http": 403,
+          "reason": "PERMISSION_DENIED"
+        },
+        {
+          "step": "revocation-persists-after-enable",
+          "node": "company-router",
+          "http": 403,
+          "reason": "PERMISSION_DENIED"
+        },
+        {
+          "step": "session-after-final-disable",
+          "node": "company-router",
+          "http": 401,
+          "reason": "UNAUTHENTICATED"
         }
       ],
       "logs": [
         "/var/tmp/swy1188-night-run.EaGM70/browser-account-cycle.json",
         "/var/tmp/swy1188-night-run.EaGM70/accounts.log"
+      ],
+      "rawReportSha256": "136910df9d2d6b74179b67773c21fa3d51f691e995f38738ac9a3a60698ac3d5",
+      "scriptExitCodes": {
+        "accounts-resume-exit": 1,
+        "accounts-first-attempt-exit": 1
+      },
+      "firstFixtureFailure": {
+        "section": "节点与接口",
+        "resource": "company-router",
+        "expected": false,
+        "at": "2026-12-04T05:28:15.263Z",
+        "rows": [
+          {
+            "label": "当前租户",
+            "controls": [
+              {
+                "label": "查看 当前租户",
+                "disabled": false,
+                "checked": false,
+                "visible": true
+              },
+              {
+                "label": "变更 当前租户",
+                "disabled": false,
+                "checked": false,
+                "visible": true
+              }
+            ]
+          },
+          {
+            "label": "company-router",
+            "controls": [
+              {
+                "label": "查看 company-router",
+                "disabled": false,
+                "checked": true,
+                "visible": false
+              },
+              {
+                "label": "变更 company-router",
+                "disabled": false,
+                "checked": false,
+                "visible": false
+              }
+            ]
+          },
+          {
+            "label": "dorm-router",
+            "controls": [
+              {
+                "label": "查看 dorm-router",
+                "disabled": false,
+                "checked": false,
+                "visible": false
+              },
+              {
+                "label": "变更 dorm-router",
+                "disabled": false,
+                "checked": false,
+                "visible": false
+              }
+            ]
+          },
+          {
+            "label": "mesh-a",
+            "controls": [
+              {
+                "label": "查看 mesh-a",
+                "disabled": false,
+                "checked": false,
+                "visible": false
+              },
+              {
+                "label": "变更 mesh-a",
+                "disabled": false,
+                "checked": false,
+                "visible": false
+              }
+            ]
+          },
+          {
+            "label": "mesh-c",
+            "controls": [
+              {
+                "label": "查看 mesh-c",
+                "disabled": false,
+                "checked": false,
+                "visible": false
+              },
+              {
+                "label": "变更 mesh-c",
+                "disabled": false,
+                "checked": false,
+                "visible": false
+              }
+            ]
+          },
+          {
+            "label": "relay-a",
+            "controls": [
+              {
+                "label": "查看 relay-a",
+                "disabled": false,
+                "checked": false,
+                "visible": false
+              },
+              {
+                "label": "变更 relay-a",
+                "disabled": false,
+                "checked": false,
+                "visible": false
+              }
+            ]
+          }
+        ]
+      },
+      "screenshots": [
+        {
+          "file": "screenshots/settings-permissions.png",
+          "state": "existing member permission drawer with node read granted",
+          "visibleColumns": [
+            "资源",
+            "查看",
+            "变更",
+            ""
+          ],
+          "shortenedNodeNames": []
+        },
+        {
+          "file": "screenshots/settings-permissions-checkbox-failure.png",
+          "section": "节点与接口",
+          "resource": "company-router",
+          "expected": false,
+          "at": "2026-12-04T05:28:15.263Z",
+          "rows": [
+            {
+              "label": "当前租户",
+              "controls": [
+                {
+                  "label": "查看 当前租户",
+                  "disabled": false,
+                  "checked": false,
+                  "visible": true
+                },
+                {
+                  "label": "变更 当前租户",
+                  "disabled": false,
+                  "checked": false,
+                  "visible": true
+                }
+              ]
+            },
+            {
+              "label": "company-router",
+              "controls": [
+                {
+                  "label": "查看 company-router",
+                  "disabled": false,
+                  "checked": true,
+                  "visible": false
+                },
+                {
+                  "label": "变更 company-router",
+                  "disabled": false,
+                  "checked": false,
+                  "visible": false
+                }
+              ]
+            },
+            {
+              "label": "dorm-router",
+              "controls": [
+                {
+                  "label": "查看 dorm-router",
+                  "disabled": false,
+                  "checked": false,
+                  "visible": false
+                },
+                {
+                  "label": "变更 dorm-router",
+                  "disabled": false,
+                  "checked": false,
+                  "visible": false
+                }
+              ]
+            },
+            {
+              "label": "mesh-a",
+              "controls": [
+                {
+                  "label": "查看 mesh-a",
+                  "disabled": false,
+                  "checked": false,
+                  "visible": false
+                },
+                {
+                  "label": "变更 mesh-a",
+                  "disabled": false,
+                  "checked": false,
+                  "visible": false
+                }
+              ]
+            },
+            {
+              "label": "mesh-c",
+              "controls": [
+                {
+                  "label": "查看 mesh-c",
+                  "disabled": false,
+                  "checked": false,
+                  "visible": false
+                },
+                {
+                  "label": "变更 mesh-c",
+                  "disabled": false,
+                  "checked": false,
+                  "visible": false
+                }
+              ]
+            },
+            {
+              "label": "relay-a",
+              "controls": [
+                {
+                  "label": "查看 relay-a",
+                  "disabled": false,
+                  "checked": false,
+                  "visible": false
+                },
+                {
+                  "label": "变更 relay-a",
+                  "disabled": false,
+                  "checked": false,
+                  "visible": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "file": "screenshots/settings-permissions.png",
+          "state": "existing member permission drawer with node read granted",
+          "visibleColumns": [
+            "资源",
+            "查看",
+            "变更",
+            ""
+          ],
+          "shortenedNodeNames": []
+        },
+        {
+          "file": "screenshots/settings-permissions-submit-failed.png",
+          "state": "no-post"
+        },
+        {
+          "file": "screenshots/settings-permissions.png",
+          "state": "existing member permission drawer with node read granted",
+          "visibleColumns": [
+            "资源",
+            "查看",
+            "变更",
+            ""
+          ],
+          "shortenedNodeNames": []
+        },
+        {
+          "file": "screenshots/platform-accounts.png",
+          "state": "temporary account disabled after verified revocation"
+        }
       ]
     }
   },
@@ -1304,7 +1920,7 @@
     "directory": "/var/tmp/swy1188-night-run.EaGM70/screenshots"
   },
   "browserStepRetries": [],
-  "status": "running",
+  "status": "passed",
   "round": 15,
   "batch": "B",
   "attempt": 1,
