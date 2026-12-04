@@ -16753,3 +16753,11 @@ tasks:
       - icsm-1226
     lifecycle: accepted
     readiness: ready
+  - id: icsm-1316
+    title: PF 续代节点丢失原生检查点或永久下线后的受控退役恢复
+    status: ready
+    priority: high
+    intent: build
+    description: PF 续代 Activate 已领取但无签名结果时，磁盘重装导致原生检查点丢失或节点永久下线，原作用域不能靠普通本地或跨站新发布恢复。internal/adapters/etcd/routed_stage_permit.go:217–229 和 pf_continuation_schedule.go:348–360 保留原尝试。pf_continuation_evidence.go:79–94 在新本地发布前要求签名失败及原生前序读回。mixed_pf_preparation.go:129–134 的跨站新发布仍需要该节点的签名原生准备，internal/agent/route_stage_pf_policy_freebsd.go:158–169 验证精确本地检查点。普通发布不能提升 authority generation，跨代恢复的 route_takeover.go:28–49 仍要求节点签名。设计并验收有明确授权、可审计、防止旧节点复归写入的替换或退役流程，覆盖丢盘与永久下线，保持原生写权限和签名边界。
+    source:
+      - icsm-1313
