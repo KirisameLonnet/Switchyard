@@ -14,6 +14,9 @@ func WithLockedPolicyReadback(ctx context.Context, lock *os.File) context.Contex
 	return context.WithValue(ctx, policyReadbackLockKey{}, lock)
 }
 
+// The descriptor check only detects a closed journal. The caller holds the
+// flock for the entire adjacent read pair and releases it by closing this
+// descriptor. Never carry a reader across a lock boundary or a native write.
 func policyReadbackLocked(ctx context.Context) bool {
 	lock, _ := ctx.Value(policyReadbackLockKey{}).(*os.File)
 	if lock == nil {
