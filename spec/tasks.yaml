@@ -16745,9 +16745,11 @@ tasks:
     readiness: ready
   - id: icsm-1313
     title: PF 续代激活失败签报在网络分区恢复后持久补报
-    status: ready
+    status: done
     priority: high
     intent: build
     description: PF-only 续代 Activate 期间若节点与控制器分区，原生 watchdog 可回退到旧签名检查点，但已签名失败只在一次有界上报调用内存活。cmd/switchyard/node_opnsense_stage_freebsd.go:132–137 生成失败签报，cmd/switchyard/node_route_stage_unix.go:91–95 只做 3 秒 RecordRouteStageReceipt 调用，失败后没有持久队列。internal/agent/route_stage_pf_policy_freebsd.go:588–603 仅从 verified journal 读成功 Activate；internal/agent/opnsense_policy_freebsd.go:353–367 回退后保存原成功检查点。internal/adapters/etcd/pf_continuation_rollback.go:87–98 要求同一失败代次的精确签名失败，没有这份签报时旧检查点不可重新观测，设备策略查询可能持续返回 412 pf-continuation-predecessor-inactive。实现持久并幂等的失败签报补报。网络分区超过 Protect/Activate 截止并恢复后，验证原生读回、旧成功水位和签名边界，补报原失败并允许后继续代。保持时序与写许可边界。本任务独立于 icsm-1226 验收。
     source:
       - icsm-1226
+    lifecycle: accepted
+    readiness: ready
