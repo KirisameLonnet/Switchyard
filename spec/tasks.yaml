@@ -15410,6 +15410,8 @@ tasks:
       since: 2026-12-04T08:49:41.271Z
       until: 2026-12-04T20:49:41.271Z
       epoch: 1
+    dependsOn:
+      - icsm-1308
   - id: icsm-1227
     title: Survey mature/COTS alternatives before building 定位空白环境 OPNsense 设备策略入口 503
     status: cancelled
@@ -16720,3 +16722,9 @@ tasks:
       kind: quality-scenario
     resultSubject: icsm-1296
     originKey: qaw:icsm-1296:accept
+  - id: icsm-1308
+    title: PF 激活执行耗时与 18s/24s 窗口不匹配
+    status: ready
+    priority: high
+    intent: explore
+    description: icsm-1226 止损后的前置量化。隔离 GNS3 实测 PF Protect 从发证到签报耗时 4.6–10.2s。修复 2 使入口保护窗口达到 24s，扣除执行耗时并按整秒原生截止计算后，签报时仍只剩 13.7–17.0s，低于 18s 激活下限。18s 下限由 d000cfc 为 OpenWrt fw4 调度引入，经 20d1460 沿用至 PF。依据 verification/pf-reverse-order-continuation-2026-12-04.json、1188 全轮次证据和已有 1275 分段记录，量化 PF 与 OpenWrt 各阶段耗时及负载，比较 PF 独立激活下限、仅限本地变化源的 Protect 持时，以及缩短 PF 原生执行的安全含义。先只读量化，安全时序方案由总监决定。
