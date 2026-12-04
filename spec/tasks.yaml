@@ -14076,7 +14076,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-1126
     title: 在完整前端交付后补充三平台浏览器联合验收
-    status: ready
+    status: done
     priority: high
     intent: verify
     description: 用户明确将完整前端后置。复用后端三平台正式API/节点/流量验收结果；完整前端交付后通过浏览器执行角色绑定、策略提交、安装结果和故障定位主流程。该项只保留完整前端的联合验收，不阻塞当前后端拓扑交付。
@@ -14088,6 +14088,16 @@ tasks:
     dependsOn:
       - icsm-512
       - icsm-937
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-937-partial-failure#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-937-partial-failure
+      since: 2026-12-04T07:41:22.464Z
+      until: 2026-12-04T19:41:30.641Z
+      epoch: 2
   - id: icsm-1137
     title: 交付 Kubernetes/k3s 部署和独立运行入口
     status: done
