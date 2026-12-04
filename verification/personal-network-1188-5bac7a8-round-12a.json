@@ -1,6 +1,6 @@
 {
   "task": "icsm-1188",
-  "recordedAt": "2026-12-04T04:08:20.992879+00:00",
+  "recordedAt": "2026-12-04T04:12:33.398192+00:00",
   "build": {
     "candidateCommit": "5bac7a8cf4741f7c75e15ec1b8818a1127822a10",
     "latestCrossBuildSha256": {
@@ -486,7 +486,278 @@
       "result": "failed",
       "failure": null,
       "response": null,
-      "works": [],
+      "works": [
+        {
+          "workId": "work-711dade96a6d5e982b4af109b8228da887edef70121f3f82eaa6a7e4b5ded979",
+          "revision": "1",
+          "resourceId": "policy-package-b8f15b6998dc3c3942c09b7a4aafaddbe37753f36d5e026821b556280505416c",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "1",
+            "nodes": [
+              {
+                "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "1",
+                "observedDigest": "610aaeb006d87218ec7bc62fe946d633052eb223bf340351174b5e6fff012233",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              },
+              {
+                "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "1",
+                "observedDigest": "ea3450f25aaf02cd8436f455caace4094db421b15ee1df791e116728eec32da5",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              }
+            ],
+            "stages": [
+              {
+                "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:08:54.259538572Z"
+              },
+              {
+                "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:08:38.626489937Z"
+              },
+              {
+                "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:08:41.753224756Z"
+              },
+              {
+                "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:08:38.278279454Z"
+              },
+              {
+                "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:08:47.775231184Z"
+              },
+              {
+                "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:08:44.614069703Z"
+              },
+              {
+                "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:09:07.531754293Z"
+              },
+              {
+                "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:09:16.110064312Z"
+              }
+            ]
+          },
+          "action": "home-v1"
+        },
+        {
+          "workId": "work-3e207280683c26b717fbe985c37c02c673d346ef9bda6fc5456f117463b4422c",
+          "revision": "2",
+          "resourceId": "policy-package-b8f15b6998dc3c3942c09b7a4aafaddbe37753f36d5e026821b556280505416c",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "2",
+            "nodes": [
+              {
+                "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "2",
+                "observedDigest": "f25cd461e9d0cf6b6665c558c9ffaf62d9dd3b6cc4808a4a4de264345e0fd935",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              },
+              {
+                "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "2",
+                "observedDigest": "9260e548361f45319305365e21e31417c389ae6d12ff12776cc873605cccac15",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              }
+            ],
+            "stages": [
+              {
+                "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:10:58.413927079Z"
+              },
+              {
+                "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:10:40.61227004Z"
+              },
+              {
+                "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:10:42.350951981Z"
+              },
+              {
+                "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:10:40.091949322Z"
+              },
+              {
+                "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:10:49.273472208Z"
+              },
+              {
+                "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:10:45.943672249Z"
+              },
+              {
+                "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:11:10.042972946Z"
+              },
+              {
+                "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:11:22.762291154Z"
+              }
+            ]
+          },
+          "action": "home-v2"
+        },
+        {
+          "workId": "work-e993f71f6e9154ad8f8f4bc52c6f0caad4c5ce553e2b0e9824b1d4a96d2cd175",
+          "revision": "3",
+          "resourceId": "policy-package-b8f15b6998dc3c3942c09b7a4aafaddbe37753f36d5e026821b556280505416c",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION",
+            "desiredRevision": "3",
+            "nodes": [
+              {
+                "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION",
+                "confirmedRevision": "2",
+                "observedDigest": "f25cd461e9d0cf6b6665c558c9ffaf62d9dd3b6cc4808a4a4de264345e0fd935",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED",
+                "nativeObservedAt": ""
+              },
+              {
+                "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION",
+                "confirmedRevision": "2",
+                "observedDigest": "9260e548361f45319305365e21e31417c389ae6d12ff12776cc873605cccac15",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED",
+                "nativeObservedAt": ""
+              }
+            ],
+            "stages": [
+              {
+                "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "waiting",
+                "observedAt": ""
+              },
+              {
+                "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:12:29.070641737Z"
+              },
+              {
+                "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:12:28.761199077Z"
+              },
+              {
+                "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:12:28.561269315Z"
+              },
+              {
+                "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "running",
+                "observedAt": ""
+              },
+              {
+                "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "running",
+                "observedAt": ""
+              },
+              {
+                "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "waiting",
+                "observedAt": ""
+              },
+              {
+                "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "waiting",
+                "observedAt": ""
+              }
+            ]
+          },
+          "action": "home-withdraw-lan"
+        }
+      ],
       "traffic": [
         {
           "device": "lan-pf-3",
@@ -509,6 +780,77 @@
             "code": 0,
             "output": []
           }
+        },
+        {
+          "device": "lan-pf-3",
+          "label": "lan-v1",
+          "status": 200,
+          "src": "198.18.1.30",
+          "expected": 200,
+          "site": {
+            "code": 0,
+            "output": [
+              {
+                "alerts": 2,
+                "allowed": true,
+                "at": "2026-12-04T04:09:17.433951211Z",
+                "request": "/1188-lan-v1-1796357358247",
+                "service": "residential-only",
+                "source": "198.18.1.30"
+              }
+            ]
+          }
+        },
+        {
+          "device": "wg-pf-1",
+          "label": "wg-v1",
+          "status": 403,
+          "src": "198.51.100.2",
+          "expected": 403,
+          "site": {
+            "code": 0,
+            "output": []
+          }
+        },
+        {
+          "device": "lan-pf-3",
+          "label": "lan-v2",
+          "status": 200,
+          "src": "198.18.1.30",
+          "expected": 200,
+          "site": {
+            "code": 0,
+            "output": [
+              {
+                "alerts": 3,
+                "allowed": true,
+                "at": "2026-12-04T04:11:24.284107335Z",
+                "request": "/1188-lan-v2-1796357485106",
+                "service": "residential-only",
+                "source": "198.18.1.30"
+              }
+            ]
+          }
+        },
+        {
+          "device": "wg-pf-1",
+          "label": "wg-v2",
+          "status": 200,
+          "src": "198.18.1.30",
+          "expected": 200,
+          "site": {
+            "code": 0,
+            "output": [
+              {
+                "alerts": 3,
+                "allowed": true,
+                "at": "2026-12-04T04:11:24.895807902Z",
+                "request": "/1188-wg-v2-1796357485717",
+                "service": "residential-only",
+                "source": "198.18.1.30"
+              }
+            ]
+          }
         }
       ],
       "preparationStarts": [
@@ -517,10 +859,32 @@
           "at": "2026-12-04T04:07:18.954Z",
           "verifiedUntil": "2026-12-04T04:08:49.390289097Z",
           "action": "initial preparation"
+        },
+        {
+          "label": "home-v2",
+          "at": "2026-12-04T04:09:19.560Z",
+          "verifiedUntil": "2026-12-04T04:10:51.256948455Z",
+          "action": "initial preparation"
         }
       ],
       "retries": [],
-      "submissionAttempts": [],
+      "submissionAttempts": [
+        {
+          "action": "home-v1",
+          "http": 200,
+          "requestSha256": "56794c10c818556e818974d387a9e60255b6f04a47efda7da82e4fc248dd007b"
+        },
+        {
+          "action": "home-v2",
+          "http": 200,
+          "requestSha256": "bfff2d6308887e0b4f37e83ef7913a3282d24aed474457f47184f61fb9cdb6a2"
+        },
+        {
+          "action": "home-withdraw-lan",
+          "http": 200,
+          "requestSha256": "3d14850f17307261296f30585f2adf060f862f96ed60664d3b907227e91c7c6e"
+        }
+      ],
       "logs": [
         "/var/tmp/swy1188-night-run.JV7puh/browser-home.json",
         "/var/tmp/swy1188-night-run.JV7puh/home.log"
@@ -530,236 +894,719 @@
           "label": "home-v1 checked",
           "http": 200,
           "at": "2026-12-04T04:07:18.953Z",
-          "state": null,
-          "metadata": null
+          "state": "preparable",
+          "reason": "ingress-preparation-required",
+          "inputGeneration": null,
+          "candidateDigest": null,
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:07:19.186Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:07:21.192Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:07:23.223Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:07:25.243Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:07:27.257Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:07:29.267Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:07:31.269Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:07:33.275Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:07:35.301Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:07:37.311Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:07:39.311Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:07:41.346Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:07:43.344Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:07:45.353Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:07:47.360Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:07:49.370Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:07:51.348Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:07:53.301Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:07:55.257Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:07:57.206Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:07:59.231Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:08:01.184Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:08:03.124Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:08:05.063Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:08:07.015Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:08:08.960Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:08:10.915Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:08:12.850Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:08:14.784Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:08:16.718Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:08:18.650Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
         },
         {
           "label": "home-v1",
           "http": 200,
           "at": "2026-12-04T04:08:20.590Z",
-          "state": null,
-          "metadata": null
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:08:22.541Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:08:24.568Z",
+          "state": "proposed",
+          "reason": "",
+          "inputGeneration": "1",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2 checked",
+          "http": 200,
+          "at": "2026-12-04T04:09:19.559Z",
+          "state": "preparable",
+          "reason": "ingress-preparation-required",
+          "inputGeneration": null,
+          "candidateDigest": null,
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:09:19.805Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:09:21.837Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:09:23.858Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:09:25.929Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:09:28.105Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:09:30.365Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:09:32.387Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:09:34.442Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:09:36.484Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:09:38.551Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:09:40.584Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:09:42.605Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:09:44.702Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:09:46.737Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:09:48.803Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:09:50.894Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:09:52.896Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:09:54.919Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:09:56.896Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:09:58.865Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:10:00.867Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:10:02.865Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:10:04.831Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:10:06.806Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:10:08.828Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:10:10.801Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:10:12.753Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:10:14.740Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:10:16.690Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:10:18.719Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:10:20.794Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:10:22.828Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:10:24.804Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T04:10:26.947Z",
+          "state": "proposed",
+          "reason": "",
+          "inputGeneration": "2",
+          "candidateDigest": "",
+          "compileCode": null
         }
       ],
       "stageFailureSnapshots": [],
-      "nativeTiming": {}
+      "nativeTiming": {},
+      "formalPreviews": [
+        {
+          "action": "home-v1",
+          "http": 200,
+          "planHash": "bdfbaa3f1fb6c5dc620a41a1171ab216b9e6ec07bbfde0eacbe80c5f0cdd6fde",
+          "candidateDigest": "23649658d66f749e9f49d215012e3a5a61ae18c207280e56fb512e592bdccb35"
+        },
+        {
+          "action": "home-v2",
+          "http": 200,
+          "planHash": "321ac23bf6c17ba1e7e6b1ce6618443d13529759ecd1c320e78b5180cd2a4a18",
+          "candidateDigest": "3a16aa0c38d4df3fa8172254f154771cecf87e628139ab114cbd3f9bbf5f44b5"
+        }
+      ]
     },
     "dnsPort53": {
       "result": "not-run",
