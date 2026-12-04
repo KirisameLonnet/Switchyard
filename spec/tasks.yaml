@@ -16176,13 +16176,13 @@ tasks:
       - icsm-1160
   - id: icsm-1264
     title: 修复改密后旧会话返回 503
-    status: ready
+    status: done
     priority: medium
     intent: build
     description: 复现管理员改密或重置后，旧会话请求错误返回 503 的情况。核对 Ory 会话与控制器失权映射，按失效会话的正式合同返回明确状态并覆盖旧会话不可读取受保护数据。独立后续事项，非 icsm-1188 依赖。
     source:
       - icsm-1178
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-1264-stale-session#finicky-vampirebat
@@ -16190,8 +16190,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: swy-1264-stale-session
       since: 2026-12-04T07:50:52.222Z
-      until: 2026-12-04T19:50:52.222Z
-      epoch: 1
+      until: 2026-12-04T20:00:09.870Z
+      epoch: 2
   - id: icsm-1265
     title: Survey mature/COTS alternatives before building 定位空白环境 OPNsense 设备策略入口 503
     status: cancelled

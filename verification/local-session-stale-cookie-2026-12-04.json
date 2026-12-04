@@ -1,0 +1,149 @@
+{
+  "task": "icsm-1264",
+  "date": "2026-12-04",
+  "product_commit": "4c6a81b51b94e45e7eccfa6da387ede849988676",
+  "baseline": {
+    "checkout": "5339b5f3797f126d3679ae9160cb4de556ae963d",
+    "transcript": "/tmp/swy1264-evidence.VLjkrM/read-only-findings.json",
+    "transcript_sha256": "809bf8b15842b93e15e70558abed6355334d0482bd401dc7a340c64a71605a16",
+    "self_password_change": "Kratos whoami 200 active；旧登记凭据版本 1，账户版本 2；双副本 401，未返回受保护数据。",
+    "administrator_password_reset": "Kratos whoami 401，error.code=401，无会话 ID；原生会话已删除，持久重置完成，旧登记凭据版本 3，账户版本 4；双副本 503，未返回受保护数据。"
+  },
+  "environment": {
+    "kratos": "26.2.0",
+    "postgresql": "17.7",
+    "etcd": "3.6.17",
+    "network": "仓库内隔离夹具，容器网络仅回环。真实 PostgreSQL、Kratos 和两个 serve 副本。测试中仅切断通向原生 Kratos 的 TLS 中继。"
+  },
+  "replica_results": {
+    "self_password_change": {
+      "protected_endpoint": "/v1/current-intent",
+      "old_cookie": {
+        "statuses": [
+          401,
+          401
+        ],
+        "protected_data": false
+      },
+      "fresh_cookie": {
+        "statuses": [
+          200,
+          200
+        ],
+        "protected_data": true
+      },
+      "provider_unreachable_old_cookie": {
+        "statuses": [
+          503,
+          503
+        ],
+        "protected_data": false
+      },
+      "provider_unreachable_fresh_cookie": {
+        "statuses": [
+          503,
+          503
+        ],
+        "protected_data": false
+      }
+    },
+    "administrator_password_reset": {
+      "protected_endpoint": "/v1/console/tenants",
+      "old_cookie": {
+        "statuses": [
+          401,
+          401
+        ],
+        "protected_data": false
+      },
+      "fresh_cookie": {
+        "statuses": [
+          200,
+          200
+        ],
+        "protected_data": true
+      },
+      "provider_unreachable_old_cookie": {
+        "statuses": [
+          503,
+          503
+        ],
+        "protected_data": false
+      },
+      "provider_unreachable_fresh_cookie": {
+        "statuses": [
+          503,
+          503
+        ],
+        "protected_data": false
+      }
+    },
+    "recovery": "从成对备份启动真实恢复后的 Kratos。旧代次已登记的证明在原权威和代次成立，在后继及其他权威均不成立，到达原登记截止时失效。"
+  },
+  "runs": [
+    {
+      "command": "go test -count=1 -run '^TestStaleSessionHTTPClassification$' -v ./internal/auth/oryauth",
+      "checkout": "4c6a81b51b94e45e7eccfa6da387ede849988676",
+      "exit": 0,
+      "transcript": "/tmp/swy1264-acceptance.Pqga7g/stale-session-unit.log",
+      "transcript_sha256": "ebd47686d756e2544eab137b93edea9a9f58b57e9ee45222bccc5ebad913b21c",
+      "assertions": [
+        "PASS: TestStaleSessionHTTPClassification/self-password_old_cookie",
+        "PASS: TestStaleSessionHTTPClassification/admin-reset_old_cookie",
+        "PASS: TestStaleSessionHTTPClassification/fresh_session",
+        "PASS: TestStaleSessionHTTPClassification/self-password_old_cookie_during_upstream_5xx",
+        "PASS: TestStaleSessionHTTPClassification/admin-reset_old_cookie_during_upstream_5xx",
+        "PASS: TestStaleSessionHTTPClassification/known_old_cookie_when_upstream_unreachable",
+        "PASS: TestStaleSessionHTTPClassification/known_old_cookie_when_upstream_times_out",
+        "PASS: TestStaleSessionHTTPClassification/remote_401_without_local_evidence",
+        "PASS: TestStaleSessionHTTPClassification/remote_401_when_ledger_unavailable",
+        "PASS: TestStaleSessionHTTPClassification/ambiguous_response_despite_known_old_cookie"
+      ]
+    },
+    {
+      "command": "sh internal/integration/orykratos/test_isolated.sh serve-password",
+      "checkout": "059699a8c6ae66d4c3786f5e5a9b98933fb8db75",
+      "exit": 0,
+      "transcript": "/tmp/swy1264-acceptance.Pqga7g/serve-password.log",
+      "transcript_sha256": "d6a1266693bc0c76068e59f42e229c5eabee94e6c45bc93e224b644ec9666f15",
+      "assertions": [
+        "both replicas returned 401 without intent data for the old self-password Cookie, 200 with intent data for the fresh Cookie, and 503 without data for both during the provider fault",
+        "PASS: TestIsolatedServeBrowser"
+      ]
+    },
+    {
+      "command": "sh internal/integration/orykratos/test_isolated.sh serve-local-accounts",
+      "checkout": "4c6a81b51b94e45e7eccfa6da387ede849988676",
+      "exit": 0,
+      "transcript": "/tmp/swy1264-acceptance.Pqga7g/serve-local-accounts.log",
+      "transcript_sha256": "6670af8ba02b5fe058566404bbff63c6ac8889fd1cdf7dee996d088c6061e2da",
+      "assertions": [
+        "both replicas returned 401 without tenant data for the administrator-reset Cookie, 200 with the assigned tenant for the fresh Cookie, and 503 without data for both during the provider fault",
+        "PASS: TestIsolatedServeBrowser"
+      ]
+    },
+    {
+      "command": "sh internal/integration/orykratos/test_isolated.sh serve-recovery-reserve",
+      "checkout": "4c6a81b51b94e45e7eccfa6da387ede849988676",
+      "exit": 0,
+      "transcript": "/tmp/swy1264-acceptance.Pqga7g/serve-recovery-reserve.log",
+      "transcript_sha256": "5c13f6107d15150f3903d145503cc15d32a8fd7ce0d14da4ec48ef247c76b90e",
+      "assertions": [
+        "a restored Cookie proof confirmed retirement in its original scope only and became unusable at admission expiry",
+        "PASS: TestIsolatedServeBrowser"
+      ]
+    },
+    {
+      "command": "make check",
+      "checkout": "4c6a81b51b94e45e7eccfa6da387ede849988676",
+      "exit": 0,
+      "transcript": "/tmp/swy1264-acceptance.Pqga7g/make-check-first.log",
+      "transcript_sha256": "5cb2d1c75539812c3a7c7d04021017c3792a1f3120a5e5f55e158e892e568ddf",
+      "assertions": [
+        "Workspace checks passed"
+      ]
+    }
+  ],
+  "fixture_correction": "首次本人改密验收已收到新会话 200，夹具误读意图响应字段。059699a 改用生成的 Protobuf 响应断言 IntentJson，重跑通过。产品代码一次实施。",
+  "deployment": "升级前执行 010_session_cookie_proofs.sql。现有有效会话继续按原准入记录验证。对于迁移前登录的会话，Kratos 返回 401 且缺少本地 Cookie 摘要时继续返回 503。"
+}
