@@ -152,7 +152,7 @@ func runNodeRoutedPrepareStage(command string, args []string, out io.Writer) err
 	return reportNodeRouteStageReceipt(ctx, receiver, permit, out,
 		func(ctx context.Context, authorize func(context.Context) ([]byte, error)) (domain.SignedRouteStageReceipt, error) {
 			return prepare(ctx, permit, key, authorize)
-		})
+		}, nil)
 }
 
 func reportLinuxRouteGuard(ctx context.Context, executor agent.RoutedExecutor, receiver v1.RoutedReceiptServiceClient,

@@ -829,3 +829,13 @@ options:
     related:
       - icsm-1226
       - icsm-1309
+  - id: icsm-1314
+    title: 复用 Switchyard OPNsense 原生 journal 与 RoutedReceiptService
+    status: selected
+    description: 复用现有原子写入、权限、签名验证和凭据授权边界。journal 仅增加待送达的失败签报，补报继续调用现有 RecordRouteStageReceipt。
+    kind: cots
+    catalog: 仓库已集成的 internal/agent/node_journal_unix.go、durablefile 和 RoutedReceiptService
+    expected: 原失败可在节点重启或断网恢复后用同一执行器补报。etcd 原有签名、当前代次和 CAS 判定继续生效。
+    cost: 零新增依赖或许可。沿用既有 journal fsync 和单节点执行器的重试。
+    related:
+      - icsm-1313

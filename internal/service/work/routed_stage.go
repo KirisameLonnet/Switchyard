@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"time"
 
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -126,6 +127,13 @@ func (s *RoutedReceiptService) RecordRouteStageReceipt(ctx context.Context, requ
 		permit := receipt.Receipt.Permit
 		slog.WarnContext(ctx, "route stage receipt was rejected", "node", scope.NodeID, "stage", permit.Target.Stage,
 			"operation", permit.OperationID, "error", err)
+		if errors.Is(err, domain.ErrPFActivationFailureSuperseded) {
+			outcome, detailErr := status.New(codes.Aborted, "PF activation failure attempt was superseded").
+				WithDetails(&errdetails.ErrorInfo{Domain: "switchyard", Reason: domain.PFActivationFailureSupersededReason})
+			if detailErr == nil {
+				return nil, outcome.Err()
+			}
+		}
 		return nil, routeStageFailure(err)
 	}
 	return &v1.RecordRouteStageReceiptResponse{}, nil

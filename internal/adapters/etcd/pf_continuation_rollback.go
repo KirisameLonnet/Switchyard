@@ -14,12 +14,21 @@ type pfContinuationRollback struct {
 	head        domain.RouteStageAssignment
 	assignment  stagedRouteAssignment
 	observation pinnedRouteStageObservation
+	interrupted domain.RouteStagePermit
 }
 
 // An expired failed PF continuation keeps its assigned fence. Its predecessor
 // remains the signed watermark, but only a new native readback can make it
 // usable again. This proof grants observation, never execution.
 func (s *Store) pinPFContinuationRollback(ctx context.Context, scope domain.NodeRecoveryScope) (pfContinuationRollback, error) {
+	return s.pinPFContinuationRollbackState(ctx, scope, false)
+}
+
+// The interrupted path selects the same rollback witnesses before a failure
+// exists. Only receipt recovery calls it; observation still requires failure.
+func (s *Store) pinPFContinuationRollbackState(ctx context.Context, scope domain.NodeRecoveryScope,
+	recoverFailure bool,
+) (pfContinuationRollback, error) {
 	var empty pfContinuationRollback
 	headKey := routeStageAssignmentKey(s.root, scope)
 	watermarkKey := routeStageConfirmedKey(s.root, scope)
@@ -90,11 +99,27 @@ func (s *Store) pinPFContinuationRollback(ctx context.Context, scope domain.Node
 	protectProof, signedProtection := readSignedRouteStage(witness[4], s.writer.head)
 	p, hold := failedPermit.Permit, protected.Permit
 	pin, hasHold := p.LocalProtectionPin()
-	if !valid || !validProtect || !signedFailure || !signedProtection || witness[3] != nil ||
+	if !valid || !validProtect || !signedProtection || witness[3] != nil ||
 		p.Assignment != a || p.Target != activateID || hold.Assignment != a || hold.Target != protectID ||
-		!p.Equal(failure.Receipt.Permit) || !hold.Equal(protectProof.Receipt.Permit) ||
+		!hold.Equal(protectProof.Receipt.Permit) ||
 		!hasHold || pin.Identity != protectID || pin.AssignmentFence != a.Fence || pin.AttemptFence != hold.AttemptFence ||
 		pin.ReceiptDigest != digestBytes(witness[4].Value) || pin.ReadyRevision != witness[4].ModRevision {
+		return empty, domain.ErrPFContinuationInactive
+	}
+	if recoverFailure {
+		if witness[2] != nil || p.RecoveryFrom != "" {
+			return empty, domain.ErrPFContinuationInactive
+		}
+		claim, err := s.pinPFActivationClaim(ctx, p)
+		if err != nil {
+			return empty, err
+		}
+		if !claim.recorded {
+			return empty, domain.ErrPFContinuationInactive
+		}
+		checks = append(checks, claim.condition)
+	} else if !signedFailure || !p.Equal(failure.Receipt.Permit) ||
+		witness[2].ModRevision <= witness[0].ModRevision {
 		return empty, domain.ErrPFContinuationInactive
 	}
 	protectExpiresAt, _ := time.Parse(time.RFC3339Nano, hold.ExpiresAt)
@@ -120,15 +145,19 @@ func (s *Store) pinPFContinuationRollback(ctx context.Context, scope domain.Node
 	operations, err := transactionReads(view.Responses, 2)
 	if err != nil || !immutableKV(operations[0]) || !immutableKV(operations[1]) ||
 		!sameDurableAssignment(witness[0], operations[0]) || !sameDurableAssignment(witness[1], operations[1]) ||
-		witness[2].ModRevision <= operations[0].ModRevision || witness[4].ModRevision <= operations[1].ModRevision {
+		witness[4].ModRevision <= operations[1].ModRevision {
 		return empty, domain.ErrPFContinuationInactive
 	}
 	checks = append(checks, recordCondition(failedOperation, operations[0]), recordCondition(protectOperation, operations[1]))
-	return pfContinuationRollback{head: a, assignment: oldAssignment, observation: pinnedRouteStageObservation{
+	state := pfContinuationRollback{head: a, assignment: oldAssignment, observation: pinnedRouteStageObservation{
 		artifact: oldAssignment.Projection, proof: proof, key: prevSample, confirmed: witness[7],
 		sample: witness[10], conflictKey: prevConflict, conflict: witness[11], notBefore: cutoff,
 		checks: routedDependencyChecks{conditions: checks},
-	}}, nil
+	}}
+	if recoverFailure {
+		state.interrupted = p
+	}
+	return state, nil
 }
 
 func (s *Store) pinClaimedRouteStageObservation(ctx context.Context, target domain.RouteStageIdentity,

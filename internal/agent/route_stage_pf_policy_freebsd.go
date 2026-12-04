@@ -584,23 +584,33 @@ func stagedPFSignedReceipt(proof domain.SignedRouteStageReceipt, permit domain.R
 		PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))}) == nil
 }
 
+func restoredPFPolicyCheckpoint(record opnsensePolicyRecord) bool {
+	if record.Phase != "verified" || record.Stage == nil || record.Stage.Activation == nil {
+		return false
+	}
+	guard := record.Stage.Guard
+	return guard == nil || guard.Change.Action == "resume" && guard.Observed != "" && !guard.Recovered
+}
+
 // PendingOPNsenseActivation reads the native checkpoint without applying rules.
-func PendingOPNsenseActivation(scope domain.NodeRecoveryScope, key ed25519.PrivateKey) (*domain.SignedRouteStageReceipt, error) {
+// A verified resumed guard can prove a rollback, but cannot be used for
+// success-receipt recovery.
+func PendingOPNsenseActivation(scope domain.NodeRecoveryScope, key ed25519.PrivateKey) (*domain.SignedRouteStageReceipt, bool, error) {
 	journal, err := openNodeJournal(opnsense.GatewayJournalDirectory)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer journal.close()
 	record, err := readOPNsensePolicy(journal)
-	if err != nil || record.Phase != "verified" || record.Stage == nil || record.Stage.Activation == nil || record.Stage.Guard != nil {
-		return nil, err
+	if err != nil || !restoredPFPolicyCheckpoint(record) {
+		return nil, false, err
 	}
 	proof := record.Stage.Activation
 	p := proof.Receipt.Permit
 	if p.Target.Scope != scope || len(key) != ed25519.PrivateKeySize || !stagedPFSignedReceipt(*proof, p, key) {
-		return nil, domain.ErrRouteStageReceipt
+		return nil, false, domain.ErrRouteStageReceipt
 	}
-	return proof, nil
+	return proof, record.Stage.Guard == nil, nil
 }
 
 func activatePreparedPF(ctx context.Context, journal *nodeJournal, management opnsense.ManagementPath, permit domain.RouteStagePermit,

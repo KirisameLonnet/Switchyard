@@ -16745,9 +16745,19 @@ tasks:
     readiness: ready
   - id: icsm-1313
     title: PF 续代激活失败签报在网络分区恢复后持久补报
-    status: ready
+    status: done
     priority: high
     intent: build
     description: PF-only 续代 Activate 期间若节点与控制器分区，原生 watchdog 可回退到旧签名检查点，但已签名失败只在一次有界上报调用内存活。cmd/switchyard/node_opnsense_stage_freebsd.go:132–137 生成失败签报，cmd/switchyard/node_route_stage_unix.go:91–95 只做 3 秒 RecordRouteStageReceipt 调用，失败后没有持久队列。internal/agent/route_stage_pf_policy_freebsd.go:588–603 仅从 verified journal 读成功 Activate；internal/agent/opnsense_policy_freebsd.go:353–367 回退后保存原成功检查点。internal/adapters/etcd/pf_continuation_rollback.go:87–98 要求同一失败代次的精确签名失败，没有这份签报时旧检查点不可重新观测，设备策略查询可能持续返回 412 pf-continuation-predecessor-inactive。实现持久并幂等的失败签报补报。网络分区超过 Protect/Activate 截止并恢复后，验证原生读回、旧成功水位和签名边界，补报原失败并允许后继续代。保持时序与写许可边界。本任务独立于 icsm-1226 验收。
     source:
       - icsm-1226
+    lifecycle: accepted
+    readiness: ready
+  - id: icsm-1316
+    title: PF 续代节点丢失原生检查点或永久下线后的受控退役恢复
+    status: ready
+    priority: high
+    intent: build
+    description: PF 续代 Activate 已领取但无签名结果时，磁盘重装导致原生检查点丢失或节点永久下线，原作用域不能靠普通本地或跨站新发布恢复。internal/adapters/etcd/routed_stage_permit.go:217–229 和 pf_continuation_schedule.go:348–360 保留原尝试。pf_continuation_evidence.go:79–94 在新本地发布前要求签名失败及原生前序读回。mixed_pf_preparation.go:129–134 的跨站新发布仍需要该节点的签名原生准备，internal/agent/route_stage_pf_policy_freebsd.go:158–169 验证精确本地检查点。普通发布不能提升 authority generation，跨代恢复的 route_takeover.go:28–49 仍要求节点签名。设计并验收有明确授权、可审计、防止旧节点复归写入的替换或退役流程，覆盖丢盘与永久下线，保持原生写权限和签名边界。
+    source:
+      - icsm-1313

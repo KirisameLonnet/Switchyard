@@ -3158,3 +3158,19 @@ evidence:
       at: 2026-12-04
     limitations:
       - 范围限于原始证据列出的版本及拓扑。组件评估复用原有验证，不承诺新版本、商业 SLA 或新路由验收。
+  - id: icsm-1315
+    title: PF 续代网络分区签报补报与重新发布
+    kind: test
+    result: supports
+    context: 2026-12-05 的隔离 GNS3 2.2.61、OPNsense 26.1、ImmortalWrt 24.10.4 和双副本控制器。记录见 verification/pf-activation-failure-replay-2026-12-05.json。
+    coverage: applicable
+    version: 37d7bfe
+    strength: strong
+    activity: verification
+    method: Activate 期间断开 PF 专用控制面链路。比较断链时的 journal 和重连后的签名失败记录，核对原确认水位、412 转 200、重新发布的签名及实流量。
+    provenance:
+      producedBy: switchyard-codex
+    covers:
+      - icsm-1313
+    limitations:
+      - 覆盖 PF-only 续代和已生成的签名失败。

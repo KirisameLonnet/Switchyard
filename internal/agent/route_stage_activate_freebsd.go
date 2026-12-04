@@ -31,7 +31,7 @@ type opnsenseStageActivation struct {
 
 func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.ManagementPath, permit domain.RouteStagePermit,
 	key ed25519.PrivateKey, authorize func(context.Context) ([]byte, error),
-) (domain.SignedRouteStageReceipt, error) {
+) (proofResult domain.SignedRouteStageReceipt, resultErr error) {
 	started := time.Now()
 	var empty domain.SignedRouteStageReceipt
 	if ctx == nil || authorize == nil || !validOPNsenseStageActivation(permit) || len(key) != ed25519.PrivateKeySize {
@@ -45,6 +45,32 @@ func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.Manag
 		return empty, err
 	}
 	defer journal.close()
+	if permit.Assignment.PFContinuation != (domain.PFRouteContinuation{}) {
+		pending, found, err := readPendingPFActivationFailure(journal, permit.Target.Scope, key)
+		if err != nil {
+			return empty, err
+		}
+		if found {
+			if pending.Receipt.Permit.Equal(permit) {
+				return pending, errPendingPFActivationFailure
+			}
+			return empty, errPendingPFActivationFailure
+		}
+		defer func() {
+			if resultErr == nil || proofResult.Signature != "" || errors.Is(ctx.Err(), context.Canceled) {
+				return
+			}
+			failure, err := SignOPNsenseActivationFailure(permit, key, resultErr)
+			if err == nil {
+				err = journal.savePendingPFActivationFailure(failure, key)
+			}
+			if err != nil {
+				resultErr = errors.Join(resultErr, err)
+				return
+			}
+			proofResult = failure
+		}()
+	}
 	if !permit.ValidAt(time.Now()) {
 		record, err := readOPNsensePolicy(journal)
 		if err != nil {
@@ -230,6 +256,34 @@ func SignOPNsenseActivationFailure(permit domain.RouteStagePermit, key ed25519.P
 		SchemaVersion: domain.RouteStageReceiptVersion, Permit: permit, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano),
 		FailureCode: code, FailureSummary: summary,
 	}, key)
+}
+
+// JournalInterruptedPFActivation runs only during recovery. The watchdog
+// must already have restored the exact signed predecessor. Re-read its PF
+// rules under the native lock before recording the signed failure.
+func JournalInterruptedPFActivation(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey) error {
+	expiry, err := time.Parse(time.RFC3339Nano, permit.ExpiresAt)
+	if ctx == nil || err != nil || time.Now().Before(expiry) || !validStagedPFPolicyPermit(permit, domain.ActivateIngress) ||
+		permit.Assignment.PFContinuation == (domain.PFRouteContinuation{}) || permit.RecoveryFrom != "" ||
+		len(key) != ed25519.PrivateKeySize {
+		return domain.ErrRouteStagePermit
+	}
+	journal, err := openRouteNodeJournal(opnsense.GatewayJournalDirectory, permit.Assignment, key)
+	if err != nil {
+		return err
+	}
+	defer journal.close()
+	record, err := readOPNsensePolicy(journal)
+	if err != nil || !restoredPFPolicyCheckpoint(record) {
+		return errors.Join(ErrOPNsenseNode, err)
+	}
+	return journal.saveInterruptedPFActivation(permit, *record.Stage.Activation, key, func() error {
+		digest, err := opnsense.ObservePolicy(ctx, record.Preparation)
+		if err != nil || digest != record.Result.RulesDigest {
+			return errors.Join(ErrOPNsenseNode, err)
+		}
+		return nil
+	})
 }
 
 // Only an expired, unsigned attempt can relinquish its local checkpoint to a

@@ -20,14 +20,15 @@ func runEnrolledRouteStages(ctx context.Context, directory string) {
 	last := make(map[domain.NativeStage]nodeStageEvent)
 	encoder := json.NewEncoder(os.Stdout)
 	var previousFallback codes.Code
+	var replay nodeStageFailureReplay
 	for ctx.Err() == nil {
-		if !pollEnrolledRouteStages(ctx, directory, last, encoder, &previousFallback) {
+		if !pollEnrolledRouteStages(ctx, directory, last, encoder, &previousFallback, &replay) {
 			waitRoutedRetry(ctx, domain.EnrolledRouteStagePollInterval)
 		}
 	}
 }
 
-func pollEnrolledRouteStages(ctx context.Context, directory string, last map[domain.NativeStage]nodeStageEvent, encoder *json.Encoder, previousFallback *codes.Code) bool {
+func pollEnrolledRouteStages(ctx context.Context, directory string, last map[domain.NativeStage]nodeStageEvent, encoder *json.Encoder, previousFallback *codes.Code, replay *nodeStageFailureReplay) bool {
 	state, err := loadEnrollmentState(directory)
 	if err != nil {
 		return false
@@ -51,9 +52,12 @@ func pollEnrolledRouteStages(ctx context.Context, directory string, last map[dom
 	}
 	defer connection.Close()
 	receiver := v1.NewRoutedReceiptServiceClient(connection)
-	if err := followNodeRouteStagePass(ctx, receiver, config, ed25519.PrivateKey(state.ReceiptPrivateKey), last, encoder); err != nil ||
+	if err := followNodeRouteStagePass(ctx, receiver, config, ed25519.PrivateKey(state.ReceiptPrivateKey), last, encoder, replay); err != nil ||
 		config.platform != "opnsense" {
 		return false
+	}
+	if replay.wait(ctx) {
+		return true
 	}
 	waitNodeRouteStage(ctx, receiver, scope, last, previousFallback, domain.EnrolledRouteStagePollInterval)
 	return true
