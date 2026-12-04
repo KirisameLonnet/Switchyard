@@ -1,6 +1,6 @@
 {
   "task": "icsm-1188",
-  "recordedAt": "2026-12-04T04:13:52.928506+00:00",
+  "recordedAt": "2026-12-04T04:19:08.811404+00:00",
   "build": {
     "candidateCommit": "5bac7a8cf4741f7c75e15ec1b8818a1127822a10",
     "latestCrossBuildSha256": {
@@ -485,7 +485,19 @@
     "residentialCrossSite": {
       "result": "passed",
       "failure": null,
-      "response": null,
+      "response": {
+        "uri": "/v1/topology-path:prepare",
+        "status": 412,
+        "body": {
+          "code": 412,
+          "reason": "PLAN_REJECTED",
+          "message": "Check the native Unbound forwarding configuration",
+          "metadata": {
+            "compileCode": "resolver-forwarding-missing",
+            "missingSuffixes": "route.example.net"
+          }
+        }
+      },
       "works": [
         {
           "workId": "work-711dade96a6d5e982b4af109b8228da887edef70121f3f82eaa6a7e4b5ded979",
@@ -756,6 +768,99 @@
             ]
           },
           "action": "home-withdraw-lan"
+        },
+        {
+          "workId": "work-4a8fa2cf1bbded5c6548e7644c098084bf7e48738c7c893bed66f6800eeba790",
+          "revision": "4",
+          "resourceId": "policy-package-b8f15b6998dc3c3942c09b7a4aafaddbe37753f36d5e026821b556280505416c",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_PARTIAL",
+            "desiredRevision": "4",
+            "nodes": [
+              {
+                "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "4",
+                "observedDigest": "86afce31bb71c7c7077be4222e764880324cf42b1148275d2e60fac641fe98f1",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_STALE",
+                "nativeObservedAt": "2026-12-04T04:15:26.700433171Z"
+              },
+              {
+                "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION",
+                "confirmedRevision": "3",
+                "observedDigest": "8ef0f7a3a2091ea1e1df4a118bdf254bdd65fd30c9414d44f70148cfe5296a2a",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED",
+                "nativeObservedAt": ""
+              }
+            ],
+            "stages": [
+              {
+                "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "running",
+                "observedAt": ""
+              },
+              {
+                "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:14:33.497283659Z"
+              },
+              {
+                "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:14:33.307911372Z"
+              },
+              {
+                "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:14:33.02084667Z"
+              },
+              {
+                "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:14:36.267554005Z"
+              },
+              {
+                "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:14:47.397314895Z"
+              },
+              {
+                "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T04:15:04.622676659Z"
+              },
+              {
+                "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "failed",
+                "observedAt": "",
+                "failureCode": "opnsense-activation-native",
+                "failureSummary": "设备未能应用或核对防火墙规则和路由。",
+                "failureAt": "2026-12-04T04:15:38.893816276Z"
+              }
+            ]
+          },
+          "action": "DNS IPv4"
         }
       ],
       "traffic": [
@@ -902,6 +1007,12 @@
           "at": "2026-12-04T04:13:49.270Z",
           "verifiedUntil": "2026-12-04T04:15:20Z",
           "action": "initial preparation"
+        },
+        {
+          "label": "DNS IPv4",
+          "at": "2026-12-04T04:14:04.268Z",
+          "verifiedUntil": "2026-12-04T04:15:20Z",
+          "action": "initial preparation"
         }
       ],
       "retries": [],
@@ -920,6 +1031,11 @@
           "action": "home-withdraw-lan",
           "http": 200,
           "requestSha256": "3d14850f17307261296f30585f2adf060f862f96ed60664d3b907227e91c7c6e"
+        },
+        {
+          "action": "DNS IPv4",
+          "http": 200,
+          "requestSha256": "48dd586078717d7705827aa5cd7a57721915349bde03716ef17917782145c936"
         }
       ],
       "logs": [
@@ -1656,9 +1772,175 @@
           "inputGeneration": "0",
           "candidateDigest": "",
           "compileCode": null
+        },
+        {
+          "label": "DNS without forwarding",
+          "http": 200,
+          "at": "2026-12-04T04:13:53.657Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS without forwarding",
+          "http": 200,
+          "at": "2026-12-04T04:13:55.755Z",
+          "state": "preparing",
+          "reason": "terminal-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS without forwarding",
+          "http": 200,
+          "at": "2026-12-04T04:13:58.081Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS without forwarding",
+          "http": 200,
+          "at": "2026-12-04T04:14:00.214Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4 checked",
+          "http": 200,
+          "at": "2026-12-04T04:14:04.264Z",
+          "state": "proposed",
+          "reason": "",
+          "inputGeneration": null,
+          "candidateDigest": null,
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T04:14:04.566Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T04:14:06.717Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T04:14:08.868Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T04:14:10.974Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T04:14:13.120Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T04:14:15.202Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T04:14:17.287Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T04:14:19.380Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T04:14:21.554Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T04:14:23.606Z",
+          "state": "proposed",
+          "reason": "",
+          "inputGeneration": "4",
+          "candidateDigest": "",
+          "compileCode": null
         }
       ],
-      "stageFailureSnapshots": [],
+      "stageFailureSnapshots": [
+        {
+          "action": "DNS IPv4",
+          "node": "opnsense",
+          "stage": "activate-ingress",
+          "state": "failed",
+          "recordedAt": "2026-12-04T04:15:14.837Z",
+          "routeSnapshot": [
+            {
+              "node": "opnsense",
+              "file": "/var/tmp/swy1188-night-run.JV7puh/failure-route-snapshots/DNS-IPv4-opnsense-activate-ingress-opnsense.json",
+              "sha256": "671dcbd909f88a71d313795041ed764838da88e33357b3aa6a6f20b630a6580e",
+              "result": "captured"
+            }
+          ]
+        }
+      ],
       "nativeTiming": {},
       "formalPreviews": [
         {
@@ -1706,8 +1988,57 @@
           "exitCode": 0,
           "forwardingLines": []
         },
-        "formalPreview": [],
-        "rawBrowserReportSha256": "5d7efe078528e0dfce974ed727561dd6ad1559b1d07aa04ab90a85334dc9fc42",
+        "negative": {
+          "uri": "/v1/topology-path:prepare",
+          "status": 412,
+          "body": {
+            "code": 412,
+            "reason": "PLAN_REJECTED",
+            "message": "Check the native Unbound forwarding configuration",
+            "metadata": {
+              "compileCode": "resolver-forwarding-missing",
+              "missingSuffixes": "route.example.net"
+            }
+          }
+        },
+        "unboundWith": {
+          "exitCode": 0,
+          "forwardingLines": [
+            "route.example.net. IN forward 10.66.20.1",
+            "name: \"route.example.net\"",
+            "forward-addr: 10.66.20.1@5353"
+          ]
+        },
+        "formalPreview": [
+          {
+            "action": "DNS IPv4",
+            "http": 200,
+            "planHash": "045ba6dd7042b7b4793cbff730efd604599ac22c4d96bae0b7c3a63fd0c34201",
+            "candidateDigest": "25f901f68432aac85a8581a94611ebd1b6280cfc77be7eed855c5d4441281b20"
+          }
+        ],
+        "rawBrowserReportSha256": "4b34faa765c4b0c12779d63c10131ca3ddff122e335ab30e545fffcd16f40de5",
+        "immutablePreparedGenerations": [
+          {
+            "backend": "switchyard.mixed-route.release.v3",
+            "capabilitySha256": "f776bac76498715dc2b34a49354fad21b1c97440e539bb7ab606a1adb839ecfc",
+            "generation": 4,
+            "inputSha256": "09a3e5c52b36fbd83d63c6cb9a130bcf96c92a358125fb999142addefa88953b",
+            "linuxMeshPoolCount": 0,
+            "linuxResolverCount": 0,
+            "preparedPFGroupVersions": [
+              {
+                "tenantId": "tenant-a",
+                "libraryId": "library-6835735af35efee50970644034f4211eafea047e342471d352eda5f265a9118d",
+                "groupId": "domain-group-b68ebb7cb8264d6b9ecfe54fa3fbfcb4d273f58d548dd2ebc56d9397da9d78fd",
+                "revision": "1",
+                "sha256": "555306a0ae11f7a4345ede9b708b3586b4dae9a336d8c051a0acbb667ac80a03"
+              }
+            ],
+            "resourceId": "policy-package-b8f15b6998dc3c3942c09b7a4aafaddbe37753f36d5e026821b556280505416c",
+            "signedPFPreparationCount": 1
+          }
+        ],
         "residentialHttp": [],
         "beforeAliasMembership": [],
         "afterAliasMembership": [],
@@ -1715,8 +2046,60 @@
       },
       "logs": [
         "/var/tmp/swy1188-night-run.JV7puh/browser-home.json",
-        "/var/tmp/swy1188-night-run.JV7puh/dual-underlay.json"
-      ]
+        "/var/tmp/swy1188-night-run.JV7puh/dual-underlay.json",
+        "/var/tmp/swy1188-night-run.JV7puh/dns-compilation-generation-readback.json"
+      ],
+      "formalPreviewResult": "passed",
+      "nativeActivationDiagnosis": {
+        "workId": "work-4a8fa2cf1bbded5c6548e7644c098084bf7e48738c7c893bed66f6800eeba790",
+        "revision": "4",
+        "installationPhase": "ROUTED_INSTALLATION_PHASE_PARTIAL",
+        "stage": {
+          "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+          "namespaceId": "root",
+          "stage": "activate-ingress",
+          "state": "failed",
+          "observedAt": "",
+          "failureCode": "opnsense-activation-native",
+          "failureSummary": "设备未能应用或核对防火墙规则和路由。",
+          "failureAt": "2026-12-04T04:15:38.893816276Z"
+        },
+        "rootCause": "原生 External 别名设为 60 秒。锁定版本的 OPNsense 为该别名写入每小时第 0 分钟的实际 Cron 任务，Switchyard 要求每分钟运行，因而拒绝激活。",
+        "idleTimeoutSeconds": 60,
+        "nativeSchedule": "0\t*\t*\t*\t*\t(/sbin/pfctl -qt 'sy_dns_50c582c5edd593b984db25eb' -T expire '60') > /dev/null",
+        "requiredSchedule": "* * * * *",
+        "nativePFTableFlags": "-pa----",
+        "diagnosticTest": "TestCapturedOPNsense60SecondAliasSchedule",
+        "diagnosticTestExitCode": 0,
+        "productCodeChanged": false,
+        "currentEnvironmentPreserved": true,
+        "logs": [
+          {
+            "path": "/var/tmp/swy1188-night-run.JV7puh/opnsense-dns-ipv4-errors.json",
+            "sha256": "8a50e6a968cd8f800e21f3cad50fe83c992779286c14659c323636decc9dc5bd"
+          },
+          {
+            "path": "/var/tmp/swy1188-night-run.JV7puh/opnsense-dns-alias-native-status.json",
+            "sha256": "241de1d094fa66e34718320c4d6d344425639373fad51ecf414a63a5cf6455c2"
+          },
+          {
+            "path": "/var/tmp/swy1188-night-run.JV7puh/opnsense-dns-alias-activation-readback.json",
+            "sha256": "94ce395aedbbf0e58068b7a6598fb737a26a2679da1452d117bec187a334b301"
+          },
+          {
+            "path": "/var/tmp/swy1188-night-run.JV7puh/dns-60-second-native-cron.txt",
+            "sha256": "24b912b16b043b5690ccdfdbec91808f7b11c54d02a8bc7b5bb07412eb30630f"
+          },
+          {
+            "path": "/var/tmp/swy1188-night-run.JV7puh/dns-60-second-native-cron-test.log",
+            "sha256": "aad764f41bf3b8cf52a9d30859296847a51450e8de09dc79c0b31fd7342c42e6"
+          },
+          {
+            "path": "/var/tmp/swy1188-night-run.JV7puh/dns-compilation-generation-readback.json",
+            "sha256": "80df980f11ad44dd0ae1c20309f7544a5e21096a79b01c58246dcae8989a2d7d"
+          }
+        ]
+      }
     },
     "accountAndRevocation": {
       "result": "not-run",
@@ -1734,7 +2117,7 @@
     "directory": "/var/tmp/swy1188-night-run.JV7puh/screenshots"
   },
   "browserStepRetries": [],
-  "status": "running",
+  "status": "failed",
   "round": 12,
   "batch": "A",
   "attempt": 1,
