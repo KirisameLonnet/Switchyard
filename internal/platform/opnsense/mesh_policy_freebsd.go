@@ -54,11 +54,21 @@ func observeMeshPolicyProtection(ctx context.Context, p domain.OPNsensePolicyPre
 // sources and drains their states before downstream rules can be changed.
 func ProtectMeshPolicyTransition(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPreparation, authorize func() error) error {
 	if p.ContinuationProtection != nil {
-		_, affected, err := compiler.PFContinuationProtectionPrograms(p)
+		protection, affected, err := compiler.PFContinuationProtectionPrograms(p)
 		if err != nil {
 			return err
 		}
-		if err := WritePolicy(ctx, lock, p, true, authorize); err != nil {
+		if !compiler.ValidOPNsensePolicyPreparation(p) || lock == nil || authorize == nil {
+			return ErrPolicy
+		}
+		if err := verifyPolicyUnmanaged(ctx, p); err != nil {
+			return err
+		}
+		aliases, err := plannedPolicyDNSAliases(p.Program, p.DNS)
+		if err != nil {
+			return err
+		}
+		if err := writePolicyRows(ctx, lock, p, protection, p.IngressProtectionDigest(), aliases, authorize); err != nil {
 			return err
 		}
 		if len(affected.Model.Sources) == 0 {
@@ -73,7 +83,7 @@ func ProtectMeshPolicyTransition(ctx context.Context, lock *os.File, p domain.OP
 		if p.Removal != nil {
 			return WaitPolicyRemovalStates(ctx, p)
 		}
-		return KillMeshPolicyStates(ctx, p.Program, p.MeshLocal)
+		return KillMeshPolicyStates(ctx, p, p.Program)
 	}
 	if !compiler.ValidOPNsensePolicyPreparation(p) || lock == nil || authorize == nil {
 		return ErrPolicy
@@ -88,7 +98,7 @@ func ProtectMeshPolicyTransition(ctx context.Context, lock *os.File, p domain.OP
 	if err := writePolicyRows(ctx, lock, p, protected, p.TransitionGroupDigest, nil, authorize); err != nil {
 		return err
 	}
-	return KillMeshPolicyStates(ctx, *p.WithdrawFrom, p.MeshLocal)
+	return KillMeshPolicyStates(ctx, p, *p.WithdrawFrom)
 }
 
 // ObserveMeshPolicyForwarding proves the currently activated owned rows.
@@ -158,7 +168,7 @@ func ObservePreparedMeshOrigins(ctx context.Context, p domain.OPNsensePolicyPrep
 	}
 	digest := p.Digest()
 	var result []domain.InventoryOPNsensePreparedPath
-	for _, rule := range compiler.OPNsenseMeshAffectedProgram(p.Program, p.MeshLocal).Rules {
+	for _, rule := range compiler.OPNsensePolicyMeshAffectedProgram(p, p.Program).Rules {
 		if ctx.Err() != nil || len(result) == domain.MaxInventoryForwardingSamples/2 {
 			break
 		}

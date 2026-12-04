@@ -35,7 +35,7 @@ func (a RouteStageAssignment) validPFContinuation() bool {
 		a.Fence > 1 && a.TakeoverDigest == "" && proofDigest(a.PredecessorDigest) &&
 		a.ExpectedRevision == a.Release.Revision && c.InputGeneration > a.Release.InputGeneration &&
 		proofDigest(c.PlanHash) && c.PlanHash != a.Release.PlanHash && proofDigest(c.RetainedMeshDigest) &&
-		local.ResourceID == EnrolledPolicyTargetResourceID(a.Scope) && local.ResourceID != a.Release.ResourceID &&
+		local.ResourceID != "" && local.ResourceID == EnrolledPolicyTargetResourceID(a.Scope) && local.ResourceID != a.Release.ResourceID &&
 		local.WorkID != a.Release.WorkID && workID && proofDigest(work) &&
 		local.Revision > 0 && local.InputGeneration > 0 && proofDigest(local.PlanHash) && proofDigest(local.ArtifactDigest)
 }

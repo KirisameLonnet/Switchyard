@@ -173,7 +173,9 @@ func checkPreparedPFNativeBase(ctx context.Context, old opnsensePolicyRecord, p 
 		if err != nil || !reflect.DeepEqual(previous, old.Preparation.Program) {
 			return domain.ErrPFRetainedMeshChanged
 		}
-	} else if !reflect.DeepEqual(old.Preparation.MeshLocal, p.MeshLocal) {
+	} else if !reflect.DeepEqual(old.Preparation.MeshLocal, p.MeshLocal) ||
+		old.Stage == nil || old.Stage.Activation == nil ||
+		!reflect.DeepEqual(compiler.OPNsenseMeshStagedLocal(old.Preparation, *old.Stage.Activation), p.StagedLocal) {
 		return ErrOPNsenseNode
 	}
 	if p.DNS != nil && !reflect.DeepEqual(old.Preparation.Program.DNS, p.DNS.Previous) ||
@@ -306,7 +308,8 @@ func PrepareOPNsenseMeshSuccessor(ctx context.Context, input domain.OPNsenseMesh
 	if err := requireOPNsenseWatch(journal); err != nil {
 		return empty, err
 	}
-	draft := domain.OPNsensePolicyPreparation{Program: program, MeshLocal: old.Preparation.MeshLocal}
+	draft := domain.OPNsensePolicyPreparation{Program: program, MeshLocal: old.Preparation.MeshLocal,
+		StagedLocal: compiler.OPNsenseMeshStagedLocal(old.Preparation, input.Predecessor)}
 	if program.DNS != nil || old.Preparation.Program.DNS != nil {
 		draft.DNS = &domain.OPNsenseDNSChange{Previous: old.Preparation.Program.DNS}
 	}

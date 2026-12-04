@@ -40,13 +40,13 @@ func TestMixedV3BindsPFResolverToPreparedIngress(t *testing.T) {
 }
 
 type mixedApplianceFixtureOptions struct {
-	pfOrigin, proposedPF, scopedSubject, direct, dns, local bool
+	pfOrigin, proposedPF, scopedSubject, direct, dns, local, enrolledPF bool
 }
 
 func testMixedV3BindsOpenWrtTerminal(t *testing.T, options mixedApplianceFixtureOptions) ([]byte, string) {
 	t.Helper()
 	pfOrigin, proposedPF, scopedSubject, direct := options.pfOrigin, options.proposedPF, options.scopedSubject, options.direct
-	stamp, request, nodes, _ := observedThreeNodeFixture(t, true)
+	stamp, request, nodes, _ := observedThreeNodeFixture(t, true, options.enrolledPF)
 	request.Class.Protocols = []uint16{17}
 	request.Class.Ports = &domain.PortRange{First: 4443, Last: 4443}
 	var prepared OPNsensePolicyCapabilities
@@ -458,7 +458,7 @@ func preparedPFMeshFixture(t *testing.T, request ObservedTopologyRequest, gatewa
 	t.Helper()
 	model, _ := opnsensePolicyFixture()
 	src, dst := netip.PrefixFrom(request.Class.Source.First, 32), netip.PrefixFrom(request.Class.Destination.First, 32)
-	model.NodeID = "a"
+	model.NodeID = request.Origin.Scope.NodeID
 	model.Sources = []domain.OPNsensePolicySource{{SubjectID: request.SubjectID, InterfaceKey: "lan", Device: "lan", Source: src}}
 	model.Egresses = []domain.OPNsensePolicyEgress{{ID: "wireguard-next", Gateway: gateway, MinimumMTU: 1280}}
 	policy := domain.Policy{Default: &domain.Action{Kind: domain.ActionBlock}, Rules: []domain.Rule{{

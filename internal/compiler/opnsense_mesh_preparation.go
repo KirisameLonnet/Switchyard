@@ -322,7 +322,7 @@ func OPNsenseMeshRemoval(prior domain.OPNsensePolicyPreparation, candidate domai
 
 func validOPNsenseWithdrawalPreparation(p domain.OPNsensePolicyPreparation) bool {
 	if p.WithdrawFrom == nil {
-		return p.TransitionGroupDigest == ""
+		return p.TransitionGroupDigest == "" || p.ContinuationProtection != nil && validPathDigest(p.TransitionGroupDigest)
 	}
 	if p.Removal != nil || !validPathDigest(p.TransitionGroupDigest) ||
 		p.TransitionGroupDigest == p.ProtectionGroupDigest || p.TransitionGroupDigest == p.CandidateGroupDigest {
@@ -398,6 +398,9 @@ func ValidateOPNsenseMeshPreparation(job domain.PolicyPreparationJob, raw []byte
 	}
 	p, old := capability.Preparation, job.OPNsenseMesh.Prior
 	if job.OPNsenseMesh.PolicyRevision == 0 {
+		if p.StagedLocal != nil {
+			return false
+		}
 		sealed, expected, err := ProjectInitialOPNsenseMesh(job)
 		if job.OPNsenseMesh.InitialLocal != nil {
 			baseline := &domain.OPNsenseMeshLocalBaseline{Installation: *job.OPNsenseMesh.InitialLocal, Program: sealed.Program}
@@ -450,24 +453,44 @@ func ValidateOPNsenseMeshPreparation(job domain.PolicyPreparationJob, raw []byte
 	}
 	return reflect.DeepEqual(p.Program, expected) && reflect.DeepEqual(p.WithdrawFrom, predecessor) &&
 		reflect.DeepEqual(p.MeshLocal, old.MeshLocal) &&
+		reflect.DeepEqual(p.StagedLocal, OPNsenseMeshStagedLocal(old, job.OPNsenseMesh.Predecessor)) &&
 		reflect.DeepEqual(p.Removal, removal) && p.ExternalModelDigest == old.ExternalModelDigest &&
 		p.NativeUnmanagedDigest == old.NativeUnmanagedDigest &&
 		(p.GroupBeforeDigest == old.CandidateGroupDigest || p.GroupBeforeDigest == old.ProtectionGroupDigest)
 }
 
+func OPNsenseMeshStagedLocal(prior domain.OPNsensePolicyPreparation, proof domain.SignedRouteStageReceipt) *domain.OPNsenseStagedLocalBaseline {
+	if previous := prior.ContinuationProtection; previous != nil &&
+		proof.Receipt.Permit.Assignment.PFContinuation != (domain.PFRouteContinuation{}) {
+		return &domain.OPNsenseStagedLocalBaseline{Proof: domain.StagedPFLocalProof{Activation: proof}, Program: previous.NextLocal}
+	}
+	return prior.StagedLocal
+}
+
 func validOPNsenseMeshLocal(p domain.OPNsensePolicyPreparation) bool {
-	if p.MeshLocal == nil {
+	current := p.Program
+	scope := domain.NodeRecoveryScope{TenantID: current.Model.TenantID, NodeID: current.Model.NodeID, NamespaceID: current.Model.NamespaceID}
+	if p.MeshLocal != nil && (p.StagedLocal != nil || !p.MeshLocal.ValidFor(scope)) {
+		return false
+	}
+	if staged := p.StagedLocal; staged != nil {
+		proof := staged.Proof.Activation
+		permit := proof.Receipt.Permit
+		if p.ContinuationProtection != nil || !permit.Valid() || permit.Target.Scope != scope || permit.Target.Stage != domain.ActivateIngress ||
+			proof.Signature == "" || proof.Receipt.FailureCode != "" || permit.Assignment.PFContinuation == (domain.PFRouteContinuation{}) {
+			return false
+		}
+	}
+	local := OPNsensePolicyLocalProgram(p)
+	if local == nil {
 		return true
 	}
-	current := p.Program
-	local := p.MeshLocal.Program
-	scope := domain.NodeRecoveryScope{TenantID: current.Model.TenantID, NodeID: current.Model.NodeID, NamespaceID: current.Model.NamespaceID}
-	if !p.MeshLocal.ValidFor(scope) || current.Model.Lease != local.Model.Lease ||
+	if current.Model.Lease != local.Model.Lease ||
 		!reflect.DeepEqual(current.Model.Scope, local.Model.Scope) || local.DNS != nil ||
 		!compatibleOPNsenseLocalResolver(local.Model, current.Model.DNSResolver) {
 		return false
 	}
-	if local.Model.RemovalOf == "" && len(RenderOPNsensePolicy(local)) == 0 {
+	if local.Model.RemovalOf == "" && len(RenderOPNsensePolicy(*local)) == 0 {
 		return false
 	}
 	for _, source := range local.Model.Sources {
@@ -485,7 +508,7 @@ func validOPNsenseMeshLocal(p domain.OPNsensePolicyPreparation) bool {
 		}
 	}
 	retained := slices.DeleteFunc(slices.Clone(current.Rules), func(rule domain.OPNsensePolicyRule) bool {
-		return !isOPNsenseLocalRule(local, rule)
+		return !isOPNsenseLocalRule(*local, rule)
 	})
 	return slices.EqualFunc(local.Rules, retained, func(a, b domain.OPNsensePolicyRule) bool {
 		return reflect.DeepEqual(a, b)

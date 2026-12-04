@@ -12,7 +12,7 @@ import (
 )
 
 func TestPFContinuationOnlyAcceptsExactStagedPredecessor(t *testing.T) {
-	old, key, signer, at := legacyPFActivation(t)
+	old, key, signer, at := legacyPFActivation(t, "node-"+strings.Repeat("b", 64))
 	next := old.Receipt.Permit.Assignment
 	next.Fence++
 	next.ExpectedRevision = next.Release.Revision
@@ -196,10 +196,13 @@ func TestLegacyPFStageReceiptWireRemainsExact(t *testing.T) {
 	}
 }
 
-func legacyPFActivation(t *testing.T) (SignedRouteStageReceipt, ed25519.PrivateKey, NodeRecoverySigner, time.Time) {
+func legacyPFActivation(t *testing.T, enrolledNode ...string) (SignedRouteStageReceipt, ed25519.PrivateKey, NodeRecoverySigner, time.Time) {
 	t.Helper()
 	key := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
 	scope := NodeRecoveryScope{TenantID: "tenant", NodeID: "pf", NamespaceID: "root"}
+	if len(enrolledNode) != 0 {
+		scope.NodeID = enrolledNode[0]
+	}
 	d := strings.Repeat("a", 64)
 	assignment := RouteStageAssignment{Scope: scope, Platform: "opnsense", AuthorityID: "authority", Epoch: "epoch",
 		AuthorityGeneration: 1, Fence: 1, Release: RouteStageRelease{ResourceID: "mesh", WorkID: "work-" + d,

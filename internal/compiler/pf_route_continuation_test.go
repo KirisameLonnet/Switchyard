@@ -18,7 +18,7 @@ import (
 
 func TestPFContinuationProvesRetainedMesh(t *testing.T) {
 	public, hash := testMixedV3BindsOpenWrtTerminal(t, mixedApplianceFixtureOptions{
-		pfOrigin: true, proposedPF: true, scopedSubject: true, direct: true, dns: true,
+		pfOrigin: true, proposedPF: true, scopedSubject: true, direct: true, dns: true, enrolledPF: true,
 	})
 	base, err := verifyMixedRouteArtifactV2(public, "tenant", hash)
 	if err != nil || len(base.OPNsense) != 1 || len(base.OpenWrt) != 1 {
@@ -84,6 +84,7 @@ func TestPFContinuationProvesRetainedMesh(t *testing.T) {
 		t.Fatal(err)
 	}
 	prep.GroupBeforeDigest = base.OPNsense[0].Native.Policy.CandidateGroupDigest
+	prep.TransitionGroupDigest = strings.Repeat("e", 64)
 	dns := *prep.DNS
 	dns.Previous = mesh.DNS
 	dns.Native.CurrentIncludeSHA256 = dns.Native.CandidateIncludeSHA256

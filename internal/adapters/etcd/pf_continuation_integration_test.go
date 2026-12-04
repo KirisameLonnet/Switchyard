@@ -22,8 +22,14 @@ import (
 )
 
 func TestDevicePolicyPFContinuationAtomicWorkAndReplay(t *testing.T) {
+	t.Run("failed activation preserves original watermark", func(t *testing.T) { testDevicePolicyPFContinuation(t, true) })
+	t.Run("signed activations support v2 and unbind", func(t *testing.T) { testDevicePolicyPFContinuation(t, false) })
+}
+
+func testDevicePolicyPFContinuation(t *testing.T, fail bool) {
+	t.Helper()
 	mesh := loadPFContinuationMeshFixture(t)
-	f := newInventoryAuthorityFixtureForNode(t, mesh.pf.NodeID, mesh.peerSigner)
+	f := newInventoryAuthorityFixtureWithSigners(t, mesh.pf.NodeID, 90*time.Second, mesh.peerSigner)
 	f.source.Kind = domain.InventoryOPNsenseConfigd
 	scope := f.scope.NodeRecoveryScope
 	subject, address := reverseDevicePolicySource(t, f, true)
@@ -116,35 +122,7 @@ func TestDevicePolicyPFContinuationAtomicWorkAndReplay(t *testing.T) {
 	if err != nil || job == nil || job.JobID != id {
 		t.Fatalf("poll continuation preparation: %+v %v", job != nil, err)
 	}
-	projection, err := compiler.DecodeDevicePolicyPreparation(*job)
-	if err != nil || projection.OPNsense == nil || projection.OPNsense.Continuation == nil {
-		t.Fatalf("missing continuation preflight: %v", err)
-	}
-	resolved, err := compiler.ResolvePreparationIntent(*job)
-	if err != nil {
-		t.Fatal(err)
-	}
-	local, err := compiler.PFContinuationLocalProgram(projection, resolved)
-	if err != nil {
-		t.Fatal(err)
-	}
-	prior, draft, err := compiler.PFContinuationDraft(scope, *projection.OPNsense.Continuation, local)
-	if err != nil {
-		t.Fatal(err)
-	}
-	facts := prior
-	facts.Program, facts.ContinuationProtection = draft.Program, draft.ContinuationProtection
-	facts.GroupBeforeDigest, facts.CandidateGroupDigest = prior.CandidateGroupDigest, strings.Repeat("9", 64)
-	facts.NativeCandidateDigest = digestBytes(compiler.RenderOPNsensePolicy(facts.Program))
-	proof, err := domain.SignPolicyPreparationResult(*job, reverseDevicePolicyJSON(t, compiler.OPNsensePolicyCapabilities{
-		SchemaVersion: compiler.OPNsensePolicyCapabilitiesSchema, Preparation: facts, EnrolledExecutionVerified: true,
-	}), "", f.signing)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := f.store.ReportPolicyPreparation(f.ctx, proof); err != nil {
-		t.Fatalf("report continuation preflight: %v", err)
-	}
+	reportPFContinuationPreparationFixture(t, f, *job)
 	request.Content, request.Precondition = job.Candidate, controller.CreateIfAbsent
 	request.PlanHash, err = f.store.PreviewCompilation(f.ctx, request)
 	if err != nil {
@@ -199,6 +177,71 @@ func TestDevicePolicyPFContinuationAtomicWorkAndReplay(t *testing.T) {
 		t.Fatalf("same Work did not replay after a lost ACK: %+v %v", replay, err)
 	}
 
+	if !fail {
+		assertPFContinuationConfirmed(t, f, request, mesh, work)
+		prior, err := f.store.CurrentRouteStage(f.ctx, scope, domain.ActivateIngress)
+		if err != nil || !prior.Recorded {
+			t.Fatalf("confirmed staged local proof is unavailable: %v", err)
+		}
+		if _, err := f.store.readPFContinuationBasis(f.ctx, scope); err != nil {
+			proof, pins, peerErr := f.store.readRetainedStageActivation(f.ctx, prior.Permit.Assignment.Release, prior.Permit.Target)
+			t.Fatalf("v1 was shown confirmed but cannot feed a continuation: %v (signed=%t pins=%d readErr=%v)", err,
+				proof.Receipt.Signature != "", len(pins.conditions), peerErr)
+		}
+		policyRequest.ExpectedRevision, policyRequest.Precondition = 1, controller.UpdateRevision
+		policyRequest.RequestID, policyRequest.IdempotencyKey = "publish-local-package-v2", "publish-local-package-v2"
+		policyRequest.Digest = policyRequest.RequestDigest()
+		if _, err := f.store.CommitIntent(f.ctx, policyRequest); err != nil {
+			t.Fatalf("publish local package v2: %v", err)
+		}
+		v2 := request
+		v2.ExpectedRevision, v2.Precondition = 1, controller.UpdateRevision
+		change.Binding.Policy.Revision = 2
+		change.ExpectedRoleRevision, change.ExpectedNodeRevision = 1, 1
+		workV2 := publishPFContinuationFixture(t, f, v2, change, auth, "local-v2")
+		assertPFContinuationConfirmed(t, f, v2, mesh, workV2)
+		observed, err := f.store.readPFContinuationBasis(f.ctx, scope)
+		if err != nil || observed.preflight.Predecessor.Receipt.Permit.Assignment.PFContinuation.LocalRelease.WorkID != workV2.WorkID {
+			t.Fatalf("staged-local v2 proof is not authoritative: %v", err)
+		}
+		artifact, _, err := compiler.VerifyAssignedStagedRouteOperation(observed.assignment.Projection,
+			observed.assignment.Assignment, domain.ActivateIngress)
+		if err != nil {
+			t.Fatal(err)
+		}
+		staged := compiler.OPNsenseMeshStagedLocal(*artifact.OPNsense.Native.Policy, observed.preflight.Predecessor)
+		if guards, err := f.store.pinStagedLocalPublication(f.ctx, scope, staged); err != nil || len(guards) == 0 {
+			t.Fatalf("mesh retirement could not pin the retained local revision: %v", err)
+		}
+		bad := *staged
+		bad.Program = nil
+		if _, err := f.store.pinStagedLocalPublication(f.ctx, scope, &bad); !errors.Is(err, domain.ErrPFRetainedMeshChanged) {
+			t.Fatalf("mesh retirement accepted substituted local rules: %v", err)
+		}
+		v2.ExpectedRevision = 2
+		change.ExpectedRoleRevision, change.ExpectedNodeRevision = 2, 2
+		change.Binding = domain.RoleBindingIntent{SchemaVersion: domain.RoleBindingIntentVersion, Subject: subject}
+		unbound := publishPFContinuationFixture(t, f, v2, change, auth, "local-unbind")
+		assertPFContinuationConfirmed(t, f, v2, mesh, unbound)
+		watermark, err := f.primary.Get(f.ctx, marker)
+		if err != nil || len(watermark.Kvs) != 1 {
+			t.Fatalf("final signed activation missing: %v", err)
+		}
+		installed, signed := readSignedRouteStage(watermark.Kvs[0], f.store.writer.head)
+		a := installed.Receipt.Permit.Assignment
+		if !signed || a.Release != prior.Permit.Assignment.Release || a.PFContinuation.LocalRelease.WorkID != unbound.WorkID ||
+			a.PFContinuation.InputGeneration != prior.Permit.Assignment.PFContinuation.InputGeneration+2 {
+			t.Fatalf("unbind changed public lineage or lost the local revision: %+v", a)
+		}
+		intent, err := f.store.readPFContinuationIntent(f.ctx, scope)
+		var final compiler.PFContinuationProjection
+		if err != nil || json.Unmarshal(intent.intent.Assignment.Projection, &final) != nil || final.LocalProgram != nil {
+			t.Fatalf("unbind left native rules for the local policy: %v", err)
+		}
+		assertPFContinuationPeerUnchanged(t, f, peerPrefix, peerBefore)
+		verifyRetainedOpenWrtCanReport(t, f, mesh)
+		return
+	}
 	failed := false
 	for round := 0; round < 6 && !failed; round++ {
 		if _, err := f.store.ReconcileRoutedResource(f.ctx, RoutedResourceScope{TenantID: scope.TenantID, ResourceID: mesh.Inputs.ResourceID}); err != nil {
@@ -214,15 +257,7 @@ func TestDevicePolicyPFContinuationAtomicWorkAndReplay(t *testing.T) {
 		!bytes.Equal(after.Kvs[0].Value, before.Kvs[0].Value) {
 		t.Fatalf("failed activation replaced the original confirmation: %v", err)
 	}
-	peerAfter, err := f.primary.Get(f.ctx, peerPrefix, clientv3.WithPrefix())
-	if err != nil || len(peerAfter.Kvs) != len(peerBefore.Kvs) {
-		t.Fatalf("OpenWrt acquired a new key during PF continuation: %v", err)
-	}
-	for i, row := range peerBefore.Kvs {
-		if !bytes.Equal(row.Key, peerAfter.Kvs[i].Key) || row.ModRevision != peerAfter.Kvs[i].ModRevision {
-			t.Fatal("OpenWrt acquired a new permit or assignment")
-		}
-	}
+	assertPFContinuationPeerUnchanged(t, f, peerPrefix, peerBefore)
 	readback, found, err := f.store.LookupWork(f.ctx, controller.AtomicWorkRead{TenantID: scope.TenantID, ResourceID: target,
 		WorkID: work.WorkID, AuthorizationFence: fence})
 	if err != nil || !found || readback.Installation == nil {
@@ -234,6 +269,146 @@ func TestDevicePolicyPFContinuationAtomicWorkAndReplay(t *testing.T) {
 		}
 	}
 	t.Fatalf("failure reason was not projected to the local Work: %+v", readback.Installation)
+}
+
+func verifyRetainedOpenWrtCanReport(t *testing.T, f inventoryAuthorityFixture, mesh pfContinuationMeshFixture) {
+	t.Helper()
+	peer := mesh.peerSigner.Scope
+	response, err := f.primary.Get(f.ctx, routeStageConfirmedKey(f.root, peer))
+	if err != nil || len(response.Kvs) != 1 {
+		t.Fatalf("the original OpenWrt activation is unavailable: %v", err)
+	}
+	proof, valid := readSignedRouteStage(response.Kvs[0], f.store.writer.head)
+	if !valid {
+		t.Fatal("the original OpenWrt activation no longer verifies")
+	}
+	if _, err := f.store.ClaimRouteStageObservation(f.ctx, proof); err != nil {
+		t.Fatalf("OpenWrt cannot claim observation of its existing program: %v", err)
+	}
+	digest, err := proof.Digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := proof.Receipt.Permit
+	report, err := domain.SignRouteStageObservation(domain.RouteStageObservation{
+		SchemaVersion: domain.RouteStageObservationVersion, Target: p.Target, OperationID: p.OperationID, ReceiptDigest: digest,
+		ObservationDigest: proof.Receipt.ObservationDigest, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano),
+	}, mesh.peerKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.RecordRouteStageObservation(f.ctx, report); err != nil {
+		issued, _ := f.store.readRouteStageOperation(f.ctx, p.Target, p.OperationID)
+		at, _ := time.Parse(time.RFC3339Nano, proof.Receipt.ObservedAt)
+		_, _, fallbackErr := f.store.pinPFContinuationPeerObservation(f.ctx, issued, at)
+		for _, pin := range p.Prerequisites {
+			if pin.Identity.Platform == "opnsense" {
+				_, archiveErr := f.store.pinArchivedPFDependencyForPeer(f.ctx, p.Assignment.Release, pin)
+				t.Logf("PF prerequisite %s: %v", pin.Identity.Stage, archiveErr)
+			} else {
+				t.Logf("non-PF prerequisite %s", pin.Identity.Stage)
+			}
+		}
+		t.Fatalf("OpenWrt cannot refresh its original activation: %v (retained-proof error: %v)", err, fallbackErr)
+	}
+}
+
+func reportPFContinuationPreparationFixture(t *testing.T, f inventoryAuthorityFixture, job domain.PolicyPreparationJob) {
+	t.Helper()
+	projection, err := compiler.DecodeDevicePolicyPreparation(job)
+	if err != nil || projection.OPNsense == nil || projection.OPNsense.Continuation == nil {
+		t.Fatalf("missing continuation preflight: %v", err)
+	}
+	resolved, err := compiler.ResolvePreparationIntent(job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	local, err := compiler.PFContinuationLocalProgram(projection, resolved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prior, draft, err := compiler.PFContinuationDraft(job.Scope, *projection.OPNsense.Continuation, local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts := prior
+	facts.Program, facts.ContinuationProtection = draft.Program, draft.ContinuationProtection
+	facts.GroupBeforeDigest, facts.CandidateGroupDigest = prior.CandidateGroupDigest, strings.Repeat("9", 64)
+	facts.NativeCandidateDigest = digestBytes(compiler.RenderOPNsensePolicy(facts.Program))
+	facts.TransitionGroupDigest = strings.Repeat("8", 64)
+	proof, err := domain.SignPolicyPreparationResult(job, reverseDevicePolicyJSON(t, compiler.OPNsensePolicyCapabilities{
+		SchemaVersion: compiler.OPNsensePolicyCapabilitiesSchema, Preparation: facts, EnrolledExecutionVerified: true,
+	}), "", f.signing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.ReportPolicyPreparation(f.ctx, proof); err != nil {
+		t.Fatalf("report continuation preflight: %v", err)
+	}
+}
+
+func assertPFContinuationPeerUnchanged(t *testing.T, f inventoryAuthorityFixture, prefix string, peerBefore *clientv3.GetResponse) {
+	t.Helper()
+	peerAfter, err := f.primary.Get(f.ctx, prefix, clientv3.WithPrefix())
+	if err != nil || len(peerAfter.Kvs) != len(peerBefore.Kvs) {
+		t.Fatalf("OpenWrt acquired a new key during PF continuation: %v", err)
+	}
+	for i, row := range peerBefore.Kvs {
+		if !bytes.Equal(row.Key, peerAfter.Kvs[i].Key) || row.ModRevision != peerAfter.Kvs[i].ModRevision {
+			t.Fatal("OpenWrt acquired a new permit or assignment")
+		}
+	}
+}
+
+func publishPFContinuationFixture(t *testing.T, f inventoryAuthorityFixture, request controller.AtomicCommit,
+	change domain.DevicePolicyDeploymentChange, auth DevicePolicyAuthorizer, operation string,
+) controller.CommitResult {
+	t.Helper()
+	prepared, err := f.store.StartDevicePolicyPreparation(f.ctx, request, operation, change, auth)
+	if err != nil {
+		diagnostic, _ := controller.CompilationRejectionDiagnostic(err)
+		t.Fatalf("prepare %s: %v (%+v)", operation, err, diagnostic)
+	}
+	job, err := f.store.PollPolicyPreparation(f.ctx, change.Scope, request.ResourceID)
+	if err != nil || job == nil || prepared.JobID != job.JobID {
+		t.Fatalf("poll %s: %v", operation, err)
+	}
+	reportPFContinuationPreparationFixture(t, f, *job)
+	request.Content = job.Candidate
+	request.PlanHash, err = f.store.PreviewCompilation(f.ctx, request)
+	if err != nil {
+		t.Fatalf("preview %s: %v", operation, err)
+	}
+	request.RequestID, request.IdempotencyKey = operation, operation
+	request.Digest = request.RequestDigest()
+	result, err := f.store.CommitIntent(f.ctx, request)
+	if err != nil {
+		t.Fatalf("submit %s: %v", operation, err)
+	}
+	return result
+}
+
+func assertPFContinuationConfirmed(t *testing.T, f inventoryAuthorityFixture, request controller.AtomicCommit,
+	mesh pfContinuationMeshFixture, work controller.CommitResult,
+) {
+	t.Helper()
+	scope := f.scope.NodeRecoveryScope
+	for round := 0; round < 8; round++ {
+		progress, err := f.store.ReconcileRoutedResource(f.ctx, RoutedResourceScope{TenantID: scope.TenantID, ResourceID: mesh.Inputs.ResourceID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if progress.Unfinished == 0 {
+			result, found, err := f.store.LookupWork(f.ctx, controller.AtomicWorkRead{TenantID: scope.TenantID, ResourceID: request.ResourceID,
+				WorkID: work.WorkID, AuthorizationFence: request.AuthorizationFence})
+			if err != nil || !found || result.Installation == nil || result.Installation.Phase != domain.RoutedInstallConfirmed {
+				t.Fatalf("local Work did not show the signed activation: %+v %v", result.Installation, err)
+			}
+			return
+		}
+		advancePFContinuationNativeFixture(t, f, scope, f.signing, false)
+	}
+	t.Fatal("PF continuation did not finish")
 }
 
 func runPFContinuationRace(action func(int)) {

@@ -28,17 +28,21 @@ func (s *Store) pinPFContinuationPeerObservation(ctx context.Context, issued rou
 	}
 	seen := make(map[string]domain.RouteStagePin)
 	matched := false
+	retained := func(pin domain.RouteStagePin) (routedDependencyChecks, bool) {
+		if pin.Identity.Platform != string(compiler.RoutePlatformOPNsense) || pin.Identity.Scope == p.Target.Scope {
+			return routedDependencyChecks{}, false
+		}
+		proof, err := s.pinArchivedPFDependencyForPeer(ctx, p.Assignment.Release, pin)
+		if err != nil {
+			return routedDependencyChecks{}, false
+		}
+		matched = true
+		return proof, true
+	}
 	for i, dependency := range op.Prerequisites {
 		pin := p.Prerequisites[i]
-		if dependency.Scope.Platform == compiler.RoutePlatformOPNsense && pin.Identity.Scope != p.Target.Scope {
-			retained, err := s.pinArchivedPFDependencyForPeer(ctx, p.Assignment.Release, pin)
-			if err == nil {
-				checks.add(retained)
-				matched = true
-				continue
-			}
-		}
-		if _, err := s.pinRouteStageDependency(ctx, p.Assignment, pin.Identity, &pin, seen, &checks, false); err != nil {
+		if _, err := s.pinRouteStageDependencyForObservation(ctx, p.Assignment, dependency.Identity(p.Target.Scope.TenantID),
+			&pin, seen, &checks, false, retained); err != nil {
 			return empty, routedDependencyChecks{}, err
 		}
 	}

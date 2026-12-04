@@ -486,21 +486,26 @@ func (s *Store) stagedWorkReadback(ctx context.Context, node *domain.RoutedNodeS
 	p := signed.Receipt.Permit
 	release := p.Assignment.Release
 	retainsPublic := !localContinuation && p.Assignment.PFContinuation != (domain.PFRouteContinuation{}) && p.Target.Platform == string(compiler.RoutePlatformOPNsense)
+	retainsLocal := false
 	if localContinuation && ok {
 		release = p.Assignment.PFContinuation.LocalRelease
 		if release == (domain.RouteStageRelease{}) {
-			node.Phase = domain.RoutedInstallAwaiting
-			return ""
-		}
-		signer, found := s.writer.head.routedSigner(expected.Scope)
-		if !found || (domain.StagedPFLocalProof{Activation: signed}).Verify(p.Assignment, signer) != nil {
-			return ""
+			release, retainsLocal = s.stagedLocalWorkReadback(ctx, p)
+			if !retainsLocal {
+				node.Phase = domain.RoutedInstallAwaiting
+				return ""
+			}
+		} else {
+			signer, found := s.writer.head.routedSigner(expected.Scope)
+			if !found || (domain.StagedPFLocalProof{Activation: signed}).Verify(p.Assignment, signer) != nil {
+				return ""
+			}
 		}
 	}
 	if !ok || p.Target.Scope != expected.Scope || p.Target.Stage != domain.ActivateIngress ||
 		p.Target.Platform != expected.Platform || p.Target.StepID != expected.StepID ||
 		release.ResourceID != work.ResourceID || release.Revision > desired ||
-		release.Revision == work.Revision && (!retainsPublic && p.Target != expected || release.WorkID != work.WorkID ||
+		release.Revision == work.Revision && (!retainsPublic && !retainsLocal && p.Target != expected || release.WorkID != work.WorkID ||
 			release.PlanHash != work.PlanHash || release.ArtifactDigest != work.ArtifactDigest) {
 		return ""
 	}

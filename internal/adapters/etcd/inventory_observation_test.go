@@ -212,10 +212,15 @@ func newInventoryAuthorityFixture(t *testing.T) inventoryAuthorityFixture {
 	return newInventoryAuthorityFixtureForNode(t, "router")
 }
 
-func newInventoryAuthorityFixtureForNode(t *testing.T, nodeID string, additional ...domain.NodeRecoverySigner) inventoryAuthorityFixture {
+func newInventoryAuthorityFixtureForNode(t *testing.T, nodeID string) inventoryAuthorityFixture {
+	t.Helper()
+	return newInventoryAuthorityFixtureWithSigners(t, nodeID, 20*time.Second)
+}
+
+func newInventoryAuthorityFixtureWithSigners(t *testing.T, nodeID string, timeout time.Duration, additional ...domain.NodeRecoverySigner) inventoryAuthorityFixture {
 	t.Helper()
 	authority, primary := sandboxEtcd(t), sandboxEtcd(t)
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	t.Cleanup(cancel)
 	cluster := func(client *clientv3.Client) uint64 {
 		t.Helper()

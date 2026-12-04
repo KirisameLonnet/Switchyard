@@ -306,7 +306,7 @@ func opnsensePolicyPreparationMismatch(actual, expected domain.OPNsensePolicyPre
 		return "withdrawal predecessor or transition group"
 	case !reflect.DeepEqual(actual.DNS, expected.DNS):
 		return "DNS resolver transition"
-	case !reflect.DeepEqual(actual.MeshLocal, expected.MeshLocal):
+	case !reflect.DeepEqual(actual.MeshLocal, expected.MeshLocal) || !reflect.DeepEqual(actual.StagedLocal, expected.StagedLocal):
 		return "local policy predecessor"
 	case !reflect.DeepEqual(actual.ContinuationProtection, expected.ContinuationProtection):
 		return "scoped PF continuation protection"

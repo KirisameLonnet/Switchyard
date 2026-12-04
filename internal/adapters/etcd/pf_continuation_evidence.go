@@ -139,7 +139,7 @@ func (s *Store) readRetainedStageActivation(ctx context.Context, release domain.
 		return empty, checks, ErrRoutedDependency
 	}
 	rows, err := transactionReads(view.Responses, len(keys))
-	if err != nil || !sameDurableAssignment(rows[0], rows[1]) || rows[3] != nil || !stagedAssignmentMatchesHistory(assigned[0], rows[6]) {
+	if err != nil || !sameDurableAssignment(rows[1], rows[0]) || rows[3] != nil || !stagedAssignmentMatchesHistory(assigned[0], rows[6]) {
 		return empty, checks, ErrRoutedDependency
 	}
 	ready := rows[0]

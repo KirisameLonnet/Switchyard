@@ -28,7 +28,7 @@ func PFContinuationProtectionPrograms(prep domain.OPNsensePolicyPreparation,
 ) (domain.OPNsensePolicyProgram, domain.OPNsensePolicyProgram, error) {
 	var empty domain.OPNsensePolicyProgram
 	input := prep.ContinuationProtection
-	if input == nil || prep.Removal != nil || prep.WithdrawFrom != nil || prep.MeshLocal != nil {
+	if input == nil || prep.Removal != nil || prep.WithdrawFrom != nil || prep.MeshLocal != nil || prep.StagedLocal != nil {
 		return empty, empty, domain.ErrPFRetainedMeshChanged
 	}
 	next, err := ComposePFLocalProgram(input.Mesh, input.NextLocal)

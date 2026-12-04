@@ -99,6 +99,13 @@ func (b OPNsenseMeshLocalBaseline) ValidFor(scope NodeRecoveryScope) bool {
 		b.Program.SchemaVersion == OPNsensePolicyVersion
 }
 
+// OPNsenseStagedLocalBaseline preserves a local public revision across a
+// later mesh publication. Its proof is an activation, never a standalone receipt.
+type OPNsenseStagedLocalBaseline struct {
+	Proof   StagedPFLocalProof     `json:"proof"`
+	Program *OPNsensePolicyProgram `json:"program,omitempty"`
+}
+
 // PFContinuationProtection binds the scoped protection inputs and the hash
 // of the program and state selectors the node must derive from them.
 type PFContinuationProtection struct {
@@ -109,30 +116,31 @@ type PFContinuationProtection struct {
 }
 
 type OPNsensePolicyPreparation struct {
-	SchemaVersion          string                     `json:"schemaVersion"`
-	Program                OPNsensePolicyProgram      `json:"program"`
-	OriginalRows           []string                   `json:"originalRows"`
-	CandidateGroupDigest   string                     `json:"candidateGroupSha256"`
-	ProtectionGroupDigest  string                     `json:"protectionGroupSha256"`
-	GroupBeforeDigest      string                     `json:"groupBeforeSha256"`
-	ExternalModelDigest    string                     `json:"externalModelSha256"`
-	NativeUnmanagedDigest  string                     `json:"nativeUnmanagedSha256"`
-	NativeBeforeDigest     string                     `json:"nativeBeforeSha256"`
-	NativeBaselineDigest   string                     `json:"nativeBaselineSha256,omitempty"`
-	NativeCandidateDigest  string                     `json:"nativeCandidateSha256"`
-	PathDigest             string                     `json:"pathSha256"`
-	Removal                *OPNsensePolicyRemoval     `json:"removal,omitempty"`
-	DNS                    *OPNsenseDNSChange         `json:"dns,omitempty"`
-	MeshLocal              *OPNsenseMeshLocalBaseline `json:"meshLocal,omitempty"`
-	WithdrawFrom           *OPNsensePolicyProgram     `json:"withdrawFrom,omitempty"`
-	TransitionGroupDigest  string                     `json:"transitionGroupSha256,omitempty"`
-	ContinuationProtection *PFContinuationProtection  `json:"pfContinuationProtection,omitempty"`
+	SchemaVersion          string                       `json:"schemaVersion"`
+	Program                OPNsensePolicyProgram        `json:"program"`
+	OriginalRows           []string                     `json:"originalRows"`
+	CandidateGroupDigest   string                       `json:"candidateGroupSha256"`
+	ProtectionGroupDigest  string                       `json:"protectionGroupSha256"`
+	GroupBeforeDigest      string                       `json:"groupBeforeSha256"`
+	ExternalModelDigest    string                       `json:"externalModelSha256"`
+	NativeUnmanagedDigest  string                       `json:"nativeUnmanagedSha256"`
+	NativeBeforeDigest     string                       `json:"nativeBeforeSha256"`
+	NativeBaselineDigest   string                       `json:"nativeBaselineSha256,omitempty"`
+	NativeCandidateDigest  string                       `json:"nativeCandidateSha256"`
+	PathDigest             string                       `json:"pathSha256"`
+	Removal                *OPNsensePolicyRemoval       `json:"removal,omitempty"`
+	DNS                    *OPNsenseDNSChange           `json:"dns,omitempty"`
+	MeshLocal              *OPNsenseMeshLocalBaseline   `json:"meshLocal,omitempty"`
+	WithdrawFrom           *OPNsensePolicyProgram       `json:"withdrawFrom,omitempty"`
+	TransitionGroupDigest  string                       `json:"transitionGroupSha256,omitempty"`
+	StagedLocal            *OPNsenseStagedLocalBaseline `json:"stagedLocal,omitempty"`
+	ContinuationProtection *PFContinuationProtection    `json:"pfContinuationProtection,omitempty"`
 }
 
 // IngressProtectionDigest denotes the group applied before the downstream
 // stages cut over. A withdrawal protects the old scope until activation.
 func (p OPNsensePolicyPreparation) IngressProtectionDigest() string {
-	if p.WithdrawFrom != nil {
+	if p.WithdrawFrom != nil || p.ContinuationProtection != nil {
 		return p.TransitionGroupDigest
 	}
 	return p.ProtectionGroupDigest

@@ -213,7 +213,16 @@ func (s *Store) projectPFContinuationWaiting(ctx context.Context, pinned pinnedP
 	}
 	key := routeStageWaitingKey(s.root, op.Local.Identity(a.Scope.TenantID), a.Fence)
 	// The exact currently published local intent owns the waiting marker.
-	_, _ = s.txn(ctx).If(pinned.checks.conditions...).Then(clientv3.OpPut(key, string(reason))).Commit()
+	read, err := s.txn(ctx).If(pinned.checks.conditions...).Then(clientv3.OpGet(key)).Commit()
+	if err != nil || !read.Succeeded {
+		return
+	}
+	rows, err := transactionReads(read.Responses, 1)
+	if err != nil || rows[0] != nil && string(rows[0].Value) == string(reason) {
+		return
+	}
+	guards := append(pinned.checks.conditions, recordCondition(key, rows[0]))
+	_, _ = s.txn(ctx).If(guards...).Then(clientv3.OpPut(key, string(reason))).Commit()
 }
 
 // pinPFContinuationExecution keeps the exact published local intent and the
@@ -268,6 +277,16 @@ func (s *Store) pinPFContinuationProtectionConsumer(ctx context.Context, permit 
 	if err != nil {
 		return checks, err
 	}
+	var preparations []compiler.StagedRouteStep
+	for _, prerequisite := range op.Prerequisites {
+		if prerequisite.Step.Stage != domain.ProtectIngress {
+			preparations = append(preparations, prerequisite)
+		}
+	}
+	_, prepared, err := s.pinRouteStagePrerequisites(ctx, a, preparations)
+	if err != nil {
+		return checks, err
+	}
 	target := op.Local.Identity(a.Scope.TenantID)
 	permitKey := routeStagePermitKey(s.root, target)
 	readyKey := routeStageReadyKey(s.root, target, a.Fence)
@@ -289,5 +308,68 @@ func (s *Store) pinPFContinuationProtectionConsumer(ctx context.Context, permit 
 		}
 	}
 	checks.conditions = []clientv3.Cmp{recordCondition(permitKey, rows[0]), recordCondition(readyKey, nil)}
+	checks.add(prepared)
 	return checks, nil
+}
+
+// pinPFContinuationGuardConflict retains the public dependency guard for a
+// completed local continuation. Missing or stale samples alone do not
+// authorize a mutation: the exact signed peer conflict must be durable.
+func (s *Store) pinPFContinuationGuardConflict(ctx context.Context, a domain.RouteStageAssignment,
+	checks *routedDependencyChecks,
+) (string, error) {
+	intent, err := s.readPFContinuationIntent(ctx, a.Scope)
+	if err != nil || intent.intent.Assignment.Assignment != a {
+		return "", domain.ErrPFContinuationInactive
+	}
+	mesh, pins, err := s.pinPFContinuationPublications(ctx, intent)
+	if err != nil {
+		return "", err
+	}
+	steps, err := compiler.StagedRouteReleaseActivations(mesh.raw, a.Scope.TenantID, a.Release.PlanHash)
+	if err != nil {
+		return "", domain.ErrPFRetainedMeshChanged
+	}
+	var conflict string
+	for _, step := range steps {
+		id := step.Identity(a.Scope.TenantID)
+		if id.Scope == a.Scope {
+			continue
+		}
+		watermark := routeStageConfirmedKey(s.root, id.Scope)
+		view, err := s.txn(ctx).Then(clientv3.OpGet(watermark)).Commit()
+		if err != nil {
+			return "", err
+		}
+		rows, err := transactionReads(view.Responses, 1)
+		if err != nil {
+			return "", err
+		}
+		peer, signed := readSignedRouteStage(rows[0], s.writer.head)
+		p := peer.Receipt.Permit
+		if !signed || p.Target != id || p.Assignment.Release != a.Release {
+			return "", ErrRoutedDependency
+		}
+		state, err := s.pinRouteStageObservation(ctx, id, p.OperationID, false)
+		if err != nil || !sameDurableAssignment(rows[0], state.confirmed) {
+			return "", ErrRoutedDependency
+		}
+		pins.add(state.checks)
+		if state.conflict != nil {
+			_, valid := readRouteStageConflict(state.conflict, state.confirmed, peer, s.writer.head)
+			if !valid {
+				return "", domain.ErrRouteStageConflict
+			}
+			history, err := s.pinRouteStageConflictHistory(ctx, state.conflictKey, state.conflict)
+			if err != nil {
+				return "", err
+			}
+			pins.conditions = append(pins.conditions, history)
+			if conflict == "" {
+				conflict = digestBytes(state.conflict.Value)
+			}
+		}
+	}
+	checks.add(pins)
+	return conflict, nil
 }

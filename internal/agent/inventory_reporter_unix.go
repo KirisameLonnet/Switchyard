@@ -30,13 +30,14 @@ type NativeInventoryInterface struct {
 }
 
 type NativeInventoryCensus struct {
-	NativeVersion string                             `json:"nativeVersion"`
-	BootID        string                             `json:"bootId"`
-	Interfaces    []NativeInventoryInterface         `json:"interfaces"`
-	Clients       *NativeClientCensus                `json:"clients,omitempty"`
-	DNSRuntime    []domain.DNSRuntimeObservation     `json:"dnsRuntime,omitempty"`
-	Forwarding    []nativeForwardingSample           `json:"-"`
-	LinuxMesh     *domain.InventoryLinuxMeshCapacity `json:"-"`
+	NativeVersion         string                             `json:"nativeVersion"`
+	BootID                string                             `json:"bootId"`
+	Interfaces            []NativeInventoryInterface         `json:"interfaces"`
+	Clients               *NativeClientCensus                `json:"clients,omitempty"`
+	DNSRuntime            []domain.DNSRuntimeObservation     `json:"dnsRuntime,omitempty"`
+	Forwarding            []nativeForwardingSample           `json:"-"`
+	LinuxMesh             *domain.InventoryLinuxMeshCapacity `json:"-"`
+	pfContinuationVersion uint16
 }
 
 type inventoryInterfaceLease struct {
@@ -158,6 +159,9 @@ func (r InventoryReporter) ReportInventory(ctx context.Context, key ed25519.Priv
 	seen := make(map[string]bool, len(census.Interfaces))
 	snapshot := domain.InventorySnapshot{NativeVersion: census.NativeVersion, Complete: true, Visibility: domain.SubjectVisibilityUnknown, Interfaces: make([]domain.InventoryInterface, 0, len(census.Interfaces))}
 	snapshot.DNSRuntime = census.DNSRuntime
+	if r.Source.Kind == domain.InventoryOPNsenseConfigd && r.Scope.NamespaceID == "root" {
+		snapshot.PFContinuationVersion = census.pfContinuationVersion
+	}
 	byIndex := map[uint32]string{}
 	for _, native := range census.Interfaces {
 		item := native.Interface

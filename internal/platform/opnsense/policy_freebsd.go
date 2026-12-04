@@ -118,7 +118,7 @@ func RegisterPolicyLease(ctx context.Context, program domain.OPNsensePolicyProgr
 // PreparePolicy is read-only with respect to native declarations and PF. The
 // vendor model validates the proposed owned rows in memory, then restores them.
 func PreparePolicy(ctx context.Context, program domain.OPNsensePolicyProgram) (domain.OPNsensePolicyPreparation, error) {
-	return preparePolicy(ctx, program, nil, nil, nil, nil, nil)
+	return preparePolicy(ctx, program, nil, nil, nil, nil, nil, nil)
 }
 
 func PreparePolicyDNS(ctx context.Context, program domain.OPNsensePolicyProgram, previous *domain.OPNsenseDNSPolicy) (domain.OPNsensePolicyPreparation, error) {
@@ -126,7 +126,7 @@ func PreparePolicyDNS(ctx context.Context, program domain.OPNsensePolicyProgram,
 	if err != nil {
 		return domain.OPNsensePolicyPreparation{}, err
 	}
-	return preparePolicy(ctx, program, nil, change, nil, nil, nil)
+	return preparePolicy(ctx, program, nil, change, nil, nil, nil, nil)
 }
 
 func PreparePolicyRemoval(ctx context.Context, program domain.OPNsensePolicyProgram, removal domain.OPNsensePolicyRemoval) (domain.OPNsensePolicyPreparation, error) {
@@ -136,7 +136,7 @@ func PreparePolicyRemoval(ctx context.Context, program domain.OPNsensePolicyProg
 	if _, err := policyActiveRules(ctx, removal.Predecessor); err != nil {
 		return domain.OPNsensePolicyPreparation{}, err
 	}
-	return preparePolicy(ctx, program, &removal, nil, nil, nil, nil)
+	return preparePolicy(ctx, program, &removal, nil, nil, nil, nil, nil)
 }
 
 func PrepareMeshPolicy(ctx context.Context, expected domain.OPNsensePolicyPreparation) (domain.OPNsensePolicyPreparation, error) {
@@ -162,11 +162,11 @@ func PrepareMeshPolicy(ctx context.Context, expected domain.OPNsensePolicyPrepar
 			return domain.OPNsensePolicyPreparation{}, err
 		}
 	}
-	return preparePolicy(ctx, expected.Program, expected.Removal, dns, expected.WithdrawFrom, expected.MeshLocal, expected.ContinuationProtection)
+	return preparePolicy(ctx, expected.Program, expected.Removal, dns, expected.WithdrawFrom, expected.MeshLocal, expected.StagedLocal, expected.ContinuationProtection)
 }
 
 func preparePolicy(ctx context.Context, program domain.OPNsensePolicyProgram, removal *domain.OPNsensePolicyRemoval, dns *domain.OPNsenseDNSChange,
-	withdrawFrom *domain.OPNsensePolicyProgram, meshLocal *domain.OPNsenseMeshLocalBaseline, continuation *domain.PFContinuationProtection,
+	withdrawFrom *domain.OPNsensePolicyProgram, meshLocal *domain.OPNsenseMeshLocalBaseline, stagedLocal *domain.OPNsenseStagedLocalBaseline, continuation *domain.PFContinuationProtection,
 ) (domain.OPNsensePolicyPreparation, error) {
 	var empty domain.OPNsensePolicyPreparation
 	if (program.Model.RemovalOf != "") != (removal != nil) {
@@ -219,7 +219,7 @@ func preparePolicy(ctx context.Context, program domain.OPNsensePolicyProgram, re
 	if err != nil {
 		return empty, err
 	}
-	draft := domain.OPNsensePolicyPreparation{Program: program, Removal: removal, WithdrawFrom: withdrawFrom, MeshLocal: meshLocal, ContinuationProtection: continuation}
+	draft := domain.OPNsensePolicyPreparation{Program: program, Removal: removal, WithdrawFrom: withdrawFrom, MeshLocal: meshLocal, StagedLocal: stagedLocal, ContinuationProtection: continuation}
 	protection, err := compiler.OPNsensePolicyProtectionProgram(draft)
 	if err != nil {
 		return empty, err
@@ -235,7 +235,7 @@ func preparePolicy(ctx context.Context, program domain.OPNsensePolicyProgram, re
 	}
 	transition := protection
 	var transitionDigest string
-	if withdrawFrom != nil {
+	if withdrawFrom != nil || continuation != nil {
 		transition, err = compiler.OPNsensePolicyTransitionProtection(draft)
 		if err != nil {
 			return empty, err
@@ -284,7 +284,7 @@ func preparePolicy(ctx context.Context, program domain.OPNsensePolicyProgram, re
 		GroupBeforeDigest: before.GroupDigest, CandidateGroupDigest: proposed.GroupDigest, ProtectionGroupDigest: protected.GroupDigest, ExternalModelDigest: before.ExternalDigest,
 		NativeUnmanagedDigest: unmanaged, NativeBeforeDigest: hashObservation(active.root), NativeBaselineDigest: baseline,
 		NativeCandidateDigest: hashObservation(string(rendered)), PathDigest: paths,
-		WithdrawFrom: withdrawFrom, TransitionGroupDigest: transitionDigest, MeshLocal: meshLocal, ContinuationProtection: continuation}
+		WithdrawFrom: withdrawFrom, TransitionGroupDigest: transitionDigest, MeshLocal: meshLocal, StagedLocal: stagedLocal, ContinuationProtection: continuation}
 	if !compiler.ValidOPNsensePolicyPreparation(prepared) {
 		return empty, ErrPolicy
 	}
@@ -586,7 +586,7 @@ func writePolicyRows(ctx context.Context, lock *os.File, p domain.OPNsensePolicy
 
 func allowedPolicyGroups(p domain.OPNsensePolicyPreparation) []string {
 	groups := []string{p.GroupBeforeDigest, p.ProtectionGroupDigest, p.CandidateGroupDigest}
-	if p.WithdrawFrom != nil {
+	if p.WithdrawFrom != nil || p.ContinuationProtection != nil {
 		groups = append(groups, p.TransitionGroupDigest)
 	}
 	return groups
@@ -618,7 +618,7 @@ func RestorePolicy(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPr
 		if err := syncPolicyDNSCron(ctx, lock, aliases); err != nil {
 			return err
 		}
-		if err := KillMeshPolicyStates(ctx, protected, p.MeshLocal); err != nil {
+		if err := killTransitionPolicyStates(ctx, p, protected); err != nil {
 			return err
 		}
 		if err := applyPolicyDNS(ctx, p, true, recovery); err != nil {
@@ -683,8 +683,19 @@ func KillPolicyStates(ctx context.Context, program domain.OPNsensePolicyProgram)
 	return nil
 }
 
-func KillMeshPolicyStates(ctx context.Context, program domain.OPNsensePolicyProgram, local *domain.OPNsenseMeshLocalBaseline) error {
-	affected := compiler.OPNsenseMeshAffectedProgram(program, local)
+func killTransitionPolicyStates(ctx context.Context, p domain.OPNsensePolicyPreparation, program domain.OPNsensePolicyProgram) error {
+	if p.ContinuationProtection == nil {
+		return KillMeshPolicyStates(ctx, p, program)
+	}
+	_, affected, err := compiler.PFContinuationProtectionPrograms(p)
+	if err != nil || len(affected.Model.Sources) == 0 {
+		return err
+	}
+	return KillPolicyStates(ctx, affected)
+}
+
+func KillMeshPolicyStates(ctx context.Context, p domain.OPNsensePolicyPreparation, program domain.OPNsensePolicyProgram) error {
+	affected := compiler.OPNsensePolicyMeshAffectedProgram(p, program)
 	if len(affected.Model.Sources) == 0 {
 		return nil
 	}

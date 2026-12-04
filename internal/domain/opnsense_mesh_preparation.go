@@ -27,7 +27,10 @@ func (p OPNsenseMeshPreparation) LocalRevision() uint64 {
 	if p.Prior.MeshLocal != nil {
 		return p.Prior.MeshLocal.Installation.Installation.Permit.TargetRevision
 	}
-	return 0
+	if p.Prior.StagedLocal != nil {
+		return p.Prior.StagedLocal.Proof.Activation.Receipt.Permit.Assignment.PFContinuation.LocalRelease.Revision
+	}
+	return p.Predecessor.Receipt.Permit.Assignment.PFContinuation.LocalRelease.Revision
 }
 
 // OPNsenseMeshDNSSelection binds the authorized group version to an exact

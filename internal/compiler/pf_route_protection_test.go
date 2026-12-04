@@ -5,14 +5,16 @@ import (
 	"net/netip"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"switchyard/internal/domain"
 )
 
 func TestPFContinuationProtectionUsesOnlyChangedLocalSources(t *testing.T) {
 	raw, hash := testMixedV3BindsOpenWrtTerminal(t, mixedApplianceFixtureOptions{
-		pfOrigin: true, proposedPF: true, scopedSubject: true, direct: true,
+		pfOrigin: true, proposedPF: true, scopedSubject: true, direct: true, enrolledPF: true,
 	})
 	release, err := verifyMixedRouteArtifactV2(raw, "tenant", hash)
 	if err != nil || len(release.OPNsense) != 1 {
@@ -96,6 +98,56 @@ func TestPFContinuationProtectionUsesOnlyChangedLocalSources(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("withdrawal retains staged local rules without reviving mesh", func(t *testing.T) {
+		nextPlan := release.OPNsense[0]
+		nextPlan.Native.Policy = &prep
+		prep.NativeCandidateDigest = policyDigest(RenderOPNsensePolicy(prep.Program))
+		prep.TransitionGroupDigest = strings.Repeat("8", 64)
+		scoped := PFContinuationProjection{SchemaVersion: PFContinuationProjectionVersion, Plan: nextPlan, LocalProgram: &next}
+		operation, err := PFContinuationOperation(scoped, domain.ActivateIngress)
+		if err != nil {
+			t.Fatal(err)
+		}
+		digest := strings.Repeat("a", 64)
+		scope := operation.Local.Identity("tenant").Scope
+		assignment := domain.RouteStageAssignment{Scope: scope, Platform: "opnsense", AuthorityID: "authority", Epoch: "epoch",
+			AuthorityGeneration: 1, Fence: 2, ExpectedRevision: 1, PredecessorDigest: digest, ProjectedArtifactDigest: digest,
+			Release: domain.RouteStageRelease{ResourceID: "mesh-policy", WorkID: "work-" + digest, Revision: 1, InputGeneration: 1,
+				PlanHash: hash, ArtifactDigest: policyDigest(raw)},
+			PFContinuation: domain.PFRouteContinuation{InputGeneration: 2, PlanHash: digest, RetainedMeshDigest: digest,
+				LocalRelease: domain.RouteStageRelease{ResourceID: domain.EnrolledPolicyTargetResourceID(scope),
+					WorkID: "work-" + strings.Repeat("b", 64), Revision: 1, InputGeneration: 1, PlanHash: digest, ArtifactDigest: digest}}}
+		activation := retainedActivation(t, assignment, operation, time.Now().UTC())
+		withdrawal := legacy
+		withdrawal.StagedLocal = OPNsenseMeshStagedLocal(prep, activation.Receipt)
+		withdrawal.WithdrawFrom = &proposed
+		withdrawal.TransitionGroupDigest = strings.Repeat("9", 64)
+		withdrawal.Program, err = OPNsenseMeshWithdrawalProgram(proposed, mesh.Model.Sources)
+		if err != nil {
+			t.Fatal(err)
+		}
+		withdrawal.NativeCandidateDigest = policyDigest(RenderOPNsensePolicy(withdrawal.Program))
+		if !ValidOPNsensePolicyPreparation(withdrawal) || !OPNsensePolicyWithdrawsMesh(withdrawal) {
+			t.Fatal("local rules were mistaken for surviving cross-site ingress")
+		}
+		protect, err := OPNsensePolicyTransitionProtection(withdrawal)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, rule := range protect.Rules {
+			if isOPNsenseLocalRule(mesh, rule) && rule.Action != domain.ActionBlock {
+				t.Fatalf("withdrawal recovery could reinstate a cross-site rule: %+v", rule)
+			}
+		}
+		retained := slices.DeleteFunc(slices.Clone(protect.Rules), func(rule domain.OPNsensePolicyRule) bool {
+			return !isOPNsenseLocalRule(next, rule)
+		})
+		if !reflect.DeepEqual(retained, next.Rules) || !reflect.DeepEqual(withdrawal.StagedLocal.Program, &next) ||
+			withdrawal.StagedLocal.Proof.Verify(assignment, activation.Signer) != nil || withdrawal.MeshLocal != nil {
+			t.Fatal("withdrawal did not retain the exact signed staged-local rules")
+		}
+	})
 
 	fullBlock, err := OPNsensePolicyBlockingProgram(mesh)
 	legacyProtection, legacyErr := OPNsensePolicyTransitionProtection(legacy)
