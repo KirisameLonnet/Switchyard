@@ -31,3 +31,13 @@ decisions:
       - icsm-93
       - icsm-99
       - icsm-263
+  - id: icsm-1312
+    question: PF-only 续代入口保护窗口采用哪一个上限？
+    status: accepted
+    alternatives:
+      - icsm-1311
+    related:
+      - icsm-1226
+      - icsm-1309
+    chosenOption: icsm-1311
+    rationale: Lonnet 于 2026-12-04 裁定。PF Activate 高负载最长实测 18.4 秒，保留 18 秒发证下限。只把原受 24 秒上限约束的 PF-only 续代入口保护扩至 30 秒，激活失败时原生回退截止最多推迟 6 秒。OpenWrt 的全部时序和撤下路径 36 秒上限、27 秒下限沿用原值。原精确就绪检查、签名、CAS 和原生恢复机制保留。
