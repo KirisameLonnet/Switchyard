@@ -5,7 +5,7 @@
     "path": "spec/modules/console/full-delivery.yaml:84"
   },
   "candidateCommit": "12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1",
-  "status": "running",
+  "status": "awaiting-ui-review",
   "frozenAt": "2026-12-04T04:56:07.436982+00:00",
   "supersedes": "5bac7a8cf4741f7c75e15ec1b8818a1127822a10",
   "policy": "按 Lonnet 授权，在同一冻结候选上合并多个空白 etcd 与隔离 GNS3 轮次；每轮核对安装摘要与真实浏览器和流量证据。",
@@ -116,7 +116,7 @@
       "batch": "C",
       "attempt": 1,
       "file": "verification/personal-network-1188-12522d3-round-16c.json",
-      "status": "running",
+      "status": "passed",
       "countsAsAcceptance": true,
       "latestCrossBuildSha256": {
         "switchyard-linux-amd64": "c123d0a2137bfcabade2ac8b61918cf9b817ce4726afc9bf0639c8c821499aad",
@@ -558,8 +558,27 @@
     {
       "id": "screenshots",
       "clause": "同一最新构建的真实全站截图",
-      "result": "pending",
-      "evidence": []
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 16,
+          "batch": "C",
+          "file": "verification/personal-network-1188-12522d3-round-16c.json",
+          "entry": "screenshots.pages",
+          "completedAt": "2026-12-04T05:48:30.107521+00:00",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/login-post.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/subjects.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/policies.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/installations.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/nodes.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/objects.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/egresses.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/audit.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/settings.png"
+          ]
+        }
+      ]
     },
     {
       "id": "review",
@@ -568,12 +587,20 @@
       "evidence": []
     }
   ],
-  "recordedAt": "2026-12-04T05:45:31.867058+00:00",
+  "recordedAt": "2026-12-04T05:48:30.107521+00:00",
   "taskClosureEvidence": {
     "icsm-1217": {
       "file": "verification/personal-network-1188-12522d3-round-14a.json",
       "entry": "closureEvidence.icsm-1217",
       "state": "ready-for-final-closure"
     }
+  },
+  "reviewPackage": {
+    "reviewer": "agy",
+    "candidateCommit": "12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1",
+    "file": "verification/personal-network-1188-12522d3-round-16c.json",
+    "entry": "screenshots.reviewComparison",
+    "path": "/var/tmp/swy1188-night-run.cHRUdO/agy-ui-review-package-12522d3.json",
+    "primaryManifest": "/var/tmp/swy1188-night-run.cHRUdO/official-screenshots-final.json"
   }
 }

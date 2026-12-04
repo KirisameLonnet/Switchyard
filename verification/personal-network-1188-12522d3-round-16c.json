@@ -1,6 +1,6 @@
 {
   "task": "icsm-1188",
-  "recordedAt": "2026-12-04T05:45:31.867058+00:00",
+  "recordedAt": "2026-12-04T05:48:30.107521+00:00",
   "build": {
     "candidateCommit": "12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1",
     "latestCrossBuildSha256": {
@@ -105,6 +105,16 @@
             "sha256": "7c656aa9f0be287f4b2902bbea4351f0b2e2488bbf3cbd0d185d531bf148e40c"
           }
         ]
+      },
+      {
+        "kind": "fixture",
+        "scenario": "全站截图的既有链路空态",
+        "countsAgainstProductBudget": false,
+        "description": "批 C 没有已登记的稳定出口。既有链路页正确显示空态，修正截图脚本识别空态并截图，实际路径表单对照沿用同候选批 A。C 同次截图补齐四个对象库空态。",
+        "previousManifest": {
+          "path": "/var/tmp/swy1188-night-run.cHRUdO/official-screenshots-first-attempt.json",
+          "sha256": "f1cb44bfa8e127b576ec956a310a01d6a50758251270424d496f9c9266f4f595"
+        }
       }
     ]
   },
@@ -1100,13 +1110,324 @@
     }
   },
   "screenshots": {
-    "result": "not-run",
-    "manifest": [],
-    "pages": [],
-    "directory": "/var/tmp/swy1188-night-run.cHRUdO/screenshots"
+    "result": "passed",
+    "manifest": [
+      "/var/tmp/swy1188-night-run.cHRUdO/official-screenshots-final.json"
+    ],
+    "pages": [
+      {
+        "route": "login",
+        "trackedRequests": [
+          {
+            "path": "/self-service/login/browser",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/login-post.png",
+        "sha256": "3fbf2a41a788566f103969b850b1143b9ff738c9597260d1ad31eb3deca35b42"
+      },
+      {
+        "route": "subjects",
+        "heading": "接入角色",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "16",
+        "entry": "/umi.a97cc145.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/inventory",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/subjects.png",
+        "sha256": "a8207614d72a7ea79919ea7bf88f4a78e4216c989d6b30bc8eeae561e8d0feed"
+      },
+      {
+        "route": "policies",
+        "heading": "策略包",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "16",
+        "entry": "/umi.a97cc145.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/policy-package",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/current-intent",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/policies.png",
+        "sha256": "aa2bfbc5d17a5a815d56f86340d32289cf5478ea379970246e364b6649d97a2c"
+      },
+      {
+        "route": "installations",
+        "heading": "安装记录",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "16",
+        "entry": "/umi.a97cc145.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/commit-works",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/commit-work",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/installations.png",
+        "sha256": "611a67cb7e2ec5608292656a6ee109df4f993e3f1cdc368ca97609734f5aee04"
+      },
+      {
+        "route": "nodes",
+        "heading": "节点与接口",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "16",
+        "entry": "/umi.a97cc145.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/inventory",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/inventory",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/inventory",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/inventory",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/nodes.png",
+        "sha256": "0bbfbdf088859b3a36e10a12579875178b259806d65b4db74415081dcf4c6e3c"
+      },
+      {
+        "route": "objects",
+        "heading": "对象库",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "16",
+        "entry": "/umi.a97cc145.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/objects.png",
+        "sha256": "85b58b8ffbe7632afc2b5b35657f803310417fa836a73f12500abc83d441c024"
+      },
+      {
+        "route": "egresses",
+        "heading": "稳定出口",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "16",
+        "entry": "/umi.a97cc145.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/egresses.png",
+        "sha256": "1709af84d77d7aeebcfbc97cd8fa8fe1494db621765deb7a4eb4b967d5acbcc9"
+      },
+      {
+        "route": "audit",
+        "heading": "审计",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "16",
+        "entry": "/umi.a97cc145.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/audit/events",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/audit.png",
+        "sha256": "a6160ec7ced43dbfdf0e1a85c930710b10b3cb47d27baa3d8815077f5db643dc"
+      },
+      {
+        "route": "settings",
+        "heading": "租户设置",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "16",
+        "entry": "/umi.a97cc145.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/local-accounts",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/tenant-members",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/settings.png",
+        "sha256": "fb9ada871d7eb32bc4917ccd321e7c1ed78a92ea4eed7bfc593406d34b59055f"
+      }
+    ],
+    "directory": "/var/tmp/swy1188-night-run.cHRUdO/screenshots",
+    "verifiedFrontend": {
+      "file": "umi.a97cc145.js",
+      "sha256": "b34da783b329c61b8cc415af7ccfa2a35d1d492d7837b8aea1a6f17a888520e5",
+      "servedSha256": "b34da783b329c61b8cc415af7ccfa2a35d1d492d7837b8aea1a6f17a888520e5"
+    },
+    "links": {
+      "trackedRequests": [
+        {
+          "path": "/v1/inventory",
+          "http": 200,
+          "method": "GET"
+        },
+        {
+          "path": "/v1/topology-links",
+          "http": 200,
+          "method": "GET"
+        }
+      ],
+      "formVisible": false,
+      "file": "screenshots/nodes-links.png",
+      "sha256": "def63d982cb54b478040bf8b00025d07abff449a216b8771740cba3002127561"
+    },
+    "fourEmptyObjectPanels": [
+      {
+        "tab": "地址组",
+        "panelTop": 181.984375,
+        "refresh": true,
+        "create": true,
+        "file": "screenshots/objects.png",
+        "sha256": "85b58b8ffbe7632afc2b5b35657f803310417fa836a73f12500abc83d441c024"
+      },
+      {
+        "tab": "域名组",
+        "panelTop": 181.984375,
+        "refresh": true,
+        "create": true,
+        "file": "screenshots/objects-domains.png",
+        "sha256": "dc0993dea3910e6da328f272adc781a70c3510c7058d2a3c5ab0aaec899c9e3a"
+      },
+      {
+        "tab": "服务组",
+        "panelTop": 181.984375,
+        "refresh": true,
+        "create": true,
+        "file": "screenshots/objects-services.png",
+        "sha256": "62d5e25112361bd95c19aa8e9ed0d0ed8e3e068a95c3920b03f60fbe655ee6c1"
+      },
+      {
+        "tab": "外部规则源",
+        "panelTop": 181.984375,
+        "refresh": true,
+        "create": true,
+        "file": "screenshots/objects-sources.png",
+        "sha256": "1b73d5ea89f1204dfd412cd34150da400a47dbcfd43f74ec745038e466150911"
+      }
+    ],
+    "reviewComparison": {
+      "path": "/var/tmp/swy1188-night-run.cHRUdO/agy-ui-review-package-12522d3.json",
+      "sha256": "406532487f02c0f4ab990d1d18cb0d7935644f8f56c0ae5c93f62e81adae039b"
+    }
   },
   "browserStepRetries": [],
-  "status": "running",
+  "status": "passed",
   "round": 16,
   "batch": "C",
   "attempt": 1,
