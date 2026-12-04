@@ -1,6 +1,6 @@
 {
   "task": "icsm-1188",
-  "recordedAt": "2026-12-04T05:02:38.330511+00:00",
+  "recordedAt": "2026-12-04T05:03:57.596809+00:00",
   "build": {
     "candidateCommit": "12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1",
     "latestCrossBuildSha256": {
@@ -320,7 +320,7 @@
       ]
     },
     "localPolicy": {
-      "result": "not-run",
+      "result": "passed",
       "works": [
         {
           "workId": "work-c4d1beb1a8d3717d7a2be991a166cf536e79222e223d9d457f33166ca5236505",
@@ -346,13 +346,161 @@
           "action": "bind",
           "address": "10.64.20.12",
           "confirmed": true
+        },
+        {
+          "workId": "work-fa8a1fdb9980dc3d33fdc081d1934d89557731e70795d3aec51d66c1a8a180d6",
+          "revision": "2",
+          "resourceId": "device-deployment-68b3a1fd0c9b1268c5a339e00074cab16de4d46f361bb8676e3cf1dfaee24dd9",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "2",
+            "nodes": [
+              {
+                "nodeId": "node-14abf093f3d81636043ca2511a7a28cdf3fab3a69a943bdd01f5c3b192314ace",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "2",
+                "observedDigest": "a3bb44276eba71da2ec3d02d6a9b63ec25d855da6b3815db6d70bcdebc5f96f4",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              }
+            ],
+            "stages": []
+          },
+          "action": "unbind",
+          "address": "10.64.20.12",
+          "confirmed": true
+        },
+        {
+          "workId": "work-e1b13cea072d2de17ba52d771d91cd2511904abd2d40944c319f4b29cdf8116c",
+          "revision": "3",
+          "resourceId": "device-deployment-68b3a1fd0c9b1268c5a339e00074cab16de4d46f361bb8676e3cf1dfaee24dd9",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "3",
+            "nodes": [
+              {
+                "nodeId": "node-14abf093f3d81636043ca2511a7a28cdf3fab3a69a943bdd01f5c3b192314ace",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "3",
+                "observedDigest": "f8c9dd55014ac41ad0df2ebe789d6bdcfb6ad1bc1f09e94a2d1be761b603d54f",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              }
+            ],
+            "stages": []
+          },
+          "action": "bind",
+          "address": "10.64.20.11",
+          "confirmed": true
         }
       ],
-      "traffic": [],
+      "traffic": [
+        {
+          "alias": "company-router",
+          "address": "10.64.20.12",
+          "action": "bind",
+          "before": {
+            "code": 0,
+            "http200": true,
+            "output": [
+              "HTTP/1.1 200 OK",
+              {
+                "alerts": 0,
+                "allowed": true,
+                "at": "2026-12-04T05:02:15.984388843Z",
+                "request": "/local-before-1796360536466",
+                "service": "domestic",
+                "source": "198.51.100.2"
+              }
+            ]
+          },
+          "after": {
+            "code": 1,
+            "http200": false,
+            "output": []
+          }
+        },
+        {
+          "alias": "company-router",
+          "address": "10.64.20.12",
+          "action": "unbind",
+          "before": {
+            "code": 1,
+            "http200": false,
+            "output": []
+          },
+          "after": {
+            "code": 0,
+            "http200": true,
+            "output": [
+              "HTTP/1.1 200 OK",
+              {
+                "alerts": 0,
+                "allowed": true,
+                "at": "2026-12-04T05:03:03.720453162Z",
+                "request": "/local-after-1796360584206",
+                "service": "domestic",
+                "source": "198.51.100.2"
+              }
+            ]
+          }
+        },
+        {
+          "alias": "company-router",
+          "address": "10.64.20.11",
+          "action": "bind",
+          "before": {
+            "code": 0,
+            "http200": true,
+            "output": [
+              "HTTP/1.1 200 OK",
+              {
+                "alerts": 0,
+                "allowed": true,
+                "at": "2026-12-04T05:03:04.136108447Z",
+                "request": "/local-before-1796360584624",
+                "service": "domestic",
+                "source": "198.51.100.2"
+              }
+            ]
+          },
+          "after": {
+            "code": 1,
+            "http200": false,
+            "output": []
+          }
+        }
+      ],
       "logs": [
         "/var/tmp/swy1188-night-run.OSSLcG/browser-local-policies.json",
         "/var/tmp/swy1188-night-run.OSSLcG/binding.log"
-      ]
+      ],
+      "browserEntry": {
+        "endpoint": "/v1/device-policy:open",
+        "calls": [
+          {
+            "method": "POST",
+            "http": 200
+          },
+          {
+            "method": "POST",
+            "http": 200
+          },
+          {
+            "method": "POST",
+            "http": 200
+          },
+          {
+            "method": "POST",
+            "http": 200
+          }
+        ],
+        "reportSha256": "fbdbb7eb901db650b3dba0b3c84ec76b66183f1d4b9937217372dacea091fdb8"
+      }
     },
     "multihopAndLinkRecovery": {
       "result": "not-run",
@@ -374,20 +522,98 @@
       "logs": []
     },
     "residentialCrossSite": {
-      "result": "not-run",
+      "result": "failed",
       "failure": null,
       "response": null,
       "works": [],
-      "traffic": {},
-      "preparationStarts": [],
+      "traffic": [
+        {
+          "device": "lan-pf-3",
+          "label": "lan-baseline",
+          "status": 403,
+          "src": "198.51.100.2",
+          "expected": 403,
+          "site": {
+            "code": 0,
+            "output": []
+          }
+        },
+        {
+          "device": "wg-pf-1",
+          "label": "wg-baseline",
+          "status": 403,
+          "src": "198.51.100.2",
+          "expected": 403,
+          "site": {
+            "code": 0,
+            "output": []
+          }
+        }
+      ],
+      "preparationStarts": [
+        {
+          "label": "home-v1",
+          "at": "2026-12-04T05:03:52.168Z",
+          "verifiedUntil": "2026-12-04T05:04:05Z",
+          "action": "initial preparation"
+        }
+      ],
       "retries": [],
       "submissionAttempts": [],
-      "logs": []
+      "logs": [
+        "/var/tmp/swy1188-night-run.OSSLcG/browser-home.json",
+        "/var/tmp/swy1188-night-run.OSSLcG/home.log"
+      ],
+      "pathResponses": [
+        {
+          "label": "home-v1 checked",
+          "http": 200,
+          "at": "2026-12-04T05:03:52.167Z",
+          "state": "preparable",
+          "reason": "ingress-preparation-required",
+          "inputGeneration": null,
+          "candidateDigest": null,
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T05:03:52.401Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T05:03:54.412Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T05:03:56.405Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "inputGeneration": "0",
+          "candidateDigest": "",
+          "compileCode": null
+        }
+      ],
+      "stageFailureSnapshots": [],
+      "nativeTiming": {}
     },
     "dnsPort53": {
       "result": "not-run",
       "evidence": {},
       "logs": [
+        "/var/tmp/swy1188-night-run.OSSLcG/browser-home.json",
         "/var/tmp/swy1188-night-run.OSSLcG/dual-underlay.json"
       ]
     },

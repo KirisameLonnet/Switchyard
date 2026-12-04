@@ -133,8 +133,24 @@
     {
       "id": "local-policy",
       "clause": "本地设备策略下发、连续修改和解绑，并保留其他设备的行为",
-      "result": "pending",
-      "evidence": []
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 14,
+          "batch": "A",
+          "file": "verification/personal-network-1188-12522d3-round-14a.json",
+          "entry": "scenarios.localPolicy",
+          "completedAt": "2026-12-04T05:03:25.084Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.OSSLcG/screenshots/company-router-10-64-20-12-bind-preview.png",
+            "/var/tmp/swy1188-night-run.OSSLcG/screenshots/company-router-10-64-20-12-bind-confirmed.png",
+            "/var/tmp/swy1188-night-run.OSSLcG/screenshots/company-router-10-64-20-12-unbind-preview.png",
+            "/var/tmp/swy1188-night-run.OSSLcG/screenshots/company-router-10-64-20-12-unbind-confirmed.png",
+            "/var/tmp/swy1188-night-run.OSSLcG/screenshots/company-router-10-64-20-11-bind-preview.png",
+            "/var/tmp/swy1188-night-run.OSSLcG/screenshots/company-router-10-64-20-11-bind-confirmed.png"
+          ]
+        }
+      ]
     },
     {
       "id": "residential-lan",
@@ -227,5 +243,5 @@
       "evidence": []
     }
   ],
-  "recordedAt": "2026-12-04T05:02:38.330511+00:00"
+  "recordedAt": "2026-12-04T05:03:57.596809+00:00"
 }
