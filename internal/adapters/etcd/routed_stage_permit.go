@@ -23,6 +23,8 @@ type routeStageRecord struct {
 	Recovery        *domain.SignedRouteStageReceipt `json:"recovery,omitempty"`
 }
 
+const minimumScheduledNativeActivation = 18 * time.Second
+
 func routeStagePermitKey(root string, target domain.RouteStageIdentity) string {
 	return routeStageScopeKey(root, target.Scope) + "/current/" + component(target.StepID)
 }
@@ -129,7 +131,7 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 			return empty, domain.ErrRouteStagePermit
 		}
 		rearm := rows[2] != nil
-		if rearm && (replacing || !renewablePFProtection(old.Permit) || !supportsRearmingPFProtection(artifact) ||
+		if rearm && (replacing || !renewablePFProtection(old.Permit) || !canRearmPFProtection(artifact, assignment) ||
 			operationID != scheduledRouteStageID(assignment, target, old.Permit.AttemptFence+1)) {
 			return empty, domain.ErrRouteStagePermit
 		}
@@ -196,7 +198,7 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 	openWrtActivation := scheduledActivation && assignment.Platform == string(compiler.RoutePlatformOpenWrt)
 	boundedActivation := scheduledActivation && (pfActivation || openWrtActivation || !deps.protectionEnds.IsZero())
 	lifetime = routeStageExecutionWindow(now, lifetime, deps, boundedActivation)
-	minimumActivation := 18 * time.Second
+	minimumActivation := minimumScheduledNativeActivation
 	if scheduledActivation && (len(withdrawal.conditions) != 0 || pfWithdrawal) {
 		// Allow time for the terminal's native reload and authenticated
 		// readback, within the signed ingress hold's rollback boundary.

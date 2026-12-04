@@ -18,6 +18,16 @@ func supportsRearmingPFProtection(artifact compiler.StagedRouteNodeArtifact) boo
 		(len(artifact.OPNsense.PreparedPaths) > 0 || artifact.OPNsense.Native.Policy.Removal != nil)
 }
 
+func canRearmPFProtection(artifact compiler.StagedRouteNodeArtifact, assignment domain.RouteStageAssignment) bool {
+	if !supportsRearmingPFProtection(artifact) {
+		return false
+	}
+	policy := artifact.OPNsense.Native.Policy
+	// A first routed release can renew its prepared path, but cannot
+	// renew a withdrawal without a confirmed predecessor.
+	return assignment.PredecessorDigest != "" || policy.WithdrawFrom == nil && policy.Removal == nil
+}
+
 // Wait for the downstream preparations before starting a bounded native hold.
 func (s *Store) pinProtectionConsumers(ctx context.Context, protect domain.RouteStagePermit, raw []byte, withdrawal bool) ([]domain.RouteStageIdentity, routedDependencyChecks, error) {
 	var empty routedDependencyChecks
@@ -96,7 +106,7 @@ func (s *Store) pinWithdrawalProtection(ctx context.Context, raw []byte, assignm
 }
 
 // A live consumer can still use the old hold. A completed downstream
-// consumer can keep its immutable receipt when the same PF successor rearms.
+// consumer can keep its immutable receipt when the same PF release rearms.
 func (s *Store) pinUnconsumedProtection(ctx context.Context, protect domain.RouteStagePermit, raw []byte, now time.Time, withdrawal bool) (routedDependencyChecks, error) {
 	var empty routedDependencyChecks
 	consumers, downstream, err := s.pinProtectionConsumers(ctx, protect, raw, withdrawal)
@@ -186,7 +196,7 @@ func (s *Store) completedProtectionConsumer(protect, consumer domain.RouteStageP
 	if withdrawal {
 		return true
 	}
-	return protect.Assignment.PredecessorDigest != "" && slices.ContainsFunc(consumer.Prerequisites, func(pin domain.RouteStagePin) bool {
+	return slices.ContainsFunc(consumer.Prerequisites, func(pin domain.RouteStagePin) bool {
 		return pin.Identity == protect.Target && pin.AssignmentFence == protect.Assignment.Fence && pin.AttemptFence <= protect.AttemptFence
 	})
 }
@@ -216,11 +226,7 @@ func (s *Store) pinEarlierPFHold(ctx context.Context, current, earlier domain.Ro
 	}
 	artifact, _, err := compiler.VerifyStagedRouteNodeArtifact(assigned.Projection, target.Scope.TenantID,
 		stageProjectionScope(target.Scope, target.Platform), target.Stage, a.Release.PlanHash)
-	if err != nil || !supportsRearmingPFProtection(artifact) {
-		return ErrRoutedDependency
-	}
-	policy := artifact.OPNsense.Native.Policy
-	if a.PredecessorDigest == "" && policy.WithdrawFrom == nil && policy.Removal == nil {
+	if err != nil || !canRearmPFProtection(artifact, a) {
 		return ErrRoutedDependency
 	}
 	operation := scheduledRouteStageID(a, target, earlier.AttemptFence)

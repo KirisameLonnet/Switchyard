@@ -331,3 +331,17 @@ gates:
       - icsm-1219
     contract: reuse-survey
     waiver: 复用现有 etcd/WireGuard/PF/fw4/Dnsmasq 组件，不引入新 COTS
+  - id: icsm-1268
+    title: Reuse and COTS survey for icsm-1263 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1263
+    contract: reuse-survey
+  - id: icsm-1270
+    title: Reuse and COTS survey for icsm-1264 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1264
+    contract: reuse-survey

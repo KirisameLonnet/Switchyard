@@ -53,6 +53,26 @@ func TestScheduledPFExecutionWindowRespectsNativeProtection(t *testing.T) {
 	}
 }
 
+func TestScheduledPFActivationWindowAtProtectionFloor(t *testing.T) {
+	cutoff := time.Date(2026, 12, 4, 1, 5, 3, 0, time.UTC)
+	deps := routedDependencyChecks{protectionEnds: cutoff}
+	for _, tc := range []struct {
+		remaining time.Duration
+		canIssue  bool
+		want      time.Duration
+	}{
+		{18*time.Second - time.Millisecond, false, 18*time.Second - time.Millisecond},
+		{18 * time.Second, true, 18 * time.Second},
+		{18*time.Second + 577*time.Millisecond, true, 18*time.Second + 577*time.Millisecond},
+		{32 * time.Second, true, 24 * time.Second},
+	} {
+		window := routeStageExecutionWindow(cutoff.Add(-tc.remaining), scheduledRouteStageTTL, deps, true)
+		if window != tc.want || (window >= minimumScheduledNativeActivation) != tc.canIssue {
+			t.Errorf("hold remaining %s: got window %s, want %s with issuance %t", tc.remaining, window, tc.want, tc.canIssue)
+		}
+	}
+}
+
 func TestOpenWrtActivationWindowCannotOutlastItsLocalProtectionSample(t *testing.T) {
 	issued := time.Date(2026, 12, 3, 19, 34, 39, 924_000_000, time.UTC)
 	protectObserved := time.Date(2026, 12, 3, 19, 34, 27, 26_000_000, time.UTC)
