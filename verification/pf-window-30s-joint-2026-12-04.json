@@ -12370,10 +12370,11 @@
     "continuationsConfirmed": 3,
     "initialContinuationGateMarker": true,
     "remainingCasesGateMarker": false,
-    "rollbackOn30SecondDeadlineVerified": false,
-    "passed": false,
-    "stopDecision": "Run 1 exposed withdrawal and was followed by one product repair. Run 2 passed the ordinary, continuation, withdrawal and forward cases but its fault helper did not arm. Run 3 attempted the rollback-only fixture correction on the same code and ended before fault injection. Counted those as two correction rounds and stopped.",
-    "authorizedRollbackRetryOutcome": "stopped"
+    "rollbackOn30SecondDeadlineVerified": true,
+    "passed": true,
+    "authorizedRollbackRetryOutcome": "stopped",
+    "priorStopDecision": "Run 1 exposed withdrawal and was followed by one product repair. Run 2 passed the ordinary, continuation, withdrawal and forward cases but its fault helper did not arm. Run 3 attempted the rollback-only fixture correction on the same code and ended before fault injection. Counted those as two correction rounds and stopped.",
+    "finalRollbackAndRepublication": "passed"
   },
   "scopeSnapshots": {
     "before-withdraw": {
@@ -20678,6 +20679,1150 @@
           ]
         }
       }
+    },
+    "predecessor-ntp": {
+      "candidate": "50c6df518d15edb09265928ed0a8745e8ca85473",
+      "isolatedFixture": "/var/tmp/swy1309-run.B6Vf4Q",
+      "method": "宿主 GNS3 API 暂停 PF。恢复后先只读测量客体时钟，与宿主回环上的隔离 Chrony 时间源同步至偏差不超过 1 秒。每两秒读取设备策略。核对原生 journal 与现场 pfctl -sr 规则摘要，再复测四路 HTTP 和 v2 新一轮签报。",
+      "clockCalibration": {
+        "source": "10.0.2.2",
+        "initialAfterResume": {
+          "hostBefore": "2026-12-04T17:39:53.230776+00:00",
+          "hostAfter": "2026-12-04T17:39:53.533702+00:00",
+          "guest": "2026-12-04T17:39:32.455470+00:00",
+          "offsetSeconds": -20.926769,
+          "maxAbsOffsetSeconds": 21.078232
+        },
+        "before": {
+          "hostBefore": "2026-12-04T17:40:17.439631+00:00",
+          "hostAfter": "2026-12-04T17:40:17.742726+00:00",
+          "guest": "2026-12-04T17:39:56.651570+00:00",
+          "offsetSeconds": -20.939609,
+          "maxAbsOffsetSeconds": 21.091156
+        },
+        "thresholdSeconds": 1,
+        "oneShotSynchronizationRequired": true,
+        "command": "/usr/local/sbin/ntpdate -b -u -p 2 -t 2 10.0.2.2",
+        "exitCode": 0,
+        "response": ": > /tmp/lab-command; printf '\\nLAB_8a8a4c1157a44138ac66f6ce1e \bf57ebe=%s\\n' \"$?\"\r\n\r\nLAB_8a8a4c1157a44138ac66f6ce1ef57ebe=0\r\nroot@OPNsense:/ # printf %s 'L3Vzci9sb2NhbC9zYmluL250cGRhdGUgLWIgLXUgLXAgMiAtdCA \byIDEwLjAuMi4y' | base64 -d >> /tmp/lab-command; printf '\\nLAB_95c262a82cdc4adfa8 \b636bf74dd9f545=%s\\n' \"$?\"\r\n\r\nLAB_95c262a82cdc4adfa8636bf74dd9f545=0\r\nroot@OPNsense:/ # sh /tmp/lab-command; printf '\\nLAB_9479990cac96466e9d91985322c \b8a982=%s\\n' \"$?\"\r\n 4 Dec 17:40:20 ntpdate[89538]: step time server 10.0.2.2 offset +21.027447 sec\r\n\r\nLAB_9479990cac96466e9d91985322c8a982=0\r\nroot@OPNsense:/ # ",
+        "after": {
+          "hostBefore": "2026-12-04T17:40:20.158904+00:00",
+          "hostAfter": "2026-12-04T17:40:20.461166+00:00",
+          "guest": "2026-12-04T17:40:20.398378+00:00",
+          "offsetSeconds": 0.088343,
+          "maxAbsOffsetSeconds": 0.239474
+        },
+        "verified": true
+      },
+      "ntpPreflight": {
+        "client": "/usr/local/sbin/ntpdate",
+        "source": "10.0.2.2",
+        "command": "/usr/local/sbin/ntpdate -q -u -p 2 -t 2 10.0.2.2",
+        "exitCode": 0
+      },
+      "ntpSource": {
+        "endpoint": "127.0.0.1:123/udp",
+        "version": "Chrony 4.9",
+        "mode": "只供时，-x，不调整宿主时钟，私有临时配置",
+        "removed": true,
+        "binarySHA256": "b1f0a676e09c41cbc757b5f1f0b22b2a2d36e4042d7b71b7a7ddcc3af75dfa30"
+      },
+      "artifacts": {
+        "switchyard-freebsd-amd64": {
+          "sha256": "96105c7066c02567f265c915ff774cf8c927ff4a375a09b28fd698e5dde971d4",
+          "installedMatches": true
+        },
+        "switchyard-linux-amd64": {
+          "sha256": "c4ca0b0a2ea40087c1098dd9235b87c3a4e24a098755e5d03c19741ed0a31a88",
+          "installedMatches": true
+        }
+      },
+      "cleanup": {
+        "projectId": "c1e45bb2-a50a-4667-b237-76f96f8eb8ad",
+        "projectHTTP": "404",
+        "controllerRemoved": true,
+        "projectVMsRemaining": 0
+      },
+      "fault": {
+        "workId": "work-20ddcc97fe6a4577dd608cc29375f1ebc9ac3edc0990dfaf1dce14859969f3c1",
+        "suspendedAt": "2026-12-04T17:39:32.179564+00:00",
+        "resumedAt": "2026-12-04T17:39:53.222637+00:00",
+        "suspendedStatus": "suspended",
+        "resumedStatus": "started",
+        "nativeRestoredObservedAt": "2026-12-04T17:40:17.351369+00:00"
+      },
+      "signedProtect": {
+        "assignmentFence": 0,
+        "at": "2026-12-04T17:39:23.63835092Z",
+        "attemptFence": 3,
+        "event": "PUT",
+        "expiresAt": "2026-12-04T17:39:53.634105017Z",
+        "historicalReplay": false,
+        "issuedAt": "2026-12-04T17:39:23.634105017Z",
+        "localWork": "work-20ddcc97fe6a4577dd608cc29375f1ebc9ac3edc0990dfaf1dce14859969f3c1",
+        "operationId": "stage-auto-89c212b07a3d813aa8472c59a9729d092e0ccb1ad9c03600e49817334f464ca4",
+        "publicWork": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+        "revision": 211,
+        "stage": "protect-ingress"
+      },
+      "signedActivatePermit": {
+        "assignmentFence": 0,
+        "at": "2026-12-04T17:39:29.136263758Z",
+        "attemptFence": 3,
+        "event": "PUT",
+        "expiresAt": "2026-12-04T17:39:53Z",
+        "historicalReplay": false,
+        "issuedAt": "2026-12-04T17:39:29.132209863Z",
+        "localWork": "work-20ddcc97fe6a4577dd608cc29375f1ebc9ac3edc0990dfaf1dce14859969f3c1",
+        "operationId": "stage-auto-34e81bf59139c8d002d737bf6dd316adb87c392db78a0617dde2c4dea894fe9a",
+        "publicWork": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+        "revision": 220,
+        "stage": "activate-ingress"
+      },
+      "failureWork": {
+        "startedAt": "2026-12-04T17:39:04.494Z",
+        "submittedAt": "2026-12-04T17:39:11.861Z",
+        "error": "page.evaluate: TypeError: Failed to fetch\n    at eval (eval at evaluate (:302:30), <anonymous>:2:32)\n    at UtilityScript.evaluate (<anonymous>:304:16)\n    at UtilityScript.<anonymous> (<anonymous>:1:44)",
+        "workId": "work-20ddcc97fe6a4577dd608cc29375f1ebc9ac3edc0990dfaf1dce14859969f3c1",
+        "revision": "2",
+        "phase": "ROUTED_INSTALLATION_PHASE_SUPERSEDED",
+        "stages": [],
+        "apiErrors": []
+      },
+      "failureWorkSignedRecords": [
+        {
+          "operation": "stage-auto-34e81bf59139c8d002d737bf6dd316adb87c392db78a0617dde2c4dea894fe9a",
+          "storedReceiptSha256": "0009f95ab604bc1888935267c63f1bbde0c35deeceb907789a0c75b239f7a97d",
+          "verifiedWithAuthoritySigner": true,
+          "receipt": {
+            "failureCode": "opnsense-activation-checkpoint",
+            "observedAt": "2026-12-04T17:39:34.76419951Z"
+          },
+          "permit": {
+            "issuedAt": "2026-12-04T17:39:29.132209863Z",
+            "expiresAt": "2026-12-04T17:39:53Z",
+            "operationId": "stage-auto-34e81bf59139c8d002d737bf6dd316adb87c392db78a0617dde2c4dea894fe9a",
+            "stage": "activate-ingress",
+            "scopeFence": 3,
+            "attemptFence": 3,
+            "localWork": "work-20ddcc97fe6a4577dd608cc29375f1ebc9ac3edc0990dfaf1dce14859969f3c1",
+            "publicRelease": {
+              "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+              "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+              "revision": 1
+            },
+            "inputGeneration": 3,
+            "predecessorReceiptSHA256": "fc0f6ee8193c035f19db746e9e0938bfc9bb51ecf4020d4ffb8ee0f93958c0b0"
+          }
+        },
+        {
+          "operation": "stage-auto-7eada51f29086feb94cc88f7ca9a8f3b7b3eeaead9590a40ccd74f15a59459ac",
+          "storedReceiptSha256": "a8c513f85a1dd1afdfde17bb76c2718e1a21b8187d55a742a34147a626561e49",
+          "verifiedWithAuthoritySigner": true,
+          "receipt": {
+            "observedAt": "2026-12-04T17:39:19.640488545Z",
+            "journalSha256": "f0eef8fd57e27ddda2c23d9071b00ed027164c833cd5e5872ec7ac6b7455e4ea",
+            "observationSha256": "fe7a9bd80ab211220d99d5cd8097f37457630b00169abc044e90012565f80fe4"
+          },
+          "permit": {
+            "issuedAt": "2026-12-04T17:39:19.12813289Z",
+            "expiresAt": "2026-12-04T17:39:29.52153401Z",
+            "operationId": "stage-auto-7eada51f29086feb94cc88f7ca9a8f3b7b3eeaead9590a40ccd74f15a59459ac",
+            "stage": "prepare-egress",
+            "scopeFence": 3,
+            "attemptFence": 3,
+            "localWork": "work-20ddcc97fe6a4577dd608cc29375f1ebc9ac3edc0990dfaf1dce14859969f3c1",
+            "publicRelease": {
+              "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+              "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+              "revision": 1
+            },
+            "inputGeneration": 3,
+            "predecessorReceiptSHA256": "fc0f6ee8193c035f19db746e9e0938bfc9bb51ecf4020d4ffb8ee0f93958c0b0"
+          }
+        },
+        {
+          "operation": "stage-auto-80f5ccd792bdb68c69ce0b45736f76c6b5ff4de7a3d98d446cc95dfa291bebb5",
+          "storedReceiptSha256": "2ab32f2734b63732a96c4e5150e8b13d35eb7833bfdc290c386183e53ff9535c",
+          "verifiedWithAuthoritySigner": true,
+          "receipt": {
+            "observedAt": "2026-12-04T17:39:20.161631613Z",
+            "journalSha256": "61aea9b6ba6065e4ce4d1190b04233930e5c5ae6a0b8ce1669471b58a39b9f47",
+            "observationSha256": "fe7a9bd80ab211220d99d5cd8097f37457630b00169abc044e90012565f80fe4"
+          },
+          "permit": {
+            "issuedAt": "2026-12-04T17:39:19.19451689Z",
+            "expiresAt": "2026-12-04T17:39:29.52153401Z",
+            "operationId": "stage-auto-80f5ccd792bdb68c69ce0b45736f76c6b5ff4de7a3d98d446cc95dfa291bebb5",
+            "stage": "prepare-return",
+            "scopeFence": 3,
+            "attemptFence": 3,
+            "localWork": "work-20ddcc97fe6a4577dd608cc29375f1ebc9ac3edc0990dfaf1dce14859969f3c1",
+            "publicRelease": {
+              "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+              "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+              "revision": 1
+            },
+            "inputGeneration": 3,
+            "predecessorReceiptSHA256": "fc0f6ee8193c035f19db746e9e0938bfc9bb51ecf4020d4ffb8ee0f93958c0b0"
+          }
+        },
+        {
+          "operation": "stage-auto-89c212b07a3d813aa8472c59a9729d092e0ccb1ad9c03600e49817334f464ca4",
+          "storedReceiptSha256": "673b1f1a46b66f4eadecc3ca5c73ec28ebde376d0ddf85af968ee38d60177479",
+          "verifiedWithAuthoritySigner": true,
+          "receipt": {
+            "observedAt": "2026-12-04T17:39:28.748868768Z",
+            "journalSha256": "d63146c2b80cdc331041a60093f89c055000cf0bdbe43dbe27bae41180a61130",
+            "observationSha256": "81b414c0eee9d97be3bd2267fa7d8c2df7ba56cfd38b6d00b61f1653564a243c"
+          },
+          "permit": {
+            "issuedAt": "2026-12-04T17:39:23.634105017Z",
+            "expiresAt": "2026-12-04T17:39:53.634105017Z",
+            "operationId": "stage-auto-89c212b07a3d813aa8472c59a9729d092e0ccb1ad9c03600e49817334f464ca4",
+            "stage": "protect-ingress",
+            "scopeFence": 3,
+            "attemptFence": 3,
+            "localWork": "work-20ddcc97fe6a4577dd608cc29375f1ebc9ac3edc0990dfaf1dce14859969f3c1",
+            "publicRelease": {
+              "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+              "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+              "revision": 1
+            },
+            "inputGeneration": 3,
+            "predecessorReceiptSHA256": "fc0f6ee8193c035f19db746e9e0938bfc9bb51ecf4020d4ffb8ee0f93958c0b0"
+          }
+        }
+      ],
+      "originalNative": {
+        "rulesSHA256": "7f30a577de492a0556dca97eaa1305aa5a718fc5c80c5d2da226943d56c3cb9f",
+        "operation": "stage-auto-09ebfd31ecbbeff210a29f80e5c373a69b9e534885bd3b190642648394043bfa",
+        "activeRulesDigest": "05c4d4c3355f4ed81ec345d0bf3bfcce657bfced2553187689ecea2ec167713e"
+      },
+      "laterNative": {
+        "rulesSHA256": "7f30a577de492a0556dca97eaa1305aa5a718fc5c80c5d2da226943d56c3cb9f"
+      },
+      "rollbackTiming": {
+        "started": {
+          "epochSeconds": 1796405993.653431,
+          "phase": "restoring",
+          "deadline": "2026-12-04T17:39:53Z",
+          "protectOperation": "stage-auto-89c212b07a3d813aa8472c59a9729d092e0ccb1ad9c03600e49817334f464ca4",
+          "protectExpiresAt": "2026-12-04T17:39:53.634105017Z",
+          "localWork": "work-20ddcc97fe6a4577dd608cc29375f1ebc9ac3edc0990dfaf1dce14859969f3c1",
+          "activeOperation": null,
+          "activeRulesDigest": null,
+          "previousOperation": "stage-auto-09ebfd31ecbbeff210a29f80e5c373a69b9e534885bd3b190642648394043bfa",
+          "utc": "2026-12-04T17:39:53.653431+00:00",
+          "guestSecondsAfterSignedExpiry": 0.019326,
+          "guestSecondsAfterNativeDeadline": 0.653431
+        },
+        "completed": {
+          "epochSeconds": 1796405995.059685,
+          "phase": "verified",
+          "deadline": "2026-12-04T17:39:08Z",
+          "protectOperation": "stage-auto-57df8447cad4c858c270c7ad4a09b56c2b87cd483fdf47c39b633e465977af25",
+          "protectExpiresAt": "2026-12-04T17:39:09.268361039Z",
+          "localWork": "work-ce580511f8f5b7860e1860527b50edde54d74fa3a9e426986d16e2cbabac627a",
+          "activeOperation": "stage-auto-09ebfd31ecbbeff210a29f80e5c373a69b9e534885bd3b190642648394043bfa",
+          "activeRulesDigest": "05c4d4c3355f4ed81ec345d0bf3bfcce657bfced2553187689ecea2ec167713e",
+          "previousOperation": null,
+          "utc": "2026-12-04T17:39:55.059685+00:00",
+          "guestSecondsAfterSignedExpiry": 1.42558,
+          "guestSecondsAfterNativeDeadline": 2.059685
+        },
+        "hostObservedCompleteAt": "2026-12-04T17:40:17.351369+00:00"
+      },
+      "devicePolicyQueries": [
+        {
+          "at": "2026-12-04T17:39:53.311Z",
+          "sinceResumeSeconds": 0.089,
+          "status": 412,
+          "reason": "pf-continuation-predecessor-inactive",
+          "nativeRestored": null,
+          "synchronized": false
+        },
+        {
+          "at": "2026-12-04T17:39:55.319Z",
+          "sinceResumeSeconds": 2.097,
+          "status": 412,
+          "reason": "pf-continuation-predecessor-inactive",
+          "nativeRestored": null,
+          "synchronized": false
+        },
+        {
+          "at": "2026-12-04T17:39:57.314Z",
+          "sinceResumeSeconds": 4.092,
+          "status": 412,
+          "reason": "pf-continuation-predecessor-inactive",
+          "nativeRestored": null,
+          "synchronized": false
+        },
+        {
+          "at": "2026-12-04T17:39:59.320Z",
+          "sinceResumeSeconds": 6.098,
+          "status": 412,
+          "reason": "pf-continuation-predecessor-inactive",
+          "nativeRestored": null,
+          "synchronized": false
+        },
+        {
+          "at": "2026-12-04T17:40:01.310Z",
+          "sinceResumeSeconds": 8.088,
+          "status": 412,
+          "reason": "pf-continuation-predecessor-inactive",
+          "nativeRestored": null,
+          "synchronized": false
+        },
+        {
+          "at": "2026-12-04T17:40:03.319Z",
+          "sinceResumeSeconds": 10.097,
+          "status": 412,
+          "reason": "pf-continuation-predecessor-inactive",
+          "nativeRestored": null,
+          "synchronized": false
+        },
+        {
+          "at": "2026-12-04T17:40:05.311Z",
+          "sinceResumeSeconds": 12.089,
+          "status": 412,
+          "reason": "pf-continuation-predecessor-inactive",
+          "nativeRestored": null,
+          "synchronized": false
+        },
+        {
+          "at": "2026-12-04T17:40:07.318Z",
+          "sinceResumeSeconds": 14.096,
+          "status": 412,
+          "reason": "pf-continuation-predecessor-inactive",
+          "nativeRestored": null,
+          "synchronized": false
+        },
+        {
+          "at": "2026-12-04T17:40:09.319Z",
+          "sinceResumeSeconds": 16.097,
+          "status": 412,
+          "reason": "pf-continuation-predecessor-inactive",
+          "nativeRestored": null,
+          "synchronized": false
+        },
+        {
+          "at": "2026-12-04T17:40:11.318Z",
+          "sinceResumeSeconds": 18.096,
+          "status": 412,
+          "reason": "pf-continuation-predecessor-inactive",
+          "nativeRestored": null,
+          "synchronized": false
+        },
+        {
+          "at": "2026-12-04T17:40:13.319Z",
+          "sinceResumeSeconds": 20.097,
+          "status": 412,
+          "reason": "pf-continuation-predecessor-inactive",
+          "nativeRestored": null,
+          "synchronized": false
+        },
+        {
+          "at": "2026-12-04T17:40:15.319Z",
+          "sinceResumeSeconds": 22.097,
+          "status": 412,
+          "reason": "pf-continuation-predecessor-inactive",
+          "nativeRestored": null,
+          "synchronized": false
+        },
+        {
+          "at": "2026-12-04T17:40:17.319Z",
+          "sinceResumeSeconds": 24.097,
+          "status": 412,
+          "reason": "pf-continuation-predecessor-inactive",
+          "nativeRestored": null,
+          "synchronized": false
+        },
+        {
+          "at": "2026-12-04T17:40:19.313Z",
+          "sinceResumeSeconds": 26.091,
+          "status": 412,
+          "reason": "pf-continuation-predecessor-inactive",
+          "nativeRestored": "2026-12-04T17:40:17.351369+00:00",
+          "synchronized": false
+        },
+        {
+          "at": "2026-12-04T17:40:21.319Z",
+          "sinceResumeSeconds": 28.097,
+          "status": 412,
+          "reason": "pf-continuation-predecessor-inactive",
+          "nativeRestored": "2026-12-04T17:40:17.351369+00:00",
+          "synchronized": true
+        },
+        {
+          "at": "2026-12-04T17:40:23.318Z",
+          "sinceResumeSeconds": 30.096,
+          "status": 200,
+          "reason": null,
+          "nativeRestored": "2026-12-04T17:40:17.351369+00:00",
+          "synchronized": true
+        }
+      ],
+      "firstOpenAfterNativeRestore": {
+        "at": "2026-12-04T17:40:23.318Z",
+        "sinceResumeSeconds": 30.096,
+        "status": 200,
+        "reason": null,
+        "nativeRestored": "2026-12-04T17:40:17.351369+00:00",
+        "synchronized": true
+      },
+      "firstOpenAfterClockCalibration": {
+        "at": "2026-12-04T17:40:23.318Z",
+        "sinceResumeSeconds": 30.096,
+        "status": 200,
+        "reason": null,
+        "nativeRestored": "2026-12-04T17:40:17.351369+00:00",
+        "synchronized": true
+      },
+      "lastPredecessor412": {
+        "at": "2026-12-04T17:40:21.319Z",
+        "sinceResumeSeconds": 28.097,
+        "status": 412,
+        "reason": "pf-continuation-predecessor-inactive",
+        "nativeRestored": "2026-12-04T17:40:17.351369+00:00",
+        "synchronized": true
+      },
+      "before": {
+        "mesh": {
+          "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+          "revision": "1"
+        },
+        "traffic": [
+          {
+            "node": "lan-pf-2",
+            "destination": "203.0.113.10",
+            "request": "/1226-before-failed-local-1796405931771",
+            "ok": false,
+            "code": "1"
+          },
+          {
+            "node": "lan-pf-3",
+            "destination": "203.0.113.90",
+            "request": "/1226-before-failed-mesh-1796405935392",
+            "ok": true,
+            "egress": "198.18.1.30",
+            "code": "0"
+          },
+          {
+            "node": "lan-wrt-1",
+            "destination": "203.0.113.90",
+            "request": "/1226-before-failed-wrt-1796405936000",
+            "ok": true,
+            "egress": "198.18.1.30",
+            "code": "0"
+          },
+          {
+            "node": "lan-pf-2",
+            "destination": "203.0.113.90",
+            "request": "/1226-before-failed-local-off-policy-1796405936609",
+            "ok": false,
+            "code": "1"
+          }
+        ],
+        "binding": {
+          "managed": true,
+          "policy": {
+            "resourceId": "policy-package-e2b54a625fe356d79d98dc2c1b97a32474cd17733408b56919e67d0783746101",
+            "revision": "1",
+            "digest": "b88ee4527779835d7c0dfb989d1fb1508eec8edf3410eb1ef4163f632cb2ea47"
+          }
+        },
+        "readError": null,
+        "readAt": "2026-12-04T17:39:00.535732651Z",
+        "pf": {
+          "assignmentFence": 2,
+          "continuationGeneration": 2,
+          "assignmentPredecessorReceiptSHA256": "a888dd2423b65431245b632856bd07cce92ee8e1c37a77542f1a28596ed45dde",
+          "assignedLocalWork": "work-ce580511f8f5b7860e1860527b50edde54d74fa3a9e426986d16e2cbabac627a",
+          "publicRelease": {
+            "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+            "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+            "revision": 1
+          },
+          "watermark": {
+            "operation": "stage-auto-09ebfd31ecbbeff210a29f80e5c373a69b9e534885bd3b190642648394043bfa",
+            "storedReceiptSha256": "fc0f6ee8193c035f19db746e9e0938bfc9bb51ecf4020d4ffb8ee0f93958c0b0",
+            "verifiedWithAuthoritySigner": true,
+            "receipt": {
+              "observedAt": "2026-12-04T17:38:48.540858726Z",
+              "journalSha256": "c94c286142195add48d664c5b904f0d1c8a025b3a12ea316f14d0e84028ca651",
+              "observationSha256": "a713953e6e5f071976c4dd24b40b622e2227992bcc4d829679b41c942eea0b09"
+            },
+            "permit": {
+              "issuedAt": "2026-12-04T17:38:44.646194351Z",
+              "expiresAt": "2026-12-04T17:39:08.646194351Z",
+              "operationId": "stage-auto-09ebfd31ecbbeff210a29f80e5c373a69b9e534885bd3b190642648394043bfa",
+              "stage": "activate-ingress",
+              "scopeFence": 2,
+              "attemptFence": 2,
+              "localWork": "work-ce580511f8f5b7860e1860527b50edde54d74fa3a9e426986d16e2cbabac627a",
+              "publicRelease": {
+                "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+                "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+                "revision": 1
+              },
+              "inputGeneration": 2,
+              "predecessorReceiptSHA256": "a888dd2423b65431245b632856bd07cce92ee8e1c37a77542f1a28596ed45dde"
+            }
+          },
+          "permitOperations": [
+            "stage-auto-022cf554a06766eb02cdb203b6252b36c69171c577486393c1b04542e381d8df",
+            "stage-auto-09ebfd31ecbbeff210a29f80e5c373a69b9e534885bd3b190642648394043bfa",
+            "stage-auto-423ef487321aed4d7a21234a831399e7fd72ac7388888251ae8f7c1941cfdb93",
+            "stage-auto-57df8447cad4c858c270c7ad4a09b56c2b87cd483fdf47c39b633e465977af25",
+            "stage-auto-661fa0c8fef78d26d10b15ecfd27f6f7ce00019936aa13cfe9c148fec73f7202",
+            "stage-auto-69326108b09842bdb85ada337f9d5e0f68bc0fbd1c7e8ad93e17c826b5fc8f87",
+            "stage-auto-9306d089b1f6054fb8b85f1bb7cfed45dbe2b1422a87671763e7a8e422277d89",
+            "stage-auto-ceac576b09f90ec78ef8138d230ffbc3f38941e933b00ad3a201790b57149258"
+          ]
+        },
+        "openWrt": {
+          "assignmentFence": 1,
+          "continuationGeneration": null,
+          "assignmentPredecessorReceiptSHA256": null,
+          "assignedLocalWork": null,
+          "publicRelease": {
+            "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+            "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+            "revision": 1
+          },
+          "watermark": {
+            "operation": "stage-auto-a00e36370b44bc6d920ba8bc458339264371034128493a4b9ca4c40acf3bba26",
+            "storedReceiptSha256": "06440ae552d156d175ce06b54e1506ee9955c90b0afdc03c0c0f5b3ce8747307",
+            "verifiedWithAuthoritySigner": true,
+            "receipt": {
+              "observedAt": "2026-12-04T17:38:14.813089784Z",
+              "journalSha256": "4e8ca90a9a8865e3adcc6d67890a8fd4f5006b3357477396a96662a1935b22ef",
+              "observationSha256": "79b44451fc45b660fff1432cd943ecd5cb2e32dca33ac5b74a1b3abe87f2fd24"
+            },
+            "permit": {
+              "issuedAt": "2026-12-04T17:38:05.715260505Z",
+              "expiresAt": "2026-12-04T17:38:25.664310625Z",
+              "operationId": "stage-auto-a00e36370b44bc6d920ba8bc458339264371034128493a4b9ca4c40acf3bba26",
+              "stage": "activate-ingress",
+              "scopeFence": 1,
+              "attemptFence": 1,
+              "localWork": null,
+              "publicRelease": {
+                "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+                "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+                "revision": 1
+              },
+              "inputGeneration": null,
+              "predecessorReceiptSHA256": null
+            }
+          },
+          "permitOperations": [
+            "stage-auto-1d6ae3878a2c422ea35862f6a9ab280434883bf9b808bab9975da16528b09971",
+            "stage-auto-894ae0e6a8fb1bf57cf8bfd29b270bd926d906feb489bf30d96a4e8462995493",
+            "stage-auto-9a5932c71e6825b2c79e8ec7cc118f1251ecc68d09d5d39a49fa0c627fdf47ec",
+            "stage-auto-a00e36370b44bc6d920ba8bc458339264371034128493a4b9ca4c40acf3bba26"
+          ]
+        }
+      },
+      "afterRollback": {
+        "mesh": {
+          "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+          "revision": "1"
+        },
+        "traffic": [
+          {
+            "node": "lan-pf-2",
+            "destination": "203.0.113.10",
+            "request": "/1226-after-failed-local-1796406026139",
+            "ok": false,
+            "code": "1"
+          },
+          {
+            "node": "lan-pf-3",
+            "destination": "203.0.113.90",
+            "request": "/1226-after-failed-mesh-1796406029763",
+            "ok": true,
+            "egress": "198.18.1.30",
+            "code": "0"
+          },
+          {
+            "node": "lan-wrt-1",
+            "destination": "203.0.113.90",
+            "request": "/1226-after-failed-wrt-1796406030369",
+            "ok": true,
+            "egress": "198.18.1.30",
+            "code": "0"
+          },
+          {
+            "node": "lan-pf-2",
+            "destination": "203.0.113.90",
+            "request": "/1226-after-failed-local-off-policy-1796406030978",
+            "ok": false,
+            "code": "1"
+          }
+        ],
+        "binding": {
+          "managed": false,
+          "policy": null
+        },
+        "readError": null,
+        "readAt": "2026-12-04T17:40:23.777391558Z",
+        "pf": {
+          "assignmentFence": 3,
+          "continuationGeneration": 3,
+          "assignmentPredecessorReceiptSHA256": "fc0f6ee8193c035f19db746e9e0938bfc9bb51ecf4020d4ffb8ee0f93958c0b0",
+          "assignedLocalWork": "work-20ddcc97fe6a4577dd608cc29375f1ebc9ac3edc0990dfaf1dce14859969f3c1",
+          "publicRelease": {
+            "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+            "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+            "revision": 1
+          },
+          "watermark": {
+            "operation": "stage-auto-09ebfd31ecbbeff210a29f80e5c373a69b9e534885bd3b190642648394043bfa",
+            "storedReceiptSha256": "fc0f6ee8193c035f19db746e9e0938bfc9bb51ecf4020d4ffb8ee0f93958c0b0",
+            "verifiedWithAuthoritySigner": true,
+            "receipt": {
+              "observedAt": "2026-12-04T17:38:48.540858726Z",
+              "journalSha256": "c94c286142195add48d664c5b904f0d1c8a025b3a12ea316f14d0e84028ca651",
+              "observationSha256": "a713953e6e5f071976c4dd24b40b622e2227992bcc4d829679b41c942eea0b09"
+            },
+            "permit": {
+              "issuedAt": "2026-12-04T17:38:44.646194351Z",
+              "expiresAt": "2026-12-04T17:39:08.646194351Z",
+              "operationId": "stage-auto-09ebfd31ecbbeff210a29f80e5c373a69b9e534885bd3b190642648394043bfa",
+              "stage": "activate-ingress",
+              "scopeFence": 2,
+              "attemptFence": 2,
+              "localWork": "work-ce580511f8f5b7860e1860527b50edde54d74fa3a9e426986d16e2cbabac627a",
+              "publicRelease": {
+                "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+                "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+                "revision": 1
+              },
+              "inputGeneration": 2,
+              "predecessorReceiptSHA256": "a888dd2423b65431245b632856bd07cce92ee8e1c37a77542f1a28596ed45dde"
+            }
+          },
+          "permitOperations": [
+            "stage-auto-022cf554a06766eb02cdb203b6252b36c69171c577486393c1b04542e381d8df",
+            "stage-auto-09ebfd31ecbbeff210a29f80e5c373a69b9e534885bd3b190642648394043bfa",
+            "stage-auto-34e81bf59139c8d002d737bf6dd316adb87c392db78a0617dde2c4dea894fe9a",
+            "stage-auto-423ef487321aed4d7a21234a831399e7fd72ac7388888251ae8f7c1941cfdb93",
+            "stage-auto-57df8447cad4c858c270c7ad4a09b56c2b87cd483fdf47c39b633e465977af25",
+            "stage-auto-661fa0c8fef78d26d10b15ecfd27f6f7ce00019936aa13cfe9c148fec73f7202",
+            "stage-auto-69326108b09842bdb85ada337f9d5e0f68bc0fbd1c7e8ad93e17c826b5fc8f87",
+            "stage-auto-7eada51f29086feb94cc88f7ca9a8f3b7b3eeaead9590a40ccd74f15a59459ac",
+            "stage-auto-80f5ccd792bdb68c69ce0b45736f76c6b5ff4de7a3d98d446cc95dfa291bebb5",
+            "stage-auto-89c212b07a3d813aa8472c59a9729d092e0ccb1ad9c03600e49817334f464ca4",
+            "stage-auto-9306d089b1f6054fb8b85f1bb7cfed45dbe2b1422a87671763e7a8e422277d89",
+            "stage-auto-ceac576b09f90ec78ef8138d230ffbc3f38941e933b00ad3a201790b57149258"
+          ]
+        },
+        "openWrt": {
+          "assignmentFence": 1,
+          "continuationGeneration": null,
+          "assignmentPredecessorReceiptSHA256": null,
+          "assignedLocalWork": null,
+          "publicRelease": {
+            "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+            "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+            "revision": 1
+          },
+          "watermark": {
+            "operation": "stage-auto-a00e36370b44bc6d920ba8bc458339264371034128493a4b9ca4c40acf3bba26",
+            "storedReceiptSha256": "06440ae552d156d175ce06b54e1506ee9955c90b0afdc03c0c0f5b3ce8747307",
+            "verifiedWithAuthoritySigner": true,
+            "receipt": {
+              "observedAt": "2026-12-04T17:38:14.813089784Z",
+              "journalSha256": "4e8ca90a9a8865e3adcc6d67890a8fd4f5006b3357477396a96662a1935b22ef",
+              "observationSha256": "79b44451fc45b660fff1432cd943ecd5cb2e32dca33ac5b74a1b3abe87f2fd24"
+            },
+            "permit": {
+              "issuedAt": "2026-12-04T17:38:05.715260505Z",
+              "expiresAt": "2026-12-04T17:38:25.664310625Z",
+              "operationId": "stage-auto-a00e36370b44bc6d920ba8bc458339264371034128493a4b9ca4c40acf3bba26",
+              "stage": "activate-ingress",
+              "scopeFence": 1,
+              "attemptFence": 1,
+              "localWork": null,
+              "publicRelease": {
+                "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+                "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+                "revision": 1
+              },
+              "inputGeneration": null,
+              "predecessorReceiptSHA256": null
+            }
+          },
+          "permitOperations": [
+            "stage-auto-1d6ae3878a2c422ea35862f6a9ab280434883bf9b808bab9975da16528b09971",
+            "stage-auto-894ae0e6a8fb1bf57cf8bfd29b270bd926d906feb489bf30d96a4e8462995493",
+            "stage-auto-9a5932c71e6825b2c79e8ec7cc118f1251ecc68d09d5d39a49fa0c627fdf47ec",
+            "stage-auto-a00e36370b44bc6d920ba8bc458339264371034128493a4b9ca4c40acf3bba26"
+          ]
+        }
+      },
+      "republishV2": {
+        "startedAt": "2026-12-04T17:40:38.533Z",
+        "submittedAt": "2026-12-04T17:40:42.844Z",
+        "finishedAt": "2026-12-04T17:41:06.546Z",
+        "workId": "work-d4faef3a0c3a7e68ec95cb62a9e556cc00b7377beda12fad9ab30c9f0903bc35",
+        "revision": "3",
+        "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+        "stages": [
+          {
+            "stage": "prepare-egress",
+            "state": "confirmed",
+            "observedAt": "2026-12-04T17:40:47.167456914Z"
+          },
+          {
+            "stage": "prepare-return",
+            "state": "confirmed",
+            "observedAt": "2026-12-04T17:40:47.749823448Z"
+          },
+          {
+            "stage": "protect-ingress",
+            "state": "confirmed",
+            "observedAt": "2026-12-04T17:41:01.354159564Z"
+          },
+          {
+            "stage": "activate-ingress",
+            "state": "confirmed",
+            "observedAt": "2026-12-04T17:41:05.683840886Z"
+          }
+        ],
+        "apiErrors": []
+      },
+      "republishSignedRecords": [
+        {
+          "operation": "stage-auto-539ec2273d2723626bc073a4c6f67e92ef839642ac5e76305559ef9dcfa79bb5",
+          "storedReceiptSha256": "9f7b1628061487a30fa5fbead6642f9563d4ea3d76c04d13bc4bc00c8a23cf49",
+          "verifiedWithAuthoritySigner": true,
+          "receipt": {
+            "observedAt": "2026-12-04T17:41:05.683840886Z",
+            "journalSha256": "54db081dee6e14411518dfd26be5802516834104b8f8382f3daed85590ac5687",
+            "observationSha256": "a9cf1801be2f0ebebe29c21c813cebcdd7878e428422149087fc260bfad5d381"
+          },
+          "permit": {
+            "issuedAt": "2026-12-04T17:41:01.768840499Z",
+            "expiresAt": "2026-12-04T17:41:25Z",
+            "operationId": "stage-auto-539ec2273d2723626bc073a4c6f67e92ef839642ac5e76305559ef9dcfa79bb5",
+            "stage": "activate-ingress",
+            "scopeFence": 4,
+            "attemptFence": 4,
+            "localWork": "work-d4faef3a0c3a7e68ec95cb62a9e556cc00b7377beda12fad9ab30c9f0903bc35",
+            "publicRelease": {
+              "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+              "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+              "revision": 1
+            },
+            "inputGeneration": 4,
+            "predecessorReceiptSHA256": "fc0f6ee8193c035f19db746e9e0938bfc9bb51ecf4020d4ffb8ee0f93958c0b0"
+          }
+        },
+        {
+          "operation": "stage-auto-5d674189ec47fb834e3144bb4d02b43298bd673c91522f8689b9fe07129ef86d",
+          "storedReceiptSha256": "85c5d21c83528812970d11366afef65dd6c8a0be0f34f569c19c80994e0460cd",
+          "verifiedWithAuthoritySigner": true,
+          "receipt": {
+            "observedAt": "2026-12-04T17:40:47.167456914Z",
+            "journalSha256": "5c3a852e8949ff251fef0b027a001658b7bb92f65a4391029da64e3fe0aca395",
+            "observationSha256": "d3b446079184fdf86fcf62c8e701ee93e96142cf6cc445416cbaee8ad88f1c92"
+          },
+          "permit": {
+            "issuedAt": "2026-12-04T17:40:43.557556467Z",
+            "expiresAt": "2026-12-04T17:41:01.133529402Z",
+            "operationId": "stage-auto-5d674189ec47fb834e3144bb4d02b43298bd673c91522f8689b9fe07129ef86d",
+            "stage": "prepare-egress",
+            "scopeFence": 4,
+            "attemptFence": 4,
+            "localWork": "work-d4faef3a0c3a7e68ec95cb62a9e556cc00b7377beda12fad9ab30c9f0903bc35",
+            "publicRelease": {
+              "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+              "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+              "revision": 1
+            },
+            "inputGeneration": 4,
+            "predecessorReceiptSHA256": "fc0f6ee8193c035f19db746e9e0938bfc9bb51ecf4020d4ffb8ee0f93958c0b0"
+          }
+        },
+        {
+          "operation": "stage-auto-7b7c31738a84d14268d608e39fdb7ae33763adb5ab75925c90cfbb7f46cd001c",
+          "storedReceiptSha256": "1bb726ea5b2a217c311e6c82469127b6b57d203aa99f0963ea27b80be60f393c",
+          "verifiedWithAuthoritySigner": true,
+          "receipt": {
+            "observedAt": "2026-12-04T17:41:01.354159564Z",
+            "journalSha256": "d5b0eb8d9fc65cd6e1edae9fce79dc25fe45fc5f34204c22a50d09bf4b389cf6",
+            "observationSha256": "81b414c0eee9d97be3bd2267fa7d8c2df7ba56cfd38b6d00b61f1653564a243c"
+          },
+          "permit": {
+            "issuedAt": "2026-12-04T17:40:55.930677532Z",
+            "expiresAt": "2026-12-04T17:41:25.930677532Z",
+            "operationId": "stage-auto-7b7c31738a84d14268d608e39fdb7ae33763adb5ab75925c90cfbb7f46cd001c",
+            "stage": "protect-ingress",
+            "scopeFence": 4,
+            "attemptFence": 4,
+            "localWork": "work-d4faef3a0c3a7e68ec95cb62a9e556cc00b7377beda12fad9ab30c9f0903bc35",
+            "publicRelease": {
+              "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+              "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+              "revision": 1
+            },
+            "inputGeneration": 4,
+            "predecessorReceiptSHA256": "fc0f6ee8193c035f19db746e9e0938bfc9bb51ecf4020d4ffb8ee0f93958c0b0"
+          }
+        },
+        {
+          "operation": "stage-auto-d4bd43f54adec2bad204eb32e8680b2bcf5d36147f1199ee70e82b1381ba4bf2",
+          "storedReceiptSha256": "91fab2a7363619d6b11fbd219bcef45a3fa04e496dfcf9f807f78800e8c185ab",
+          "verifiedWithAuthoritySigner": true,
+          "receipt": {
+            "observedAt": "2026-12-04T17:40:47.749823448Z",
+            "journalSha256": "3c42286255e0ed2cff5759294aa5b6c272b9c8b279be56276ab69823a2eb99cc",
+            "observationSha256": "d3b446079184fdf86fcf62c8e701ee93e96142cf6cc445416cbaee8ad88f1c92"
+          },
+          "permit": {
+            "issuedAt": "2026-12-04T17:40:43.626843285Z",
+            "expiresAt": "2026-12-04T17:41:01.133529402Z",
+            "operationId": "stage-auto-d4bd43f54adec2bad204eb32e8680b2bcf5d36147f1199ee70e82b1381ba4bf2",
+            "stage": "prepare-return",
+            "scopeFence": 4,
+            "attemptFence": 4,
+            "localWork": "work-d4faef3a0c3a7e68ec95cb62a9e556cc00b7377beda12fad9ab30c9f0903bc35",
+            "publicRelease": {
+              "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+              "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+              "revision": 1
+            },
+            "inputGeneration": 4,
+            "predecessorReceiptSHA256": "fc0f6ee8193c035f19db746e9e0938bfc9bb51ecf4020d4ffb8ee0f93958c0b0"
+          }
+        }
+      ],
+      "afterV2": {
+        "mesh": {
+          "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+          "revision": "1"
+        },
+        "traffic": [
+          {
+            "node": "lan-pf-2",
+            "destination": "203.0.113.10",
+            "request": "/1226-after-v2-local-1796406069091",
+            "ok": true,
+            "egress": "198.51.100.2",
+            "code": "0"
+          },
+          {
+            "node": "lan-pf-3",
+            "destination": "203.0.113.90",
+            "request": "/1226-after-v2-mesh-1796406069699",
+            "ok": true,
+            "egress": "198.18.1.30",
+            "code": "0"
+          },
+          {
+            "node": "lan-wrt-1",
+            "destination": "203.0.113.90",
+            "request": "/1226-after-v2-wrt-1796406070307",
+            "ok": true,
+            "egress": "198.18.1.30",
+            "code": "0"
+          },
+          {
+            "node": "lan-pf-2",
+            "destination": "203.0.113.90",
+            "request": "/1226-after-v2-local-off-policy-1796406070911",
+            "ok": false,
+            "code": "1"
+          }
+        ],
+        "binding": {
+          "managed": true,
+          "policy": {
+            "resourceId": "policy-package-e2b54a625fe356d79d98dc2c1b97a32474cd17733408b56919e67d0783746101",
+            "revision": "2",
+            "digest": "00d74a731c0bff081333d29f925d2181b7a15951365311d30cef934d27420d4c"
+          }
+        },
+        "readError": null,
+        "readAt": "2026-12-04T17:41:06.787258707Z",
+        "pf": {
+          "assignmentFence": 4,
+          "continuationGeneration": 4,
+          "assignmentPredecessorReceiptSHA256": "fc0f6ee8193c035f19db746e9e0938bfc9bb51ecf4020d4ffb8ee0f93958c0b0",
+          "assignedLocalWork": "work-d4faef3a0c3a7e68ec95cb62a9e556cc00b7377beda12fad9ab30c9f0903bc35",
+          "publicRelease": {
+            "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+            "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+            "revision": 1
+          },
+          "watermark": {
+            "operation": "stage-auto-539ec2273d2723626bc073a4c6f67e92ef839642ac5e76305559ef9dcfa79bb5",
+            "storedReceiptSha256": "9f7b1628061487a30fa5fbead6642f9563d4ea3d76c04d13bc4bc00c8a23cf49",
+            "verifiedWithAuthoritySigner": true,
+            "receipt": {
+              "observedAt": "2026-12-04T17:41:05.683840886Z",
+              "journalSha256": "54db081dee6e14411518dfd26be5802516834104b8f8382f3daed85590ac5687",
+              "observationSha256": "a9cf1801be2f0ebebe29c21c813cebcdd7878e428422149087fc260bfad5d381"
+            },
+            "permit": {
+              "issuedAt": "2026-12-04T17:41:01.768840499Z",
+              "expiresAt": "2026-12-04T17:41:25Z",
+              "operationId": "stage-auto-539ec2273d2723626bc073a4c6f67e92ef839642ac5e76305559ef9dcfa79bb5",
+              "stage": "activate-ingress",
+              "scopeFence": 4,
+              "attemptFence": 4,
+              "localWork": "work-d4faef3a0c3a7e68ec95cb62a9e556cc00b7377beda12fad9ab30c9f0903bc35",
+              "publicRelease": {
+                "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+                "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+                "revision": 1
+              },
+              "inputGeneration": 4,
+              "predecessorReceiptSHA256": "fc0f6ee8193c035f19db746e9e0938bfc9bb51ecf4020d4ffb8ee0f93958c0b0"
+            }
+          },
+          "permitOperations": [
+            "stage-auto-022cf554a06766eb02cdb203b6252b36c69171c577486393c1b04542e381d8df",
+            "stage-auto-09ebfd31ecbbeff210a29f80e5c373a69b9e534885bd3b190642648394043bfa",
+            "stage-auto-34e81bf59139c8d002d737bf6dd316adb87c392db78a0617dde2c4dea894fe9a",
+            "stage-auto-423ef487321aed4d7a21234a831399e7fd72ac7388888251ae8f7c1941cfdb93",
+            "stage-auto-539ec2273d2723626bc073a4c6f67e92ef839642ac5e76305559ef9dcfa79bb5",
+            "stage-auto-57df8447cad4c858c270c7ad4a09b56c2b87cd483fdf47c39b633e465977af25",
+            "stage-auto-5d674189ec47fb834e3144bb4d02b43298bd673c91522f8689b9fe07129ef86d",
+            "stage-auto-661fa0c8fef78d26d10b15ecfd27f6f7ce00019936aa13cfe9c148fec73f7202",
+            "stage-auto-69326108b09842bdb85ada337f9d5e0f68bc0fbd1c7e8ad93e17c826b5fc8f87",
+            "stage-auto-7b7c31738a84d14268d608e39fdb7ae33763adb5ab75925c90cfbb7f46cd001c",
+            "stage-auto-7eada51f29086feb94cc88f7ca9a8f3b7b3eeaead9590a40ccd74f15a59459ac",
+            "stage-auto-80f5ccd792bdb68c69ce0b45736f76c6b5ff4de7a3d98d446cc95dfa291bebb5",
+            "stage-auto-89c212b07a3d813aa8472c59a9729d092e0ccb1ad9c03600e49817334f464ca4",
+            "stage-auto-9306d089b1f6054fb8b85f1bb7cfed45dbe2b1422a87671763e7a8e422277d89",
+            "stage-auto-ceac576b09f90ec78ef8138d230ffbc3f38941e933b00ad3a201790b57149258",
+            "stage-auto-d4bd43f54adec2bad204eb32e8680b2bcf5d36147f1199ee70e82b1381ba4bf2"
+          ]
+        },
+        "openWrt": {
+          "assignmentFence": 1,
+          "continuationGeneration": null,
+          "assignmentPredecessorReceiptSHA256": null,
+          "assignedLocalWork": null,
+          "publicRelease": {
+            "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+            "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+            "revision": 1
+          },
+          "watermark": {
+            "operation": "stage-auto-a00e36370b44bc6d920ba8bc458339264371034128493a4b9ca4c40acf3bba26",
+            "storedReceiptSha256": "06440ae552d156d175ce06b54e1506ee9955c90b0afdc03c0c0f5b3ce8747307",
+            "verifiedWithAuthoritySigner": true,
+            "receipt": {
+              "observedAt": "2026-12-04T17:38:14.813089784Z",
+              "journalSha256": "4e8ca90a9a8865e3adcc6d67890a8fd4f5006b3357477396a96662a1935b22ef",
+              "observationSha256": "79b44451fc45b660fff1432cd943ecd5cb2e32dca33ac5b74a1b3abe87f2fd24"
+            },
+            "permit": {
+              "issuedAt": "2026-12-04T17:38:05.715260505Z",
+              "expiresAt": "2026-12-04T17:38:25.664310625Z",
+              "operationId": "stage-auto-a00e36370b44bc6d920ba8bc458339264371034128493a4b9ca4c40acf3bba26",
+              "stage": "activate-ingress",
+              "scopeFence": 1,
+              "attemptFence": 1,
+              "localWork": null,
+              "publicRelease": {
+                "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+                "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+                "revision": 1
+              },
+              "inputGeneration": null,
+              "predecessorReceiptSHA256": null
+            }
+          },
+          "permitOperations": [
+            "stage-auto-1d6ae3878a2c422ea35862f6a9ab280434883bf9b808bab9975da16528b09971",
+            "stage-auto-894ae0e6a8fb1bf57cf8bfd29b270bd926d906feb489bf30d96a4e8462995493",
+            "stage-auto-9a5932c71e6825b2c79e8ec7cc118f1251ecc68d09d5d39a49fa0c627fdf47ec",
+            "stage-auto-a00e36370b44bc6d920ba8bc458339264371034128493a4b9ca4c40acf3bba26"
+          ]
+        }
+      },
+      "retainedOpenWrtActivation": {
+        "watermark": {
+          "operation": "stage-auto-a00e36370b44bc6d920ba8bc458339264371034128493a4b9ca4c40acf3bba26",
+          "storedReceiptSha256": "06440ae552d156d175ce06b54e1506ee9955c90b0afdc03c0c0f5b3ce8747307",
+          "verifiedWithAuthoritySigner": true,
+          "receipt": {
+            "observedAt": "2026-12-04T17:38:14.813089784Z",
+            "journalSha256": "4e8ca90a9a8865e3adcc6d67890a8fd4f5006b3357477396a96662a1935b22ef",
+            "observationSha256": "79b44451fc45b660fff1432cd943ecd5cb2e32dca33ac5b74a1b3abe87f2fd24"
+          },
+          "permit": {
+            "issuedAt": "2026-12-04T17:38:05.715260505Z",
+            "expiresAt": "2026-12-04T17:38:25.664310625Z",
+            "operationId": "stage-auto-a00e36370b44bc6d920ba8bc458339264371034128493a4b9ca4c40acf3bba26",
+            "stage": "activate-ingress",
+            "scopeFence": 1,
+            "attemptFence": 1,
+            "localWork": null,
+            "publicRelease": {
+              "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+              "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+              "revision": 1
+            },
+            "inputGeneration": null,
+            "predecessorReceiptSHA256": null
+          }
+        },
+        "observations": [
+          {
+            "revision": 307,
+            "observedAt": "2026-12-04T17:40:53.983985553Z",
+            "sha256": "3755a315a2b05847c2a2f0f0304b42346e25fb3bf89b8aa435163ea408359fc4"
+          }
+        ],
+        "capturedAt": "2026-12-04T17:41:06.787258707Z"
+      },
+      "criteria": {
+        "verifiedInstalledArtifacts": true,
+        "protectSignedTTL30": true,
+        "activateFailedWithSignedReason": true,
+        "noSuccessfulActivateForFailedWork": true,
+        "nativeRestoredAndLiveRulesMatch": true,
+        "clockOffsetAtMostOneSecondBeforeRepublish": true,
+        "openWorksAfterNativeRestoreAndClockCalibration": true,
+        "failedPublicationPreservedPublicRevision": true,
+        "failedPublicationPreservedSignedPFWatermark": true,
+        "oldBindingTrafficRestored": true,
+        "v2SignedProtectAndActivate": true,
+        "v2SignedActivationUsesTheRestoredPFCheckpoint": true,
+        "v2AssignedUnderUnchangedPublicRevision": true,
+        "openWrtSignedWatermarkAndPermitsUnchanged": true,
+        "v2NativeTraffic": true,
+        "v2RetainedOpenWrtSignedActivateAndFreshObservation": true,
+        "cleaned": true
+      },
+      "passed": true,
+      "republishAssigned": {
+        "assignmentFence": 4,
+        "assignmentPredecessorReceiptSHA256": "fc0f6ee8193c035f19db746e9e0938bfc9bb51ecf4020d4ffb8ee0f93958c0b0",
+        "assignedLocalWork": "work-d4faef3a0c3a7e68ec95cb62a9e556cc00b7377beda12fad9ab30c9f0903bc35",
+        "publicRelease": {
+          "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+          "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+          "revision": 1
+        },
+        "predecessorMatchesRestoredWatermark": true
+      },
+      "republishPermitAttempts": [
+        {
+          "issuedAt": "2026-12-04T17:40:43.557556467Z",
+          "expiresAt": "2026-12-04T17:41:01.133529402Z",
+          "operationId": "stage-auto-5d674189ec47fb834e3144bb4d02b43298bd673c91522f8689b9fe07129ef86d",
+          "stage": "prepare-egress",
+          "scopeFence": 4,
+          "attemptFence": 4,
+          "localWork": "work-d4faef3a0c3a7e68ec95cb62a9e556cc00b7377beda12fad9ab30c9f0903bc35",
+          "publicRelease": {
+            "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+            "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+            "revision": 1
+          },
+          "inputGeneration": 4,
+          "predecessorReceiptSHA256": "fc0f6ee8193c035f19db746e9e0938bfc9bb51ecf4020d4ffb8ee0f93958c0b0",
+          "ttlSeconds": 17.575973
+        },
+        {
+          "issuedAt": "2026-12-04T17:40:43.626843285Z",
+          "expiresAt": "2026-12-04T17:41:01.133529402Z",
+          "operationId": "stage-auto-d4bd43f54adec2bad204eb32e8680b2bcf5d36147f1199ee70e82b1381ba4bf2",
+          "stage": "prepare-return",
+          "scopeFence": 4,
+          "attemptFence": 4,
+          "localWork": "work-d4faef3a0c3a7e68ec95cb62a9e556cc00b7377beda12fad9ab30c9f0903bc35",
+          "publicRelease": {
+            "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+            "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+            "revision": 1
+          },
+          "inputGeneration": 4,
+          "predecessorReceiptSHA256": "fc0f6ee8193c035f19db746e9e0938bfc9bb51ecf4020d4ffb8ee0f93958c0b0",
+          "ttlSeconds": 17.506686
+        },
+        {
+          "issuedAt": "2026-12-04T17:40:55.930677532Z",
+          "expiresAt": "2026-12-04T17:41:25.930677532Z",
+          "operationId": "stage-auto-7b7c31738a84d14268d608e39fdb7ae33763adb5ab75925c90cfbb7f46cd001c",
+          "stage": "protect-ingress",
+          "scopeFence": 4,
+          "attemptFence": 4,
+          "localWork": "work-d4faef3a0c3a7e68ec95cb62a9e556cc00b7377beda12fad9ab30c9f0903bc35",
+          "publicRelease": {
+            "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+            "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+            "revision": 1
+          },
+          "inputGeneration": 4,
+          "predecessorReceiptSHA256": "fc0f6ee8193c035f19db746e9e0938bfc9bb51ecf4020d4ffb8ee0f93958c0b0",
+          "ttlSeconds": 30.0
+        },
+        {
+          "issuedAt": "2026-12-04T17:41:01.768840499Z",
+          "expiresAt": "2026-12-04T17:41:25Z",
+          "operationId": "stage-auto-539ec2273d2723626bc073a4c6f67e92ef839642ac5e76305559ef9dcfa79bb5",
+          "stage": "activate-ingress",
+          "scopeFence": 4,
+          "attemptFence": 4,
+          "localWork": "work-d4faef3a0c3a7e68ec95cb62a9e556cc00b7377beda12fad9ab30c9f0903bc35",
+          "publicRelease": {
+            "resourceId": "policy-package-34c4027275d44da4e86464a6887901d99af2dfbfb3758bcfd02549456f438bb9",
+            "workId": "work-dfa1ca498a5c1987accef259d8cc72d262b933b397b552988fbaaf4fb4bbd70d",
+            "revision": 1
+          },
+          "inputGeneration": 4,
+          "predecessorReceiptSHA256": "fc0f6ee8193c035f19db746e9e0938bfc9bb51ecf4020d4ffb8ee0f93958c0b0",
+          "ttlSeconds": 23.23116
+        }
+      ],
+      "republishObservedAt": "2026-12-04T17:41:06.787258707Z",
+      "republishNodeRejections": [],
+      "verificationScope": {
+        "productFix": "3ff8af90f2843bc100190bc12df39ad68708b414",
+        "priorCandidate": "0af4068f43a1e32c04b310a87e9ff33cbef9127f",
+        "priorEvidence": "8d7e745a74a251a8040f0f4b6c385c1e8d9c9c35",
+        "reuseApproved": "普通发布、原 v1/v2/解绑、撤回保留本地、正向回归、连续性沿用 0af4068。正常续代路径上的前序判定与原 active.Assignment != a 等价；新增路径仅针对过期、有签名失败、没有 Activate ready 且签名水位落后当前 PF assignment 的情况，授予只读观察权。",
+        "rerun": "仅失败回退和重新发布。PF 状态恢复后有新 Protect/Activate 签报的才算重发通过；OpenWrt 使用同一发布的原签名 Activate 水位，无额外 Work 或许可。"
+      },
+      "staticReview": {
+        "task": "icsm-1313",
+        "priority": "high",
+        "result": "网络分区贯穿三秒失败上报并持续至保护截止后，当前代码不会从 journal 补报原失败签报。故障代次缺少签名失败时 pinPFContinuationRollback 拒绝；自动新尝试不能保证替代对原失败的补报。",
+        "failureProducer": "cmd/switchyard/node_opnsense_stage_freebsd.go:132–137",
+        "oneShotReport": "cmd/switchyard/node_route_stage_unix.go:91–95",
+        "verifiedJournalOnly": "internal/agent/route_stage_pf_policy_freebsd.go:588–603",
+        "watchdogRestore": "internal/agent/opnsense_policy_freebsd.go:353–367",
+        "requireSignedFailure": "internal/adapters/etcd/pf_continuation_rollback.go:87–98",
+        "scope": "单列后续任务。此次为静态审阅，无网络分区实测。"
+      },
+      "rawFilesSHA256": {
+        "proof-before-failed.json": "e9e7a3db1a0622269883bc67c246b868157a08dad38be8619719af95fba6d2a5",
+        "proof-after-failed.json": "eb8056bb171eec63a870d7edbe8eb87c41fbd8d3327b9f154475cd981b46fa06",
+        "proof-after-v2.json": "a65e633338a452ec6b2743e427bdd203de225ffe6af175f514e0e8993c2dbfce",
+        "gns3-native-cutoff.json": "e0f3f06bdfedd9698bac4d8d28f329c9e585e5c589dce8cd12a7ed25b334978f",
+        "acceptance-before-failed.json": "606dfb69ff876fbc166201ad7e21becae1890c1e0071359169925b21b530ddd2",
+        "acceptance-after-failed.json": "f523c47dc1a2895ad02169383eaee74965c27c811f2065956b048d8783f46946",
+        "acceptance-after-v2.json": "54b867536785714cd24ce7d6460a0603d5f296f85d0b9bbe98099179553b3fe8",
+        "acceptance-rollback-poll.json": "1d46dad71b021686ca732f34f1e027854bbf5716c9b2e2ffb23446256193529e",
+        "acceptance-republish-v2.json": "72dc6160021bf00ecfa9a5a9d22cd953879459d75e1c8bbf5cb55ad154afe6ce",
+        "host-load-psi.ndjson": "d2698bbd18b39659747257fefb8cebb81ba9026d60c40886372a95a5c3d3a395",
+        "permit-metrics.ndjson": "5ca8fc6478e9acc7a11cf6cbfc53b074f772234ed6424e4279a92c4eaa997af9",
+        "native-observer-end.json": "41ac3d0723c2d3fbeb025f7d43b9c71bb2519e7f093535b5375d301b66f65531",
+        "pf-clock-calibration.json": "897f37fb1ff13b65b7e3c05728cb3096089a9ae725621f8402533ee6c37dfd8c",
+        "pf-clock-first-resume.json": "d5b7f17e89bb7b7285a41ddb1a1e3f26287ee2d027598ee895267fc238d2be4d",
+        "pf-ntp-preflight.json": "74751c39dc9735155118abbddb9a9b9396b81be42d5d37182d04493eaceb19d6",
+        "chrony-source.sha256": "b2f738039ee1e33dc7511ba00ea3980413135c5c84f1a93db0fe6b55e11627b8"
+      },
+      "fixtureErrors": {}
     }
   }
 }
