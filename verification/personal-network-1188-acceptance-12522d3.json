@@ -402,14 +402,140 @@
       "result": "passed",
       "evidence": [
         {
+          "round": 14,
+          "batch": "A",
+          "file": "verification/personal-network-1188-12522d3-round-14a.json",
+          "entry": "scenarios.dnsPort53.evidence.forwardingProofByFamily.ipv4.check",
+          "check": "IPV4 缺 Unbound 转发",
+          "observed": {
+            "endpoint": "/v1/topology-path:prepare",
+            "method": "POST",
+            "http": 412,
+            "reason": "PLAN_REJECTED",
+            "compileCode": "resolver-forwarding-missing",
+            "missingSuffixes": "route.example.net"
+          },
+          "screenshots": []
+        },
+        {
+          "round": 14,
+          "batch": "A",
+          "file": "verification/personal-network-1188-12522d3-round-14a.json",
+          "entry": "scenarios.dnsPort53.evidence.forwardingProofByFamily.ipv6.check",
+          "check": "IPV6 缺 Unbound 转发",
+          "observed": {
+            "endpoint": "/v1/topology-path:prepare",
+            "method": "POST",
+            "http": 412,
+            "reason": "PLAN_REJECTED",
+            "compileCode": "resolver-forwarding-missing",
+            "missingSuffixes": "route.example.net"
+          },
+          "screenshots": []
+        },
+        {
+          "round": 15,
+          "batch": "B",
+          "file": "verification/personal-network-1188-12522d3-round-15b.json",
+          "entry": "scenarios.multihopAndLinkRecovery.traffic.observations[stage=y-fault-closed]",
+          "check": "断链时 Y 安全阻断",
+          "observed": {
+            "stage": "y-fault-closed",
+            "client": "y",
+            "destination": "203.0.113.172",
+            "expect": "blocked",
+            "exit": 1,
+            "body": ""
+          },
+          "screenshots": []
+        },
+        {
+          "round": 15,
+          "batch": "B",
+          "file": "verification/personal-network-1188-12522d3-round-15b.json",
+          "entry": "scenarios.multihopAndLinkRecovery.traffic.observations[stage=x-cross-denied]",
+          "check": "X 使用 C 出口被拒绝",
+          "observed": {
+            "stage": "x-cross-denied",
+            "client": "x",
+            "destination": "203.0.113.172",
+            "expect": "blocked",
+            "exit": 1,
+            "body": ""
+          },
+          "screenshots": []
+        },
+        {
+          "round": 15,
+          "batch": "B",
+          "file": "verification/personal-network-1188-12522d3-round-15b.json",
+          "entry": "scenarios.multihopAndLinkRecovery.traffic.observations[stage=y-cross-denied]",
+          "check": "Y 使用 B 出口被拒绝",
+          "observed": {
+            "stage": "y-cross-denied",
+            "client": "y",
+            "destination": "203.0.113.171",
+            "expect": "blocked",
+            "exit": 1,
+            "body": ""
+          },
+          "screenshots": []
+        },
+        {
+          "round": 15,
+          "batch": "B",
+          "file": "verification/personal-network-1188-12522d3-round-15b.json",
+          "entry": "scenarios.accountAndRevocation.accessChecks[step=renewed-session-after-revocation]",
+          "check": "撤权后租户目录拒绝",
+          "observed": {
+            "step": "renewed-session-after-revocation",
+            "http": 403,
+            "reason": "PERMISSION_DENIED"
+          },
+          "screenshots": []
+        },
+        {
+          "round": 15,
+          "batch": "B",
+          "file": "verification/personal-network-1188-12522d3-round-15b.json",
+          "entry": "scenarios.accountAndRevocation.accessChecks[step=company-after-revocation]",
+          "check": "撤权后公司节点资源拒绝",
+          "observed": {
+            "step": "company-after-revocation",
+            "node": "company-router",
+            "http": 403,
+            "reason": "PERMISSION_DENIED"
+          },
+          "screenshots": []
+        },
+        {
+          "round": 15,
+          "batch": "B",
+          "file": "verification/personal-network-1188-12522d3-round-15b.json",
+          "entry": "scenarios.accountAndRevocation.accessChecks[step=session-after-account-disabled]",
+          "check": "停用后原会话拒绝",
+          "observed": {
+            "step": "session-after-account-disabled",
+            "node": "company-router",
+            "http": 401,
+            "reason": "UNAUTHENTICATED"
+          },
+          "screenshots": []
+        },
+        {
           "round": 16,
           "batch": "C",
           "file": "verification/personal-network-1188-12522d3-round-16c.json",
-          "entry": "scenarios.lifecycleAndFailures",
-          "completedAt": "2026-12-04T05:44:40.013Z",
+          "entry": "scenarios.lifecycleAndFailures.steps[reason=POLICY_PACKAGE_IN_USE]",
+          "check": "在用策略拒绝归档",
+          "observed": {
+            "stage": "reject archive while a native import is bound",
+            "endpoint": "/v1/policy-package:update",
+            "http": 409,
+            "reason": "POLICY_PACKAGE_IN_USE"
+          },
           "screenshots": [
-            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/policy-in-use-archive-refused.png",
-            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/policy-archive-history.png"
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/policy-in-use-archive-refused.png"
           ]
         }
       ]
