@@ -19404,5 +19404,32 @@
     "activationIssue": "internal/adapters/etcd/routed_stage_permit.go:82–99,278–289",
     "activationClaim": "internal/adapters/etcd/routed_stage_permit.go:446–472",
     "finding": "保护许可可存续到固定截止。签报每次写入前重新核验许可、签名观测及依赖新鲜度，CAS 固定读到的键版本。依赖已过期且没有新样本时拒绝，同一个已验证阶段的新鲜观测可用于重新判定。Activate 的发证与领取继续要求新鲜依赖。etcd CAS 比较键版本，时间检查由应用在提交前执行，提交后的 apply 没有第二个时钟谓词。"
+  },
+  "rollbackRepublication": {
+    "frozenAttempt": {
+      "candidate": "0af4068f43a1e32c04b310a87e9ff33cbef9127f",
+      "fixture": "/var/tmp/swy1309-run.7k3Ywx",
+      "artifactsMatchedInstalledDigests": true,
+      "setup": {
+        "submittedAt": "2026-12-04T16:34:31.759Z",
+        "endpoint": "/v1/device-policy:submit",
+        "status": 503,
+        "controllerReason": "commit outcome unknown"
+      },
+      "injectionReached": false,
+      "cleanup": {
+        "projectId": "baa11649-7567-459a-b8cd-38974e0f4f75",
+        "projectHTTP": "404",
+        "controllerRemoved": true,
+        "projectVMsRemaining": 0
+      }
+    },
+    "frozenEtcdReproduction": {
+      "test": "TestDevicePolicyPFContinuationAtomicWorkAndReplay/failed_activation_preserves_original_watermark",
+      "fixture": "间隔至签名 Protect 许可过期。在现有成功签名水位与失败签报名下尝试领取上一原生检查点的复测。",
+      "expectedFailure": "签名保护到期后上一原生检查点仍无法领取复测，下一次续代返回 pf-continuation-predecessor-inactive。",
+      "log": "/var/tmp/swy1226-1309-joint.xDjL4R/test-frozen-predecessor-reproduction.log",
+      "logSHA256": "f107620a32a28d04a7e2989d9c03e3f4e682568ac69c19d9798c9deb602f5709"
+    }
   }
 }
