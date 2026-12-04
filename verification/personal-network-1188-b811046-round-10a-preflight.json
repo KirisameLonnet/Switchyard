@@ -1,0 +1,52 @@
+{
+  "task": "icsm-1188",
+  "batch": "A",
+  "round": 10,
+  "attempt": 1,
+  "status": "artifact-preflight-failed",
+  "recordedAt": "2026-12-04T01:34:32.656795+00:00",
+  "build": {
+    "candidateCommit": "b811046822f38c855fbf440bc59338c5f6eaef3a",
+    "latestCrossBuildSha256": {
+      "switchyard-linux-amd64": "f89b078c4ee04b17d017f4ff409fb20a645bf67b9ae329ec5abd82a17c83bb64",
+      "switchyard-freebsd-amd64": "df55c230d46746c60d53c3c757d3c06b377a5079d2ca767ce1991b38ec231c78"
+    }
+  },
+  "blankControlPlane": {
+    "authorityRevision": 3,
+    "initialAuthorizationKeys": 4,
+    "mode": "empty-personal-network",
+    "tenantDataKeys": 0,
+    "tenantId": "tenant-a"
+  },
+  "installedAgents": {},
+  "observedServedArtifact": {
+    "switchyard-linux-amd64": "1457c8d6a024073b008e90daff1a3684383adb144096cd22ffe91c9b568246f5"
+  },
+  "budget": {
+    "used": 0,
+    "limit": 2
+  },
+  "fixtureIssue": "临时控制器默认脚本重新编译安装包，未直接使用冻结制品。摘要预检阻止启动 GNS3，未执行任何验收场景。",
+  "fixtureChange": "仅对临时测试源码副本，在控制器包目录初始化之前复制已经冻结的 Linux 与 FreeBSD 制品。后续同候选所有批次继续使用同一份制品。",
+  "logs": [
+    {
+      "path": "/var/tmp/swy1188-night-run.h8Bque/served-package-sha256.txt",
+      "sha256": "961f7b1da4bd41c13de78b9d3c31356abee8b0f2be0b338ed2db34c9280904c2"
+    },
+    {
+      "path": "/var/tmp/swy1188-night-run.h8Bque/latest-cross-build.sha256",
+      "sha256": "6fd8754fed39be2659bb925654ed726f81a4ac52dc8ca195c3c0a8b360a8cfb6"
+    },
+    {
+      "path": "/var/tmp/swy1188-night-run.h8Bque/etcd-health-start.txt",
+      "sha256": "4b074fe474abb27654f0c24861b94554002c57eeae093a34196dfd532ca9a47a"
+    }
+  ],
+  "cleanup": {
+    "projectId": "",
+    "projectRemoved": true,
+    "qemuAfter": 22,
+    "standingConsoleHTTP": "200"
+  }
+}

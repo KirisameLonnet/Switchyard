@@ -63,7 +63,16 @@
       "review"
     ]
   },
-  "rounds": [],
+  "rounds": [
+    {
+      "round": 10,
+      "batch": "A",
+      "attempt": 1,
+      "file": "verification/personal-network-1188-b811046-round-10a-preflight.json",
+      "status": "artifact-preflight-failed",
+      "countsAsAcceptance": false
+    }
+  ],
   "scenarios": [
     {
       "id": "enroll",
