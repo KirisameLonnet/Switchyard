@@ -5,7 +5,7 @@
     "path": "spec/modules/console/full-delivery.yaml:84"
   },
   "candidateCommit": "b811046822f38c855fbf440bc59338c5f6eaef3a",
-  "status": "pending",
+  "status": "running",
   "frozenAt": "2026-12-04T01:28:51.004754+00:00",
   "supersedes": "e15d4389264d3c8e6b1bd2a172bd5fad03ad63e3",
   "policy": "按 Lonnet 授权，在同一冻结候选上合并多个空白 etcd 与隔离 GNS3 轮次；每轮核对安装摘要与真实浏览器和流量证据。",
@@ -71,26 +71,72 @@
       "file": "verification/personal-network-1188-b811046-round-10a-preflight.json",
       "status": "artifact-preflight-failed",
       "countsAsAcceptance": false
+    },
+    {
+      "round": 10,
+      "batch": "A",
+      "attempt": 2,
+      "file": "verification/personal-network-1188-b811046-round-10a.json",
+      "status": "running",
+      "countsAsAcceptance": true,
+      "latestCrossBuildSha256": {
+        "switchyard-linux-amd64": "f89b078c4ee04b17d017f4ff409fb20a645bf67b9ae329ec5abd82a17c83bb64",
+        "switchyard-freebsd-amd64": "df55c230d46746c60d53c3c757d3c06b377a5079d2ca767ce1991b38ec231c78"
+      }
     }
   ],
   "scenarios": [
     {
       "id": "enroll",
       "clause": "三平台从接入向导开始",
-      "result": "pending",
-      "evidence": []
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 10,
+          "batch": "A",
+          "file": "verification/personal-network-1188-b811046-round-10a.json",
+          "entry": "scenarios.onboarding",
+          "completedAt": "2026-12-04T01:45:50.367Z",
+          "screenshots": []
+        }
+      ]
     },
     {
       "id": "devices",
       "clause": "管理 10 个 LAN 与 5 个 WireGuard 客户端",
-      "result": "pending",
-      "evidence": []
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 10,
+          "batch": "A",
+          "file": "verification/personal-network-1188-b811046-round-10a.json",
+          "entry": "scenarios.devices",
+          "completedAt": "2026-12-04T01:46:24.767Z",
+          "screenshots": []
+        }
+      ]
     },
     {
       "id": "local-policy",
       "clause": "本地设备策略下发、连续修改和解绑，并保留其他设备的行为",
-      "result": "pending",
-      "evidence": []
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 10,
+          "batch": "A",
+          "file": "verification/personal-network-1188-b811046-round-10a.json",
+          "entry": "scenarios.localPolicy",
+          "completedAt": "2026-12-04T01:48:31.256Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.0e0zsr/screenshots/company-router-10-64-20-12-bind-preview.png",
+            "/var/tmp/swy1188-night-run.0e0zsr/screenshots/company-router-10-64-20-12-bind-confirmed.png",
+            "/var/tmp/swy1188-night-run.0e0zsr/screenshots/company-router-10-64-20-12-unbind-preview.png",
+            "/var/tmp/swy1188-night-run.0e0zsr/screenshots/company-router-10-64-20-12-unbind-confirmed.png",
+            "/var/tmp/swy1188-night-run.0e0zsr/screenshots/company-router-10-64-20-11-bind-preview.png",
+            "/var/tmp/swy1188-night-run.0e0zsr/screenshots/company-router-10-64-20-11-bind-confirmed.png"
+          ]
+        }
+      ]
     },
     {
       "id": "residential-lan",
@@ -182,5 +228,6 @@
       "result": "pending",
       "evidence": []
     }
-  ]
+  ],
+  "recordedAt": "2026-12-04T01:49:37.429517+00:00"
 }
