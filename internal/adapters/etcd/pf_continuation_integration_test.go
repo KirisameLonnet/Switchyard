@@ -23,11 +23,12 @@ import (
 )
 
 func TestDevicePolicyPFContinuationAtomicWorkAndReplay(t *testing.T) {
-	t.Run("failed activation preserves original watermark", func(t *testing.T) { testDevicePolicyPFContinuation(t, true) })
-	t.Run("signed activations support v2 and unbind", func(t *testing.T) { testDevicePolicyPFContinuation(t, false) })
+	t.Run("failed activation preserves original watermark", func(t *testing.T) { testDevicePolicyPFContinuation(t, domain.OPNsenseActivationDeadline) })
+	t.Run("restart recovers claimed PF activation", func(t *testing.T) { testDevicePolicyPFContinuation(t, domain.OPNsenseActivationInterrupted) })
+	t.Run("signed activations support v2 and unbind", func(t *testing.T) { testDevicePolicyPFContinuation(t, "") })
 }
 
-func testDevicePolicyPFContinuation(t *testing.T, fail bool) {
+func testDevicePolicyPFContinuation(t *testing.T, failureCode string) {
 	t.Helper()
 	mesh := loadPFContinuationMeshFixture(t)
 	f := newInventoryAuthorityFixtureWithSigners(t, mesh.pf.NodeID, 90*time.Second, mesh.peerSigner)
@@ -178,7 +179,7 @@ func testDevicePolicyPFContinuation(t *testing.T, fail bool) {
 		t.Fatalf("same Work did not replay after a lost ACK: %+v %v", replay, err)
 	}
 
-	if !fail {
+	if failureCode == "" {
 		if _, err := f.store.ReconcileRoutedResource(f.ctx, RoutedResourceScope{TenantID: scope.TenantID, ResourceID: mesh.Inputs.ResourceID}); err != nil {
 			t.Fatalf("install scoped assignment before refreshing the peer: %v", err)
 		}
@@ -261,7 +262,7 @@ func testDevicePolicyPFContinuation(t *testing.T, fail bool) {
 	if undelivered.Signature == "" {
 		t.Fatal("the candidate never reached scoped activation")
 	}
-	assertFailedPFPredecessorRefresh(t, f, mesh, request, change, auth, before.Kvs[0].Value, undelivered, work.WorkID, fence)
+	assertFailedPFPredecessorRefresh(t, f, mesh, request, change, auth, before.Kvs[0].Value, undelivered, work.WorkID, fence, failureCode)
 	after, err := f.primary.Get(f.ctx, marker)
 	if err != nil || len(after.Kvs) != 1 || after.Kvs[0].ModRevision <= before.Kvs[0].ModRevision {
 		t.Fatalf("the later successful publication did not advance confirmation: %v", err)
@@ -275,6 +276,7 @@ func testDevicePolicyPFContinuation(t *testing.T, fail bool) {
 // publication has actually installed.
 func assertFailedPFPredecessorRefresh(t *testing.T, f inventoryAuthorityFixture, mesh pfContinuationMeshFixture,
 	request controller.AtomicCommit, change domain.DevicePolicyDeploymentChange, auth DevicePolicyAuthorizer, priorRaw []byte, undelivered domain.SignedRouteStageReceipt, failedWorkID string, fence domain.AuthFencePreconditions,
+	failureCode string,
 ) {
 	t.Helper()
 	scope := change.Scope
@@ -293,6 +295,12 @@ func assertFailedPFPredecessorRefresh(t *testing.T, f inventoryAuthorityFixture,
 	if _, err := f.store.ClaimRouteStageObservation(f.ctx, prior); err == nil {
 		t.Fatal("previous native activation could refresh while the failed hold remained valid")
 	}
+	restart := failureCode == domain.OPNsenseActivationInterrupted
+	if restart {
+		if _, err := f.store.PrepareRouteStageReceiptRecovery(f.ctx, prior); err == nil {
+			t.Fatal("a still-held activation was disclosed for failure recovery")
+		}
+	}
 	time.Sleep(max(0, time.Until(deadline)+25*time.Millisecond))
 	p := prior.Receipt.Permit
 	if _, err := f.store.pinPFContinuationRollback(f.ctx, scope); !errors.Is(err, domain.ErrPFContinuationInactive) {
@@ -305,6 +313,9 @@ func assertFailedPFPredecessorRefresh(t *testing.T, f inventoryAuthorityFixture,
 	}
 	if _, err := f.store.ReconcileRoutedResource(f.ctx, RoutedResourceScope{TenantID: scope.TenantID, ResourceID: mesh.Inputs.ResourceID}); err != nil {
 		t.Fatalf("reconcile with its failure still in flight: %v", err)
+	}
+	if restart {
+		undelivered = recoverInterruptedPFActivationFixture(t, f, prior, failed)
 	}
 	failureKey := routeStageFailureKey(f.root, failed.Target, failed.Assignment.Fence)
 	watermarkKey := routeStageConfirmedKey(f.root, scope)
@@ -328,7 +339,7 @@ func assertFailedPFPredecessorRefresh(t *testing.T, f inventoryAuthorityFixture,
 		t.Fatalf("local Work is not readable: %+v %v", readback.Installation, err)
 	}
 	if !slices.ContainsFunc(readback.Installation.Stages, func(stage domain.RoutedStageStatus) bool {
-		return stage.Stage == domain.ActivateIngress && stage.FailureCode == domain.OPNsenseActivationDeadline
+		return stage.Stage == domain.ActivateIngress && stage.FailureCode == failureCode
 	}) {
 		t.Fatalf("failure reason was not projected to the local Work: %+v", readback.Installation)
 	}
@@ -421,6 +432,37 @@ func assertFailedPFPredecessorRefresh(t *testing.T, f inventoryAuthorityFixture,
 	if err := f.store.RecordRouteStageReceipt(f.ctx, undelivered); !errors.Is(err, domain.ErrPFActivationFailureSuperseded) {
 		t.Fatalf("replaced assignment did not produce a terminal replay result: %v", err)
 	}
+}
+
+func recoverInterruptedPFActivationFixture(t *testing.T, f inventoryAuthorityFixture, prior domain.SignedRouteStageReceipt,
+	claimed domain.RouteStagePermit,
+) domain.SignedRouteStageReceipt {
+	t.Helper()
+	wrong := prior.Receipt
+	wrong.ObservationDigest = strings.Repeat("e", 64)
+	other, err := domain.SignRouteStageReceipt(wrong, f.signing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.PrepareRouteStageReceiptRecovery(f.ctx, other); err == nil {
+		t.Fatal("a different signed checkpoint recovered the interrupted claim")
+	}
+	permit, err := f.store.PrepareRouteStageReceiptRecovery(f.ctx, prior)
+	if err != nil || !permit.Equal(claimed) || permit.ValidAt(time.Now()) {
+		t.Fatalf("recovery must disclose only the exact expired claim: %v", err)
+	}
+	if _, err := f.store.ClaimRouteStage(f.ctx, permit); err == nil {
+		t.Fatal("the expired claim regained execution authority")
+	}
+	failure, err := domain.SignRouteStageReceipt(domain.RouteStageReceipt{
+		SchemaVersion: domain.RouteStageReceiptVersion, Permit: permit, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano),
+		FailureCode:    domain.OPNsenseActivationInterrupted,
+		FailureSummary: domain.OPNsenseActivationFailureSummary(domain.OPNsenseActivationInterrupted),
+	}, f.signing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return failure
 }
 
 func checkPFContinuationProtectAfterPeerRefresh(t *testing.T, f inventoryAuthorityFixture, mesh pfContinuationMeshFixture) {

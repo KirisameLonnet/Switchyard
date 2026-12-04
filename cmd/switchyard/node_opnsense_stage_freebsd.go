@@ -87,7 +87,7 @@ func prepareOPNsenseReceiptRecovery(ctx context.Context, receiver v1.RoutedRecei
 	scope domain.NodeRecoveryScope, key ed25519.PrivateKey,
 ) (domain.RouteStagePermit, error) {
 	var empty domain.RouteStagePermit
-	proof, err := agent.PendingOPNsenseActivation(scope, key)
+	proof, canRecoverSuccess, err := agent.PendingOPNsenseActivation(scope, key)
 	if err != nil {
 		return empty, err
 	}
@@ -103,14 +103,22 @@ func prepareOPNsenseReceiptRecovery(ctx context.Context, receiver v1.RoutedRecei
 		return empty, err
 	}
 	var p domain.RouteStagePermit
-	digest, err := proof.Digest()
-	old := proof.Receipt.Permit
-	if err != nil || len(response.Permit) > 128<<10 || json.Unmarshal(response.Permit, &p) != nil ||
-		!p.ValidAt(time.Now()) || p.Assignment != old.Assignment || p.Target != old.Target || p.RecoveryFrom != digest {
+	if len(response.Permit) > 128<<10 || json.Unmarshal(response.Permit, &p) != nil || !p.Valid() || p.Target.Scope != scope {
 		return empty, domain.ErrRouteStagePermit
 	}
 	canonical, err := json.Marshal(p)
 	if err != nil || !bytes.Equal(canonical, response.Permit) {
+		return empty, domain.ErrRouteStagePermit
+	}
+	if !p.ValidAt(time.Now()) {
+		if err := agent.JournalInterruptedPFActivation(ctx, p, key); err != nil {
+			return empty, err
+		}
+		return empty, status.Error(codes.NotFound, "recorded interrupted PF activation for delivery")
+	}
+	digest, err := proof.Digest()
+	old := proof.Receipt.Permit
+	if err != nil || !canRecoverSuccess || p.Assignment != old.Assignment || p.Target != old.Target || p.RecoveryFrom != digest {
 		return empty, domain.ErrRouteStagePermit
 	}
 	return p, nil

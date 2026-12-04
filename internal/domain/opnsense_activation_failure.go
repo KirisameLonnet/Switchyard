@@ -6,12 +6,13 @@ import (
 )
 
 const (
-	OPNsenseActivationScopedRule = "opnsense-activation-scoped-rule"
-	OPNsenseActivationActivePF   = "opnsense-activation-active-pf"
-	OPNsenseActivationDeadline   = "opnsense-activation-deadline"
-	OPNsenseActivationManagement = "opnsense-activation-management"
-	OPNsenseActivationCheckpoint = "opnsense-activation-checkpoint"
-	OPNsenseActivationNative     = "opnsense-activation-native"
+	OPNsenseActivationScopedRule  = "opnsense-activation-scoped-rule"
+	OPNsenseActivationActivePF    = "opnsense-activation-active-pf"
+	OPNsenseActivationDeadline    = "opnsense-activation-deadline"
+	OPNsenseActivationManagement  = "opnsense-activation-management"
+	OPNsenseActivationCheckpoint  = "opnsense-activation-checkpoint"
+	OPNsenseActivationInterrupted = "opnsense-activation-interrupted"
+	OPNsenseActivationNative      = "opnsense-activation-native"
 )
 
 type PFCommandDiagnostic struct {
@@ -53,6 +54,8 @@ func OPNsenseActivationFailureSummary(code string) string {
 		return "设备无法核对管理连接。"
 	case OPNsenseActivationCheckpoint:
 		return "设备无法核对下发许可或本次安装的前置状态。"
+	case OPNsenseActivationInterrupted:
+		return "设备在入口激活完成前中断，恢复后已核对前一版本的原生规则。"
 	case OPNsenseActivationNative:
 		return "设备未能应用或核对防火墙规则和路由。"
 	default:

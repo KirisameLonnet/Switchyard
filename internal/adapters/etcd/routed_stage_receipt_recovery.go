@@ -3,6 +3,7 @@ package etcd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"slices"
 	"strconv"
@@ -19,7 +20,37 @@ const routeStageReceiptRecoveryTTL = 35 * time.Second
 // PrepareRouteStageReceiptRecovery issues a read-only successor to an expired
 // PF activation. The original proof establishes that the native write already
 // took place while authorized. A new proof must measure what is active now.
+// When that proof is the restored PF predecessor, report the expired claim
+// that stopped its successor so the node can attest the interruption.
 func (s *Store) PrepareRouteStageReceiptRecovery(ctx context.Context, proof domain.SignedRouteStageReceipt) (domain.RouteStagePermit, error) {
+	permit, err := s.prepareRouteStageReceiptRecovery(ctx, proof)
+	if !errors.Is(err, domain.ErrRouteStagePermit) || s == nil || s.writer == nil || ctx == nil {
+		return permit, err
+	}
+	prior := proof.Receipt.Permit
+	signer, found := s.writer.head.routedSigner(prior.Target.Scope)
+	if prior.Target.Platform != "opnsense" || prior.Target.Stage != domain.ActivateIngress ||
+		!found || proof.Verify(prior, signer) != nil {
+		return permit, err
+	}
+	recovery, recoveryErr := s.pinPFContinuationRollbackState(ctx, prior.Target.Scope, true)
+	if recoveryErr != nil {
+		if errors.Is(recoveryErr, domain.ErrPFContinuationInactive) {
+			return permit, err
+		}
+		return permit, recoveryErr
+	}
+	supplied, digestErr := proof.Digest()
+	expected, expectedErr := recovery.observation.proof.Digest()
+	if digestErr != nil || expectedErr != nil || supplied != expected {
+		return permit, err
+	}
+	// Report the original expired permit. It conveys the identity of a
+	// failure only and is never a successor permit or permission to execute.
+	return recovery.interrupted, nil
+}
+
+func (s *Store) prepareRouteStageReceiptRecovery(ctx context.Context, proof domain.SignedRouteStageReceipt) (domain.RouteStagePermit, error) {
 	var empty domain.RouteStagePermit
 	old := proof.Receipt.Permit
 	if s == nil || s.writer == nil || ctx == nil || old.Target.Platform != string(compiler.RoutePlatformOPNsense) ||

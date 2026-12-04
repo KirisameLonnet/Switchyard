@@ -258,6 +258,34 @@ func SignOPNsenseActivationFailure(permit domain.RouteStagePermit, key ed25519.P
 	}, key)
 }
 
+// JournalInterruptedPFActivation runs only during recovery. The watchdog
+// must already have restored the exact signed predecessor. Re-read its PF
+// rules under the native lock before recording the signed failure.
+func JournalInterruptedPFActivation(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey) error {
+	expiry, err := time.Parse(time.RFC3339Nano, permit.ExpiresAt)
+	if ctx == nil || err != nil || time.Now().Before(expiry) || !validStagedPFPolicyPermit(permit, domain.ActivateIngress) ||
+		permit.Assignment.PFContinuation == (domain.PFRouteContinuation{}) || permit.RecoveryFrom != "" ||
+		len(key) != ed25519.PrivateKeySize {
+		return domain.ErrRouteStagePermit
+	}
+	journal, err := openRouteNodeJournal(opnsense.GatewayJournalDirectory, permit.Assignment, key)
+	if err != nil {
+		return err
+	}
+	defer journal.close()
+	record, err := readOPNsensePolicy(journal)
+	if err != nil || !restoredPFPolicyCheckpoint(record) {
+		return errors.Join(ErrOPNsenseNode, err)
+	}
+	return journal.saveInterruptedPFActivation(permit, *record.Stage.Activation, key, func() error {
+		digest, err := opnsense.ObservePolicy(ctx, record.Preparation)
+		if err != nil || digest != record.Result.RulesDigest {
+			return errors.Join(ErrOPNsenseNode, err)
+		}
+		return nil
+	})
+}
+
 // Only an expired, unsigned attempt can relinquish its local checkpoint to a
 // higher fence of the same release. When native writes took place, their
 // durable scoped inverse must have completed first.

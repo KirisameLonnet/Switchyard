@@ -95,6 +95,20 @@ func (s *Store) recordRouteStageFailure(ctx context.Context, signed domain.Signe
 	for i, key := range keys {
 		checks = append(checks, recordCondition(key, rows[i]))
 	}
+	if signed.Receipt.FailureCode == domain.OPNsenseActivationInterrupted {
+		recovery, err := s.pinPFContinuationRollbackState(ctx, permit.Target.Scope, true)
+		if err != nil {
+			return err
+		}
+		if !recovery.interrupted.Equal(permit) || at.Before(recovery.observation.notBefore) {
+			return domain.ErrRouteStageReceipt
+		}
+		checks = append(checks, recovery.observation.checks.conditions...)
+		checks, err = compactGuardComparisons(checks)
+		if err != nil {
+			return err
+		}
+	}
 	// A failure never writes the successful receipt, readiness, or watermark.
 	step := pfstage.Step(ctx, pfstage.ReceiptCAS)
 	written, err := s.txn(ctx).If(checks...).Then(clientv3.OpPut(keys[2], string(raw))).Commit()

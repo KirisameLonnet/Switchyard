@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -19,6 +20,30 @@ const pfActivationFailureJournal = "pf-activation-failure.json"
 const pfActivationFailureLimit = 128 << 10
 
 var errPendingPFActivationFailure = errors.New("a signed PF activation failure is awaiting delivery")
+
+func (j *nodeJournal) saveInterruptedPFActivation(permit domain.RouteStagePermit, predecessor domain.SignedRouteStageReceipt,
+	key ed25519.PrivateKey, readback func() error,
+) error {
+	if len(key) != ed25519.PrivateKeySize || permit.ValidAt(time.Now()) {
+		return domain.ErrRouteStageReceipt
+	}
+	signer := domain.NodeRecoverySigner{Scope: permit.Target.Scope, PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))}
+	if err := permit.Assignment.VerifyPredecessor(predecessor, signer); err != nil {
+		return err
+	}
+	if err := readback(); err != nil {
+		return err
+	}
+	failure, err := domain.SignRouteStageReceipt(domain.RouteStageReceipt{
+		SchemaVersion: domain.RouteStageReceiptVersion, Permit: permit, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano),
+		FailureCode:    domain.OPNsenseActivationInterrupted,
+		FailureSummary: domain.OPNsenseActivationFailureSummary(domain.OPNsenseActivationInterrupted),
+	}, key)
+	if err != nil {
+		return err
+	}
+	return j.savePendingPFActivationFailure(failure, key)
+}
 
 func validPFActivationFailure(proof domain.SignedRouteStageReceipt, scope domain.NodeRecoveryScope, key ed25519.PrivateKey) bool {
 	p := proof.Receipt.Permit

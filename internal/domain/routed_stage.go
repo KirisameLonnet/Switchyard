@@ -191,7 +191,17 @@ func (r RouteStageReceipt) signable() ([]byte, error) {
 		if r.Permit.Target.Stage != ActivateIngress ||
 			!ValidActivationFailureSummary(r.Permit.Target.Platform, r.FailureCode, r.FailureSummary) ||
 			r.ObservationDigest != "" || r.JournalDigest != "" ||
-			at.Before(routeStageTime(r.Permit.IssuedAt)) || at.After(routeStageTime(r.Permit.ExpiresAt).Add(RouteStagePermitLifetime)) {
+			at.Before(routeStageTime(r.Permit.IssuedAt)) {
+			return nil, ErrRouteStageReceipt
+		}
+		expiry := routeStageTime(r.Permit.ExpiresAt)
+		if r.FailureCode == OPNsenseActivationInterrupted {
+			// ObservedAt is the restored checkpoint readback, which can be
+			// after a long outage. Only this failure-only proof has that meaning.
+			if r.Permit.Assignment.PFContinuation == (PFRouteContinuation{}) || r.Permit.RecoveryFrom != "" || at.Before(expiry) {
+				return nil, ErrRouteStageReceipt
+			}
+		} else if at.After(expiry.Add(RouteStagePermitLifetime)) {
 			return nil, ErrRouteStageReceipt
 		}
 	} else if !r.Permit.ValidAt(at) || !proofDigest(r.ObservationDigest) || !proofDigest(r.JournalDigest) {
