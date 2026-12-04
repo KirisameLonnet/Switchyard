@@ -5307,6 +5307,11 @@ components:
                     type: string
                 failureAt:
                     type: string
+                waitingCode:
+                    type: string
+                    description: A scheduling wait reported by the control plane for this active Work.
+                waitingSummary:
+                    type: string
         switchyard.v1.SaveDnsDomainGroupRequest:
             required:
                 - tenantId

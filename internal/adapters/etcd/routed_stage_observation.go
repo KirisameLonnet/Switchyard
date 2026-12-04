@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"time"
 
 	"go.etcd.io/etcd/api/v3/mvccpb"
@@ -88,6 +89,7 @@ func (s *Store) RecordRouteStageObservation(ctx context.Context, signed domain.S
 	}
 	condition := recordCondition(state.key, state.sample)
 	write := clientv3.OpPut(state.key, string(raw))
+	alreadyRecorded := false
 	if state.sample != nil {
 		previous, err := readRouteStageObservation(state.sample, state.confirmed, state.proof, head)
 		if err != nil {
@@ -97,6 +99,7 @@ func (s *Store) RecordRouteStageObservation(ctx context.Context, signed domain.S
 		current, _ := time.Parse(time.RFC3339Nano, o.ObservedAt)
 		if bytes.Equal(raw, state.sample.Value) {
 			write = clientv3.OpGet(state.key)
+			alreadyRecorded = true
 		} else if !current.After(old) {
 			return domain.ErrRouteStageObservation
 		}
@@ -148,9 +151,16 @@ func (s *Store) RecordRouteStageObservation(ctx context.Context, signed domain.S
 	if err != nil {
 		return domain.ErrRouteStageObservation
 	}
+	start := time.Now()
 	written, err := s.txn(ctx).If(conditions...).Then(writes...).Commit()
 	if err != nil || !written.Succeeded {
 		return domain.ErrRouteStageObservation
+	}
+	if !alreadyRecorded {
+		permit := state.proof.Receipt.Permit
+		slog.DebugContext(ctx, "route stage observation committed", "work", permit.Assignment.Release.WorkID,
+			"platform", permit.Target.Platform, "stage", permit.Target.Stage, "observed_at", o.ObservedAt,
+			"revision", written.Header.Revision, "cas_started_at", start.UTC(), "cas_finished_at", time.Now().UTC())
 	}
 	return nil
 }

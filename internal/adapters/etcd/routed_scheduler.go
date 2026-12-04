@@ -31,6 +31,7 @@ type RoutedScheduleObservation struct {
 	StoreRevision int64
 	Unfinished    int
 	Blocked       int
+	stageWakeKeys []string
 }
 
 var ErrRoutedSchedule = errors.New("published routed work could not be reconciled")
@@ -134,13 +135,19 @@ func (s *Store) ReconcileRoutedResource(ctx context.Context, scope RoutedResourc
 		return result, nil
 	}
 	for _, activation := range target.stagedScopes {
-		confirmed, err := staged.reconcileRouteStages(ctx, target, activation)
+		confirmed, wakeKeys, err := staged.reconcileRouteStages(ctx, target, activation)
+		if remaining := maxRouteStageWakeKeys - len(result.stageWakeKeys); remaining > 0 {
+			result.stageWakeKeys = append(result.stageWakeKeys, wakeKeys[:min(remaining, len(wakeKeys))]...)
+		}
 		if !confirmed {
 			result.Unfinished++
 		}
 		if err != nil {
 			result.Blocked++
 		}
+	}
+	if result.Unfinished == 0 {
+		result.stageWakeKeys = nil
 	}
 	return result, nil
 }

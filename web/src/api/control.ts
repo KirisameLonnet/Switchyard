@@ -60,6 +60,7 @@ export type InstallationStage = {
   state: 'waiting' | 'running' | 'unknown' | 'confirmed' | 'failed';
   observedAt?: string;
   failure?: { code: string; summary: string; at: string };
+  waiting?: string;
 };
 export type Installation = {
   phase: NodeInstallationPhase | 'partial';
@@ -449,7 +450,7 @@ function readInstallationStages(input: WireInstallation['stages'], nodes: Set<st
   const stages = new Set<string>();
   for (const item of input) {
     if (!record(item)) return;
-    const { nodeId, namespaceId, stage, state, observedAt, failureCode, failureSummary, failureAt } = item;
+    const { nodeId, namespaceId, stage, state, observedAt, failureCode, failureSummary, failureAt, waitingCode, waitingSummary } = item;
     const key = JSON.stringify([nodeId, namespaceId, stage]);
     if (!nodeId || !namespaceId || !nodes.has(JSON.stringify([nodeId, namespaceId])) || stages.has(key) ||
       (stage !== 'prepare-egress' && stage !== 'prepare-return' && stage !== 'protect-ingress' && stage !== 'activate-ingress') ||
@@ -461,8 +462,13 @@ function readInstallationStages(input: WireInstallation['stages'], nodes: Set<st
         !failureSummary || failureSummary.length > 350 || !failureAt || !Number.isFinite(Date.parse(failureAt))) return;
       failure = { code: failureCode, summary: failureSummary, at: failureAt };
     }
+    if (waitingCode !== undefined || waitingSummary !== undefined) {
+      if (stage !== 'activate-ingress' || (state !== 'waiting' && state !== 'failed') ||
+        (waitingCode !== 'route-stage-local-observation-window-insufficient' &&
+          waitingCode !== 'route-stage-native-protection-window-insufficient') || !waitingSummary || waitingSummary.length > 120) return;
+    }
     stages.add(key);
-    output.push({ nodeId, namespaceId, stage, state, observedAt: observedAt || undefined, failure });
+    output.push({ nodeId, namespaceId, stage, state, observedAt: observedAt || undefined, failure, waiting: waitingSummary });
   }
   return output;
 }

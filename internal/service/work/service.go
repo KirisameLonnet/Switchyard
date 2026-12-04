@@ -235,6 +235,14 @@ func routedWorkResponse(status *domain.RoutedWorkStatus) (*v1.RoutedInstallation
 		} else if stage.State == "failed" {
 			return nil, false
 		}
+		if stage.WaitingCode != "" {
+			message := domain.RouteStageWaitingMessage(stage.WaitingCode)
+			if stage.Stage != domain.ActivateIngress || (stage.State != "waiting" && stage.State != "failed") || message == "" {
+				return nil, false
+			}
+			progress.WaitingCode = proto.String(stage.WaitingCode)
+			progress.WaitingSummary = proto.String(message)
+		}
 		out.Stages = append(out.Stages, progress)
 	}
 	return out, true

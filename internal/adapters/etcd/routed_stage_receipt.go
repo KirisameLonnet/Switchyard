@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"go.etcd.io/etcd/api/v3/mvccpb"
@@ -36,18 +37,27 @@ func readSignedRouteStage(row *mvccpb.KeyValue, head WriterHead) (domain.SignedR
 
 func routeStageFreshness(observed string, now time.Time) (time.Time, bool) {
 	at, err := time.Parse(time.RFC3339Nano, observed)
+	if err != nil {
+		return time.Time{}, false
+	}
 	until := at.Add(routeStageReadinessLifetime)
-	return until, err == nil && !at.After(now.Add(2*time.Second)) && now.Before(until)
+	return until, !at.After(now.Add(2*time.Second)) && now.Before(until)
 }
 
 func (s *Store) pinRouteStagePrerequisites(ctx context.Context, assignment domain.RouteStageAssignment,
 	required []compiler.StagedRouteStep,
 ) ([]domain.RouteStagePin, routedDependencyChecks, error) {
+	return s.pinRouteStagePrerequisitesForDecision(ctx, assignment, required, false)
+}
+
+func (s *Store) pinRouteStagePrerequisitesForDecision(ctx context.Context, assignment domain.RouteStageAssignment,
+	required []compiler.StagedRouteStep, allowExpiredLocal bool,
+) ([]domain.RouteStagePin, routedDependencyChecks, error) {
 	var pins []domain.RouteStagePin
 	var checks routedDependencyChecks
 	seen := make(map[string]domain.RouteStagePin)
 	for _, step := range required {
-		pin, err := s.pinRouteStageDependency(ctx, assignment, step.Identity(assignment.Scope.TenantID), nil, seen, &checks)
+		pin, err := s.pinRouteStageDependency(ctx, assignment, step.Identity(assignment.Scope.TenantID), nil, seen, &checks, allowExpiredLocal)
 		if err != nil {
 			return nil, routedDependencyChecks{}, err
 		}
@@ -59,7 +69,7 @@ func (s *Store) pinRouteStagePrerequisites(ctx context.Context, assignment domai
 // Pin the entire dependency chain. A still-present downstream receipt can
 // refer to an earlier upstream attempt whose readiness has been withdrawn.
 func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.RouteStageAssignment, target domain.RouteStageIdentity,
-	want *domain.RouteStagePin, seen map[string]domain.RouteStagePin, checks *routedDependencyChecks,
+	want *domain.RouteStagePin, seen map[string]domain.RouteStagePin, checks *routedDependencyChecks, allowExpiredLocal bool,
 ) (domain.RouteStagePin, error) {
 	var empty domain.RouteStagePin
 	if previous, exists := seen[target.StepID]; exists {
@@ -153,8 +163,14 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 			return empty, ErrRoutedDependency
 		}
 	}
-	horizon, fresh := routeStageFreshness(observedAt, time.Now())
-	if !fresh {
+	now := time.Now()
+	horizon, fresh := routeStageFreshness(observedAt, now)
+	local := target.Scope == assignment.Scope
+	// A scheduled OpenWrt decision can retain an expired, authenticated local
+	// preparation to explain refusal. Claims and receipts still require freshness.
+	expiredLocalPreparation := allowExpiredLocal && local && target.Stage != domain.ActivateIngress &&
+		!horizon.IsZero() && !now.Before(horizon)
+	if !fresh && !expiredLocalPreparation {
 		return empty, ErrRoutedDependency
 	}
 	pin := domain.RouteStagePin{Identity: target, AssignmentFence: p.Assignment.Fence, AttemptFence: p.AttemptFence,
@@ -177,8 +193,11 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 	if !valid || !active.Permit.Equal(p) || err != nil || current.Assignment != p.Assignment || ready.ModRevision <= rows[1].ModRevision {
 		return empty, ErrRoutedDependency
 	}
-	fence := routedDependencyChecks{expiresAt: horizon}
-	if target.Scope == assignment.Scope {
+	fence := routedDependencyChecks{expiresAt: horizon, latestStageReportRevision: ready.ModRevision}
+	if observation != nil {
+		fence.latestStageReportRevision = observation.ModRevision
+	}
+	if local {
 		fence.localExpiresAt = horizon
 	}
 	fence.conditions = append(fence.conditions, recordCondition(key, ready), recordCondition(observationKey, observation))
@@ -196,7 +215,7 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 	checks.add(protection)
 	for i := range p.Prerequisites {
 		dependency := &p.Prerequisites[i]
-		if _, err := s.pinRouteStageDependency(ctx, assignment, dependency.Identity, dependency, seen, checks); err != nil {
+		if _, err := s.pinRouteStageDependency(ctx, assignment, dependency.Identity, dependency, seen, checks, allowExpiredLocal); err != nil {
 			return empty, err
 		}
 	}
@@ -229,7 +248,7 @@ func (s *Store) RecordRouteStageReceipt(ctx context.Context, signed domain.Signe
 	if err != nil || len(raw) > routeStageRecordLimit {
 		return domain.ErrRouteStageReceipt
 	}
-	return s.writeRouteStageReceipt(ctx, func() ([]clientv3.Cmp, []clientv3.Op, error) {
+	return s.writeRouteStageReceipt(ctx, signed.Receipt, func() ([]clientv3.Cmp, []clientv3.Op, error) {
 		return s.prepareRouteStageReceipt(ctx, signed, raw)
 	})
 }
@@ -298,17 +317,24 @@ func (s *Store) prepareRouteStageReceipt(ctx context.Context, signed domain.Sign
 	return conditions, writes, nil
 }
 
-func (s *Store) writeRouteStageReceipt(ctx context.Context, prepare func() ([]clientv3.Cmp, []clientv3.Op, error)) error {
+func (s *Store) writeRouteStageReceipt(ctx context.Context, receipt domain.RouteStageReceipt,
+	prepare func() ([]clientv3.Cmp, []clientv3.Op, error),
+) error {
 	for range routeStageCompareAttempts {
 		conditions, writes, err := prepare()
 		if err != nil || len(writes) == 0 {
 			return err
 		}
+		start := time.Now()
 		written, err := s.txn(ctx).If(conditions...).Then(writes...).Commit()
 		if err != nil {
 			return fmt.Errorf("%w: write receipt and readiness: %v", domain.ErrRouteStageReceipt, err)
 		}
 		if written.Succeeded {
+			slog.DebugContext(ctx, "route stage receipt committed", "work", receipt.Permit.Assignment.Release.WorkID,
+				"platform", receipt.Permit.Assignment.Platform, "stage", receipt.Permit.Target.Stage,
+				"observed_at", receipt.ObservedAt, "revision", written.Header.Revision,
+				"cas_started_at", start.UTC(), "cas_finished_at", time.Now().UTC())
 			return nil
 		}
 		// A concurrent observation can renew the same prerequisite between

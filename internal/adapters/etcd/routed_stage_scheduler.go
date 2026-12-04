@@ -17,27 +17,30 @@ import (
 
 const scheduledRouteStageTTL = 90 * time.Second
 
-func (s *Store) reconcileRouteStages(ctx context.Context, target routedDeploymentTarget, activation compiler.StagedRouteStep) (bool, error) {
+func (s *Store) reconcileRouteStages(ctx context.Context, target routedDeploymentTarget, activation compiler.StagedRouteStep) (bool, []string, error) {
 	work := target.work
 	release := domain.RouteStageRelease{ResourceID: work.ResourceID, WorkID: work.WorkID, Revision: work.Revision,
 		InputGeneration: target.inputGeneration, PlanHash: work.PlanHash, ArtifactDigest: work.ArtifactDigest}
 	assigned, err := s.AssignRouteStages(ctx, activation.Identity(work.TenantID).Scope, string(activation.Scope.Platform), release)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 	projection, err := s.pinRouteStageAssignment(ctx, assigned)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 	var activated bool
 	var blocked error
+	var wakeKeys []string
 	stages := [...]domain.NativeStage{domain.PrepareEgress, domain.PrepareReturn, domain.ProtectIngress, domain.ActivateIngress}
 	for _, phase := range stages {
 		artifact, step, err := compiler.VerifyStagedRouteNodeArtifact(projection.record.Projection, work.TenantID, activation.Scope, phase, work.PlanHash)
 		if err != nil {
-			return false, err
+			return false, nil, err
 		}
-		ready, err := s.reconcileRouteStage(ctx, assigned, step.Local.Identity(work.TenantID), canRearmPFProtection(artifact, assigned))
+		id := step.Local.Identity(work.TenantID)
+		wakeKeys = append(wakeKeys, routeStageReadyKey(s.root, id, assigned.Fence), routeStageObservationKey(s.root, id, assigned.Fence))
+		ready, err := s.reconcileRouteStage(ctx, assigned, id, canRearmPFProtection(artifact, assigned))
 		if err != nil {
 			blocked = err
 		}
@@ -45,7 +48,7 @@ func (s *Store) reconcileRouteStages(ctx context.Context, target routedDeploymen
 			activated = ready
 		}
 	}
-	return activated, blocked
+	return activated, wakeKeys, blocked
 }
 
 func (s *Store) reconcileRouteStage(ctx context.Context, assignment domain.RouteStageAssignment, target domain.RouteStageIdentity, rearmPF bool) (bool, error) {
@@ -87,7 +90,7 @@ func (s *Store) reconcileRouteStage(ctx context.Context, assignment domain.Route
 	} else if rows[1] != nil || len(rows) == 3 && !s.stagePredecessorMatches(ctx, assignment, rows[2]) {
 		return false, ErrRoutedSchedule
 	}
-	_, err = s.IssueRouteStage(ctx, assignment, target.Stage, scheduledRouteStageID(assignment, target, attempt), scheduledRouteStageTTL)
+	_, err = s.issueRouteStage(ctx, assignment, target.Stage, scheduledRouteStageID(assignment, target, attempt), scheduledRouteStageTTL, true)
 	if errors.Is(err, ErrRoutedDependency) {
 		return false, nil
 	}

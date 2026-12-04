@@ -2962,6 +2962,9 @@ export interface components {
             failureCode?: string;
             failureSummary?: string;
             failureAt?: string;
+            /** @description A scheduling wait reported by the control plane for this active Work. */
+            waitingCode?: string;
+            waitingSummary?: string;
         };
         "switchyard.v1.SaveDnsDomainGroupRequest": {
             tenantId: string;

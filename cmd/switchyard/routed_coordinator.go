@@ -61,6 +61,7 @@ func coordinatePublishedMesh(ctx context.Context, store *etcd.Store, configured 
 		if err != nil {
 			observability.Event("coordinator", "retry")
 		}
+		var pending []etcd.RoutedScheduleObservation
 		for _, scope := range scopes {
 			if ctx.Err() != nil || slices.Contains(configured, scope) {
 				continue
@@ -70,12 +71,20 @@ func coordinatePublishedMesh(ctx context.Context, store *etcd.Store, configured 
 			cancel()
 			if observation.Unfinished > 0 {
 				delay = 2 * time.Second
+				pending = append(pending, observation)
 			}
 			if err != nil || observation.Blocked > 0 {
 				observability.Event("coordinator", "blocked")
 			}
 		}
-		waitRoutedRetry(ctx, delay)
+		wake, stop := context.WithTimeout(ctx, delay)
+		watchErr := store.WaitRoutedStageProgress(wake, nil, pending...)
+		if watchErr != nil {
+			// A disrupted watch falls back to the same timer, including
+			// time already spent waiting for a stage event.
+			<-wake.Done()
+		}
+		stop()
 	}
 }
 
@@ -123,7 +132,11 @@ func coordinateResource(ctx context.Context, store *etcd.Store, scope etcd.Route
 			delay = 2 * time.Second
 		}
 		wake, stop := context.WithTimeout(ctx, delay)
-		err = store.WaitRoutedResource(wake, scope, observation.StoreRevision)
+		if kind == "routed" {
+			err = store.WaitRoutedStageProgress(wake, &scope, observation)
+		} else {
+			err = store.WaitRoutedResource(wake, scope, observation.StoreRevision)
+		}
 		interrupted := err != nil && wake.Err() == nil
 		stop()
 		if interrupted {

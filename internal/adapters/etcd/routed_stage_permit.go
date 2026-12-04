@@ -48,11 +48,18 @@ func readRouteStageRecord(row *mvccpb.KeyValue, head WriterHead) (routeStageReco
 func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStageAssignment, stage domain.NativeStage,
 	operationID string, lifetime time.Duration,
 ) (domain.RouteStagePermit, error) {
+	return s.issueRouteStage(ctx, assignment, stage, operationID, lifetime, false)
+}
+
+func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStageAssignment, stage domain.NativeStage,
+	operationID string, lifetime time.Duration, scheduled bool,
+) (domain.RouteStagePermit, error) {
 	var empty domain.RouteStagePermit
 	if s == nil || s.writer == nil || ctx == nil || !activeRouteStageAssignment(s.writer.head, assignment) ||
 		!sandboxNodeID(operationID) || lifetime <= 0 || lifetime > domain.RouteStagePermitLifetime {
 		return empty, domain.ErrRouteStagePermit
 	}
+	started := time.Now()
 	release, scope := assignment.Release, assignment.Scope
 	publication, err := s.pinRoutedRelease(ctx, stagedReleaseKeys(s.root, scope.TenantID, release), release.Revision, release.InputGeneration,
 		scope.TenantID, release.ResourceID, release.WorkID, release.PlanHash, release.ArtifactDigest)
@@ -71,7 +78,8 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 	pfWithdrawal := artifact.OPNsense != nil && artifact.OPNsense.Native.Policy != nil &&
 		(artifact.OPNsense.Native.Policy.WithdrawFrom != nil || artifact.OPNsense.Native.Policy.Removal != nil)
 	target := operation.Local.Identity(scope.TenantID)
-	pins, deps, err := s.pinRouteStagePrerequisites(ctx, assignment, operation.Prerequisites)
+	localWindow := scheduled && stage == domain.ActivateIngress && assignment.Platform == string(compiler.RoutePlatformOpenWrt)
+	pins, deps, err := s.pinRouteStagePrerequisitesForDecision(ctx, assignment, operation.Prerequisites, localWindow)
 	if err != nil {
 		return empty, err
 	}
@@ -85,7 +93,8 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 	currentKey, historyKey := routeStagePermitKey(s.root, target), routeStageOperationKey(s.root, scope, operationID)
 	readyKey := routeStageReadyKey(s.root, target, assignment.Fence)
 	observationKey := routeStageObservationKey(s.root, target, assignment.Fence)
-	names := []string{currentKey, historyKey, readyKey, observationKey}
+	waitKey := routeStageWaitingKey(s.root, target, assignment.Fence)
+	names := []string{currentKey, historyKey, readyKey, observationKey, waitKey}
 	view, err := s.txn(ctx).Then(routedDependencyReads(names)...).Commit()
 	if err != nil {
 		return empty, domain.ErrRouteStagePermit
@@ -197,6 +206,9 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 	pfActivation := scheduledActivation && supportsRearmingPFProtection(artifact)
 	openWrtActivation := scheduledActivation && assignment.Platform == string(compiler.RoutePlatformOpenWrt)
 	boundedActivation := scheduledActivation && (pfActivation || openWrtActivation || !deps.protectionEnds.IsZero())
+	if boundedActivation {
+		now = time.Now()
+	}
 	lifetime = routeStageExecutionWindow(now, lifetime, deps, boundedActivation)
 	minimumActivation := minimumScheduledNativeActivation
 	if scheduledActivation && (len(withdrawal.conditions) != 0 || pfWithdrawal) {
@@ -205,15 +217,19 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 		lifetime = min(requestedTTL, 36*time.Second, deps.protectionEnds.Sub(now))
 		minimumActivation = 27 * time.Second
 	}
+	localBound := openWrtActivation && !deps.localExpiresAt.IsZero() && deps.localExpiresAt.Sub(now) <= lifetime
 	if openWrtActivation {
 		lifetime = openWrtActivationWindow(now, lifetime, deps.localExpiresAt)
 	}
 	// Both native firewall reloads need time to pick up the permit, write
 	// the rules, and report signed readback.
-	if (pfActivation || openWrtActivation) && lifetime < minimumActivation {
+	activationFloor := pfActivation || openWrtActivation
+	end := now.Add(lifetime)
+	if code := routeStageWindowCode(end, now, minimumActivation, localBound); activationFloor && code != "" {
+		s.recordRouteStageWindow(ctx, permit, waitKey, code, end, now, minimumActivation, rows[4], conditions)
 		return empty, ErrRoutedDependency
 	}
-	permit.IssuedAt, permit.ExpiresAt = now.UTC().Format(time.RFC3339Nano), now.Add(lifetime).UTC().Format(time.RFC3339Nano)
+	permit.IssuedAt, permit.ExpiresAt = now.UTC().Format(time.RFC3339Nano), end.UTC().Format(time.RFC3339Nano)
 	if !protectionReadiness.fresh() {
 		return empty, ErrRoutedDependency
 	}
@@ -229,13 +245,60 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 	if err != nil {
 		return empty, err
 	}
-	written, err := s.txn(ctx).If(conditions...).Then(
-		clientv3.OpPut(currentKey, string(raw)), clientv3.OpPut(historyKey, string(raw)),
-		clientv3.OpDelete(readyKey), clientv3.OpDelete(observationKey)).Commit()
+	writes := []clientv3.Op{clientv3.OpPut(currentKey, string(raw)), clientv3.OpPut(historyKey, string(raw)),
+		clientv3.OpDelete(readyKey), clientv3.OpDelete(observationKey)}
+	if activationFloor {
+		writes = append(writes, clientv3.OpDelete(waitKey))
+	}
+	beforeWrite := time.Now()
+	if code := routeStageWindowCode(end, beforeWrite, minimumActivation, localBound); activationFloor && code != "" {
+		s.recordRouteStageWindow(ctx, permit, waitKey, code, end, beforeWrite, minimumActivation, rows[4], conditions)
+		return empty, ErrRoutedDependency
+	}
+	written, err := s.txn(ctx).If(conditions...).Then(writes...).Commit()
 	if err != nil || !written.Succeeded {
 		return empty, domain.ErrRouteStagePermit
 	}
+	if activationFloor {
+		slog.DebugContext(ctx, "scheduled route activation permit committed", "work", release.WorkID, "platform", assignment.Platform,
+			"prerequisite_revision", deps.latestStageReportRevision,
+			"issue_entered_at", started.UTC(), "issued_at", now.UTC(), "expires_at", end.UTC(),
+			"cas_started_at", beforeWrite.UTC(), "cas_finished_at", time.Now().UTC(), "revision", written.Header.Revision)
+	}
 	return permit, nil
+}
+
+func routeStageWaitingKey(root string, target domain.RouteStageIdentity, fence uint64) string {
+	return routeStageGenerationKey(root, target.Scope, fence) + "/waiting/" + component(target.StepID)
+}
+
+func routeStageWindowCode(end, now time.Time, minimum time.Duration, localBound bool) string {
+	if end.Sub(now) >= minimum {
+		return ""
+	}
+	if localBound {
+		return domain.RouteStageLocalWindowInsufficient
+	}
+	return domain.RouteStageProtectionWindowInsufficient
+}
+
+func (s *Store) recordRouteStageWindow(ctx context.Context, permit domain.RouteStagePermit, key, code string,
+	end, checkedAt time.Time, minimum time.Duration, previous *mvccpb.KeyValue, guards []clientv3.Cmp,
+) {
+	// A duplicate decision leaves the waiting record and its revision intact.
+	if previous != nil && string(previous.Value) == code {
+		return
+	}
+	guards, err := compactGuardComparisons(guards)
+	if err != nil {
+		return
+	}
+	recorded, err := s.txn(ctx).If(guards...).Then(clientv3.OpPut(key, code)).Commit()
+	if err == nil && recorded.Succeeded {
+		slog.DebugContext(ctx, "scheduled route activation permit deferred", "work", permit.Assignment.Release.WorkID,
+			"platform", permit.Assignment.Platform, "code", code, "checked_at", checkedAt.UTC(),
+			"remaining_ms", end.Sub(checkedAt).Milliseconds(), "minimum_ms", minimum.Milliseconds(), "revision", recorded.Header.Revision)
+	}
 }
 
 func routeStageExecutionWindow(now time.Time, lifetime time.Duration, dependencies routedDependencyChecks, boundedActivation bool) time.Duration {
