@@ -1,6 +1,6 @@
 {
   "task": "icsm-1188",
-  "recordedAt": "2026-12-04T04:06:26.086778+00:00",
+  "recordedAt": "2026-12-04T04:08:20.992879+00:00",
   "build": {
     "candidateCommit": "5bac7a8cf4741f7c75e15ec1b8818a1127822a10",
     "latestCrossBuildSha256": {
@@ -303,7 +303,7 @@
       ]
     },
     "localPolicy": {
-      "result": "not-run",
+      "result": "passed",
       "works": [
         {
           "workId": "work-e4f58996f8dda72bf0ab716973ee35176e43fb20757e6676522e822850498674",
@@ -329,6 +329,56 @@
           "action": "bind",
           "address": "10.64.20.12",
           "confirmed": true
+        },
+        {
+          "workId": "work-d1243c4dfbd013ecf8b32615d8f3eaaf0d6e20939dc11219aa6410b59d4bcaf9",
+          "revision": "2",
+          "resourceId": "device-deployment-4ee6c5ab98890f298db640145f2d548a0aca4cd73cee93dbbd3db91bfadb1e05",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "2",
+            "nodes": [
+              {
+                "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "2",
+                "observedDigest": "dc2017a34c473996c80a7f91f208fdb852d98bb275811c485cba368544ba4f7b",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              }
+            ],
+            "stages": []
+          },
+          "action": "unbind",
+          "address": "10.64.20.12",
+          "confirmed": true
+        },
+        {
+          "workId": "work-0af6b2af3642b6fa359fa858f549bb4b5eb989eb81f90d50864750eb8cf85563",
+          "revision": "3",
+          "resourceId": "device-deployment-4ee6c5ab98890f298db640145f2d548a0aca4cd73cee93dbbd3db91bfadb1e05",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "3",
+            "nodes": [
+              {
+                "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "3",
+                "observedDigest": "105a2c3acea22403373fc1aad84b9bdc24d88f1677d983f969bfed66fe92751d",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              }
+            ],
+            "stages": []
+          },
+          "action": "bind",
+          "address": "10.64.20.11",
+          "confirmed": true
         }
       ],
       "traffic": [
@@ -346,6 +396,56 @@
                 "allowed": true,
                 "at": "2026-12-04T04:05:40.383899288Z",
                 "request": "/local-before-1796357141212",
+                "service": "domestic",
+                "source": "198.51.100.2"
+              }
+            ]
+          },
+          "after": {
+            "code": 1,
+            "http200": false,
+            "output": []
+          }
+        },
+        {
+          "alias": "company-router",
+          "address": "10.64.20.12",
+          "action": "unbind",
+          "before": {
+            "code": 1,
+            "http200": false,
+            "output": []
+          },
+          "after": {
+            "code": 0,
+            "http200": true,
+            "output": [
+              "HTTP/1.1 200 OK",
+              {
+                "alerts": 0,
+                "allowed": true,
+                "at": "2026-12-04T04:06:31.591364906Z",
+                "request": "/local-after-1796357192424",
+                "service": "domestic",
+                "source": "198.51.100.2"
+              }
+            ]
+          }
+        },
+        {
+          "alias": "company-router",
+          "address": "10.64.20.11",
+          "action": "bind",
+          "before": {
+            "code": 0,
+            "http200": true,
+            "output": [
+              "HTTP/1.1 200 OK",
+              {
+                "alerts": 0,
+                "allowed": true,
+                "at": "2026-12-04T04:06:32.010054802Z",
+                "request": "/local-before-1796357192843",
                 "service": "domestic",
                 "source": "198.51.100.2"
               }
@@ -383,20 +483,289 @@
       "logs": []
     },
     "residentialCrossSite": {
-      "result": "not-run",
+      "result": "failed",
       "failure": null,
       "response": null,
       "works": [],
-      "traffic": {},
-      "preparationStarts": [],
+      "traffic": [
+        {
+          "device": "lan-pf-3",
+          "label": "lan-baseline",
+          "status": 403,
+          "src": "198.51.100.2",
+          "expected": 403,
+          "site": {
+            "code": 0,
+            "output": []
+          }
+        },
+        {
+          "device": "wg-pf-1",
+          "label": "wg-baseline",
+          "status": 403,
+          "src": "198.51.100.2",
+          "expected": 403,
+          "site": {
+            "code": 0,
+            "output": []
+          }
+        }
+      ],
+      "preparationStarts": [
+        {
+          "label": "home-v1",
+          "at": "2026-12-04T04:07:18.954Z",
+          "verifiedUntil": "2026-12-04T04:08:49.390289097Z",
+          "action": "initial preparation"
+        }
+      ],
       "retries": [],
       "submissionAttempts": [],
-      "logs": []
+      "logs": [
+        "/var/tmp/swy1188-night-run.JV7puh/browser-home.json",
+        "/var/tmp/swy1188-night-run.JV7puh/home.log"
+      ],
+      "pathResponses": [
+        {
+          "label": "home-v1 checked",
+          "http": 200,
+          "at": "2026-12-04T04:07:18.953Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:07:19.186Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:07:21.192Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:07:23.223Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:07:25.243Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:07:27.257Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:07:29.267Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:07:31.269Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:07:33.275Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:07:35.301Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:07:37.311Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:07:39.311Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:07:41.346Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:07:43.344Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:07:45.353Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:07:47.360Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:07:49.370Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:07:51.348Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:07:53.301Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:07:55.257Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:07:57.206Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:07:59.231Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:08:01.184Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:08:03.124Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:08:05.063Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:08:07.015Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:08:08.960Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:08:10.915Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:08:12.850Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:08:14.784Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:08:16.718Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:08:18.650Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T04:08:20.590Z",
+          "state": null,
+          "metadata": null
+        }
+      ],
+      "stageFailureSnapshots": [],
+      "nativeTiming": {}
     },
     "dnsPort53": {
       "result": "not-run",
       "evidence": {},
       "logs": [
+        "/var/tmp/swy1188-night-run.JV7puh/browser-home.json",
         "/var/tmp/swy1188-night-run.JV7puh/dual-underlay.json"
       ]
     },
