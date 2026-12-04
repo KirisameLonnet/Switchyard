@@ -5,7 +5,7 @@
     "path": "spec/modules/console/full-delivery.yaml:84"
   },
   "candidateCommit": "12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1",
-  "status": "partial",
+  "status": "running",
   "frozenAt": "2026-12-04T04:56:07.436982+00:00",
   "supersedes": "5bac7a8cf4741f7c75e15ec1b8818a1127822a10",
   "policy": "按 Lonnet 授权，在同一冻结候选上合并多个空白 etcd 与隔离 GNS3 轮次；每轮核对安装摘要与真实浏览器和流量证据。",
@@ -104,6 +104,19 @@
       "attempt": 1,
       "file": "verification/personal-network-1188-12522d3-round-15b.json",
       "status": "passed",
+      "countsAsAcceptance": true,
+      "latestCrossBuildSha256": {
+        "switchyard-linux-amd64": "c123d0a2137bfcabade2ac8b61918cf9b817ce4726afc9bf0639c8c821499aad",
+        "switchyard-freebsd-amd64": "44521b4cf205b0397093f5b829a083b220c8977d70fd179381634fa1656c3d06"
+      },
+      "candidateCommit": "12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1"
+    },
+    {
+      "round": 16,
+      "batch": "C",
+      "attempt": 1,
+      "file": "verification/personal-network-1188-12522d3-round-16c.json",
+      "status": "running",
       "countsAsAcceptance": true,
       "latestCrossBuildSha256": {
         "switchyard-linux-amd64": "c123d0a2137bfcabade2ac8b61918cf9b817ce4726afc9bf0639c8c821499aad",
@@ -278,6 +291,17 @@
             "/var/tmp/swy1188-night-run.EaGM70/screenshots/import-preview-uci-network.v1.png",
             "/var/tmp/swy1188-night-run.EaGM70/screenshots/import-binding-confirmation-uci-network.v1.png"
           ]
+        },
+        {
+          "round": 16,
+          "batch": "C",
+          "file": "verification/personal-network-1188-12522d3-round-16c.json",
+          "entry": "scenarios.nativeImportAndRestart.works",
+          "completedAt": "2026-12-04T05:41:34.018Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/import-preview-uci-network.v1.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/import-binding-confirmation-uci-network.v1.png"
+          ]
         }
       ]
     },
@@ -295,6 +319,17 @@
           "screenshots": [
             "/var/tmp/swy1188-night-run.EaGM70/screenshots/import-preview-opnsense-filter.v1.png",
             "/var/tmp/swy1188-night-run.EaGM70/screenshots/import-binding-confirmation-opnsense-filter.v1.png"
+          ]
+        },
+        {
+          "round": 16,
+          "batch": "C",
+          "file": "verification/personal-network-1188-12522d3-round-16c.json",
+          "entry": "scenarios.nativeImportAndRestart.works",
+          "completedAt": "2026-12-04T05:41:34.018Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/import-preview-opnsense-filter.v1.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/import-binding-confirmation-opnsense-filter.v1.png"
           ]
         }
       ]
@@ -314,14 +349,37 @@
             "/var/tmp/swy1188-night-run.EaGM70/screenshots/import-preview-bird-static.v1.png",
             "/var/tmp/swy1188-night-run.EaGM70/screenshots/import-binding-confirmation-bird-static.v1.png"
           ]
+        },
+        {
+          "round": 16,
+          "batch": "C",
+          "file": "verification/personal-network-1188-12522d3-round-16c.json",
+          "entry": "scenarios.nativeImportAndRestart.works",
+          "completedAt": "2026-12-04T05:41:34.018Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/import-preview-bird-static.v1.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/import-binding-confirmation-bird-static.v1.png"
+          ]
         }
       ]
     },
     {
       "id": "lifecycle",
       "clause": "资源生命周期",
-      "result": "pending",
-      "evidence": []
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 16,
+          "batch": "C",
+          "file": "verification/personal-network-1188-12522d3-round-16c.json",
+          "entry": "scenarios.lifecycleAndFailures",
+          "completedAt": "2026-12-04T05:44:40.013Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/policy-in-use-archive-refused.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/policy-archive-history.png"
+          ]
+        }
+      ]
     },
     {
       "id": "account-revocation",
@@ -341,14 +399,35 @@
     {
       "id": "failures",
       "clause": "异常",
-      "result": "pending",
-      "evidence": []
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 16,
+          "batch": "C",
+          "file": "verification/personal-network-1188-12522d3-round-16c.json",
+          "entry": "scenarios.lifecycleAndFailures",
+          "completedAt": "2026-12-04T05:44:40.013Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/policy-in-use-archive-refused.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/policy-archive-history.png"
+          ]
+        }
+      ]
     },
     {
       "id": "restart",
       "clause": "重启续跑",
-      "result": "pending",
-      "evidence": []
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 16,
+          "batch": "C",
+          "file": "verification/personal-network-1188-12522d3-round-16c.json",
+          "entry": "scenarios.nativeImportAndRestart.recovery",
+          "completedAt": "2026-12-04T05:43:07.127Z",
+          "screenshots": []
+        }
+      ]
     },
     {
       "id": "screenshots",
@@ -363,7 +442,7 @@
       "evidence": []
     }
   ],
-  "recordedAt": "2026-12-04T05:31:41.875462+00:00",
+  "recordedAt": "2026-12-04T05:45:31.867058+00:00",
   "taskClosureEvidence": {
     "icsm-1217": {
       "file": "verification/personal-network-1188-12522d3-round-14a.json",
