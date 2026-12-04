@@ -79,10 +79,12 @@ func coordinatePublishedMesh(ctx context.Context, store *etcd.Store, configured 
 		}
 		wake, stop := context.WithTimeout(ctx, delay)
 		watchErr := store.WaitRoutedStageProgress(wake, nil, pending...)
-		stop()
-		if watchErr != nil && !errors.Is(watchErr, context.DeadlineExceeded) && ctx.Err() == nil {
-			waitRoutedRetry(ctx, delay)
+		if watchErr != nil {
+			// A disrupted watch falls back to the same timer, including
+			// time already spent waiting for a stage event.
+			<-wake.Done()
 		}
+		stop()
 	}
 }
 
