@@ -333,10 +333,15 @@ func (s *Store) PreviewCompilation(ctx context.Context, request controller.Atomi
 	if inputs.Generation == 0 {
 		return "", validatePolicyPackagePublication(request)
 	}
-	var preparedPins []clientv3.Cmp
-	inputs, preparedPins, _, err = s.usePolicyPreparation(ctx, keys, request, inputs)
+	inputs, preparedPins, _, continuation, err := s.usePolicyPreparation(ctx, keys, request, inputs)
 	if err != nil {
 		return "", err
+	}
+	if continuation != nil {
+		if _, err := s.readAuthorizedWorkRanges(ctx, request, keys, uniqueDevicePolicyGuards(append(inputGuards, preparedPins...)), nil); err != nil {
+			return "", err
+		}
+		return continuation.hash, nil
 	}
 	meshGuards, err := s.meshPublicationGuards(ctx, inputs, &request.ExpectedRevision)
 	if err != nil {
@@ -404,11 +409,28 @@ func (s *Store) prepareRelease(ctx context.Context, request controller.AtomicCom
 		return result, controller.ErrPlanConflict
 	}
 	scope, native := compiler.PolicyPreparationScope(inputs)
-	inputs, preparedPins, writes, err := s.usePolicyPreparation(ctx, keys, request, inputs)
+	inputs, preparedPins, writes, continuation, err := s.usePolicyPreparation(ctx, keys, request, inputs)
 	if err != nil {
 		return result, err
 	}
 	result.conditions = append(result.conditions, preparedPins...)
+	if continuation != nil {
+		if continuation.hash != request.PlanHash {
+			return result, controller.ErrPlanConflict
+		}
+		pins, intent, err := s.preparePFContinuationIntent(ctx, *continuation, workID)
+		if err != nil {
+			return result, err
+		}
+		result.conditions = uniqueDevicePolicyGuards(append(result.conditions, pins...))
+		result.inputWrites = append(writes, intent...)
+		result.record = releaseRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, WorkID: workID,
+			Revision: next, InputGeneration: inputs.Generation, PlanHash: continuation.hash, Artifact: continuation.artifact}
+		result.artifactDigest = digestBytes(continuation.artifact)
+		raw, err := json.Marshal(result.record)
+		result.encoded = string(raw)
+		return result, err
+	}
 	if native {
 		if _, static := s.writer.head.routedSigner(scope); !static {
 			platform := verifiedEnrolledExecutionPlatform(inputs)

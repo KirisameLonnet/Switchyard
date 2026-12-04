@@ -131,7 +131,7 @@ func (s *Store) pinRouteStageWrite(ctx context.Context, issued routeStageRecord,
 	if err != nil {
 		return empty, missing, err
 	}
-	artifact, _, err := compiler.VerifyStagedRoutePermit(base.Projection, p, at)
+	artifact, _, err := compiler.VerifyAssignedStagedRoutePermit(base.Projection, p, at)
 	if err != nil || !supportsRearmingPFProtection(artifact) {
 		return empty, missing, domain.ErrRouteStagePermit
 	}

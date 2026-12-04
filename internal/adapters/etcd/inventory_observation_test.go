@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -208,8 +209,18 @@ type inventoryAuthorityFixture struct {
 
 func newInventoryAuthorityFixture(t *testing.T) inventoryAuthorityFixture {
 	t.Helper()
+	return newInventoryAuthorityFixtureForNode(t, "router")
+}
+
+func newInventoryAuthorityFixtureForNode(t *testing.T, nodeID string) inventoryAuthorityFixture {
+	t.Helper()
+	return newInventoryAuthorityFixtureWithSigners(t, nodeID, 20*time.Second)
+}
+
+func newInventoryAuthorityFixtureWithSigners(t *testing.T, nodeID string, timeout time.Duration, additional ...domain.NodeRecoverySigner) inventoryAuthorityFixture {
+	t.Helper()
 	authority, primary := sandboxEtcd(t), sandboxEtcd(t)
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	t.Cleanup(cancel)
 	cluster := func(client *clientv3.Client) uint64 {
 		t.Helper()
@@ -225,12 +236,16 @@ func newInventoryAuthorityFixture(t *testing.T) inventoryAuthorityFixture {
 	}
 	const root, headKey = "/switchyard-inventory", "/recovery/head"
 	writer := tls.Certificate{Certificate: [][]byte{[]byte("fixture inventory controller certificate")}}
-	node := domain.NodeRecoveryScope{TenantID: "tenant", NodeID: "router", NamespaceID: "root"}
+	node := domain.NodeRecoveryScope{TenantID: "tenant", NodeID: nodeID, NamespaceID: "root"}
 	scope := domain.InventoryObservationScope{NodeRecoveryScope: node, IngressPointID: "lan"}
 	source := domain.InventorySource{Kind: domain.InventoryLinuxNetlink, NativeKey: "native-domain"}
 	head := WriterHead{AuthorityID: "authority", Epoch: "epoch-1", Generation: 1, State: "active", IntentClusterID: cluster(primary),
 		IntentRoot: root, IntentServerKeys: []string{strings.Repeat("a", 64)}, WriterCertificates: []string{digestBytes(writer.Certificate[0])},
 		RoutedSigners: []domain.NodeRecoverySigner{{Scope: node, PublicKey: base64.RawURLEncoding.EncodeToString(key)}}}
+	head.RoutedSigners = append(head.RoutedSigners, additional...)
+	slices.SortFunc(head.RoutedSigners, func(a, b domain.NodeRecoverySigner) int {
+		return strings.Compare(a.Scope.NodeID, b.Scope.NodeID)
+	})
 	authorityID := cluster(authority)
 	if err := BootstrapWriterHead(ctx, authority, primary, headKey, root, authorityID, head); err != nil {
 		t.Fatal(err)

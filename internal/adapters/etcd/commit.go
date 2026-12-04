@@ -924,7 +924,7 @@ func validateJSONShape(decoder *json.Decoder, typ reflect.Type) error {
 				return errors.New("ambiguous record fields")
 			}
 			fields[name] = field.Type
-			if options != "omitempty" {
+			if options != "omitempty" && options != "omitzero" {
 				required[name] = true
 			}
 		}

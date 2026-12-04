@@ -98,6 +98,10 @@ func (strictCodec) Unmarshal(data []byte, value any) error {
 		if len(data) <= routeStageMessageLimit+routeStageSampleLimit+16 && validBytesWire(data, 2) {
 			return proto.Unmarshal(data, value.(proto.Message))
 		}
+	case *v1.WaitRouteStagePermitRequest:
+		if len(data) <= 1024 && validBytesWire(data, 5) {
+			return proto.Unmarshal(data, request)
+		}
 	case *v1.CurrentRouteStageRequest:
 		if len(data) <= 64 && validBytesWire(data, 1) {
 			return proto.Unmarshal(data, request)

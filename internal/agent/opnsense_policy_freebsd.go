@@ -306,8 +306,10 @@ func opnsensePolicyPreparationMismatch(actual, expected domain.OPNsensePolicyPre
 		return "withdrawal predecessor or transition group"
 	case !reflect.DeepEqual(actual.DNS, expected.DNS):
 		return "DNS resolver transition"
-	case !reflect.DeepEqual(actual.MeshLocal, expected.MeshLocal):
+	case !reflect.DeepEqual(actual.MeshLocal, expected.MeshLocal) || !reflect.DeepEqual(actual.StagedLocal, expected.StagedLocal):
 		return "local policy predecessor"
+	case !reflect.DeepEqual(actual.ContinuationProtection, expected.ContinuationProtection):
+		return "scoped PF continuation protection"
 	case !slices.Equal(actual.OriginalRows, expected.OriginalRows) || actual.GroupBeforeDigest != expected.GroupBeforeDigest:
 		return "original OPNsense rule group"
 	case actual.CandidateGroupDigest != expected.CandidateGroupDigest || actual.ProtectionGroupDigest != expected.ProtectionGroupDigest:
@@ -335,7 +337,7 @@ func sameOPNsensePolicyTarget(previous, next domain.OPNsensePlanPermit) bool {
 	return reflect.DeepEqual(previous, next)
 }
 func restoreOPNsensePolicy(ctx context.Context, j *nodeJournal, r opnsensePolicyRecord) error {
-	if r.Stage != nil && r.Preparation.Removal != nil {
+	if r.Stage != nil && compiler.OPNsensePolicyWithdrawsMesh(r.Preparation) {
 		// Downstream nodes may already have removed this path. Never
 		// restore its old route-to passes after the hold was authorized.
 		if _, err := opnsense.ObserveMeshPolicyTransition(ctx, r.Preparation); err != nil {

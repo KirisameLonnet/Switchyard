@@ -497,6 +497,35 @@ func TestAuthorityRecordJSONRequiresExactUniqueNonNullFields(t *testing.T) {
 	}
 }
 
+func TestAuthorityRecordJSONAllowsOmittedZeroContinuation(t *testing.T) {
+	type record struct {
+		Fence uint64                     `json:"fence"`
+		PF    domain.PFRouteContinuation `json:"pfContinuation,omitzero"`
+	}
+	legacy := record{Fence: 1}
+	next := record{Fence: 2, PF: domain.PFRouteContinuation{
+		InputGeneration: 2, PlanHash: strings.Repeat("a", 64), RetainedMeshDigest: strings.Repeat("b", 64),
+		LocalRelease: domain.RouteStageRelease{ResourceID: "local-policy", WorkID: "work-" + strings.Repeat("c", 64), Revision: 1,
+			InputGeneration: 2, PlanHash: strings.Repeat("d", 64), ArtifactDigest: strings.Repeat("e", 64)},
+	}}
+	for _, want := range []record{legacy, next} {
+		raw, err := json.Marshal(want)
+		var got record
+		if err != nil || decode(raw, &got) != nil || got != want {
+			t.Fatalf("canonical authority record rejected: %s", raw)
+		}
+	}
+	for _, raw := range []string{
+		`{"fence":2,"pfContinuation":null}`,
+		`{"fence":2,"pfContinuation":{} }`,
+		`{"fence":2,"pfContinuation":{"inputGeneration":2,"inputGeneration":3} }`,
+	} {
+		if err := decode([]byte(raw), new(record)); err == nil {
+			t.Fatalf("invalid continuation was decoded: %s", raw)
+		}
+	}
+}
+
 func TestAuthorityRecordJSONRejectsInvalidUnicode(t *testing.T) {
 	fence := domain.AuthFence{TenantID: "t", AuthorityEpoch: "epoch", Generation: 1, Phase: domain.AuthFenceActive,
 		Snapshot: domain.AuthSnapshot{PGRevision: 1, StateDigest: strings.Repeat("a", 64), PolicyVersion: "p1", PolicyDigest: strings.Repeat("b", 64)}}

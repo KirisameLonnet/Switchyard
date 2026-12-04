@@ -37,13 +37,36 @@ func TestDevicePolicyReverseOverlappingSource(t *testing.T) {
 	}
 }
 
-func recheckDevicePolicyWithInstalledMesh(t *testing.T, meshSource string) (DevicePolicyTargetRegistrationView, bool, netip.Prefix, error) {
+func TestDevicePolicyReverseCapabilityMissingLeavesAuthorityUntouched(t *testing.T) {
+	_, _, _, err := recheckDevicePolicyWithInstalledMesh(t, "192.0.2.4/32", func(f inventoryAuthorityFixture, request controller.AtomicCommit, subject domain.RoleBindingSubject) {
+		before, err := f.primary.Get(f.ctx, f.root, clientv3.WithPrefix(), clientv3.WithCountOnly())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, err = f.store.DevicePolicyTarget(f.ctx, request, f.scope.NodeRecoveryScope, subject)
+		if diagnostic, ok := controller.CompilationRejectionDiagnostic(err); !ok || diagnostic.Code != string(domain.ErrPFContinuationCapability) {
+			t.Fatalf("old agent did not get the public capability reason: %+v %v", diagnostic, err)
+		}
+		after, err := f.primary.Get(f.ctx, f.root, clientv3.WithPrefix(), clientv3.WithCountOnly())
+		if err != nil || before.Header.Revision != after.Header.Revision || before.Count != after.Count {
+			t.Fatalf("checking capability changed authority records: %v", err)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func recheckDevicePolicyWithInstalledMesh(t *testing.T, meshSource string,
+	probe ...func(inventoryAuthorityFixture, controller.AtomicCommit, domain.RoleBindingSubject),
+) (DevicePolicyTargetRegistrationView, bool, netip.Prefix, error) {
 	t.Helper()
-	f := newInventoryAuthorityFixture(t)
+	f := newInventoryAuthorityFixtureForNode(t, "node-"+strings.Repeat("b", 64))
 	f.source.Kind = domain.InventoryOPNsenseConfigd
 	scope := f.scope.NodeRecoveryScope
 	subject, source := reverseDevicePolicySource(t, f)
-	const target, mesh, actor = "reverse-local", "reverse-mesh", "operator"
+	const mesh, actor = "reverse-mesh", "operator"
+	target := domain.EnrolledPolicyTargetResourceID(scope)
 	auth, fence := deviceWorkspaceGrants(t, f, actor, []string{target, mesh, domain.RoleBindingResourceID(subject)})
 	request := controller.AtomicCommit{TenantID: scope.TenantID, ActorID: actor, ResourceID: target, AuthorizationFence: fence}
 	registration, err := f.store.StartDevicePolicyTargetRegistration(f.ctx, request, scope, "seal-reverse-target", auth)
@@ -65,6 +88,9 @@ func recheckDevicePolicyWithInstalledMesh(t *testing.T, meshSource string) (Devi
 		t.Fatal(err)
 	}
 	seedReverseDevicePolicyMesh(t, f, mesh, netip.MustParsePrefix(meshSource))
+	for _, check := range probe {
+		check(f, request, subject)
+	}
 	view, found, err := f.store.RecheckMeshDevicePolicyTarget(f.ctx, request, scope, subject, auth)
 	if err == nil && view.ID != registration.ID {
 		t.Fatalf("rechecking should reuse the existing signed registration: %+v", view)
@@ -72,11 +98,14 @@ func recheckDevicePolicyWithInstalledMesh(t *testing.T, meshSource string) (Devi
 	return view, found, source, err
 }
 
-func reverseDevicePolicySource(t *testing.T, f inventoryAuthorityFixture) (domain.RoleBindingSubject, netip.Prefix) {
+func reverseDevicePolicySource(t *testing.T, f inventoryAuthorityFixture, supported ...bool) (domain.RoleBindingSubject, netip.Prefix) {
 	t.Helper()
 	scope := f.scope.NodeRecoveryScope
 	observation := f.observation(t, uuid.NewString(), "", 1, time.Now()).Observation
 	observation.Snapshot.NativeVersion = domain.OPNsenseScopedRuleVersion
+	if len(supported) > 0 && supported[0] {
+		observation.Snapshot.PFContinuationVersion = domain.PFRouteContinuationVersion
+	}
 	attachment := &observation.Snapshot.Interfaces[0]
 	attachment.NativeConfigID, attachment.NativeName = "interfaces/lan", "igb0"
 	client := domain.InventoryClient{

@@ -76,7 +76,7 @@ func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.Manag
 	if err != nil {
 		return empty, err
 	}
-	artifact, _, err := compiler.VerifyStagedRoutePermit(claimed, permit, time.Now())
+	artifact, _, err := compiler.VerifyAssignedStagedRoutePermit(claimed, permit, time.Now())
 	if err != nil {
 		return empty, err
 	}
@@ -290,7 +290,7 @@ func refreshOPNsenseRouteActivationLocked(ctx context.Context, journal *nodeJour
 		return empty, err
 	}
 	original, _ := time.Parse(time.RFC3339Nano, proof.Receipt.ObservedAt)
-	artifact, _, err := compiler.VerifyStagedRoutePermit(claimed, permit, original)
+	artifact, _, err := compiler.VerifyAssignedStagedRoutePermit(claimed, permit, original)
 	if err != nil {
 		return empty, err
 	}

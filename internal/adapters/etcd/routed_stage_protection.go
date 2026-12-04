@@ -15,7 +15,7 @@ import (
 func supportsRearmingPFProtection(artifact compiler.StagedRouteNodeArtifact) bool {
 	return artifact.Inputs.CompilerVersion == compiler.MixedRouteReleaseCompilerV3 &&
 		artifact.OPNsense != nil && artifact.OPNsense.Native.Policy != nil &&
-		(len(artifact.OPNsense.PreparedPaths) > 0 || artifact.OPNsense.Native.Policy.Removal != nil)
+		(len(artifact.OPNsense.PreparedPaths) > 0 || compiler.OPNsensePolicyWithdrawsMesh(*artifact.OPNsense.Native.Policy))
 }
 
 func canRearmPFProtection(artifact compiler.StagedRouteNodeArtifact, assignment domain.RouteStageAssignment) bool {
@@ -224,8 +224,7 @@ func (s *Store) pinEarlierPFHold(ctx context.Context, current, earlier domain.Ro
 	if err != nil || a.Fence != current.AssignmentFence {
 		return ErrRoutedDependency
 	}
-	artifact, _, err := compiler.VerifyStagedRouteNodeArtifact(assigned.Projection, target.Scope.TenantID,
-		stageProjectionScope(target.Scope, target.Platform), target.Stage, a.Release.PlanHash)
+	artifact, _, err := compiler.VerifyAssignedStagedRouteOperation(assigned.Projection, a, target.Stage)
 	if err != nil || !canRearmPFProtection(artifact, a) {
 		return ErrRoutedDependency
 	}

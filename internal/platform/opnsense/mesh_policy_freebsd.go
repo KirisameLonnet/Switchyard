@@ -16,14 +16,14 @@ import (
 // ObserveMeshPolicyProtection verifies the exact protective rows on both the
 // vendor model and active PF, including the preserved unmanaged state.
 func ObserveMeshPolicyProtection(ctx context.Context, p domain.OPNsensePolicyPreparation) (string, error) {
-	return observeMeshPolicyProtection(ctx, p, false)
+	return observeMeshPolicyProtection(ctx, p, false, nil)
 }
 
 func ObserveMeshPolicyTransition(ctx context.Context, p domain.OPNsensePolicyPreparation) (string, error) {
-	return observeMeshPolicyProtection(ctx, p, true)
+	return observeMeshPolicyProtection(ctx, p, true, nil)
 }
 
-func observeMeshPolicyProtection(ctx context.Context, p domain.OPNsensePolicyPreparation, transition bool) (string, error) {
+func observeMeshPolicyProtection(ctx context.Context, p domain.OPNsensePolicyPreparation, transition bool, adjacent *policyModelState) (string, error) {
 	defer pfstage.Step(ctx, pfstage.Readback)()
 	if !compiler.ValidOPNsensePolicyPreparation(p) {
 		return "", ErrPolicy
@@ -34,7 +34,7 @@ func observeMeshPolicyProtection(ctx context.Context, p domain.OPNsensePolicyPre
 		expected = p.IngressProtectionDigest()
 		prepare = compiler.OPNsensePolicyTransitionProtection
 	}
-	state, err := policyModel(ctx, nil, policyModelRequest{Operation: "read", Program: p.Program})
+	state, err := adjacentPolicyModel(ctx, p.Program, adjacent)
 	if err != nil || state.GroupDigest != expected || state.ExternalDigest != p.ExternalModelDigest {
 		return "", errors.Join(ErrPolicy, err)
 	}
@@ -42,19 +42,35 @@ func observeMeshPolicyProtection(ctx context.Context, p domain.OPNsensePolicyPre
 	if err != nil {
 		return "", err
 	}
-	rules, err := observedPolicyRules(ctx, p, protect)
-	if err != nil {
-		return "", err
-	}
-	if err := verifyPolicyUnmanaged(ctx, p); err != nil {
-		return "", err
-	}
-	return rules, nil
+	return observeOwnedAndUnmanagedPF(ctx, p, protect, false)
 }
 
 // ProtectMeshPolicyTransition holds both retained and retiring ingress
 // sources and drains their states before downstream rules can be changed.
 func ProtectMeshPolicyTransition(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPreparation, authorize func() error) error {
+	if p.ContinuationProtection != nil {
+		protection, affected, err := compiler.PFContinuationProtectionPrograms(p)
+		if err != nil {
+			return err
+		}
+		if !compiler.ValidOPNsensePolicyPreparation(p) || lock == nil || authorize == nil {
+			return ErrPolicy
+		}
+		if err := verifyPolicyUnmanaged(ctx, p); err != nil {
+			return err
+		}
+		aliases, err := plannedPolicyDNSAliases(p.Program, p.DNS)
+		if err != nil {
+			return err
+		}
+		if err := writePolicyRows(ctx, lock, p, protection, p.IngressProtectionDigest(), aliases, authorize); err != nil {
+			return err
+		}
+		if len(affected.Model.Sources) == 0 {
+			return nil
+		}
+		return KillPolicyStates(ctx, affected)
+	}
 	if p.WithdrawFrom == nil {
 		if err := WritePolicy(ctx, lock, p, true, authorize); err != nil {
 			return err
@@ -62,7 +78,7 @@ func ProtectMeshPolicyTransition(ctx context.Context, lock *os.File, p domain.OP
 		if p.Removal != nil {
 			return WaitPolicyRemovalStates(ctx, p)
 		}
-		return KillMeshPolicyStates(ctx, p.Program, p.MeshLocal)
+		return KillMeshPolicyStates(ctx, p, p.Program)
 	}
 	if !compiler.ValidOPNsensePolicyPreparation(p) || lock == nil || authorize == nil {
 		return ErrPolicy
@@ -77,7 +93,7 @@ func ProtectMeshPolicyTransition(ctx context.Context, lock *os.File, p domain.OP
 	if err := writePolicyRows(ctx, lock, p, protected, p.TransitionGroupDigest, nil, authorize); err != nil {
 		return err
 	}
-	return KillMeshPolicyStates(ctx, *p.WithdrawFrom, p.MeshLocal)
+	return KillMeshPolicyStates(ctx, p, *p.WithdrawFrom)
 }
 
 // ObserveMeshPolicyForwarding proves the currently activated owned rows.
@@ -93,10 +109,7 @@ func ObserveMeshPolicyForwarding(ctx context.Context, p domain.OPNsensePolicyPre
 	if err != nil || state.GroupDigest != p.CandidateGroupDigest || state.ExternalDigest != p.ExternalModelDigest {
 		return "", errors.Join(ErrPolicy, err)
 	}
-	if err := verifyPolicyUnmanaged(ctx, p); err != nil {
-		return "", err
-	}
-	return observedPolicyRules(ctx, p, p.Program)
+	return observeOwnedAndUnmanagedPF(ctx, p, p.Program, true)
 }
 
 // ObserveMeshPolicyBase rereads either the original reservation, its
@@ -112,10 +125,10 @@ func ObserveMeshPolicyBase(ctx context.Context, p domain.OPNsensePolicyPreparati
 	}
 	switch state.GroupDigest {
 	case p.CandidateGroupDigest:
-		_, err := ObservePolicy(ctx, p)
+		_, err := observePolicy(ctx, p, &state)
 		return err
 	case p.ProtectionGroupDigest, p.IngressProtectionDigest():
-		_, err := observeMeshPolicyProtection(ctx, p, state.GroupDigest == p.IngressProtectionDigest())
+		_, err := observeMeshPolicyProtection(ctx, p, state.GroupDigest == p.IngressProtectionDigest(), &state)
 		if err != nil {
 			return err
 		}
@@ -147,7 +160,7 @@ func ObservePreparedMeshOrigins(ctx context.Context, p domain.OPNsensePolicyPrep
 	}
 	digest := p.Digest()
 	var result []domain.InventoryOPNsensePreparedPath
-	for _, rule := range compiler.OPNsenseMeshAffectedProgram(p.Program, p.MeshLocal).Rules {
+	for _, rule := range compiler.OPNsensePolicyMeshAffectedProgram(p, p.Program).Rules {
 		if ctx.Err() != nil || len(result) == domain.MaxInventoryForwardingSamples/2 {
 			break
 		}

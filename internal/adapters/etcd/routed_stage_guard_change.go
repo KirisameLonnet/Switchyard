@@ -62,6 +62,15 @@ func (s *Store) pinGuardChange(ctx context.Context, supplied domain.SignedRouteS
 			conflict = digest
 		}
 	}
+	if p.Assignment.PFContinuation != (domain.PFRouteContinuation{}) {
+		retained, err := s.pinPFContinuationGuardConflict(ctx, p.Assignment, &state.checks)
+		if err != nil {
+			return pinnedRouteStageObservation{}, "", err
+		}
+		if conflict == "" {
+			conflict = retained
+		}
+	}
 	if conflict == "" {
 		return state, "", domain.ErrRouteStageNotIssued
 	}

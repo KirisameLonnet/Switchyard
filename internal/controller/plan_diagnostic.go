@@ -27,6 +27,10 @@ func (p planRejection) Unwrap() error { return ErrPlanRejected }
 func RejectCompilation(cause error) error {
 	var diagnostic compiler.CompileDiagnostic
 	if !errors.As(cause, &diagnostic) {
+		var continuation domain.PFContinuationReason
+		if errors.As(cause, &continuation) && domain.PFContinuationMessage(continuation) != "" {
+			return planRejection{PlanDiagnostic{Code: string(continuation)}}
+		}
 		if errors.Is(cause, compiler.ErrPolicyClassLimit) {
 			return planRejection{PlanDiagnostic{Code: "compile-limit-exceeded"}}
 		}

@@ -13,9 +13,25 @@ import (
 )
 
 func (s *Store) lookupRoutedStageProgress(ctx context.Context, keys commitKeys, request controller.AtomicCommit,
-	publication, current *mvccpb.KeyValue, work workRecord, artifact []byte,
+	publication, current *mvccpb.KeyValue, work workRecord, artifact []byte, localContinuation bool,
 ) ([]domain.RoutedStageStatus, error) {
-	steps, err := compiler.StagedRouteReleaseSteps(artifact, work.TenantID, work.PlanHash)
+	var steps []compiler.StagedRouteStep
+	var err error
+	if localContinuation {
+		local, verifyErr := compiler.VerifyPFContinuationLocalRelease(artifact, work.TenantID, work.ResourceID, work.PlanHash)
+		if verifyErr != nil {
+			return nil, verifyErr
+		}
+		for _, phase := range []domain.NativeStage{domain.PrepareEgress, domain.PrepareReturn, domain.ProtectIngress, domain.ActivateIngress} {
+			op, err := compiler.PFContinuationOperation(local.Projection, phase)
+			if err != nil {
+				return nil, err
+			}
+			steps = append(steps, op.Local)
+		}
+	} else {
+		steps, err = compiler.StagedRouteReleaseSteps(artifact, work.TenantID, work.PlanHash)
+	}
 	if err != nil || len(steps) > 128 {
 		return nil, nil
 	}
@@ -33,6 +49,26 @@ func (s *Store) lookupRoutedStageProgress(ctx context.Context, keys commitKeys, 
 	rows, err := s.readRoutedWorkState(ctx, keys, request, conditions, assignments)
 	if err != nil {
 		return nil, err
+	}
+	var continuationRecord stagedRouteAssignment
+	var continuationKey string
+	var continuationRow *mvccpb.KeyValue
+	if localContinuation {
+		scope := steps[0].Identity(work.TenantID).Scope
+		continuationKey = pfContinuationIntentHistory(s.root, scope, work.WorkID)
+		history, err := s.readRoutedWorkState(ctx, keys, request, conditions, []clientv3.Op{clientv3.OpGet(continuationKey)})
+		if err != nil {
+			return nil, err
+		}
+		continuationRow = history[0]
+		if !immutableKV(continuationRow) || continuationRow.ModRevision != publication.CreateRevision {
+			return nil, nil
+		}
+		intent, err := decodePFContinuationIntent(continuationRow.Value, scope)
+		if err != nil {
+			return nil, nil
+		}
+		continuationRecord = intent.Assignment
 	}
 	matches := func(release domain.RouteStageRelease) bool {
 		return release.ResourceID == work.ResourceID && release.WorkID == work.WorkID && release.Revision == work.Revision &&
@@ -59,19 +95,29 @@ func (s *Store) lookupRoutedStageProgress(ctx context.Context, keys commitKeys, 
 			scope := id.Scope
 			out[index] = domain.RoutedStageStatus{NodeID: scope.NodeID, NamespaceID: scope.NamespaceID, Stage: id.Stage, State: "waiting"}
 			row := rows[indexes[scope]]
-			if row == nil {
-				continue
+			record := continuationRecord
+			release := record.Assignment.PFContinuation.LocalRelease
+			assignmentKey := continuationKey
+			if localContinuation {
+				row = continuationRow
+			} else {
+				if row == nil {
+					continue
+				}
+				var parseErr error
+				record, parseErr = s.readStagedRouteAssignment(row, scope)
+				if parseErr != nil {
+					out[index].State = "unknown"
+					continue
+				}
+				assignmentKey = routeStageAssignmentKey(s.root, scope)
+				release = record.Assignment.Release
 			}
-			record, parseErr := s.readStagedRouteAssignment(row, scope)
-			if parseErr != nil {
-				out[index].State = "unknown"
-				continue
-			}
-			if !matches(record.Assignment.Release) {
+			if !matches(release) {
 				continue
 			}
 			if !pinned[scope] {
-				batch = append(batch, recordCondition(routeStageAssignmentKey(s.root, scope), row))
+				batch = append(batch, recordCondition(assignmentKey, row))
 				pinned[scope] = true
 			}
 			read := observation{index: index, ready: len(ops), failure: -1, waiting: -1, id: id, assignment: record.Assignment}

@@ -99,6 +99,7 @@ service RoutedReceiptService {
   rpc RecordRouteStageReceipt(RecordRouteStageReceiptRequest) returns (RecordRouteStageReceiptResponse);
   rpc PrepareRouteStageReceiptRecovery(PrepareRouteStageReceiptRecoveryRequest) returns (PrepareRouteStageReceiptRecoveryResponse);
   rpc CurrentRouteStage(CurrentRouteStageRequest) returns (CurrentRouteStageResponse);
+  rpc WaitRouteStagePermit(WaitRouteStagePermitRequest) returns (WaitRouteStagePermitResponse);
   rpc ClaimRouteStageObservation(ClaimRouteStageObservationRequest) returns (ClaimRouteStageObservationResponse);
   rpc RecordRouteStageObservation(RecordRouteStageObservationRequest) returns (RecordRouteStageObservationResponse);
   rpc RecordRouteStageConflict(RecordRouteStageConflictRequest) returns (RecordRouteStageConflictResponse);
@@ -288,6 +289,21 @@ message CurrentRouteStageResponse {
   bytes permit = 1;
   // The authority has the immutable receipt for this exact attempt.
   bool recorded = 2;
+}
+
+// Wait for an issued ProtectIngress or ActivateIngress permit in the
+// authenticated scope. The response only asks the node to run discovery.
+message WaitRouteStagePermitRequest {
+  string tenant_id = 1;
+  string node_id = 2;
+  string namespace_id = 3;
+  string seen_protect_operation_id = 4;
+  string seen_activate_operation_id = 5;
+}
+
+message WaitRouteStagePermitResponse {
+  // False when the bounded wait expires without a change.
+  bool changed = 1;
 }
 
 message ClaimRouteStageObservationRequest {

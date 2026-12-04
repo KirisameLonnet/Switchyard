@@ -37,7 +37,7 @@ func opnsenseStagedPolicyPermit(permit domain.RouteStagePermit, p domain.OPNsens
 	expiry, _ := time.Parse(time.RFC3339Nano, permit.ExpiresAt)
 	return domain.OPNsensePlanPermit{NodeRecoveryScope: permit.Target.Scope, OperationID: permit.OperationID,
 		AuthorityEpoch: permit.Assignment.Epoch, AuthorityGeneration: permit.Assignment.AuthorityGeneration, NodeFence: permit.AttemptFence,
-		ReleaseResourceID: r.ResourceID, ReleaseWorkID: r.WorkID, TargetRevision: r.Revision, InputGeneration: r.InputGeneration,
+		ReleaseResourceID: r.ResourceID, ReleaseWorkID: r.WorkID, TargetRevision: r.Revision, InputGeneration: permit.Assignment.DeploymentInputGeneration(),
 		ExpectedCurrentRevision: permit.Assignment.ExpectedRevision, PlanHash: r.PlanHash, ArtifactDigest: r.ArtifactDigest,
 		ExpiresAt: expiry.UTC().Format(time.RFC3339), Leases: []domain.OPNsenseRuleLease{{UUID: model.Lease.AnchorUUID, Lease: model.Lease.ID}}}
 }
@@ -170,10 +170,22 @@ func checkPreparedPFPredecessor(ctx context.Context, old opnsensePolicyRecord, p
 }
 
 func checkPreparedPFNativeBase(ctx context.Context, old opnsensePolicyRecord, p domain.OPNsensePolicyPreparation) error {
-	if !reflect.DeepEqual(old.Preparation.MeshLocal, p.MeshLocal) ||
-		p.DNS != nil && !reflect.DeepEqual(old.Preparation.Program.DNS, p.DNS.Previous) ||
+	if protection := p.ContinuationProtection; protection != nil {
+		previous, err := compiler.ComposePFLocalProgram(protection.Mesh, protection.PreviousLocal)
+		if err != nil || !reflect.DeepEqual(previous, old.Preparation.Program) {
+			return domain.ErrPFRetainedMeshChanged
+		}
+	} else if !reflect.DeepEqual(old.Preparation.MeshLocal, p.MeshLocal) ||
+		old.Stage == nil || old.Stage.Activation == nil ||
+		!reflect.DeepEqual(compiler.OPNsenseMeshStagedLocal(old.Preparation, *old.Stage.Activation), p.StagedLocal) {
+		return ErrOPNsenseNode
+	}
+	if p.DNS != nil && !reflect.DeepEqual(old.Preparation.Program.DNS, p.DNS.Previous) ||
 		p.DNS == nil && old.Preparation.Program.DNS != nil {
 		return ErrOPNsenseNode
+	}
+	if p.ContinuationProtection != nil {
+		return checkPreparedPFNativeGroup(ctx, old, p)
 	}
 	replaced := p.WithdrawFrom
 	if p.Removal != nil {
@@ -235,6 +247,47 @@ func checkPreparedPFNativeGroup(ctx context.Context, old opnsensePolicyRecord, p
 
 // PrepareOPNsenseMeshSuccessor captures a fresh baseline for the currently
 // installed native program under the same lock used for installation.
+// PrepareOPNsensePFContinuation reads and validates the exact signed native
+// predecessor and proposed local slice before producing a preparation result.
+func PrepareOPNsensePFContinuation(ctx context.Context, scope domain.NodeRecoveryScope, basis compiler.PFContinuationPreflight,
+	local *domain.OPNsensePolicyProgram, management opnsense.ManagementPath, key ed25519.PrivateKey,
+) (domain.OPNsensePolicyPreparation, error) {
+	var empty domain.OPNsensePolicyPreparation
+	permit := basis.Predecessor.Receipt.Permit
+	if !stagedPFSignedReceipt(basis.Predecessor, permit, key) {
+		return empty, domain.ErrPFContinuationInactive
+	}
+	prior, draft, err := compiler.PFContinuationDraft(scope, basis, local)
+	if err != nil {
+		return empty, err
+	}
+	journal, err := openNodeJournal(opnsense.GatewayJournalDirectory)
+	if err != nil {
+		return empty, err
+	}
+	defer journal.close()
+	old, err := readOPNsensePolicy(journal)
+	if err != nil || old.Phase != "verified" || old.Stage == nil || old.Stage.Activation == nil ||
+		!reflect.DeepEqual(*old.Stage.Activation, basis.Predecessor) || !reflect.DeepEqual(old.Preparation, prior) {
+		return empty, errors.Join(domain.ErrPFContinuationInactive, err)
+	}
+	if err := requireOPNsenseWatch(journal); err != nil {
+		return empty, err
+	}
+	path, err := opnsense.ObserveManagementPath(ctx, management, opnsenseStagedPolicyDevices(draft))
+	if err != nil || old.Management != path {
+		return empty, errors.Join(opnsense.ErrManagementPath, err)
+	}
+	fresh, err := opnsense.PrepareMeshPolicy(ctx, draft)
+	if err != nil {
+		return empty, err
+	}
+	if err := checkPreparedPFNativeBase(ctx, old, fresh); err != nil {
+		return empty, err
+	}
+	return fresh, nil
+}
+
 func PrepareOPNsenseMeshSuccessor(ctx context.Context, input domain.OPNsenseMeshPreparation,
 	program domain.OPNsensePolicyProgram, management opnsense.ManagementPath, key ed25519.PrivateKey,
 ) (domain.OPNsensePolicyPreparation, error) {
@@ -257,7 +310,8 @@ func PrepareOPNsenseMeshSuccessor(ctx context.Context, input domain.OPNsenseMesh
 	if err := requireOPNsenseWatch(journal); err != nil {
 		return empty, err
 	}
-	draft := domain.OPNsensePolicyPreparation{Program: program, MeshLocal: old.Preparation.MeshLocal}
+	draft := domain.OPNsensePolicyPreparation{Program: program, MeshLocal: old.Preparation.MeshLocal,
+		StagedLocal: compiler.OPNsenseMeshStagedLocal(old.Preparation, input.Predecessor)}
 	if program.DNS != nil || old.Preparation.Program.DNS != nil {
 		draft.DNS = &domain.OPNsenseDNSChange{Previous: old.Preparation.Program.DNS}
 	}
@@ -391,6 +445,7 @@ func protectPreparedPF(ctx context.Context, journal *nodeJournal, management *op
 	if management == nil || !validStagedPFPolicyPermit(permit, domain.ProtectIngress) || !permit.ValidAt(time.Now()) {
 		return domain.ErrRouteStagePermit
 	}
+	ctx = opnsense.WithLockedPolicyReadback(ctx, journal.lock)
 	plan := artifact.OPNsense
 	p := *plan.Native.Policy
 	verify := func() error {
@@ -399,7 +454,7 @@ func protectPreparedPF(ctx context.Context, journal *nodeJournal, management *op
 		if err != nil {
 			return err
 		}
-		next, _, err := compiler.VerifyStagedRoutePermit(raw, permit, time.Now())
+		next, _, err := compiler.VerifyAssignedStagedRoutePermit(raw, permit, time.Now())
 		if err != nil || !reflect.DeepEqual(artifact, next) {
 			return errors.Join(domain.ErrRouteStagePermit, err)
 		}
@@ -572,6 +627,7 @@ func activatePreparedPF(ctx context.Context, journal *nodeJournal, management op
 		record.Stage.Protection.Assignment != permit.Assignment || !reflect.DeepEqual(record.Preparation, *artifact.OPNsense.Native.Policy) {
 		return empty, errors.Join(ErrOPNsenseNode, err)
 	}
+	ctx = opnsense.WithLockedPolicyReadback(ctx, journal.lock)
 	p := record.Preparation
 	devices := opnsenseStagedPolicyDevices(p)
 	readback := func(ctx context.Context) (string, error) {
@@ -728,7 +784,7 @@ func savePreparedPFActivation(ctx context.Context, journal *nodeJournal, record 
 }
 
 func verifyPreparedPFProjection(raw []byte, permit domain.RouteStagePermit, record opnsensePolicyRecord, verifiedAt time.Time) (compiler.StagedRouteNodeArtifact, error) {
-	artifact, _, err := compiler.VerifyStagedRoutePermit(raw, permit, verifiedAt)
+	artifact, _, err := compiler.VerifyAssignedStagedRoutePermit(raw, permit, verifiedAt)
 	if err != nil || artifact.OPNsense == nil || artifact.OPNsense.Native.Policy == nil ||
 		!reflect.DeepEqual(record.Preparation, *artifact.OPNsense.Native.Policy) {
 		return compiler.StagedRouteNodeArtifact{}, errors.Join(domain.ErrRouteStageObservation, err)

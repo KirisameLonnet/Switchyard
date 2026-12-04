@@ -82,6 +82,14 @@ func OPNsensePolicyRemovalMatches(target, predecessor domain.OPNsensePolicyProgr
 }
 
 func OPNsensePolicyProtectionProgram(p domain.OPNsensePolicyPreparation) (domain.OPNsensePolicyProgram, error) {
+	if p.ContinuationProtection != nil {
+		if _, _, err := PFContinuationProtectionPrograms(p); err != nil {
+			return domain.OPNsensePolicyProgram{}, err
+		}
+		// The existing post-activation dependency guard still blocks mesh
+		// sources while preserving the installed local program.
+		return scopedOPNsenseMeshProtection(p.Program, p.ContinuationProtection.NextLocal)
+	}
 	program := p.Program
 	if program.Model.RemovalOf != "" {
 		if p.Removal == nil || !OPNsensePolicyRemovalMatches(program, p.Removal.Predecessor) {
@@ -89,45 +97,69 @@ func OPNsensePolicyProtectionProgram(p domain.OPNsensePolicyPreparation) (domain
 		}
 		program = p.Removal.Predecessor
 	}
-	return scopedOPNsenseMeshProtection(program, p.MeshLocal)
+	return scopedOPNsenseMeshProtection(program, OPNsensePolicyLocalProgram(p))
 }
 
 func OPNsensePolicyTransitionProtection(p domain.OPNsensePolicyPreparation) (domain.OPNsensePolicyProgram, error) {
+	if p.ContinuationProtection != nil {
+		protection, _, err := PFContinuationProtectionPrograms(p)
+		return protection, err
+	}
 	if p.WithdrawFrom != nil {
-		return scopedOPNsenseMeshProtection(*p.WithdrawFrom, p.MeshLocal)
+		return scopedOPNsenseMeshProtection(*p.WithdrawFrom, OPNsensePolicyLocalProgram(p))
 	}
 	return OPNsensePolicyProtectionProgram(p)
 }
 
-func scopedOPNsenseMeshProtection(program domain.OPNsensePolicyProgram, baseline *domain.OPNsenseMeshLocalBaseline) (domain.OPNsensePolicyProgram, error) {
-	if baseline == nil || len(baseline.Program.Model.Sources) == 0 {
+func scopedOPNsenseMeshProtection(program domain.OPNsensePolicyProgram, local *domain.OPNsensePolicyProgram) (domain.OPNsensePolicyProgram, error) {
+	if local == nil || len(local.Model.Sources) == 0 {
 		return OPNsensePolicyBlockingProgram(program)
 	}
-	affected := OPNsenseMeshAffectedProgram(program, baseline)
+	affected := opnsenseMeshAffectedProgram(program, local)
 	if len(affected.Model.Sources) == 0 {
-		return baseline.Program, nil
+		return *local, nil
 	}
 	protection, err := OPNsensePolicyBlockingProgram(affected)
 	if err != nil {
 		return domain.OPNsensePolicyProgram{}, err
 	}
 	protection.Model = program.Model
-	protection.Rules = append(slices.Clone(baseline.Program.Rules), protection.Rules...)
+	protection.Rules = append(slices.Clone(local.Rules), protection.Rules...)
 	return protection, nil
 }
 
 // OPNsenseMeshAffectedProgram selects the sources whose states may be
 // drained during mesh protection in a shared native group.
 func OPNsenseMeshAffectedProgram(program domain.OPNsensePolicyProgram, baseline *domain.OPNsenseMeshLocalBaseline) domain.OPNsensePolicyProgram {
-	if baseline == nil {
+	return opnsenseMeshAffectedProgram(program, OPNsensePolicyLocalProgram(domain.OPNsensePolicyPreparation{MeshLocal: baseline}))
+}
+
+func OPNsensePolicyLocalProgram(p domain.OPNsensePolicyPreparation) *domain.OPNsensePolicyProgram {
+	if p.StagedLocal != nil {
+		return p.StagedLocal.Program
+	}
+	if p.MeshLocal != nil {
+		return &p.MeshLocal.Program
+	}
+	return nil
+}
+
+func OPNsensePolicyMeshAffectedProgram(p domain.OPNsensePolicyPreparation, program domain.OPNsensePolicyProgram) domain.OPNsensePolicyProgram {
+	if p.ContinuationProtection != nil {
+		return p.ContinuationProtection.Mesh
+	}
+	return opnsenseMeshAffectedProgram(program, OPNsensePolicyLocalProgram(p))
+}
+
+func opnsenseMeshAffectedProgram(program domain.OPNsensePolicyProgram, local *domain.OPNsensePolicyProgram) domain.OPNsensePolicyProgram {
+	if local == nil {
 		return program
 	}
-	local := baseline.Program
 	program.Model.Sources = slices.DeleteFunc(slices.Clone(program.Model.Sources), func(source domain.OPNsensePolicySource) bool {
 		return slices.Contains(local.Model.Sources, source)
 	})
 	program.Rules = slices.DeleteFunc(slices.Clone(program.Rules), func(rule domain.OPNsensePolicyRule) bool {
-		return isOPNsenseLocalRule(local, rule)
+		return isOPNsenseLocalRule(*local, rule)
 	})
 	return program
 }

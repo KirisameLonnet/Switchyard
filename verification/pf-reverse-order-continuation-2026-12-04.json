@@ -1,0 +1,1655 @@
+{
+  "task": "icsm-1226",
+  "date": "2026-12-04",
+  "status": "incomplete",
+  "environment": {
+    "scope": "isolated GNS3 2.2.61, OPNsense 26.1.11_10 / FreeBSD 14.3-RELEASE-p16 and ImmortalWrt 24.10.4, amd64 IPv4",
+    "temporaryCleanup": {
+      "projectId": "5201d76f-47ad-49af-b21a-338225d49bdd",
+      "projectHTTP": "404",
+      "controllerRemoved": true,
+      "projectVMsRemaining": 0
+    }
+  },
+  "artifacts": {
+    "repair2": {
+      "candidate": "1a732f55fbf7ce90d5f34ce04f18b01f558967e7",
+      "sha256": {
+        "switchyard-freebsd-amd64": "67750a456114d4870ab8be62b4ab579511e7778a6fb60f105d98ff412a7ce15e",
+        "switchyard-linux-amd64": "1b4d90176f4d12e3fe217f2b9733c9ee942e34715f0f2501ea739eb39eeb7b89"
+      },
+      "installed": {
+        "opnsense": "67750a456114d4870ab8be62b4ab579511e7778a6fb60f105d98ff412a7ce15e",
+        "openwrt": "1b4d90176f4d12e3fe217f2b9733c9ee942e34715f0f2501ea739eb39eeb7b89"
+      }
+    },
+    "repair1": {
+      "candidate": "1de0d14e5af738afb72497a91444b728034f15eb",
+      "sha256": {
+        "switchyard-freebsd-amd64": "8de84ac4c9ca1e6d468cd7b94fc34c051ceab44e94654242e14c5846b42603e6",
+        "switchyard-linux-amd64": "990bf6f3cc8c0bce9a853569e0ee2e378b83d4ab9cea245a2af58553c1415e08"
+      },
+      "installed": {
+        "opnsense": "8de84ac4c9ca1e6d468cd7b94fc34c051ceab44e94654242e14c5846b42603e6",
+        "openwrt": "990bf6f3cc8c0bce9a853569e0ee2e378b83d4ab9cea245a2af58553c1415e08"
+      }
+    },
+    "initial": {
+      "candidate": "72fea28ff3255a964aafaf54b2787eb78102cd37",
+      "sha256": {
+        "switchyard-freebsd-amd64": "32f774462bcd2580382e572b728f0cbb8ff9c9cf82f5011b03e3e237278546fc",
+        "switchyard-linux-amd64": "afbfdf12df1c60d9031ad655509f1f9d8dbda50ad49e89f69a435f33a0dc7725"
+      },
+      "installed": {
+        "opnsense": "32f774462bcd2580382e572b728f0cbb8ff9c9cf82f5011b03e3e237278546fc",
+        "openwrt": "afbfdf12df1c60d9031ad655509f1f9d8dbda50ad49e89f69a435f33a0dc7725"
+      }
+    }
+  },
+  "scenarios": {
+    "1_mesh_then_local": {
+      "observed": true,
+      "confirmationPhase": "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION",
+      "work": {
+        "resourceId": "device-deployment-1426a4f1d0651eaddffbb48e59a7813ff651a789e70f0131f2a242e590facb03",
+        "workId": "work-9b602bdc43dc931bd8f5b7f4b6c6e0276e28c5e0fd8ee5b7a48a0d4bc338bc00",
+        "revision": "1",
+        "planHash": "7f31cf67eeae458712daebcbc03c13872dc4c24da5345b9a51661cb3dbc33b3e"
+      },
+      "stages": [
+        {
+          "nodeId": "node-25e5540aabee17ac63070d1b49aa9fd035807fbfe63498d2b3fa955dfc4f79f1",
+          "namespaceId": "root",
+          "stage": "prepare-egress",
+          "state": "confirmed",
+          "observedAt": "2026-12-04T10:35:52.939413769Z"
+        },
+        {
+          "nodeId": "node-25e5540aabee17ac63070d1b49aa9fd035807fbfe63498d2b3fa955dfc4f79f1",
+          "namespaceId": "root",
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-04T10:35:53.504360762Z"
+        },
+        {
+          "nodeId": "node-25e5540aabee17ac63070d1b49aa9fd035807fbfe63498d2b3fa955dfc4f79f1",
+          "namespaceId": "root",
+          "stage": "protect-ingress",
+          "state": "running",
+          "observedAt": ""
+        },
+        {
+          "nodeId": "node-25e5540aabee17ac63070d1b49aa9fd035807fbfe63498d2b3fa955dfc4f79f1",
+          "namespaceId": "root",
+          "stage": "activate-ingress",
+          "state": "waiting",
+          "observedAt": "",
+          "waitingCode": "pf-continuation-retained-peer-not-ready",
+          "waitingSummary": "请等待跨站对端重新确认转发状态，再重试。"
+        }
+      ],
+      "error": "page.evaluate: Target page, context or browser has been closed",
+      "timing": {
+        "protectionPermits": 4,
+        "rearms": 3,
+        "nativeSignedConfirmationAt": null,
+        "firstHostReadOfSignedConfirmationAt": null,
+        "submissionHostAt": "2026-12-04T10:35:42.543Z",
+        "submissionToSignedConfirmationReadSeconds": null,
+        "protectionAttempts": [
+          {
+            "attemptFence": 2,
+            "assignmentFence": 2,
+            "issuedAt": "2026-12-04T10:35:54.114745951Z",
+            "nativeRollbackDeadline": "2026-12-04T10:36:18.114745951Z",
+            "usedByActivation": false,
+            "signedAt": "2026-12-04T10:36:04.247431642Z",
+            "signedToNativeDeadlineSeconds": 13.753,
+            "refusalEvidence": {
+              "observedWaitingCodeAt": "2026-12-04T10:36:06.676563215Z",
+              "previousSampleWithoutCodeAt": "2026-12-04T10:36:04.653148826Z",
+              "signedToNativeDeadlineSeconds": 13.753,
+              "measurementLimit": "The waiting key stores a reason, not a decision timestamp or remaining milliseconds. Repeated identical refusals may reuse the key. The signed-to-deadline figure is an estimate from the node timestamp, not elapsed scheduler time.",
+              "remainingSecondsEstimatedInterval": [
+                11.323,
+                13.347
+              ]
+            }
+          },
+          {
+            "attemptFence": 3,
+            "assignmentFence": 2,
+            "issuedAt": "2026-12-04T10:36:51.91893796Z",
+            "nativeRollbackDeadline": "2026-12-04T10:37:15.91893796Z",
+            "usedByActivation": false,
+            "signedAt": "2026-12-04T10:37:00.573338418Z",
+            "signedToNativeDeadlineSeconds": 14.427,
+            "refusalEvidence": {
+              "observedWaitingCodeAt": "2026-12-04T10:37:01.208538609Z",
+              "previousSampleWithoutCodeAt": "2026-12-04T10:36:59.193000537Z",
+              "signedToNativeDeadlineSeconds": 14.427,
+              "measurementLimit": "The waiting key stores a reason, not a decision timestamp or remaining milliseconds. Repeated identical refusals may reuse the key. The signed-to-deadline figure is an estimate from the node timestamp, not elapsed scheduler time.",
+              "remainingSecondsEstimatedInterval": [
+                13.791,
+                15.807
+              ]
+            }
+          },
+          {
+            "attemptFence": 4,
+            "assignmentFence": 2,
+            "issuedAt": "2026-12-04T10:37:50.294938218Z",
+            "nativeRollbackDeadline": "2026-12-04T10:38:14.294938218Z",
+            "usedByActivation": false,
+            "signedAt": "2026-12-04T10:37:56.989995258Z",
+            "signedToNativeDeadlineSeconds": 17.01,
+            "refusalEvidence": {
+              "observedWaitingCodeAt": "2026-12-04T10:37:57.769285544Z",
+              "previousSampleWithoutCodeAt": "2026-12-04T10:37:55.737240925Z",
+              "signedToNativeDeadlineSeconds": 17.01,
+              "measurementLimit": "The waiting key stores a reason, not a decision timestamp or remaining milliseconds. Repeated identical refusals may reuse the key. The signed-to-deadline figure is an estimate from the node timestamp, not elapsed scheduler time.",
+              "remainingSecondsEstimatedInterval": [
+                16.231,
+                18.263
+              ]
+            }
+          },
+          {
+            "attemptFence": 5,
+            "assignmentFence": 2,
+            "issuedAt": "2026-12-04T10:38:48.230994616Z",
+            "nativeRollbackDeadline": "2026-12-04T10:39:12.230994616Z",
+            "usedByActivation": false,
+            "signedAt": "2026-12-04T10:38:53.64610899Z",
+            "signedToNativeDeadlineSeconds": 18.354,
+            "refusalEvidence": {
+              "observedWaitingCodeAt": null,
+              "previousSampleWithoutCodeAt": "2026-12-04T10:38:50.206527057Z",
+              "signedToNativeDeadlineSeconds": 18.354,
+              "measurementLimit": "The waiting key stores a reason, not a decision timestamp or remaining milliseconds. Repeated identical refusals may reuse the key. The signed-to-deadline figure is an estimate from the node timestamp, not elapsed scheduler time."
+            }
+          }
+        ]
+      },
+      "signedReceipts": [
+        {
+          "platform": "opnsense",
+          "stage": "protect-ingress",
+          "operationId": "stage-auto-86ffc0ef17d5c477b09c6cb27c60aebf6a6910ef72afd5d439c2c62c5250e06a",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "xpi-uxPq5F0cTaFQyBWMYIWx1Rz-74fjkSjWxl8ONT2O1I8ycU39V5L6uPoLbbEUkPP0f8QEWmDpOgmK47X7Bw",
+          "receiptSha256": "22dfd9ca5e82e03fb22bf892d35c78174a7a7cfa6abf994d71fa19343f3486a0",
+          "publicRevision": 1,
+          "assignmentFence": 2,
+          "deploymentInputGeneration": 2,
+          "localWorkId": "work-9b602bdc43dc931bd8f5b7f4b6c6e0276e28c5e0fd8ee5b7a48a0d4bc338bc00",
+          "issuedAt": "2026-12-04T10:37:50.294938218Z",
+          "expiresAt": "2026-12-04T10:38:14.294938218Z",
+          "observedAt": "2026-12-04T10:37:56.989995258Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "protect-ingress",
+          "operationId": "stage-auto-051eb75b94ba42f4ad59b7675496776dbf15a0430a915ebb241231474bfa1beb",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "FwTPvUnl1_CDGku1SKPqw2TO1Gfp1RUqoIWuezcD8P0dxYm6wmZIXvkoRlS0Dsfv7LUqkmD_af-81G2FS88CAw",
+          "receiptSha256": "1f7705b8b094a268ffc248134c0a522d41a8c4c880472b511861032fbcd9dd56",
+          "publicRevision": 1,
+          "assignmentFence": 2,
+          "deploymentInputGeneration": 2,
+          "localWorkId": "work-9b602bdc43dc931bd8f5b7f4b6c6e0276e28c5e0fd8ee5b7a48a0d4bc338bc00",
+          "issuedAt": "2026-12-04T10:38:48.230994616Z",
+          "expiresAt": "2026-12-04T10:39:12.230994616Z",
+          "observedAt": "2026-12-04T10:38:53.64610899Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "protect-ingress",
+          "operationId": "stage-auto-2baa12d48a8a11e97122615a0471a8ff2ffe625110e0850994940f9622d3d479",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "ozp2nqSVZ6FHcOHFX9xCfT3IGbk--h_Li56WWkKFQaT63pxZDgwqVoycTObhMMD7a-9S7VXpZyEuggnOzS6SDA",
+          "receiptSha256": "b6e3137c68966afc1db2c74c4ef1cac917817b12f6157e81d46719016a9c3e7c",
+          "publicRevision": 1,
+          "assignmentFence": 2,
+          "deploymentInputGeneration": 2,
+          "localWorkId": "work-9b602bdc43dc931bd8f5b7f4b6c6e0276e28c5e0fd8ee5b7a48a0d4bc338bc00",
+          "issuedAt": "2026-12-04T10:35:54.114745951Z",
+          "expiresAt": "2026-12-04T10:36:18.114745951Z",
+          "observedAt": "2026-12-04T10:36:04.247431642Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "prepare-return",
+          "operationId": "stage-auto-2ffbd0343eb6f2b2d6eb01d2112656b22b2c78a2ef50911f5a09f46f565f7804",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "INJG7E6P4HWP_yIqpbsWIZwnhq6aYtpvps9leRkNg46OJLsWdJae15SCsJlGAQBi7rcW34XXwI-b4_bMDopRAg",
+          "receiptSha256": "1eb3a5214d4f6603cd44f7ba3ba6804fa0469e38e5174cd52e78457bed74e5ac",
+          "publicRevision": 1,
+          "assignmentFence": 2,
+          "deploymentInputGeneration": 2,
+          "localWorkId": "work-9b602bdc43dc931bd8f5b7f4b6c6e0276e28c5e0fd8ee5b7a48a0d4bc338bc00",
+          "issuedAt": "2026-12-04T10:35:47.687222541Z",
+          "expiresAt": "2026-12-04T10:36:11.709775213Z",
+          "observedAt": "2026-12-04T10:35:53.504360762Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "prepare-egress",
+          "operationId": "stage-auto-c0c567f3aa001f7694d515d2fa9a16eb487fe4eec6f0b9da484cbb18aa29a3f4",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "_16ZDGsdD3ZhfzzP3Agkg-HytJ1IjhLDf3c6u6r23jxPW_YH1R32NRplY2MmpMBQvPIq3R7TUnnH40cgzICtDA",
+          "receiptSha256": "7027414ba383bbc51b171b1f564b3fae926f46fad2947b4981ed9dadbd0bd65e",
+          "publicRevision": 1,
+          "assignmentFence": 2,
+          "deploymentInputGeneration": 2,
+          "localWorkId": "work-9b602bdc43dc931bd8f5b7f4b6c6e0276e28c5e0fd8ee5b7a48a0d4bc338bc00",
+          "issuedAt": "2026-12-04T10:35:47.619257911Z",
+          "expiresAt": "2026-12-04T10:36:11.709775213Z",
+          "observedAt": "2026-12-04T10:35:52.939413769Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "protect-ingress",
+          "operationId": "stage-auto-d5fc6e0256e5f29fa1d0099ea92012605065170ea8462f8fd0b63714894c4f67",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "kkaBuQpLL9KF-kXXEyEDMdiNhhVRcHrJa7Bvn_YUmZIvWfYLgZfa-fA8sEcfxDrne0qPTJZQRdggqVkurr-KBQ",
+          "receiptSha256": "72ec789d3acd1a7002f9e5739bc4c1d40d5576e26f9f20fd3e201fe300a15031",
+          "publicRevision": 1,
+          "assignmentFence": 2,
+          "deploymentInputGeneration": 2,
+          "localWorkId": "work-9b602bdc43dc931bd8f5b7f4b6c6e0276e28c5e0fd8ee5b7a48a0d4bc338bc00",
+          "issuedAt": "2026-12-04T10:36:51.91893796Z",
+          "expiresAt": "2026-12-04T10:37:15.91893796Z",
+          "observedAt": "2026-12-04T10:37:00.573338418Z",
+          "failureCode": null,
+          "failureSummary": null
+        }
+      ],
+      "openwrt": {
+        "publicWorkBefore": "work-9a1f0842b88144a9b0ad1f8d4c502d43150af647b3dc22f4d9669c160df298eb",
+        "publicWorkAfter": "work-9a1f0842b88144a9b0ad1f8d4c502d43150af647b3dc22f4d9669c160df298eb",
+        "newWork": false,
+        "newPermits": [],
+        "permitCountBefore": 4,
+        "permitCountAfter": 4
+      },
+      "trafficBeforeLocalContinuation": [
+        {
+          "node": "lan-pf-2",
+          "destination": "203.0.113.10",
+          "request": "/1226-mesh-first-local-1796380530647",
+          "ok": true,
+          "egress": "198.51.100.2",
+          "code": "0"
+        },
+        {
+          "node": "lan-pf-3",
+          "destination": "203.0.113.90",
+          "request": "/1226-mesh-first-mesh-1796380531261",
+          "ok": true,
+          "egress": "198.18.1.30",
+          "code": "0"
+        },
+        {
+          "node": "lan-wrt-1",
+          "destination": "203.0.113.90",
+          "request": "/1226-mesh-first-wrt-1796380531868",
+          "ok": true,
+          "egress": "198.18.1.30",
+          "code": "0"
+        },
+        {
+          "node": "lan-pf-2",
+          "destination": "203.0.113.20",
+          "request": "/1226-mesh-first-local-fallback-1796380532475",
+          "ok": true,
+          "egress": "198.51.100.2",
+          "code": "0"
+        }
+      ],
+      "meshWork": {
+        "revision": 1,
+        "workId": "work-9a1f0842b88144a9b0ad1f8d4c502d43150af647b3dc22f4d9669c160df298eb",
+        "resourceId": "policy-package-1fdf30d990621046fcb85863d5f53a34e1c1d0f475e594cafe179a9db393e453",
+        "initialEgress": "198.51.100.2",
+        "confirmedEgress": "198.18.1.30",
+        "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED"
+      },
+      "originalMeshReceipts": [
+        {
+          "platform": "opnsense",
+          "stage": "activate-ingress",
+          "operationId": "stage-auto-0556444f9b6e54d45b2d8fe5c308f2dccefe5e25e5da63bb75291a218e6b0d1e",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "bB4-d3nKAzFhwRIxF94S4aGai7GrKEzWpIbAWhcSQsRMp0Qn432C5mn1EzDV5wBMP8zWET2iRTaI_a0hWIayCA",
+          "receiptSha256": "2234bbd18658d11631868f311476a45820de9ce0c8c2424f739df7f8ecaf0653",
+          "publicRevision": 1,
+          "assignmentFence": 1,
+          "deploymentInputGeneration": 1,
+          "localWorkId": null,
+          "issuedAt": "2026-12-04T10:35:20.574981194Z",
+          "expiresAt": "2026-12-04T10:35:44.574981194Z",
+          "observedAt": "2026-12-04T10:35:27.16822769Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "prepare-return",
+          "operationId": "stage-auto-0e2ea4eb5e2187dcc4efb4be67527a397a70339267cbdbf51521d68be61f076b",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "M9pPircAWfTx6u6EGUCCp89wJDAZQcyj1iCO6oSvMf2K-PinVGeQ7It7Y3FwMTZu8BquebOnXRYB0zH2zEpvAA",
+          "receiptSha256": "b8299844b891fe65f04c26584971b90ff3dcf8b61eac067e23e4cb2ae72a44a3",
+          "publicRevision": 1,
+          "assignmentFence": 1,
+          "deploymentInputGeneration": 1,
+          "localWorkId": null,
+          "issuedAt": "2026-12-04T10:34:41.089598634Z",
+          "expiresAt": "2026-12-04T10:36:11.089598634Z",
+          "observedAt": "2026-12-04T10:34:45.559557312Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "protect-ingress",
+          "operationId": "stage-auto-bc724148d4947e3f0123505fb98ac1857bfbd9c7eaf3d6ff47b1494b6433cb4a",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "Ij1iTfYEpW8gcuk4VvSHLvhV-7vmSEB5qW2NnqrWw2H9v08zlDorZjN8nTxvQIWCCB6F1KbL8DLFEQx9ars3Dg",
+          "receiptSha256": "7660e7f145da6ec06b1330dc62b6c1dba4096eaf807b7a9fa9d70e208806b6eb",
+          "publicRevision": 1,
+          "assignmentFence": 1,
+          "deploymentInputGeneration": 1,
+          "localWorkId": null,
+          "issuedAt": "2026-12-04T10:35:01.125442976Z",
+          "expiresAt": "2026-12-04T10:36:31.125442976Z",
+          "observedAt": "2026-12-04T10:35:06.101449863Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "prepare-egress",
+          "operationId": "stage-auto-c5f583d53c87c37e0d162a5964d58b47dee661d9f737d611eb73c32ec9e9082a",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "7EnP8H46AxO2Ygfj8GkWLF2MvRB-MUGZSUfFsE1bg27XU0xBwica6e3sSDoGEZvT3XrqHvpvruYMXFSzb5mdCA",
+          "receiptSha256": "0cd1537aabbffc081b46d7ac6f50f470f9c02b4610ba7332513d968ec6f14402",
+          "publicRevision": 1,
+          "assignmentFence": 1,
+          "deploymentInputGeneration": 1,
+          "localWorkId": null,
+          "issuedAt": "2026-12-04T10:34:41.074801629Z",
+          "expiresAt": "2026-12-04T10:36:11.074801629Z",
+          "observedAt": "2026-12-04T10:34:45.223620427Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "openwrt",
+          "stage": "prepare-egress",
+          "operationId": "stage-auto-5b1566a24ffaef3704fa8efbbfc67666da0c3181696c4ba7ea01555175404caf",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "MMSBvp5CpqPlwug5oJrEttBcNGvDWoc1dhrPy8_uwb3BzYrhmR6b1Pdq1xDHXslCx5Qqtp0cxhLYNBeLzrqMAg",
+          "receiptSha256": "176bb628b3bad36abd6456f1be1e213c41b2835b2532f0f3728735dc1ddd69e1",
+          "publicRevision": 1,
+          "assignmentFence": 1,
+          "deploymentInputGeneration": 1,
+          "localWorkId": null,
+          "issuedAt": "2026-12-04T10:34:41.15065072Z",
+          "expiresAt": "2026-12-04T10:36:11.15065072Z",
+          "observedAt": "2026-12-04T10:34:44.950451085Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "openwrt",
+          "stage": "protect-ingress",
+          "operationId": "stage-auto-3137ca492e19c43b058675f8a168cad60d2d9f3aac0f39a128cee77850236585",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "BApKc31PuEs0fprPn-2qUhhGckPHm_6RodqF4sB5fuqrUYFYkCLDcMYKVUM9OIgr4EiHKnlQpeiDxxUOD7bdBg",
+          "receiptSha256": "c1a0efb985cc2ccd13d2605822fe056209229771cd3c6d19387c72c548770b8f",
+          "publicRevision": 1,
+          "assignmentFence": 1,
+          "deploymentInputGeneration": 1,
+          "localWorkId": null,
+          "issuedAt": "2026-12-04T10:34:41.178723618Z",
+          "expiresAt": "2026-12-04T10:36:11.178723618Z",
+          "observedAt": "2026-12-04T10:34:48.020248685Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "openwrt",
+          "stage": "prepare-return",
+          "operationId": "stage-auto-ab59e6f271500fdddca4ae1ac216706b6158d4cfcb0120959ac746fe325380af",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "ZGS-Zws3x3V4Yysed3lDJtDh5ugqsnCQE1e1qdhE2d9bDeTqDlIi5rZwN3LNZRmOXXDiPH27OnvHW-_V4j6pCQ",
+          "receiptSha256": "d51d6499799871f599e96f0bb9ed29489c67a2763fb1aab325d39985968dab2f",
+          "publicRevision": 1,
+          "assignmentFence": 1,
+          "deploymentInputGeneration": 1,
+          "localWorkId": null,
+          "issuedAt": "2026-12-04T10:34:45.796945015Z",
+          "expiresAt": "2026-12-04T10:35:15.559557312Z",
+          "observedAt": "2026-12-04T10:34:59.970262979Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "openwrt",
+          "stage": "activate-ingress",
+          "operationId": "stage-auto-dec3c721a5bf47f69f901e6b147aa80be586974e28010c73da44e3b4767622e0",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "0Q3L_DFluDgDUVa9Z5wwNGpKgTOumwkVrwwKF-j-fJCQKXKI4I3-QSOXYNfJb7qQHVJDMPFud91ds6RLvH0RBA",
+          "receiptSha256": "1cca94f90ee346370aa97703ae038d53ba5d46b3b61effe9fa937a23ddc14db2",
+          "publicRevision": 1,
+          "assignmentFence": 1,
+          "deploymentInputGeneration": 1,
+          "localWorkId": null,
+          "issuedAt": "2026-12-04T10:35:06.389627738Z",
+          "expiresAt": "2026-12-04T10:35:26.270219563Z",
+          "observedAt": "2026-12-04T10:35:19.42348218Z",
+          "failureCode": null,
+          "failureSummary": null
+        }
+      ]
+    },
+    "2_local_v2_and_unbind": {
+      "localV2": {
+        "observed": false
+      },
+      "unbind": {
+        "observed": false
+      }
+    },
+    "3_mesh_withdrawal": {
+      "localRebind": {
+        "observed": false
+      },
+      "withdrawal": {
+        "observed": false
+      },
+      "reason": "The initial local continuation was stopped at the three-attempt limit before rebind or withdrawal."
+    },
+    "4_overlap_and_failure": {
+      "overlap": {
+        "observedWith": "1a732f55fbf7ce90d5f34ce04f18b01f558967e7",
+        "response": {
+          "code": 409,
+          "reason": "DEVICE_POLICY_TARGET_OCCUPIED",
+          "message": "The node or deployment resource already has native policy state",
+          "metadata": {
+            "source": "10.64.20.13/32"
+          }
+        }
+      },
+      "activationFailure": {
+        "observed": false,
+        "reason": "The window refusal prevented activation issuance. The separate signed activation-failure and rollback scenario was not reached."
+      }
+    },
+    "5_forward": {
+      "observed": false,
+      "reason": "Acceptance stopped before the fresh forward-order run."
+    }
+  },
+  "continuity": {
+    "originalWaiting": {
+      "source": "10.64.20.13",
+      "destination": "203.0.113.90:80",
+      "expectedEgress": "198.18.1.30",
+      "firstStartedAt": "2026-12-04T09:57:25Z",
+      "lastStartedAt": "2026-12-04T09:59:08Z",
+      "intervalMaxSeconds": 0.46,
+      "total": 227,
+      "failures": 0,
+      "failuresByProbe": [],
+      "trafficCaptureSha256": "f7c4acce7b046263e89043f7fd05b54b9709988eadb5825a1e4fd487437d306d",
+      "witnessCaptureSha256": "73f45a6f0a61e855297e07a41a8cd27f4ee2bebea07a9a1957d9a969c1e9cd2e"
+    },
+    "repair1LocalV1": {
+      "source": "10.64.20.13",
+      "destination": "203.0.113.90:80",
+      "expectedEgress": "198.18.1.30",
+      "firstStartedAt": "2026-12-04T10:11:08Z",
+      "lastStartedAt": "2026-12-04T10:12:38Z",
+      "intervalMaxSeconds": 0.46,
+      "total": 199,
+      "failures": 0,
+      "failuresByProbe": [],
+      "trafficCaptureSha256": "d38db0250f125b909ee574788d398e72fd324cc22d7480906ced362a793a283a",
+      "witnessCaptureSha256": "dd6cb8602a2de29166588671b762d7214da63410eee399ae937c93e6bb818a24"
+    },
+    "repair2LocalV1": {
+      "source": "10.64.20.13",
+      "destination": "203.0.113.90:80",
+      "expectedEgress": "198.18.1.30",
+      "firstStartedAt": "2026-12-04T10:35:34Z",
+      "lastStartedAt": "2026-12-04T10:38:49Z",
+      "intervalMaxSeconds": 0.46,
+      "total": 431,
+      "failures": 0,
+      "failuresByProbe": [],
+      "trafficCaptureSha256": "e91c988d2dd32ac138f83b329f2896935e4099b2106aca7467193074ece294c8",
+      "witnessCaptureSha256": "6121433a74e678c3e26ac119dfebd6b0697af35dc356ed5de6bde2de37ac1d4b"
+    }
+  },
+  "repair1Comparison": {
+    "local-v1": {
+      "observed": true,
+      "confirmationPhase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+      "work": {
+        "resourceId": "device-deployment-4cc520bb1f29f8b4374ffe05ddcf9cf49769234eb93a8d0a7dff1e80d5f42a66",
+        "workId": "work-850ded7c293c7ca2269e6d98923b78d9a50bbef5af40a15aead1708578fe0a80",
+        "revision": "1",
+        "planHash": "e4599058791137c0730a849a2129f1f5f2f9c06351a1f965de724355773a4342"
+      },
+      "stages": [
+        {
+          "nodeId": "node-6db36b2f3c584d8a8dcdf266bb18c13e99986674cf9b39ef66528400576af707",
+          "namespaceId": "root",
+          "stage": "prepare-egress",
+          "state": "confirmed",
+          "observedAt": "2026-12-04T10:11:26.845338144Z"
+        },
+        {
+          "nodeId": "node-6db36b2f3c584d8a8dcdf266bb18c13e99986674cf9b39ef66528400576af707",
+          "namespaceId": "root",
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-04T10:11:27.36877662Z"
+        },
+        {
+          "nodeId": "node-6db36b2f3c584d8a8dcdf266bb18c13e99986674cf9b39ef66528400576af707",
+          "namespaceId": "root",
+          "stage": "protect-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-04T10:12:27.271493357Z"
+        },
+        {
+          "nodeId": "node-6db36b2f3c584d8a8dcdf266bb18c13e99986674cf9b39ef66528400576af707",
+          "namespaceId": "root",
+          "stage": "activate-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-04T10:12:36.015066331Z"
+        }
+      ],
+      "error": null,
+      "timing": {
+        "protectionPermits": 2,
+        "rearms": 1,
+        "nativeSignedConfirmationAt": "2026-12-04T10:12:36.015066331Z",
+        "firstHostReadOfSignedConfirmationAt": "2026-12-04T10:12:37.162Z",
+        "submissionHostAt": "2026-12-04T10:11:15.314Z",
+        "submissionToSignedConfirmationReadSeconds": 81.848,
+        "protectionAttempts": [
+          {
+            "attemptFence": 2,
+            "assignmentFence": 2,
+            "issuedAt": "2026-12-04T10:11:27.703765351Z",
+            "nativeRollbackDeadline": "2026-12-04T10:11:55.834691494Z",
+            "usedByActivation": false,
+            "signedAt": "2026-12-04T10:11:37.758310816Z",
+            "signedToNativeDeadlineSeconds": 17.242,
+            "refusalEvidence": {
+              "observedWaitingCodeAt": null,
+              "previousSampleWithoutCodeAt": null,
+              "signedToNativeDeadlineSeconds": 17.242,
+              "measurementLimit": "The waiting key stores a reason, not a decision timestamp or remaining milliseconds. Repeated identical refusals may reuse the key. The signed-to-deadline figure is an estimate from the node timestamp, not elapsed scheduler time."
+            }
+          },
+          {
+            "attemptFence": 3,
+            "assignmentFence": 2,
+            "issuedAt": "2026-12-04T10:12:22.712746628Z",
+            "nativeRollbackDeadline": "2026-12-04T10:12:50.767948514Z",
+            "usedByActivation": true,
+            "signedAt": "2026-12-04T10:12:27.271493357Z",
+            "signedToNativeDeadlineSeconds": 22.729
+          }
+        ]
+      },
+      "signedReceipts": [
+        {
+          "platform": "opnsense",
+          "stage": "activate-ingress",
+          "operationId": "stage-auto-50fef26e636b7fa6644188eaaece8483f03583a5ee033fdfedf87ecb50924bb3",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "0lu_z28EHr7dzplAwnKQe7QnGiMB5AxhZsRyxAZy0iZjnpgUa3PXNW7JekV77NoOmU7nOGC1rYJclv8RKUK6Bg",
+          "receiptSha256": "e0c7a14352a76f32b088d8bf23bb379cf45357f3b870cd435e3aa5145c7cf2f0",
+          "publicRevision": 1,
+          "assignmentFence": 2,
+          "deploymentInputGeneration": 2,
+          "localWorkId": "work-850ded7c293c7ca2269e6d98923b78d9a50bbef5af40a15aead1708578fe0a80",
+          "issuedAt": "2026-12-04T10:12:27.683059362Z",
+          "expiresAt": "2026-12-04T10:12:50Z",
+          "observedAt": "2026-12-04T10:12:36.015066331Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "protect-ingress",
+          "operationId": "stage-auto-776b92329541b98ada75b44f0fa30c517ea203b1f955c9305696c2a75523b788",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "pvOWtPl1N5O0loM-GfyNtiPYk8z80mcToica4E5zc7rvO2ckjYBMp5Ug_wv05ABsl6PA2DRQtIGduPnu8PC4Cw",
+          "receiptSha256": "ec8cc75bdc011f81ffeeed3899126de13e75c45ad6d5f8295b471a9741a95d1a",
+          "publicRevision": 1,
+          "assignmentFence": 2,
+          "deploymentInputGeneration": 2,
+          "localWorkId": "work-850ded7c293c7ca2269e6d98923b78d9a50bbef5af40a15aead1708578fe0a80",
+          "issuedAt": "2026-12-04T10:11:27.703765351Z",
+          "expiresAt": "2026-12-04T10:11:55.834691494Z",
+          "observedAt": "2026-12-04T10:11:37.758310816Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "prepare-egress",
+          "operationId": "stage-auto-79f7f2585a7821e63ec8544cd6d9bd09d7f5be5aa61a5e2b7fd56c6dd9992baf",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "Zb3iMQ5eifycuQTJBgT__UWpIepUGrxuSdlVFxRjChsOxxt8V4VHsF8adFXDQMEdv_CO6Hvc9gTL-pqIpRtIDw",
+          "receiptSha256": "134f2abb2a6a13f9a023d132e53bcb8d98b6aa48692f6f4e2c314d8f1df0f48c",
+          "publicRevision": 1,
+          "assignmentFence": 2,
+          "deploymentInputGeneration": 2,
+          "localWorkId": "work-850ded7c293c7ca2269e6d98923b78d9a50bbef5af40a15aead1708578fe0a80",
+          "issuedAt": "2026-12-04T10:11:21.538975843Z",
+          "expiresAt": "2026-12-04T10:11:44.811009959Z",
+          "observedAt": "2026-12-04T10:11:26.845338144Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "protect-ingress",
+          "operationId": "stage-auto-928f6fe692f6bcac63a683a0ffb1d15209006bfc60c790e4d2dcb80e7623a0bc",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "uvjJuY9Q8H0jvtWexU7_Q0HQM0WY9QwBWL9N3qC7s0B63aiMrDugE2azK2KAtgd4KkZQCu9Jed9ujNULf4knDg",
+          "receiptSha256": "b3ce8cb27b7eeb82c410ce74aa2c52d51437714660094f7dcf40fed8157e9b80",
+          "publicRevision": 1,
+          "assignmentFence": 2,
+          "deploymentInputGeneration": 2,
+          "localWorkId": "work-850ded7c293c7ca2269e6d98923b78d9a50bbef5af40a15aead1708578fe0a80",
+          "issuedAt": "2026-12-04T10:12:22.712746628Z",
+          "expiresAt": "2026-12-04T10:12:50.767948514Z",
+          "observedAt": "2026-12-04T10:12:27.271493357Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "prepare-return",
+          "operationId": "stage-auto-0ea6f60cdc15b3eb371d7c36199fe9f1e6690f493164cc190c8c8316afda9b42",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "sfGJ6CHyu-ydD-YnQRwFeqqadXjM448l62fHzr2XOHwIiDbv_PSa5lsZnFEAryiEQDESnj6GNkA77k0Ao7lJCQ",
+          "receiptSha256": "b41045e6f8cfce3a87403a16a1f26c50ccfad8b80a58887af8dff362aa59818a",
+          "publicRevision": 1,
+          "assignmentFence": 2,
+          "deploymentInputGeneration": 2,
+          "localWorkId": "work-850ded7c293c7ca2269e6d98923b78d9a50bbef5af40a15aead1708578fe0a80",
+          "issuedAt": "2026-12-04T10:11:21.604801845Z",
+          "expiresAt": "2026-12-04T10:11:44.811009959Z",
+          "observedAt": "2026-12-04T10:11:27.36877662Z",
+          "failureCode": null,
+          "failureSummary": null
+        }
+      ],
+      "openwrt": {
+        "publicWorkBefore": "work-928d5b53340ffb74bdf011f44d3eb11a48956aff910e0d9f2f45ccc65a0be85b",
+        "publicWorkAfter": "work-928d5b53340ffb74bdf011f44d3eb11a48956aff910e0d9f2f45ccc65a0be85b",
+        "newWork": false,
+        "newPermits": [],
+        "permitCountBefore": 4,
+        "permitCountAfter": 4
+      },
+      "traffic": [
+        {
+          "node": "lan-pf-2",
+          "destination": "203.0.113.10",
+          "request": "/1226-after-local-v1-local-1796379166554",
+          "ok": false,
+          "code": "1"
+        },
+        {
+          "node": "lan-pf-3",
+          "destination": "203.0.113.90",
+          "request": "/1226-after-local-v1-mesh-1796379170178",
+          "ok": true,
+          "egress": "198.18.1.30",
+          "code": "0"
+        },
+        {
+          "node": "lan-wrt-1",
+          "destination": "203.0.113.90",
+          "request": "/1226-after-local-v1-wrt-1796379170787",
+          "ok": true,
+          "egress": "198.18.1.30",
+          "code": "0"
+        }
+      ],
+      "meshPublicRevision": "1"
+    },
+    "local-v2": {
+      "observed": true,
+      "confirmationPhase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+      "work": {
+        "resourceId": "device-deployment-4cc520bb1f29f8b4374ffe05ddcf9cf49769234eb93a8d0a7dff1e80d5f42a66",
+        "workId": "work-4836c7eea56e0d39348cf36d91e9c717353ee87c5e0aafb7ad2dbdeb39de4e85",
+        "revision": "2",
+        "planHash": "04350fd3dec9cc55adba96fdac02d4e5c45cf68b1a2bfdce4b89c3bc620e5436"
+      },
+      "stages": [
+        {
+          "nodeId": "node-6db36b2f3c584d8a8dcdf266bb18c13e99986674cf9b39ef66528400576af707",
+          "namespaceId": "root",
+          "stage": "prepare-egress",
+          "state": "confirmed",
+          "observedAt": "2026-12-04T10:13:10.877375426Z"
+        },
+        {
+          "nodeId": "node-6db36b2f3c584d8a8dcdf266bb18c13e99986674cf9b39ef66528400576af707",
+          "namespaceId": "root",
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-04T10:13:11.408605161Z"
+        },
+        {
+          "nodeId": "node-6db36b2f3c584d8a8dcdf266bb18c13e99986674cf9b39ef66528400576af707",
+          "namespaceId": "root",
+          "stage": "protect-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-04T10:15:41.182225901Z"
+        },
+        {
+          "nodeId": "node-6db36b2f3c584d8a8dcdf266bb18c13e99986674cf9b39ef66528400576af707",
+          "namespaceId": "root",
+          "stage": "activate-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-04T10:15:50.152074952Z"
+        }
+      ],
+      "error": null,
+      "timing": {
+        "protectionPermits": 4,
+        "rearms": 3,
+        "nativeSignedConfirmationAt": "2026-12-04T10:15:50.152074952Z",
+        "firstHostReadOfSignedConfirmationAt": "2026-12-04T10:15:51.151Z",
+        "submissionHostAt": "2026-12-04T10:12:59.438Z",
+        "submissionToSignedConfirmationReadSeconds": 171.713,
+        "protectionAttempts": [
+          {
+            "attemptFence": 4,
+            "assignmentFence": 3,
+            "issuedAt": "2026-12-04T10:13:11.754170718Z",
+            "nativeRollbackDeadline": "2026-12-04T10:13:35.468703451Z",
+            "usedByActivation": false,
+            "signedAt": "2026-12-04T10:13:22.146689592Z",
+            "signedToNativeDeadlineSeconds": 12.853,
+            "refusalEvidence": {
+              "observedWaitingCodeAt": null,
+              "previousSampleWithoutCodeAt": null,
+              "signedToNativeDeadlineSeconds": 12.853,
+              "measurementLimit": "The waiting key stores a reason, not a decision timestamp or remaining milliseconds. Repeated identical refusals may reuse the key. The signed-to-deadline figure is an estimate from the node timestamp, not elapsed scheduler time."
+            }
+          },
+          {
+            "attemptFence": 5,
+            "assignmentFence": 3,
+            "issuedAt": "2026-12-04T10:14:00.687248423Z",
+            "nativeRollbackDeadline": "2026-12-04T10:14:20.383495929Z",
+            "usedByActivation": false,
+            "signedAt": "2026-12-04T10:14:09.032566291Z",
+            "signedToNativeDeadlineSeconds": 10.967,
+            "refusalEvidence": {
+              "observedWaitingCodeAt": null,
+              "previousSampleWithoutCodeAt": null,
+              "signedToNativeDeadlineSeconds": 10.967,
+              "measurementLimit": "The waiting key stores a reason, not a decision timestamp or remaining milliseconds. Repeated identical refusals may reuse the key. The signed-to-deadline figure is an estimate from the node timestamp, not elapsed scheduler time."
+            }
+          },
+          {
+            "attemptFence": 6,
+            "assignmentFence": 3,
+            "issuedAt": "2026-12-04T10:14:46.250185704Z",
+            "nativeRollbackDeadline": "2026-12-04T10:15:06.557074392Z",
+            "usedByActivation": false,
+            "signedAt": "2026-12-04T10:14:50.887849007Z",
+            "signedToNativeDeadlineSeconds": 15.112,
+            "refusalEvidence": {
+              "observedWaitingCodeAt": null,
+              "previousSampleWithoutCodeAt": null,
+              "signedToNativeDeadlineSeconds": 15.112,
+              "measurementLimit": "The waiting key stores a reason, not a decision timestamp or remaining milliseconds. Repeated identical refusals may reuse the key. The signed-to-deadline figure is an estimate from the node timestamp, not elapsed scheduler time."
+            }
+          },
+          {
+            "attemptFence": 7,
+            "assignmentFence": 3,
+            "issuedAt": "2026-12-04T10:15:36.482986559Z",
+            "nativeRollbackDeadline": "2026-12-04T10:16:02.779897801Z",
+            "usedByActivation": true,
+            "signedAt": "2026-12-04T10:15:41.182225901Z",
+            "signedToNativeDeadlineSeconds": 20.818
+          }
+        ]
+      },
+      "signedReceipts": [
+        {
+          "platform": "opnsense",
+          "stage": "protect-ingress",
+          "operationId": "stage-auto-6f668332cf1d2444b7dce64d47105a93c590b8644644ed1e3775ed30b4c7aa58",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "FXfjKCBXsaHrRhyfbLBo5mFFy-kcB12mm4O1_guVF2MnEy1NsS8-VARHQICGiaW0QowHErRTdTsI_n0JnK5UBw",
+          "receiptSha256": "def1e0628f5e86f0d1476cea34d926e954ef69370b40c276a2f5254b34575431",
+          "publicRevision": 1,
+          "assignmentFence": 3,
+          "deploymentInputGeneration": 3,
+          "localWorkId": "work-4836c7eea56e0d39348cf36d91e9c717353ee87c5e0aafb7ad2dbdeb39de4e85",
+          "issuedAt": "2026-12-04T10:14:46.250185704Z",
+          "expiresAt": "2026-12-04T10:15:06.557074392Z",
+          "observedAt": "2026-12-04T10:14:50.887849007Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "prepare-egress",
+          "operationId": "stage-auto-7ab6b20b172223e77472070d62f7a4258b64ef7dd26dac3c25b2649223fd0a72",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "PERci5cj7Fpcagvb039UxRhwJuaUiGEbPOn1PQxMRCYXXCYtl7PTPyXRD1Vsv1GTDCd6Cb87qS1eMGiY6vDrBw",
+          "receiptSha256": "4da7e2c14a5bfaad634c19c646ff4ba959dc560eee6594ed5bb9d86cb922e336",
+          "publicRevision": 1,
+          "assignmentFence": 3,
+          "deploymentInputGeneration": 3,
+          "localWorkId": "work-4836c7eea56e0d39348cf36d91e9c717353ee87c5e0aafb7ad2dbdeb39de4e85",
+          "issuedAt": "2026-12-04T10:13:06.68042471Z",
+          "expiresAt": "2026-12-04T10:13:24.79377353Z",
+          "observedAt": "2026-12-04T10:13:10.877375426Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "protect-ingress",
+          "operationId": "stage-auto-1a42224d62c9d991dddebdface9b983d175a55169af7d32d770194e35f8cf67e",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "o-bdttYY3G1Z3YH0qY4g4IrS4-JSQb9CAoA3Xz81b5z46DMCFon2GdHXje8x9gtNSl8fBWx5kvWC33u0APCJCw",
+          "receiptSha256": "242a3eb9dd99c08bffb87602f8e6dfe6cf5831bc7abdc1a44038a86841dc7f7b",
+          "publicRevision": 1,
+          "assignmentFence": 3,
+          "deploymentInputGeneration": 3,
+          "localWorkId": "work-4836c7eea56e0d39348cf36d91e9c717353ee87c5e0aafb7ad2dbdeb39de4e85",
+          "issuedAt": "2026-12-04T10:14:00.687248423Z",
+          "expiresAt": "2026-12-04T10:14:20.383495929Z",
+          "observedAt": "2026-12-04T10:14:09.032566291Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "protect-ingress",
+          "operationId": "stage-auto-2cc9b8f92b8b990efff655af1e86954a751ba475a6aa457770b786d13822645b",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "OBpe97bHWH8vx3QPEx6Al5lbA58pwY5g_SDlH0swcJyhgiGcAc8XuX9dCOSROR_Er0-czSCZuXZkftbGGYNDDg",
+          "receiptSha256": "cca38322377dad55dadee5827e3ee56a23bc123cd89647c241bce7a85805604c",
+          "publicRevision": 1,
+          "assignmentFence": 3,
+          "deploymentInputGeneration": 3,
+          "localWorkId": "work-4836c7eea56e0d39348cf36d91e9c717353ee87c5e0aafb7ad2dbdeb39de4e85",
+          "issuedAt": "2026-12-04T10:13:11.754170718Z",
+          "expiresAt": "2026-12-04T10:13:35.468703451Z",
+          "observedAt": "2026-12-04T10:13:22.146689592Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "protect-ingress",
+          "operationId": "stage-auto-31f38d4eb1f2a6752c53c96f8a2f7cfca57e4ded4691f46eb9d8fd55f55e9d4f",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "KWoF7ROm9BFuqrJs4OhI5kTBfw1PHZjXgrdr4TM66Bf8LTunOPs93gnsLOFHOvW9FwCS_gzx0x9u4xC22NjoBg",
+          "receiptSha256": "4c91e337236fb9e4cd76c7cc8d7677ab8d0657e26329241db5cdf91640c5a080",
+          "publicRevision": 1,
+          "assignmentFence": 3,
+          "deploymentInputGeneration": 3,
+          "localWorkId": "work-4836c7eea56e0d39348cf36d91e9c717353ee87c5e0aafb7ad2dbdeb39de4e85",
+          "issuedAt": "2026-12-04T10:15:36.482986559Z",
+          "expiresAt": "2026-12-04T10:16:02.779897801Z",
+          "observedAt": "2026-12-04T10:15:41.182225901Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "prepare-return",
+          "operationId": "stage-auto-d2c144d3dff1468363c055374731d0a3ba04679030c2cdc857729fe1b9e11df6",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "jR-GnzQIIHv6d62iVN9Gm1njG7dT8gKxPpYYACNopO6oMwzsrB4jvby6Yn6TZDhWufuUf0S-5MHurvqr32V-DA",
+          "receiptSha256": "0b17fa1e6c0abea13819f599ac8638de74f22a81b3e02eaabbb1363e9af3d24e",
+          "publicRevision": 1,
+          "assignmentFence": 3,
+          "deploymentInputGeneration": 3,
+          "localWorkId": "work-4836c7eea56e0d39348cf36d91e9c717353ee87c5e0aafb7ad2dbdeb39de4e85",
+          "issuedAt": "2026-12-04T10:13:06.751598274Z",
+          "expiresAt": "2026-12-04T10:13:24.79377353Z",
+          "observedAt": "2026-12-04T10:13:11.408605161Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "activate-ingress",
+          "operationId": "stage-auto-e0a3840291a581c4668e46d961a4e16753470eb1a84cd924167e8aa55ab480b4",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "eOuZkOuMBCaZ8xaHnhJ8EFWyckGn9ZBk_mhuiBetDhkh4h4HmpH0p1u5KbwYmx6gjSdYYPf_D7zCTNPiy0uUAw",
+          "receiptSha256": "dfea21af17c05e330e8a9bb8034db85fffff45a05b44ba82c071a78c0fb1732d",
+          "publicRevision": 1,
+          "assignmentFence": 3,
+          "deploymentInputGeneration": 3,
+          "localWorkId": "work-4836c7eea56e0d39348cf36d91e9c717353ee87c5e0aafb7ad2dbdeb39de4e85",
+          "issuedAt": "2026-12-04T10:15:41.614230073Z",
+          "expiresAt": "2026-12-04T10:16:02Z",
+          "observedAt": "2026-12-04T10:15:50.152074952Z",
+          "failureCode": null,
+          "failureSummary": null
+        }
+      ],
+      "openwrt": {
+        "publicWorkBefore": "work-928d5b53340ffb74bdf011f44d3eb11a48956aff910e0d9f2f45ccc65a0be85b",
+        "publicWorkAfter": "work-928d5b53340ffb74bdf011f44d3eb11a48956aff910e0d9f2f45ccc65a0be85b",
+        "newWork": false,
+        "newPermits": [],
+        "permitCountBefore": 4,
+        "permitCountAfter": 4
+      },
+      "traffic": [
+        {
+          "node": "lan-pf-2",
+          "destination": "203.0.113.10",
+          "request": "/1226-after-local-v2-local-1796379353253",
+          "ok": true,
+          "egress": "198.51.100.2",
+          "code": "0"
+        },
+        {
+          "node": "lan-pf-3",
+          "destination": "203.0.113.90",
+          "request": "/1226-after-local-v2-mesh-1796379353866",
+          "ok": true,
+          "egress": "198.18.1.30",
+          "code": "0"
+        },
+        {
+          "node": "lan-wrt-1",
+          "destination": "203.0.113.90",
+          "request": "/1226-after-local-v2-wrt-1796379354473",
+          "ok": true,
+          "egress": "198.18.1.30",
+          "code": "0"
+        }
+      ],
+      "meshPublicRevision": "1"
+    },
+    "local-unbind": {
+      "observed": true,
+      "confirmationPhase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+      "work": {
+        "resourceId": "device-deployment-4cc520bb1f29f8b4374ffe05ddcf9cf49769234eb93a8d0a7dff1e80d5f42a66",
+        "workId": "work-21824a601a1fd1c8a8cee4b1142d367151fde56f8291d10a44881fbc2fc0523d",
+        "revision": "3",
+        "planHash": "df8475362dcd8c08155dcc935335ee3357c3257f6d67bfcfba9951b6fc9d4b29"
+      },
+      "stages": [
+        {
+          "nodeId": "node-6db36b2f3c584d8a8dcdf266bb18c13e99986674cf9b39ef66528400576af707",
+          "namespaceId": "root",
+          "stage": "prepare-egress",
+          "state": "confirmed",
+          "observedAt": "2026-12-04T10:16:12.68371264Z"
+        },
+        {
+          "nodeId": "node-6db36b2f3c584d8a8dcdf266bb18c13e99986674cf9b39ef66528400576af707",
+          "namespaceId": "root",
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-04T10:16:13.161536344Z"
+        },
+        {
+          "nodeId": "node-6db36b2f3c584d8a8dcdf266bb18c13e99986674cf9b39ef66528400576af707",
+          "namespaceId": "root",
+          "stage": "protect-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-04T10:16:59.826791571Z"
+        },
+        {
+          "nodeId": "node-6db36b2f3c584d8a8dcdf266bb18c13e99986674cf9b39ef66528400576af707",
+          "namespaceId": "root",
+          "stage": "activate-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-04T10:17:08.574900183Z"
+        }
+      ],
+      "error": null,
+      "timing": {
+        "protectionPermits": 2,
+        "rearms": 1,
+        "nativeSignedConfirmationAt": "2026-12-04T10:17:08.574900183Z",
+        "firstHostReadOfSignedConfirmationAt": "2026-12-04T10:17:09.026Z",
+        "submissionHostAt": "2026-12-04T10:16:03.635Z",
+        "submissionToSignedConfirmationReadSeconds": 65.391,
+        "protectionAttempts": [
+          {
+            "attemptFence": 8,
+            "assignmentFence": 4,
+            "issuedAt": "2026-12-04T10:16:13.465983077Z",
+            "nativeRollbackDeadline": "2026-12-04T10:16:26.26817828Z",
+            "usedByActivation": false,
+            "signedAt": "2026-12-04T10:16:23.778823277Z",
+            "signedToNativeDeadlineSeconds": 2.221,
+            "refusalEvidence": {
+              "observedWaitingCodeAt": "2026-12-04T10:16:49.703707159Z",
+              "previousSampleWithoutCodeAt": null,
+              "signedToNativeDeadlineSeconds": 2.221,
+              "measurementLimit": "The waiting key stores a reason, not a decision timestamp or remaining milliseconds. Repeated identical refusals may reuse the key. The signed-to-deadline figure is an estimate from the node timestamp, not elapsed scheduler time."
+            }
+          },
+          {
+            "attemptFence": 9,
+            "assignmentFence": 4,
+            "issuedAt": "2026-12-04T10:16:54.31622995Z",
+            "nativeRollbackDeadline": "2026-12-04T10:17:22.399379777Z",
+            "usedByActivation": true,
+            "signedAt": "2026-12-04T10:16:59.826791571Z",
+            "signedToNativeDeadlineSeconds": 22.173
+          }
+        ]
+      },
+      "signedReceipts": [
+        {
+          "platform": "opnsense",
+          "stage": "prepare-egress",
+          "operationId": "stage-auto-1413af2eb5211fc8c09f9d8ed97947afa3368613701b57ae7aecf38a40875ece",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "ZX1YUTs0NeivjpQojpObWiTj4tDkW-XuQqBEAy9aGCelp7KPuOprFOM4XYEpT0r_IupjEFPrYzRXKaSPnnjlCg",
+          "receiptSha256": "c46ab2422260290f9a937eac63c584295f18e2bd9cd75f67ce8338b2ca9e2582",
+          "publicRevision": 1,
+          "assignmentFence": 4,
+          "deploymentInputGeneration": 4,
+          "localWorkId": "work-21824a601a1fd1c8a8cee4b1142d367151fde56f8291d10a44881fbc2fc0523d",
+          "issuedAt": "2026-12-04T10:16:10.671184409Z",
+          "expiresAt": "2026-12-04T10:16:26.26817828Z",
+          "observedAt": "2026-12-04T10:16:12.68371264Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "protect-ingress",
+          "operationId": "stage-auto-2a8dc054825900b454912869262b8c20ca2f871443865ec4ecc98f61f8cd4d01",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "NJnPwK3avnPAgfWEI1pAPJYQFT-CNXtbThmfuu6AtZ66PSN8OAi5YPkFo7CTEy7B2ax5P9iyRjjBgOziKPydAg",
+          "receiptSha256": "248109916486ebf48e686eae983ba6238cb5542f545c0628036ccb01b414aa25",
+          "publicRevision": 1,
+          "assignmentFence": 4,
+          "deploymentInputGeneration": 4,
+          "localWorkId": "work-21824a601a1fd1c8a8cee4b1142d367151fde56f8291d10a44881fbc2fc0523d",
+          "issuedAt": "2026-12-04T10:16:13.465983077Z",
+          "expiresAt": "2026-12-04T10:16:26.26817828Z",
+          "observedAt": "2026-12-04T10:16:23.778823277Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "activate-ingress",
+          "operationId": "stage-auto-3ea5809111b635695376d18bc1f8256a6eaad0caa090770d58d6726323202ba2",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "2_1Mn6E_9HI2rJ77vRIkZYSlOqqljEo15KJz2uyu36zNvmQ0gvYOu1SPp_1DpKAafqL4MhZmaw0pZp8aWCOECQ",
+          "receiptSha256": "fbd17fe92f63a298bb7c5ecb2404e6b127bfe2780bb63d8896a72e7bf05438ad",
+          "publicRevision": 1,
+          "assignmentFence": 4,
+          "deploymentInputGeneration": 4,
+          "localWorkId": "work-21824a601a1fd1c8a8cee4b1142d367151fde56f8291d10a44881fbc2fc0523d",
+          "issuedAt": "2026-12-04T10:17:00.170054587Z",
+          "expiresAt": "2026-12-04T10:17:22Z",
+          "observedAt": "2026-12-04T10:17:08.574900183Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "prepare-return",
+          "operationId": "stage-auto-dc7bba21b62353ae73b83dd3619ff09131fff810cdbf3e8cecd812de6f21f19b",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "_vCAyZOLtrqqoZvWzWkqHYIW8OsfTXgM_D9EJx6WJdrMCBx4KHOlEUU7UoaZeZlybwgI_dSi7KCj8M-L4-hiCw",
+          "receiptSha256": "50a033a555ce66f3bd5b4406f474dd3dede8c2dcb1f09bc08cb38b0d2562dbd6",
+          "publicRevision": 1,
+          "assignmentFence": 4,
+          "deploymentInputGeneration": 4,
+          "localWorkId": "work-21824a601a1fd1c8a8cee4b1142d367151fde56f8291d10a44881fbc2fc0523d",
+          "issuedAt": "2026-12-04T10:16:10.739131681Z",
+          "expiresAt": "2026-12-04T10:16:26.26817828Z",
+          "observedAt": "2026-12-04T10:16:13.161536344Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "protect-ingress",
+          "operationId": "stage-auto-deaef93af52138cabdd1b725a1a38480c9d379038be14522a168bdc61c5fafa4",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "KWV5c9GUdtAGskUcQlaeUGNK662WKyklqEvMOIvMMSlC5wGyzHm_xaDQRDiRXzK9l3czNeZnl1JslDTMQxz7Dw",
+          "receiptSha256": "9fdd389b6775b1612706ff55e2ef848eb3bba30c15ccef6f2303bbf76c568709",
+          "publicRevision": 1,
+          "assignmentFence": 4,
+          "deploymentInputGeneration": 4,
+          "localWorkId": "work-21824a601a1fd1c8a8cee4b1142d367151fde56f8291d10a44881fbc2fc0523d",
+          "issuedAt": "2026-12-04T10:16:54.31622995Z",
+          "expiresAt": "2026-12-04T10:17:22.399379777Z",
+          "observedAt": "2026-12-04T10:16:59.826791571Z",
+          "failureCode": null,
+          "failureSummary": null
+        }
+      ],
+      "openwrt": {
+        "publicWorkBefore": "work-928d5b53340ffb74bdf011f44d3eb11a48956aff910e0d9f2f45ccc65a0be85b",
+        "publicWorkAfter": "work-928d5b53340ffb74bdf011f44d3eb11a48956aff910e0d9f2f45ccc65a0be85b",
+        "newWork": false,
+        "newPermits": [],
+        "permitCountBefore": 4,
+        "permitCountAfter": 4
+      },
+      "traffic": [
+        {
+          "node": "lan-pf-2",
+          "destination": "203.0.113.10",
+          "request": "/1226-after-local-unbind-local-1796379431192",
+          "ok": true,
+          "egress": "198.51.100.2",
+          "code": "0"
+        },
+        {
+          "node": "lan-pf-3",
+          "destination": "203.0.113.90",
+          "request": "/1226-after-local-unbind-mesh-1796379431804",
+          "ok": true,
+          "egress": "198.18.1.30",
+          "code": "0"
+        },
+        {
+          "node": "lan-wrt-1",
+          "destination": "203.0.113.90",
+          "request": "/1226-after-local-unbind-wrt-1796379432412",
+          "ok": true,
+          "egress": "198.18.1.30",
+          "code": "0"
+        }
+      ],
+      "meshPublicRevision": "1"
+    },
+    "local-rebind": {
+      "observed": true,
+      "confirmationPhase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+      "work": {
+        "resourceId": "device-deployment-4cc520bb1f29f8b4374ffe05ddcf9cf49769234eb93a8d0a7dff1e80d5f42a66",
+        "workId": "work-9c5ae441c2d5633b520f394013ca82c9f178128628e492771b662690e14fd6c1",
+        "revision": "4",
+        "planHash": "5b3e3074072d86d1fc20389634349dbabd7eacb95bcf77174989fb0894af8683"
+      },
+      "stages": [
+        {
+          "nodeId": "node-6db36b2f3c584d8a8dcdf266bb18c13e99986674cf9b39ef66528400576af707",
+          "namespaceId": "root",
+          "stage": "prepare-egress",
+          "state": "confirmed",
+          "observedAt": "2026-12-04T10:17:30.230471042Z"
+        },
+        {
+          "nodeId": "node-6db36b2f3c584d8a8dcdf266bb18c13e99986674cf9b39ef66528400576af707",
+          "namespaceId": "root",
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-04T10:17:30.73290798Z"
+        },
+        {
+          "nodeId": "node-6db36b2f3c584d8a8dcdf266bb18c13e99986674cf9b39ef66528400576af707",
+          "namespaceId": "root",
+          "stage": "protect-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-04T10:22:54.281002031Z"
+        },
+        {
+          "nodeId": "node-6db36b2f3c584d8a8dcdf266bb18c13e99986674cf9b39ef66528400576af707",
+          "namespaceId": "root",
+          "stage": "activate-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-04T10:23:03.472394286Z"
+        }
+      ],
+      "error": null,
+      "timing": {
+        "protectionPermits": 8,
+        "rearms": 7,
+        "nativeSignedConfirmationAt": "2026-12-04T10:23:03.472394286Z",
+        "firstHostReadOfSignedConfirmationAt": "2026-12-04T10:23:03.685Z",
+        "submissionHostAt": "2026-12-04T10:17:22.960Z",
+        "submissionToSignedConfirmationReadSeconds": 340.725,
+        "protectionAttempts": [
+          {
+            "attemptFence": 10,
+            "assignmentFence": 5,
+            "issuedAt": "2026-12-04T10:17:31.073619042Z",
+            "nativeRollbackDeadline": "2026-12-04T10:17:45.243420691Z",
+            "usedByActivation": false,
+            "signedAt": "2026-12-04T10:17:41.283158231Z",
+            "signedToNativeDeadlineSeconds": 3.717,
+            "refusalEvidence": {
+              "observedWaitingCodeAt": "2026-12-04T10:17:42.249622634Z",
+              "previousSampleWithoutCodeAt": "2026-12-04T10:17:40.229627757Z",
+              "signedToNativeDeadlineSeconds": 3.717,
+              "measurementLimit": "The waiting key stores a reason, not a decision timestamp or remaining milliseconds. Repeated identical refusals may reuse the key. The signed-to-deadline figure is an estimate from the node timestamp, not elapsed scheduler time.",
+              "remainingSecondsEstimatedInterval": [
+                2.75,
+                4.77
+              ]
+            }
+          },
+          {
+            "attemptFence": 11,
+            "assignmentFence": 5,
+            "issuedAt": "2026-12-04T10:18:11.599135142Z",
+            "nativeRollbackDeadline": "2026-12-04T10:18:29.66833657Z",
+            "usedByActivation": false,
+            "signedAt": "2026-12-04T10:18:16.17126347Z",
+            "signedToNativeDeadlineSeconds": 12.829,
+            "refusalEvidence": {
+              "observedWaitingCodeAt": "2026-12-04T10:18:12.611422132Z",
+              "previousSampleWithoutCodeAt": null,
+              "signedToNativeDeadlineSeconds": 12.829,
+              "measurementLimit": "The waiting key stores a reason, not a decision timestamp or remaining milliseconds. Repeated identical refusals may reuse the key. The signed-to-deadline figure is an estimate from the node timestamp, not elapsed scheduler time."
+            }
+          },
+          {
+            "attemptFence": 12,
+            "assignmentFence": 5,
+            "issuedAt": "2026-12-04T10:18:54.226321295Z",
+            "nativeRollbackDeadline": "2026-12-04T10:19:16.475290669Z",
+            "usedByActivation": false,
+            "signedAt": "2026-12-04T10:18:59.435473358Z",
+            "signedToNativeDeadlineSeconds": 16.565,
+            "refusalEvidence": {
+              "observedWaitingCodeAt": "2026-12-04T10:18:55.294646543Z",
+              "previousSampleWithoutCodeAt": null,
+              "signedToNativeDeadlineSeconds": 16.565,
+              "measurementLimit": "The waiting key stores a reason, not a decision timestamp or remaining milliseconds. Repeated identical refusals may reuse the key. The signed-to-deadline figure is an estimate from the node timestamp, not elapsed scheduler time."
+            }
+          },
+          {
+            "attemptFence": 13,
+            "assignmentFence": 5,
+            "issuedAt": "2026-12-04T10:19:43.389513284Z",
+            "nativeRollbackDeadline": "2026-12-04T10:20:01.156835767Z",
+            "usedByActivation": false,
+            "signedAt": "2026-12-04T10:19:49.402001193Z",
+            "signedToNativeDeadlineSeconds": 11.598,
+            "refusalEvidence": {
+              "observedWaitingCodeAt": "2026-12-04T10:19:43.864930988Z",
+              "previousSampleWithoutCodeAt": null,
+              "signedToNativeDeadlineSeconds": 11.598,
+              "measurementLimit": "The waiting key stores a reason, not a decision timestamp or remaining milliseconds. Repeated identical refusals may reuse the key. The signed-to-deadline figure is an estimate from the node timestamp, not elapsed scheduler time."
+            }
+          },
+          {
+            "attemptFence": 14,
+            "assignmentFence": 5,
+            "issuedAt": "2026-12-04T10:20:26.833011091Z",
+            "nativeRollbackDeadline": "2026-12-04T10:20:47.750523301Z",
+            "usedByActivation": false,
+            "signedAt": "2026-12-04T10:20:31.907528348Z",
+            "signedToNativeDeadlineSeconds": 15.092,
+            "refusalEvidence": {
+              "observedWaitingCodeAt": "2026-12-04T10:20:28.423427554Z",
+              "previousSampleWithoutCodeAt": null,
+              "signedToNativeDeadlineSeconds": 15.092,
+              "measurementLimit": "The waiting key stores a reason, not a decision timestamp or remaining milliseconds. Repeated identical refusals may reuse the key. The signed-to-deadline figure is an estimate from the node timestamp, not elapsed scheduler time."
+            }
+          },
+          {
+            "attemptFence": 15,
+            "assignmentFence": 5,
+            "issuedAt": "2026-12-04T10:21:16.071840158Z",
+            "nativeRollbackDeadline": "2026-12-04T10:21:33.070933458Z",
+            "usedByActivation": false,
+            "signedAt": "2026-12-04T10:21:22.142668827Z",
+            "signedToNativeDeadlineSeconds": 10.857,
+            "refusalEvidence": {
+              "observedWaitingCodeAt": "2026-12-04T10:21:17.059596788Z",
+              "previousSampleWithoutCodeAt": null,
+              "signedToNativeDeadlineSeconds": 10.857,
+              "measurementLimit": "The waiting key stores a reason, not a decision timestamp or remaining milliseconds. Repeated identical refusals may reuse the key. The signed-to-deadline figure is an estimate from the node timestamp, not elapsed scheduler time."
+            }
+          },
+          {
+            "attemptFence": 16,
+            "assignmentFence": 5,
+            "issuedAt": "2026-12-04T10:21:59.455356828Z",
+            "nativeRollbackDeadline": "2026-12-04T10:22:18.139878082Z",
+            "usedByActivation": false,
+            "signedAt": "2026-12-04T10:22:04.229526641Z",
+            "signedToNativeDeadlineSeconds": 13.77,
+            "refusalEvidence": {
+              "observedWaitingCodeAt": "2026-12-04T10:21:59.640307414Z",
+              "previousSampleWithoutCodeAt": null,
+              "signedToNativeDeadlineSeconds": 13.77,
+              "measurementLimit": "The waiting key stores a reason, not a decision timestamp or remaining milliseconds. Repeated identical refusals may reuse the key. The signed-to-deadline figure is an estimate from the node timestamp, not elapsed scheduler time."
+            }
+          },
+          {
+            "attemptFence": 17,
+            "assignmentFence": 5,
+            "issuedAt": "2026-12-04T10:22:48.821832837Z",
+            "nativeRollbackDeadline": "2026-12-04T10:23:14.700545126Z",
+            "usedByActivation": true,
+            "signedAt": "2026-12-04T10:22:54.281002031Z",
+            "signedToNativeDeadlineSeconds": 19.719
+          }
+        ]
+      },
+      "signedReceipts": [
+        {
+          "platform": "opnsense",
+          "stage": "protect-ingress",
+          "operationId": "stage-auto-44cf41bd077ee2088163720efdb61a52a2a447978f31b0ad6b58e6b2eb8f61d0",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "oGg0DHqBFLsC6qKon41mo1iuUksVK289i2B76YlCLyIEu8Wq-86qA0gUcdd3a9-ufiBzRMQM6-krzcJGtXKeDg",
+          "receiptSha256": "63b55b8a4a0cfc1e36853be95e55087ec1018e3573fd0397396465f362893f68",
+          "publicRevision": 1,
+          "assignmentFence": 5,
+          "deploymentInputGeneration": 5,
+          "localWorkId": "work-9c5ae441c2d5633b520f394013ca82c9f178128628e492771b662690e14fd6c1",
+          "issuedAt": "2026-12-04T10:21:16.071840158Z",
+          "expiresAt": "2026-12-04T10:21:33.070933458Z",
+          "observedAt": "2026-12-04T10:21:22.142668827Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "prepare-egress",
+          "operationId": "stage-auto-5d790430301a5bbd1810afba61adf88340257c04911ac4844d06eeb70ef63be6",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "4rUHDmE2YOkQCeAq2isV9ksQPZcyV2WKMEfbpvQZWAFc66FFguJyP8FYmKPb__unlwgdUTI69s4beCxzUBM0Cw",
+          "receiptSha256": "b7cb2f68ffee78739a54d98885aacea07d6a130c255dad8684d4c96ca1d5a534",
+          "publicRevision": 1,
+          "assignmentFence": 5,
+          "deploymentInputGeneration": 5,
+          "localWorkId": "work-9c5ae441c2d5633b520f394013ca82c9f178128628e492771b662690e14fd6c1",
+          "issuedAt": "2026-12-04T10:17:29.074199714Z",
+          "expiresAt": "2026-12-04T10:17:45.243420691Z",
+          "observedAt": "2026-12-04T10:17:30.230471042Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "protect-ingress",
+          "operationId": "stage-auto-90ce3f5996f17d0e8cc3fc7e565d0ccff4408cc27d7d50579b991c97da03f8a8",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "mZ-DGZ9tdg_URO-EQHmaqC7GdvrHoJcu0Ptk1spTIx-FPbFiyfL-HaWgX1op2StmOMvWccEVHU2wKBBzWYshDA",
+          "receiptSha256": "6e7f3930be0494d54b86d66856f04481eb1ae957465f4c65601c53a1898a2c34",
+          "publicRevision": 1,
+          "assignmentFence": 5,
+          "deploymentInputGeneration": 5,
+          "localWorkId": "work-9c5ae441c2d5633b520f394013ca82c9f178128628e492771b662690e14fd6c1",
+          "issuedAt": "2026-12-04T10:22:48.821832837Z",
+          "expiresAt": "2026-12-04T10:23:14.700545126Z",
+          "observedAt": "2026-12-04T10:22:54.281002031Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "protect-ingress",
+          "operationId": "stage-auto-934ef299dfacd5f90c7e098cd8ca9a13b433181daffd11cf678c051d99721afc",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "1RBkbGwiyozR4LwcJGkbhFquqIZYLiwxpdAXmHAw6z1klSxbZWpHewDbt_fq64BM6IlYBSvoQxhT2SyenZywBA",
+          "receiptSha256": "2de00629bc329d68454c8779bde3ea368071cfa89222e4ec7d11378251dc099a",
+          "publicRevision": 1,
+          "assignmentFence": 5,
+          "deploymentInputGeneration": 5,
+          "localWorkId": "work-9c5ae441c2d5633b520f394013ca82c9f178128628e492771b662690e14fd6c1",
+          "issuedAt": "2026-12-04T10:17:31.073619042Z",
+          "expiresAt": "2026-12-04T10:17:45.243420691Z",
+          "observedAt": "2026-12-04T10:17:41.283158231Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "prepare-return",
+          "operationId": "stage-auto-026180ada38b931e88361c5569ee9f32474bca85868a4661dc034f0c69a550e1",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "nuu3TYnz3EuMd2FVUmDGlWOMOvD_yoGxh9mX38CVlbabBZe1Gprbb5JGirETCVhhJLZePotqD_Ji4rb9m49iCA",
+          "receiptSha256": "40bc16557d6a6a8672b9cacee6689f3c1a14b438fded10658457149888edb325",
+          "publicRevision": 1,
+          "assignmentFence": 6,
+          "deploymentInputGeneration": 6,
+          "localWorkId": "work-131859e71edd8962d9fe3fcd971b8718af24e7b678e1be1b7c14646dbde9cada",
+          "issuedAt": "2026-12-04T10:23:24.045248004Z",
+          "expiresAt": "2026-12-04T10:23:37.231979613Z",
+          "observedAt": "2026-12-04T10:23:26.443037155Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "prepare-egress",
+          "operationId": "stage-auto-042cbe77b681e35545c1e7f6530d39f08d62fbaaee18093596d537772789b4cd",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "zaX2MtRvB0bSnF51_EB0ndwrF-FjZSppVJHVwMksn1R-TI3RIklMLK1moOVwn-UUYdK-TTF9k41YYyNevzyoBg",
+          "receiptSha256": "427f95928bde92445b3ce93ce8d7e7cda34b8c805a1a77fb14632c59eb2faa41",
+          "publicRevision": 1,
+          "assignmentFence": 6,
+          "deploymentInputGeneration": 6,
+          "localWorkId": "work-131859e71edd8962d9fe3fcd971b8718af24e7b678e1be1b7c14646dbde9cada",
+          "issuedAt": "2026-12-04T10:23:23.981624085Z",
+          "expiresAt": "2026-12-04T10:23:37.231979613Z",
+          "observedAt": "2026-12-04T10:23:25.916717848Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "protect-ingress",
+          "operationId": "stage-auto-06f133c4bad39e44a21ac381c66d96038e2afad80cc3ec255d0f70baccdf13c2",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "HhsV3gJLWRr2iDz0n6CURukjGOPxnLrBBVvXCj9sYeAU9xCtJEtxQWdomtPS0NxPUGX3Xqs9e5I5UUP0ipeADA",
+          "receiptSha256": "212063025f57df9e192ed267c980a19b9d56f685fa0dbe0af49008cb71b839bb",
+          "publicRevision": 1,
+          "assignmentFence": 5,
+          "deploymentInputGeneration": 5,
+          "localWorkId": "work-9c5ae441c2d5633b520f394013ca82c9f178128628e492771b662690e14fd6c1",
+          "issuedAt": "2026-12-04T10:19:43.389513284Z",
+          "expiresAt": "2026-12-04T10:20:01.156835767Z",
+          "observedAt": "2026-12-04T10:19:49.402001193Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "prepare-return",
+          "operationId": "stage-auto-07213babf2387bc1839e202fe83c010e76eed33db98af30fbc711db10a23b8d3",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "o6QhqBhFpZDdeI020nWS5qeLHp00b5Qenv_wRckuIFEjmFPpkeLewPf1oX5M_7oCCfWgt4-QEps-dViLSp2JDw",
+          "receiptSha256": "cf9a90ef7def8b92fb2c9cbffe041496b6f3b049fb12e45d3051925d72613163",
+          "publicRevision": 1,
+          "assignmentFence": 5,
+          "deploymentInputGeneration": 5,
+          "localWorkId": "work-9c5ae441c2d5633b520f394013ca82c9f178128628e492771b662690e14fd6c1",
+          "issuedAt": "2026-12-04T10:17:29.145750177Z",
+          "expiresAt": "2026-12-04T10:17:45.243420691Z",
+          "observedAt": "2026-12-04T10:17:30.73290798Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "protect-ingress",
+          "operationId": "stage-auto-17825abc684f423d67e81c51f496417d18007801a3eec0f6a52ca97f60798b1e",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "Tliuv3v2eJF75ry0VAYrfu8_0ZcZ48Mh9uMQs8_ndkEr9g1qvCpNA2CqcsiF8CrUSbc5QwA6tSGqkmnjGooJCg",
+          "receiptSha256": "183d7c4664729789f661505bc9dd398d48575b5f4bb094e95d4ccda34d996f4f",
+          "publicRevision": 1,
+          "assignmentFence": 5,
+          "deploymentInputGeneration": 5,
+          "localWorkId": "work-9c5ae441c2d5633b520f394013ca82c9f178128628e492771b662690e14fd6c1",
+          "issuedAt": "2026-12-04T10:18:11.599135142Z",
+          "expiresAt": "2026-12-04T10:18:29.66833657Z",
+          "observedAt": "2026-12-04T10:18:16.17126347Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "protect-ingress",
+          "operationId": "stage-auto-365cffe71308bd52adc4af84d0f109dc8b20b5ba9aed6f1164ea94178af3e03a",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "ikbkhWsTNUTfYI19kFRXF_BEVkxff_hKL6iVBz79OuH4ocH6CmOoJGZKL53RjqxwcMF9Dfc-OnEC-pTfMmFIBQ",
+          "receiptSha256": "1ebfcb60f17e081b46203406aa547c259ac345d01d3ebd5bd2ae00fbac33d34f",
+          "publicRevision": 1,
+          "assignmentFence": 5,
+          "deploymentInputGeneration": 5,
+          "localWorkId": "work-9c5ae441c2d5633b520f394013ca82c9f178128628e492771b662690e14fd6c1",
+          "issuedAt": "2026-12-04T10:21:59.455356828Z",
+          "expiresAt": "2026-12-04T10:22:18.139878082Z",
+          "observedAt": "2026-12-04T10:22:04.229526641Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "protect-ingress",
+          "operationId": "stage-auto-baf07c423f937e24a2ee4c35f95609e24c8bc3daf40669a290bf352a2f417e71",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "8xFib5SqgHxNoWfQTxCVun_lgqEWYGXjToCMH-VAwbFOvr5bym3cSC2BBdvh3qsNAzWPxZryTz-kre-l7HEUBg",
+          "receiptSha256": "78d4db1713313072a87e6c40fd40ca8c83613314630581a7137b6960831e2728",
+          "publicRevision": 1,
+          "assignmentFence": 5,
+          "deploymentInputGeneration": 5,
+          "localWorkId": "work-9c5ae441c2d5633b520f394013ca82c9f178128628e492771b662690e14fd6c1",
+          "issuedAt": "2026-12-04T10:18:54.226321295Z",
+          "expiresAt": "2026-12-04T10:19:16.475290669Z",
+          "observedAt": "2026-12-04T10:18:59.435473358Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "protect-ingress",
+          "operationId": "stage-auto-f96ab0ff1f7186ab117af4079f0b04ccbd901985239a43054cf7411702604a9b",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "Dw711HmfzX_5jHwYfjuZJxYS6ioxY-E3RBoLHAwjCqCsbkvNRJ6-0DoAGGVQOeRKnWzeRzRAN1GBc6vVd-EXDg",
+          "receiptSha256": "9494d1d5518e766fbe679cc837e39c5628b4c5dffba0e2f79cfb58362b80891a",
+          "publicRevision": 1,
+          "assignmentFence": 5,
+          "deploymentInputGeneration": 5,
+          "localWorkId": "work-9c5ae441c2d5633b520f394013ca82c9f178128628e492771b662690e14fd6c1",
+          "issuedAt": "2026-12-04T10:20:26.833011091Z",
+          "expiresAt": "2026-12-04T10:20:47.750523301Z",
+          "observedAt": "2026-12-04T10:20:31.907528348Z",
+          "failureCode": null,
+          "failureSummary": null
+        },
+        {
+          "platform": "opnsense",
+          "stage": "activate-ingress",
+          "operationId": "stage-auto-fdd0baee11d1c83feaf11bb9f7e34b01c5cb3ee031c7b9ac8cca02ba7df78df8",
+          "verifiedWithAuthoritySigner": true,
+          "signature": "TrqFnTCd-AKNlEJTzRbhoyLYZOv0Bd0VqpfGNJa68JSTeB8oOTq9iooLrqBy6_dvDnBWILfK2Lcs5Hx13YxODQ",
+          "receiptSha256": "18b4f9d0a16720364ba47c02f3d45d34bd30984111c397641db6295877edbc2d",
+          "publicRevision": 1,
+          "assignmentFence": 5,
+          "deploymentInputGeneration": 5,
+          "localWorkId": "work-9c5ae441c2d5633b520f394013ca82c9f178128628e492771b662690e14fd6c1",
+          "issuedAt": "2026-12-04T10:22:54.664505497Z",
+          "expiresAt": "2026-12-04T10:23:14Z",
+          "observedAt": "2026-12-04T10:23:03.472394286Z",
+          "failureCode": null,
+          "failureSummary": null
+        }
+      ],
+      "openwrt": {
+        "publicWorkBefore": "work-928d5b53340ffb74bdf011f44d3eb11a48956aff910e0d9f2f45ccc65a0be85b",
+        "publicWorkAfter": "work-928d5b53340ffb74bdf011f44d3eb11a48956aff910e0d9f2f45ccc65a0be85b",
+        "newWork": false,
+        "newPermits": [],
+        "permitCountBefore": 4,
+        "permitCountAfter": 4
+      }
+    }
+  },
+  "conclusion": "The wait-for-peer gate provided 24 seconds on all three initial local protection permits. Native Protect still consumed too much of that signed hold for the existing 18-second activation floor. The first local Work did not activate, so the subsequent mandatory scenarios cannot count for this candidate.",
+  "checks": {
+    "targetedPassed": 24,
+    "targetedSkipped": 0,
+    "makeCheckExit": 0,
+    "makeCheckLog": "/var/tmp/swy1226-readonly.pMZyB4/make-check-stage3-repair2.log"
+  },
+  "workStatus": "open pending director decision",
+  "protectAttemptLimit": {
+    "scenario": "local-v1",
+    "workId": "work-9b602bdc43dc931bd8f5b7f4b6c6e0276e28c5e0fd8ee5b7a48a0d4bc338bc00",
+    "protectWindows": [
+      {
+        "operationId": "stage-auto-2baa12d48a8a11e97122615a0471a8ff2ffe625110e0850994940f9622d3d479",
+        "attemptFence": 2,
+        "issuedAt": "2026-12-04T10:35:54.114745951Z",
+        "expiresAt": "2026-12-04T10:36:18.114745951Z",
+        "signedAt": "2026-12-04T10:36:04.247431642Z",
+        "issuedToSignedSeconds": 10.133,
+        "signedToNativeDeadlineSeconds": 13.753
+      },
+      {
+        "operationId": "stage-auto-d5fc6e0256e5f29fa1d0099ea92012605065170ea8462f8fd0b63714894c4f67",
+        "attemptFence": 3,
+        "issuedAt": "2026-12-04T10:36:51.91893796Z",
+        "expiresAt": "2026-12-04T10:37:15.91893796Z",
+        "signedAt": "2026-12-04T10:37:00.573338418Z",
+        "issuedToSignedSeconds": 8.654,
+        "signedToNativeDeadlineSeconds": 14.427
+      },
+      {
+        "operationId": "stage-auto-86ffc0ef17d5c477b09c6cb27c60aebf6a6910ef72afd5d439c2c62c5250e06a",
+        "attemptFence": 4,
+        "issuedAt": "2026-12-04T10:37:50.294938218Z",
+        "expiresAt": "2026-12-04T10:38:14.294938218Z",
+        "signedAt": "2026-12-04T10:37:56.989995258Z",
+        "issuedToSignedSeconds": 6.695,
+        "signedToNativeDeadlineSeconds": 17.01
+      }
+    ],
+    "observedAt": "2026-12-04T10:38:29.335734588Z",
+    "activationPermitsIssued": 0,
+    "protectAttempts": 3,
+    "originalActiveReceiptSha256": "2234bbd18658d11631868f311476a45820de9ce0c8c2424f739df7f8ecaf0653",
+    "meshPublicRevision": 1,
+    "openWrtNewWork": false,
+    "openWrtNewPermits": 0,
+    "waitingReasonAtStop": "pf-continuation-retained-peer-not-ready",
+    "protectionWindowRefusalCode": "route-stage-native-protection-window-insufficient",
+    "stageGuardDeadlineResolution": "whole second, truncated from permit expiry",
+    "loopsStoppedAfterThirdProtectionExpired": true
+  }
+}

@@ -48,8 +48,7 @@ func (s *Store) CurrentRouteStage(ctx context.Context, scope domain.NodeRecovery
 	if err != nil {
 		return empty, err
 	}
-	_, operation, err := compiler.VerifyStagedRouteNodeArtifact(base.record.Projection, scope.TenantID,
-		stageProjectionScope(scope, assignment.Platform), stage, r.PlanHash)
+	_, operation, err := compiler.VerifyAssignedStagedRouteOperation(base.record.Projection, assignment, stage)
 	if err != nil {
 		return empty, domain.ErrRouteStagePermit
 	}
@@ -94,6 +93,13 @@ func (s *Store) CurrentRouteStage(ctx context.Context, scope domain.NodeRecovery
 			return empty, domain.ErrRouteStageReceipt
 		}
 	} else if !permit.ValidAt(time.Now()) {
+		if stage == domain.ActivateIngress && assignment.PFContinuation != (domain.PFRouteContinuation{}) {
+			rollback, err := s.pinPFContinuationRollback(ctx, scope)
+			if err == nil && rollback.head == assignment {
+				state := rollback.observation
+				return domain.RouteStageCurrent{Permit: state.proof.Receipt.Permit, Recorded: true}, nil
+			}
+		}
 		return empty, domain.ErrRouteStageNotIssued
 	}
 	return domain.RouteStageCurrent{Permit: permit, Recorded: present}, nil

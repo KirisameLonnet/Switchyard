@@ -50,7 +50,7 @@ func (s devicePolicyBrowser) prepareBatch(ctx khttp.Context) error {
 		}
 		batch.Rows = append(batch.Rows, domain.DevicePolicyRoleChange{Binding: intent, ExpectedRoleRevision: row.GetExpectedRoleRevision()})
 	}
-	target, destinations, err := s.findTarget(ctx, actor, batch.Scope)
+	target, destinations, err := s.findTarget(ctx, actor, batch.Scope, batch.Rows[0].Binding.Subject)
 	if err != nil {
 		return devicePolicyError(err)
 	}

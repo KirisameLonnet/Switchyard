@@ -15,17 +15,18 @@ import (
 // usePolicyPreparation selects a completed node preflight for the exact
 // candidate and returns operations to promote it atomically with publication.
 func (s *Store) usePolicyPreparation(ctx context.Context, keys commitKeys, r controller.AtomicCommit, baseline domain.CompilationInputs) (
-	domain.CompilationInputs, []clientv3.Cmp, []clientv3.Op, error,
+	domain.CompilationInputs, []clientv3.Cmp, []clientv3.Op, *pendingPFContinuation, error,
 ) {
 	if _, supported := compiler.PolicyPreparationScope(baseline); !supported {
 		guard, err := s.devicePolicyPublicationGuard(ctx, r)
 		if err != nil {
-			return baseline, nil, nil, err
+			return baseline, nil, nil, nil, err
 		}
-		return s.useMeshDNSGroups(ctx, keys, r, baseline, guard)
+		inputs, checks, writes, err := s.useMeshDNSGroups(ctx, keys, r, baseline, guard)
+		return inputs, checks, writes, nil, err
 	}
-	fail := func(err error) (domain.CompilationInputs, []clientv3.Cmp, []clientv3.Op, error) {
-		return domain.CompilationInputs{}, nil, nil, err
+	fail := func(err error) (domain.CompilationInputs, []clientv3.Cmp, []clientv3.Op, *pendingPFContinuation, error) {
+		return domain.CompilationInputs{}, nil, nil, nil, err
 	}
 	candidateKey := preparationCandidateKey(keys, r.ActorID, r.Content)
 	rows, err := s.readAuthorizedWorkRanges(ctx, r, keys, nil, []clientv3.Op{clientv3.OpGet(candidateKey)})
@@ -35,7 +36,7 @@ func (s *Store) usePolicyPreparation(ctx context.Context, keys commitKeys, r con
 	candidate := oneWorkListRow(rows[0])
 	if candidate == nil {
 		guard, err := s.devicePolicyPublicationGuard(ctx, r)
-		return baseline, guard, nil, err
+		return baseline, guard, nil, nil, err
 	}
 	id := string(candidate.Value)
 	if !durableAuthRecord(candidate, 64) || !validDigest(id) {
@@ -79,6 +80,29 @@ func (s *Store) usePolicyPreparation(ctx context.Context, keys commitKeys, r con
 	if err != nil {
 		return fail(controller.ErrOutcomeUnknown)
 	}
+	if device {
+		projection, err := compiler.DecodeDevicePolicyPreparation(job)
+		if err != nil {
+			return fail(err)
+		}
+		if projection.OPNsense != nil && projection.OPNsense.Continuation != nil {
+			if !durableAuthRecord(fenceRow, 128) || string(fenceRow.Value) != inputFenceValue(baseline.Generation, baseRow.Value) {
+				return fail(controller.ErrOutcomeUnknown)
+			}
+			continuation, basisPins, err := s.makePFContinuationPublication(ctx, r, job, proof)
+			if err != nil {
+				return fail(publicPFContinuationError(err))
+			}
+			pins = append(pins, basisPins...)
+			pins = append(pins, recordCondition(jobKey, jobRow), recordCondition(resultKey, resultRow),
+				recordCondition(inputKey, baseRow), recordCondition(fenceKey, fenceRow))
+			usePins, writes, err := s.prepareDevicePolicyPublication(ctx, r, job, r.ExpectedRevision+1, makeWorkID(r.TenantID, r.IdempotencyKey))
+			if err != nil {
+				return fail(err)
+			}
+			return baseline, uniqueDevicePolicyGuards(append(pins, usePins...)), writes, continuation, nil
+		}
+	}
 	prepared, err := compilationInputsFromPreparation(job, proof)
 	if err != nil {
 		return fail(preparationRequired())
@@ -102,13 +126,13 @@ func (s *Store) usePolicyPreparation(ctx context.Context, keys commitKeys, r con
 		if err != nil {
 			return fail(err)
 		}
-		return prepared, append(pins, guard...), writes, nil
+		return prepared, append(pins, guard...), writes, nil, nil
 	}
 	usePins, useWrites, err := s.prepareDevicePolicyPublication(ctx, r, job, r.ExpectedRevision+1, makeWorkID(r.TenantID, r.IdempotencyKey))
 	if err != nil {
 		return fail(err)
 	}
-	return prepared, uniqueDevicePolicyGuards(append(pins, usePins...)), append(writes, useWrites...), nil
+	return prepared, uniqueDevicePolicyGuards(append(pins, usePins...)), append(writes, useWrites...), nil, nil
 }
 
 func preparationRequired() error {

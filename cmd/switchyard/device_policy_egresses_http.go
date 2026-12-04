@@ -30,7 +30,7 @@ func (s devicePolicyBrowser) egressOptions(ctx khttp.Context) error {
 	if !(domain.InventoryObservationScope{NodeRecoveryScope: scope, IngressPointID: "policy-egresses"}).Valid() {
 		return devicePolicyError(controller.ErrInvalidRequest)
 	}
-	target, selected, err := s.findTarget(ctx, actor, scope)
+	target, selected, err := s.findTarget(ctx, actor, scope, domain.RoleBindingSubject{})
 	if err != nil {
 		return devicePolicyError(err)
 	}

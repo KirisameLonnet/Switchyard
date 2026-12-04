@@ -131,6 +131,13 @@ func (s *Store) AssignRouteStages(ctx context.Context, scope domain.NodeRecovery
 	var sharedPF *domain.OPNsenseMeshLocalBaseline
 	if artifact.OPNsense != nil && artifact.OPNsense.Native.Policy != nil {
 		sharedPF = artifact.OPNsense.Native.Policy.MeshLocal
+		if staged := artifact.OPNsense.Native.Policy.StagedLocal; staged != nil {
+			guards, err := s.pinStagedLocalPublication(ctx, scope, staged)
+			if err != nil {
+				return empty, err
+			}
+			publication.conditions = append(publication.conditions, guards...)
+		}
 	}
 	for range routeStageCompareAttempts {
 		currentKey := routeStageAssignmentKey(s.root, scope)

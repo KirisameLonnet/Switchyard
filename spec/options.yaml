@@ -819,3 +819,13 @@ options:
     cost: 复用已部署的组件和已锁定的依赖。需维护 RPC 与旧控制器兼容测试、watch 生命周期及 PF 复核等价性测试。
     related:
       - icsm-1309
+  - id: icsm-1311
+    title: 仅将 PF-only 续代入口保护上限提升到 30 秒
+    status: selected
+    description: 沿用精确签名观测、原生作用域和回退机制。相关的 PF-only Protect 上限从 24 秒到 30 秒，保留原 24 秒就绪余量、18 秒 Activate 下限、OpenWrt 时序和撤下 36 秒上限与 27 秒下限。
+    kind: adhoc
+    expected: 增加 PF 从 Protect 签报到 Activate 发证的余量，避免反复保护。
+    cost: 激活失败时本地原生回退的截止最多推迟 6 秒。
+    related:
+      - icsm-1226
+      - icsm-1309

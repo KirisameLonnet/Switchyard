@@ -121,6 +121,17 @@ func enrolledPolicyExecutor(platform domain.NodeEnrollmentPlatform, scope domain
 		if err != nil || projection.Scope != scope || projection.OPNsense == nil || !localOPNsensePreparationModel(model, projection.OPNsense.Model) {
 			return nil, "unsupported-capability"
 		}
+		if basis := projection.OPNsense.Continuation; basis != nil {
+			if options.OPNsenseManagement == nil {
+				return nil, "unsupported-capability"
+			}
+			local, err := compiler.PFContinuationLocalProgram(projection, resolved)
+			if err != nil {
+				return nil, "native-preflight-failed"
+			}
+			fresh, err := agent.PrepareOPNsensePFContinuation(ctx, scope, *basis, local, *options.OPNsenseManagement, key)
+			return encodeEnrolledOPNsenseMeshPreparation(fresh, err)
+		}
 		facts, err := agent.PrepareOPNsenseDevicePolicy(ctx, resolved, *projection.OPNsense, job.BaseRevision != 0)
 		if err != nil {
 			return nil, "native-preflight-failed"

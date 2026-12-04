@@ -64,7 +64,7 @@ func stagedPFPreparations(tenant string, preparations []OPNsensePolicyCapabiliti
 }
 
 func validStagedPreparedPF(tenant string, plan OPNsenseStagedPlan) bool {
-	if !validOPNsensePolicyPlan(plan.Native, tenant) || len(plan.ReturnPaths)+len(plan.LinuxTransitReturns) != 0 {
+	if !validOPNsensePolicyPlan(plan.Native, tenant) || plan.Native.Policy.ContinuationProtection != nil || len(plan.ReturnPaths)+len(plan.LinuxTransitReturns) != 0 {
 		return false
 	}
 	prep := *plan.Native.Policy
@@ -86,8 +86,9 @@ func validStagedPreparedPF(tenant string, plan OPNsenseStagedPlan) bool {
 		}
 		paths[path.RuleUUID] = path
 	}
+	local := OPNsensePolicyLocalProgram(prep)
 	for _, rule := range prep.Program.Rules {
-		if rule.Action != domain.ActionRoute || prep.MeshLocal != nil && isOPNsenseLocalRule(prep.MeshLocal.Program, rule) {
+		if rule.Action != domain.ActionRoute || local != nil && isOPNsenseLocalRule(*local, rule) {
 			continue
 		}
 		if path, exists := paths[rule.UUID]; !exists || !preparedPFRuleMatches(rule, path) {
@@ -103,7 +104,7 @@ func validStagedPreparedPFPolicy(tenant string, policy domain.Policy, conditions
 		return false
 	}
 	prep := *plan.Native.Policy
-	native := OPNsenseMeshAffectedProgram(prep.Program, prep.MeshLocal)
+	native := OPNsensePolicyMeshAffectedProgram(prep, prep.Program)
 	scope := plan.Native.scope()
 	if OPNsensePolicyWithdrawsMesh(prep) {
 		return !slices.ContainsFunc(pins, func(pin MeshPathPin) bool {
@@ -244,8 +245,8 @@ func validStagedPreparedPFPolicy(tenant string, policy domain.Policy, conditions
 }
 
 func OPNsensePolicyWithdrawsMesh(p domain.OPNsensePolicyPreparation) bool {
-	return p.Removal != nil || p.WithdrawFrom != nil && p.MeshLocal != nil &&
-		len(OPNsenseMeshAffectedProgram(p.Program, p.MeshLocal).Model.Sources) == 0
+	return p.Removal != nil || p.WithdrawFrom != nil && OPNsensePolicyLocalProgram(p) != nil &&
+		len(OPNsensePolicyMeshAffectedProgram(p, p.Program).Model.Sources) == 0
 }
 
 func matchesPreparedPFSubject(tenant string, scope RouteScope, pin MeshPathPin, nativeSubject string) bool {

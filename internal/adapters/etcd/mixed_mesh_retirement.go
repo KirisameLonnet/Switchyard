@@ -134,7 +134,7 @@ func (s *Store) rebuildMeshRetirement(ctx context.Context, req controller.Atomic
 				return empty, nil, err
 			}
 		}
-		prior, _, pins, err := s.pinMeshInstalledPreparation(ctx, req, node.Scope, platform, pins)
+		prior, proof, pins, err := s.pinMeshInstalledPreparation(ctx, req, node.Scope, platform, pins)
 		if err != nil {
 			return empty, nil, err
 		}
@@ -154,7 +154,13 @@ func (s *Store) rebuildMeshRetirement(ctx context.Context, req controller.Atomic
 			}
 			conditions = append(conditions, native...)
 		} else if prior.OPNsense != nil && prior.OPNsense.Native.Policy != nil {
-			native, _, err := s.pinMeshNativeTargetBasis(ctx, req, node.Scope, nil, prior.OPNsense.Native.Policy.MeshLocal)
+			var native []clientv3.Cmp
+			staged := compiler.OPNsenseMeshStagedLocal(*prior.OPNsense.Native.Policy, proof)
+			if staged != nil {
+				native, err = s.pinMeshStagedLocal(ctx, req, node.Scope, staged, nil)
+			} else {
+				native, _, err = s.pinMeshNativeTargetBasis(ctx, req, node.Scope, nil, prior.OPNsense.Native.Policy.MeshLocal)
+			}
 			if err != nil {
 				return empty, nil, err
 			}

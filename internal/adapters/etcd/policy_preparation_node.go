@@ -148,12 +148,28 @@ func (s *Store) reportPolicyPreparation(ctx context.Context, proof domain.Signed
 			return domain.ErrPolicyPreparation
 		}
 	} else if report.FailureCode == "" {
-		prepared, err := compilationInputsFromPreparation(job, proof)
-		if err != nil {
-			return err
+		var continuation bool
+		if len(job.DevicePolicy) != 0 {
+			projection, err := compiler.DecodeDevicePolicyPreparation(job)
+			if err != nil {
+				return err
+			}
+			continuation = projection.OPNsense != nil && projection.OPNsense.Continuation != nil
 		}
-		if _, _, err := s.compileRelease(ctx, prepared, job.BaseRevision+1, job.Candidate, job.OperationID); err != nil {
-			return domain.ErrPolicyPreparation
+		if continuation {
+			_, verificationPins, err := s.makePFContinuationPublication(ctx, jobScope(record), job, proof)
+			if err != nil {
+				return err
+			}
+			issuerPins = append(issuerPins, verificationPins...)
+		} else {
+			prepared, err := compilationInputsFromPreparation(job, proof)
+			if err != nil {
+				return err
+			}
+			if _, _, err := s.compileRelease(ctx, prepared, job.BaseRevision+1, job.Candidate, job.OperationID); err != nil {
+				return domain.ErrPolicyPreparation
+			}
 		}
 	}
 	scope := jobScope(record)
