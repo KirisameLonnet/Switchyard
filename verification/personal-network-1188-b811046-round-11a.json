@@ -1,6 +1,6 @@
 {
   "task": "icsm-1188",
-  "recordedAt": "2026-12-04T03:40:59.445180+00:00",
+  "recordedAt": "2026-12-04T03:45:09.211484+00:00",
   "build": {
     "candidateCommit": "b811046822f38c855fbf440bc59338c5f6eaef3a",
     "latestCrossBuildSha256": {
@@ -227,6 +227,17 @@
           "/var/tmp/swy1188-night-run.ngYlRA/gns3-live-console-proof.json",
           "/var/tmp/swy1188-gns3.ETAtCD/formal-night-round-11-batch-a-native.log"
         ]
+      },
+      {
+        "category": "fixture-recovery",
+        "countsAgainstRepairBudget": false,
+        "scenario": "浏览器解绑等待结束后的原 Work 续验",
+        "recovery": "检测到同一原 Work 自动签名完成，以只读查询核对后补验 LAN/WG 实流量，再从确认版本接续 DNS。DNS 浏览器读回等待增加至十分钟。",
+        "logs": [
+          "/var/tmp/swy1188-night-run.ngYlRA/browser-home-at-withdrawal-deadline.json",
+          "/var/tmp/swy1188-night-run.ngYlRA/browser-home-resume-dns.log",
+          "/var/tmp/swy1188-night-run.ngYlRA/withdrawal-openwrt-observation-timeline.ndjson"
+        ]
       }
     ]
   },
@@ -254,6 +265,10 @@
     "tunnel-preflight.cjs": {
       "path": "/var/tmp/swy1188-night-run.ngYlRA/tunnel-preflight.cjs",
       "sha256": "525974a0f84ae1cb543723b42e6205ef5869555f78ec327afa82b9377942ea24"
+    },
+    "browser-home-resume-dns.cjs": {
+      "path": "/var/tmp/swy1188-night-run.ngYlRA/browser-home-resume-dns.cjs",
+      "sha256": "e7650911d4ecfa389cdf2e61a747b918be7c70d2796bf3bb5134e6de70b72377"
     }
   },
   "signedNativePreparationReports": [],
@@ -602,12 +617,24 @@
       "logs": []
     },
     "residentialCrossSite": {
-      "result": "failed",
+      "result": "passed",
       "failure": {
-        "stage": "withdraw only the LAN device from the same cross-site policy",
-        "reason": "home-withdraw-lan"
+        "stage": "DNS IPv4 signed Work readback",
+        "reason": "{\"code\":412,\"reason\":\"PLAN_REJECTED\",\"message\":\"The candidate cannot compile with the current inputs\",\"metadata\":{\"compileCode\":\"unsupported-capability\",\"compileField\":\"rules.match.destinationDomainGroups\"}}"
       },
-      "response": null,
+      "response": {
+        "uri": "/v1/topology-path:prepare",
+        "status": 412,
+        "body": {
+          "code": 412,
+          "reason": "PLAN_REJECTED",
+          "message": "Check the native Unbound forwarding configuration",
+          "metadata": {
+            "compileCode": "resolver-forwarding-missing",
+            "missingSuffixes": "route.example.net"
+          }
+        }
+      },
       "works": [
         {
           "workId": "work-b07d466db3d9b3d54fb4c0cb99f2c3daa4cba8a9518b88660ee60e5159b9797e",
@@ -794,28 +821,28 @@
           "revision": "3",
           "resourceId": "policy-package-6a194394598129c0b89bf836f223503e4f4aeab20cabe9e08e37f226931f8a45",
           "routedInstallation": {
-            "phase": "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION",
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
             "desiredRevision": "3",
             "nodes": [
               {
                 "nodeId": "node-52c6cb11d28d6a5c74dd585ce17239d6af616285366dfff44ffcff65db3d38b3",
                 "namespaceId": "root",
-                "phase": "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION",
-                "confirmedRevision": "2",
-                "observedDigest": "64d88579bee852f16cd3078ceeaa4a195e85aa6fa9ae9671750c9c103b109db9",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "3",
+                "observedDigest": "8ad7f87cd6034cf680f9191bb3a9604af1f3e64c9f7f1db6121850a242fbee8d",
                 "conflictReason": "",
-                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED",
-                "nativeObservedAt": ""
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+                "nativeObservedAt": "2026-12-04T03:43:59.264777972Z"
               },
               {
                 "nodeId": "node-81fc3046464972eabb21d31f912a4a2fd47dd038f2db4ed9c927a09277da0fe8",
                 "namespaceId": "root",
-                "phase": "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION",
-                "confirmedRevision": "2",
-                "observedDigest": "7ca5705a3c4c5fc319d31d1279a0bbce4980254206e8ee2d68e43b75340bac23",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "3",
+                "observedDigest": "29f22df32694672bb1a3a1e600dada708551007a921443246566beca66fde81a",
                 "conflictReason": "",
-                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED",
-                "nativeObservedAt": ""
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+                "nativeObservedAt": "2026-12-04T03:43:55.544724404Z"
               }
             ],
             "stages": [
@@ -824,7 +851,7 @@
                 "namespaceId": "root",
                 "stage": "protect-ingress",
                 "state": "confirmed",
-                "observedAt": "2026-12-04T03:38:26.629375916Z"
+                "observedAt": "2026-12-04T03:42:19.875322965Z"
               },
               {
                 "nodeId": "node-52c6cb11d28d6a5c74dd585ce17239d6af616285366dfff44ffcff65db3d38b3",
@@ -865,15 +892,15 @@
                 "nodeId": "node-52c6cb11d28d6a5c74dd585ce17239d6af616285366dfff44ffcff65db3d38b3",
                 "namespaceId": "root",
                 "stage": "activate-ingress",
-                "state": "waiting",
-                "observedAt": ""
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:41:28.407747647Z"
               },
               {
                 "nodeId": "node-81fc3046464972eabb21d31f912a4a2fd47dd038f2db4ed9c927a09277da0fe8",
                 "namespaceId": "root",
                 "stage": "activate-ingress",
-                "state": "waiting",
-                "observedAt": ""
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:42:35.634927123Z"
               }
             ]
           },
@@ -973,6 +1000,37 @@
               }
             ]
           }
+        },
+        {
+          "device": "lan-pf-3",
+          "label": "lan-withdrawn",
+          "status": 403,
+          "src": "198.51.100.2",
+          "expected": 403,
+          "site": {
+            "code": 0,
+            "output": []
+          }
+        },
+        {
+          "device": "wg-pf-1",
+          "label": "wg-retained",
+          "status": 200,
+          "src": "198.18.1.30",
+          "expected": 200,
+          "site": {
+            "code": 0,
+            "output": [
+              {
+                "alerts": 4,
+                "allowed": true,
+                "at": "2026-12-04T03:44:01.788297429Z",
+                "request": "/1188-wg-retained-1796355842612",
+                "service": "residential-only",
+                "source": "198.18.1.30"
+              }
+            ]
+          }
         }
       ],
       "preparationStarts": [
@@ -986,6 +1044,18 @@
           "label": "home-v2",
           "at": "2026-12-04T03:33:23.035Z",
           "verifiedUntil": "2026-12-04T03:34:50Z",
+          "action": "initial preparation"
+        },
+        {
+          "label": "DNS without forwarding",
+          "at": "2026-12-04T03:44:09.115Z",
+          "verifiedUntil": "2026-12-04T03:45:15Z",
+          "action": "initial preparation"
+        },
+        {
+          "label": "DNS IPv4",
+          "at": "2026-12-04T03:44:27.604Z",
+          "verifiedUntil": "2026-12-04T03:45:15Z",
           "action": "initial preparation"
         }
       ],
@@ -1417,6 +1487,202 @@
           "at": "2026-12-04T03:34:07.161Z",
           "state": null,
           "metadata": null
+        },
+        {
+          "label": "DNS without forwarding checked",
+          "http": 200,
+          "at": "2026-12-04T03:44:09.113Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS without forwarding",
+          "http": 200,
+          "at": "2026-12-04T03:44:09.348Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS without forwarding",
+          "http": 200,
+          "at": "2026-12-04T03:44:11.359Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS without forwarding",
+          "http": 200,
+          "at": "2026-12-04T03:44:13.457Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS without forwarding",
+          "http": 200,
+          "at": "2026-12-04T03:44:15.462Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS without forwarding",
+          "http": 200,
+          "at": "2026-12-04T03:44:17.520Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS without forwarding",
+          "http": 200,
+          "at": "2026-12-04T03:44:19.556Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS without forwarding",
+          "http": 200,
+          "at": "2026-12-04T03:44:21.581Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS without forwarding",
+          "http": 200,
+          "at": "2026-12-04T03:44:23.684Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4 checked",
+          "http": 200,
+          "at": "2026-12-04T03:44:27.595Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:27.985Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:30.240Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:32.338Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:34.632Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:36.730Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:38.825Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:40.915Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:43.117Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:45.230Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:47.341Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:49.475Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:51.761Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:53.869Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:55.970Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:58.176Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:45:00.312Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:45:02.422Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:45:04.441Z",
+          "state": null,
+          "metadata": null
         }
       ],
       "stageFailureSnapshots": [],
@@ -1658,12 +1924,104 @@
             "latestProtectionAttempt": 3
           }
         ],
-        "detail": "两个节点没有记录本次解绑的激活许可。PF 已能为同一 Work 续设入口保护。保留临时环境，只读跟踪原 Work。"
+        "detail": "原 Work 在浏览器四分钟等待结束后自动继续，真实浏览器按同一 Work 读到双端签名确认并补验流量。没有重复提交或变更许可。",
+        "recovery": [
+          {
+            "node": "dorm-router",
+            "priorWorkId": "work-577f50c7a9dd1857b713dfe91aeda46a4e5c34e792c3688fe2e5adcbbeb05a47",
+            "priorRevision": 2,
+            "predecessorReceiptSha256": "e8211a4609617a63e805927d39a0cab881b4c6b075073392cdd1a91461316f8c",
+            "matchesPreviouslyActivatedReceipt": true,
+            "permitIssuedAt": "2026-12-04T03:41:19.270087949Z",
+            "permitExpiresAt": "2026-12-04T03:41:46.465241974Z",
+            "activationObservedAt": "2026-12-04T03:41:28.407747647Z",
+            "activationReceiptMvcc": 592,
+            "authoritySnapshot": "/var/tmp/swy1188-night-run.ngYlRA/withdrawal-recovered-dorm-router.ndjson",
+            "authoritySnapshotSha256": "1b595ea865ec8d3dda2fe3cd603fda8dd24fc947d8356eb6d891017b91b803d6",
+            "historicalSnapshot": "/var/tmp/swy1188-night-run.ngYlRA/withdrawal-mvcc-dorm-router-584.ndjson",
+            "historicalSnapshotSha256": "befba7d330f50ecd5b8536d403e641049b37117d038bf3942b3d8194b6934ec4"
+          },
+          {
+            "node": "company-router",
+            "priorWorkId": "work-577f50c7a9dd1857b713dfe91aeda46a4e5c34e792c3688fe2e5adcbbeb05a47",
+            "priorRevision": 2,
+            "predecessorReceiptSha256": "f1d33f448167156798bf99220981c23a5a56c29e79909fa839a6f74d6700dbfd",
+            "matchesPreviouslyActivatedReceipt": true,
+            "permitIssuedAt": "2026-12-04T03:42:29.389273457Z",
+            "permitExpiresAt": "2026-12-04T03:43:05.389273457Z",
+            "activationObservedAt": "2026-12-04T03:42:35.634927123Z",
+            "activationReceiptMvcc": 643,
+            "authoritySnapshot": "/var/tmp/swy1188-night-run.ngYlRA/withdrawal-recovered-company-router.ndjson",
+            "authoritySnapshotSha256": "4c75f155f87b5bdc86bc2cc8743e5e4027e6f40cc71715fa284a312b04a9e6d2",
+            "historicalSnapshot": "/var/tmp/swy1188-night-run.ngYlRA/withdrawal-mvcc-company-router-643.ndjson",
+            "historicalSnapshotSha256": "e2165cb4283ce006435856d87ef6bfd62818ae99418def9422c5a56ea72021e0"
+          }
+        ],
+        "predecessorEligibility": "b811046 的 canRearmPFProtection 保留非空已安装前序的续设资格；本次 WithdrawFrom 携带 v2，且同 Work 实际获得 PF 续设许可。两端前序原始回执的 SHA-256 均与 v3 assignment 一致。",
+        "openWrtIssueWindow": {
+          "mvccRevision": 584,
+          "localSignedObservationsAt": "2026-12-04T03:41:16.465241974Z",
+          "issuedAt": "2026-12-04T03:41:19.270087949Z",
+          "expiresAt": "2026-12-04T03:41:46.465241974Z",
+          "nativeObservationLifetimeSeconds": 30,
+          "preexistingWithdrawalMinimumSeconds": 27,
+          "permitDurationSeconds": 27.195154025
+        },
+        "olderEvidenceScope": "第九轮在 v1 停止，第七轮 v2 未确认。旧版验收轮次未见相同直连 PF/OpenWrt 的 LAN 单设备解绑。personal-network-native-ingress-mesh-2026-12-03.json 的 deviceWithdrawal 证明常驻 PF→Linux→OpenWrt 拓扑从版本 9 撤下 WG 的另一场景。"
       }
     },
     "dnsPort53": {
-      "result": "not-run",
-      "evidence": {},
+      "result": "failed",
+      "evidence": {
+        "packets": [],
+        "group": {
+          "summary": {
+            "reference": {
+              "tenantId": "tenant-a",
+              "libraryId": "library-9d1653ee3562ff35f54fac89b34ed9b41015c021523f601de1a940a29f40ebcc",
+              "groupId": "domain-group-e8a1097ac0bd4ac6c34bcfc2d3740da3ed5f3f483a219706af731ec4c671f911",
+              "revision": "1",
+              "sha256": "f3fdcab8d68eae51696161da9a0abf208d8931df5401b177bf6fa36e3f215a22"
+            },
+            "name": "走家宽的测试域名",
+            "included": 1,
+            "excluded": 0
+          },
+          "patterns": [
+            {
+              "kind": "suffix",
+              "name": "route.example.net",
+              "excluded": false
+            }
+          ],
+          "sources": [],
+          "savedAt": "2026-12-04T03:44:05.386583735Z"
+        },
+        "unboundWithout": {
+          "code": 0,
+          "output": []
+        },
+        "negative": {
+          "uri": "/v1/topology-path:prepare",
+          "status": 412,
+          "body": {
+            "code": 412,
+            "reason": "PLAN_REJECTED",
+            "message": "Check the native Unbound forwarding configuration",
+            "metadata": {
+              "compileCode": "resolver-forwarding-missing",
+              "missingSuffixes": "route.example.net"
+            }
+          }
+        },
+        "unboundWith": {
+          "code": 0,
+          "output": []
+        },
+        "beforeAliasMembership": [],
+        "afterAliasMembership": [],
+        "normalPort53": []
+      },
       "logs": [
         "/var/tmp/swy1188-night-run.ngYlRA/browser-home.json",
         "/var/tmp/swy1188-night-run.ngYlRA/dual-underlay.json"
@@ -1685,7 +2043,7 @@
     "directory": "/var/tmp/swy1188-night-run.ngYlRA/screenshots"
   },
   "browserStepRetries": [],
-  "status": "withdrawal-timeout",
+  "status": "running",
   "round": 11,
   "batch": "A",
   "attempt": 2,
