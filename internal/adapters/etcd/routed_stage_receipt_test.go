@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
+
+	"switchyard/internal/domain"
 )
 
 func TestRouteStageReceiptRepinsAfterObservationRefresh(t *testing.T) {
@@ -26,7 +28,7 @@ func TestRouteStageReceiptRepinsAfterObservationRefresh(t *testing.T) {
 				t.Fatal(err)
 			}
 			attempts := 0
-			err := store.writeRouteStageReceipt(ctx, func() ([]clientv3.Cmp, []clientv3.Op, error) {
+			err := store.writeRouteStageReceipt(ctx, domain.RouteStageReceipt{}, func() ([]clientv3.Cmp, []clientv3.Op, error) {
 				attempts++
 				view, err := client.Get(ctx, observation)
 				if err != nil {

@@ -468,6 +468,9 @@ message RoutedStageProgress {
   optional string failure_code = 6;
   optional string failure_summary = 7;
   optional string failure_at = 8;
+  // A scheduling wait reported by the control plane for this active Work.
+  optional string waiting_code = 9;
+  optional string waiting_summary = 10;
 }
 
 message RoutedNodeInstallation {

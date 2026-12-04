@@ -63,13 +63,47 @@ func TestScheduledPFActivationWindowAtProtectionFloor(t *testing.T) {
 	}{
 		{18*time.Second - time.Millisecond, false, 18*time.Second - time.Millisecond},
 		{18 * time.Second, true, 18 * time.Second},
+		{18*time.Second + time.Millisecond, true, 18*time.Second + time.Millisecond},
 		{18*time.Second + 577*time.Millisecond, true, 18*time.Second + 577*time.Millisecond},
 		{32 * time.Second, true, 24 * time.Second},
 	} {
 		window := routeStageExecutionWindow(cutoff.Add(-tc.remaining), scheduledRouteStageTTL, deps, true)
-		if window != tc.want || (window >= minimumScheduledNativeActivation) != tc.canIssue {
+		now := cutoff.Add(-tc.remaining)
+		code := routeStageWindowCode(now.Add(window), now, minimumScheduledNativeActivation, false)
+		if window != tc.want || (code == "") != tc.canIssue ||
+			!tc.canIssue && code != domain.RouteStageProtectionWindowInsufficient {
 			t.Errorf("hold remaining %s: got window %s, want %s with issuance %t", tc.remaining, window, tc.want, tc.canIssue)
 		}
+	}
+}
+
+func TestOpenWrtWithdrawalRequiresAllLocalSamplesToRefresh(t *testing.T) {
+	now := time.Date(2026, 12, 4, 3, 41, 19, 0, time.UTC)
+	const floor = 27 * time.Second
+	for _, test := range []struct {
+		name       string
+		sampleAge  time.Duration
+		publishLag time.Duration
+		want       string
+	}{
+		{"fresh set with one millisecond of room", 3*time.Second - time.Millisecond, 0, ""},
+		{"exact floor", 3 * time.Second, 0, ""},
+		{"one millisecond below floor", 3*time.Second + time.Millisecond, 0, domain.RouteStageLocalWindowInsufficient},
+		{"decision loses its last millisecond before CAS", 3*time.Second - time.Millisecond, 2 * time.Millisecond, domain.RouteStageLocalWindowInsufficient},
+		{"refresh failure retaining the earlier signed sample", 31 * time.Second, 0, domain.RouteStageLocalWindowInsufficient},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var checks routedDependencyChecks
+			for _, age := range []time.Duration{time.Millisecond, time.Millisecond, test.sampleAge} {
+				seen := now.Add(-age).Format(time.RFC3339Nano)
+				horizon, _ := routeStageFreshness(seen, now)
+				checks.add(routedDependencyChecks{localExpiresAt: horizon})
+			}
+			window := openWrtActivationWindow(now, 36*time.Second, checks.localExpiresAt)
+			if got := routeStageWindowCode(now.Add(window), now.Add(test.publishLag), floor, true); got != test.want {
+				t.Fatalf("decision = %q, want %q", got, test.want)
+			}
+		})
 	}
 }
 

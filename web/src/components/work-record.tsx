@@ -77,6 +77,7 @@ export function WorkRecord({ work, verified, stale, resourceId = '', configurati
           { title: '进度', render: (_, row) => <div>
             <StatusBadge {...stageStatus[row.state]} />
             {row.failure && <div>{row.state !== 'failed' && '上次失败：'}{row.failure.summary.split(' info=', 1)[0]}</div>}
+            {row.waiting && <div>{row.waiting}</div>}
           </div> },
           { title: '时间', render: (_, row) => {
             const time = stageTime(row);

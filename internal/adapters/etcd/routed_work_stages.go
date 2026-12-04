@@ -47,9 +47,9 @@ func (s *Store) lookupRoutedStageProgress(ctx context.Context, keys commitKeys, 
 		batch := append([]clientv3.Cmp(nil), conditions...)
 		ops := make([]clientv3.Op, 0, (end-i)*2)
 		type observation struct {
-			index, ready, failure int
-			id                    domain.RouteStageIdentity
-			assignment            domain.RouteStageAssignment
+			index, ready, failure, waiting int
+			id                             domain.RouteStageIdentity
+			assignment                     domain.RouteStageAssignment
 		}
 		var readings []observation
 		pinned := make(map[domain.NodeRecoveryScope]bool)
@@ -74,12 +74,14 @@ func (s *Store) lookupRoutedStageProgress(ctx context.Context, keys commitKeys, 
 				batch = append(batch, recordCondition(routeStageAssignmentKey(s.root, scope), row))
 				pinned[scope] = true
 			}
-			read := observation{index: index, ready: len(ops), failure: -1, id: id, assignment: record.Assignment}
+			read := observation{index: index, ready: len(ops), failure: -1, waiting: -1, id: id, assignment: record.Assignment}
 			ops = append(ops, clientv3.OpGet(routeStageReadyKey(s.root, id, record.Assignment.Fence)),
 				clientv3.OpGet(routeStagePermitKey(s.root, id)))
 			if id.Stage == domain.ActivateIngress && (id.Platform == string(compiler.RoutePlatformOPNsense) || id.Platform == string(compiler.RoutePlatformOpenWrt)) {
 				read.failure = len(ops)
-				ops = append(ops, clientv3.OpGet(routeStageFailureKey(s.root, id, record.Assignment.Fence)))
+				read.waiting = len(ops) + 1
+				ops = append(ops, clientv3.OpGet(routeStageFailureKey(s.root, id, record.Assignment.Fence)),
+					clientv3.OpGet(routeStageWaitingKey(s.root, id, record.Assignment.Fence)))
 			}
 			readings = append(readings, read)
 		}
@@ -119,6 +121,15 @@ func (s *Store) lookupRoutedStageProgress(ctx context.Context, keys commitKeys, 
 							receipt.Permit.AttemptFence <= record.Permit.AttemptFence {
 							projectRoutedStageFailure(entry, receipt, record.Permit)
 						}
+					}
+				}
+			}
+			if ready == nil && entry.State != "running" && read.waiting >= 0 {
+				row := state[read.waiting]
+				if durableAuthRecord(row, 96) && domain.RouteStageWaitingMessage(string(row.Value)) != "" {
+					entry.WaitingCode = string(row.Value)
+					if entry.State != "failed" {
+						entry.State = "waiting"
 					}
 				}
 			}

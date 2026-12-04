@@ -3672,6 +3672,9 @@ type RoutedStageProgress struct {
 	FailureCode    *string `protobuf:"bytes,6,opt,name=failure_code,json=failureCode,proto3,oneof" json:"failure_code,omitempty"`
 	FailureSummary *string `protobuf:"bytes,7,opt,name=failure_summary,json=failureSummary,proto3,oneof" json:"failure_summary,omitempty"`
 	FailureAt      *string `protobuf:"bytes,8,opt,name=failure_at,json=failureAt,proto3,oneof" json:"failure_at,omitempty"`
+	// A scheduling wait reported by the control plane for this active Work.
+	WaitingCode    *string `protobuf:"bytes,9,opt,name=waiting_code,json=waitingCode,proto3,oneof" json:"waiting_code,omitempty"`
+	WaitingSummary *string `protobuf:"bytes,10,opt,name=waiting_summary,json=waitingSummary,proto3,oneof" json:"waiting_summary,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -3758,6 +3761,20 @@ func (x *RoutedStageProgress) GetFailureSummary() string {
 func (x *RoutedStageProgress) GetFailureAt() string {
 	if x != nil && x.FailureAt != nil {
 		return *x.FailureAt
+	}
+	return ""
+}
+
+func (x *RoutedStageProgress) GetWaitingCode() string {
+	if x != nil && x.WaitingCode != nil {
+		return *x.WaitingCode
+	}
+	return ""
+}
+
+func (x *RoutedStageProgress) GetWaitingSummary() string {
+	if x != nil && x.WaitingSummary != nil {
+		return *x.WaitingSummary
 	}
 	return ""
 }
@@ -4079,7 +4096,7 @@ const file_switchyard_v1_work_proto_rawDesc = "" +
 	"\x05phase\x18\x01 \x01(\x0e2&.switchyard.v1.RoutedInstallationPhaseR\x05phase\x12)\n" +
 	"\x10desired_revision\x18\x02 \x01(\x04R\x0fdesiredRevision\x12;\n" +
 	"\x05nodes\x18\x03 \x03(\v2%.switchyard.v1.RoutedNodeInstallationR\x05nodes\x12:\n" +
-	"\x06stages\x18\x04 \x03(\v2\".switchyard.v1.RoutedStageProgressR\x06stages\"\xcc\x02\n" +
+	"\x06stages\x18\x04 \x03(\v2\".switchyard.v1.RoutedStageProgressR\x06stages\"\xc7\x03\n" +
 	"\x13RoutedStageProgress\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12!\n" +
 	"\fnamespace_id\x18\x02 \x01(\tR\vnamespaceId\x12\x14\n" +
@@ -4090,10 +4107,15 @@ const file_switchyard_v1_work_proto_rawDesc = "" +
 	"\ffailure_code\x18\x06 \x01(\tH\x00R\vfailureCode\x88\x01\x01\x12,\n" +
 	"\x0ffailure_summary\x18\a \x01(\tH\x01R\x0efailureSummary\x88\x01\x01\x12\"\n" +
 	"\n" +
-	"failure_at\x18\b \x01(\tH\x02R\tfailureAt\x88\x01\x01B\x0f\n" +
+	"failure_at\x18\b \x01(\tH\x02R\tfailureAt\x88\x01\x01\x12&\n" +
+	"\fwaiting_code\x18\t \x01(\tH\x03R\vwaitingCode\x88\x01\x01\x12,\n" +
+	"\x0fwaiting_summary\x18\n" +
+	" \x01(\tH\x04R\x0ewaitingSummary\x88\x01\x01B\x0f\n" +
 	"\r_failure_codeB\x12\n" +
 	"\x10_failure_summaryB\r\n" +
-	"\v_failure_at\"\x8e\x03\n" +
+	"\v_failure_atB\x0f\n" +
+	"\r_waiting_codeB\x12\n" +
+	"\x10_waiting_summary\"\x8e\x03\n" +
 	"\x16RoutedNodeInstallation\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12!\n" +
 	"\fnamespace_id\x18\x02 \x01(\tR\vnamespaceId\x12<\n" +

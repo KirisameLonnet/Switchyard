@@ -75,6 +75,27 @@ func TestRoutedStageResponseKeepsSignedFailureSeparateFromConfirmation(t *testin
 	}
 }
 
+func TestRoutedStageResponseAllowsOnlyPublicWaitingReasons(t *testing.T) {
+	status := &domain.RoutedWorkStatus{Phase: domain.RoutedInstallUnknown, DesiredRevision: 1}
+	for _, code := range []string{domain.RouteStageLocalWindowInsufficient, domain.RouteStageProtectionWindowInsufficient} {
+		message := domain.RouteStageWaitingMessage(code)
+		status.Stages = []domain.RoutedStageStatus{{NodeID: "node", NamespaceID: "root", Stage: domain.ActivateIngress,
+			State: "waiting", WaitingCode: code}}
+		response, ok := routedWorkResponse(status)
+		if !ok || len(response.Stages) != 1 {
+			t.Fatalf("missing stage for %q", code)
+		}
+		stage := response.Stages[0]
+		if stage.GetState() != "waiting" || stage.GetWaitingCode() != code || stage.GetWaitingSummary() != message || stage.GetFailureCode() != "" {
+			t.Fatalf("incorrect waiting stage: %v", stage)
+		}
+		status.Stages[0].WaitingCode = "private native output"
+		if _, ok := routedWorkResponse(status); ok {
+			t.Fatal("arbitrary waiting code was exposed")
+		}
+	}
+}
+
 const testWorkID = "work-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 type testAuth struct {

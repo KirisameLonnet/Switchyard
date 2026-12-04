@@ -16362,6 +16362,16 @@ tasks:
     description: 评估负载下的原生激活许可发证窗口。两次 GNS3 实测：第九轮 PF 首版在下游签报到达时剩余 18.577 秒，发证下限 18 秒，余量 577 ms；候选 b811046 的批 A OpenWrt 解绑激活实际发证时剩余 27.195 秒，发证下限 27 秒，余量 195 ms。评估在发证前预留调度余量，或在签名样本临界时先刷新样本再发证。保留签名依赖、原生回退边界及现有许可时长。证据见 verification/personal-network-1188-full-2026-12-04-night-09.json 和 verification/personal-network-1188-b811046-round-11a.json。
     source:
       - icsm-1178
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-1275-permit-margin#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1275-permit-margin
+      since: 2026-12-04T06:33:29.775Z
+      until: 2026-12-04T18:33:29.775Z
+      epoch: 1
   - id: icsm-1276
     title: OPNsense DNS 别名亚小时清理预检与原生 Cron 不一致
     status: done
