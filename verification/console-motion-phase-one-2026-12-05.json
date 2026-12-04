@@ -1,7 +1,7 @@
 {
   "task": "icsm-1263",
   "candidate": "443e305717a580cdbd6fc8d6998fe006cac8d318",
-  "conclusion": "晴轨动效一期通过。Chromium 1223 全矩阵使用正式 Umi 构建与隔离环回 API 夹具。暗色由 Chromium 自动暗色渲染提供。安装分阶段表另用已保存的真实 Work 记录。",
+  "conclusion": "晴轨动效一期亮色验收通过。Chromium 1223 使用正式 Umi 构建与隔离环回 API 夹具。安装分阶段表另用已保存的真实 Work 记录。",
   "checks": {
     "makeCheck": {
       "path": "/var/tmp/swy1263-phase-one.Dlv6mI/final/make-check.log",
@@ -16,7 +16,23 @@
       "assertions": "/var/tmp/swy1263-phase-one.Dlv6mI/final/assertions.json",
       "runner": "/var/tmp/swy1263-phase-one.Dlv6mI/final/capture.cjs",
       "videoCheck": "/var/tmp/swy1263-phase-one.Dlv6mI/final/video-check.log",
-      "conclusion": "通过。1440×900 与 390×844、亮暗、普通与减弱动态共 8 组。录屏均为 25 fps。"
+      "conclusion": "通过。1440×900 与 390×844 的亮色普通和减弱动态共 4 组，录屏均为 25 fps。原始日志与断言保留全量运行记录。验收统计仅使用 acceptedScenarios。",
+      "acceptedScenarios": [
+        "desktop-light",
+        "mobile-light",
+        "desktop-light-reduced",
+        "mobile-light-reduced"
+      ],
+      "forcedDark": {
+        "status": "not-applicable",
+        "reason": "控制台仅支持亮色主题。Chromium 强制暗色运行及截图均排除在验收外。",
+        "scenarios": [
+          "desktop-dark",
+          "mobile-dark",
+          "desktop-dark-reduced",
+          "mobile-dark-reduced"
+        ]
+      }
     },
     "installation": {
       "path": "/var/tmp/swy1263-phase-one.Dlv6mI/final/installation-stages.log",
@@ -31,10 +47,10 @@
   },
   "outcomes": {
     "h": "规则上下移、拖放、增删与中途连续操作通过。末次顺序正确，删除行无残影，重排终点与 200ms 后边界框偏差 ≤0.5px。",
-    "g": "对象库标签切换、快速换目标与抽屉内分段通过。选中标记唯一，末次选择响应最大 39.6ms，终点与 200ms 后边界框偏差 ≤0.5px。",
+    "g": "对象库标签切换、快速换目标与抽屉内分段通过。选中标记唯一，末次选择响应最大 39.5ms，终点与 200ms 后边界框偏差 ≤0.5px。",
     "b": "规则、设备策略两步抽屉、语义差异和空态互换通过。Esc 打断能关闭。返回修改响应最大 26.6ms，草稿仍在，抽屉内容间距保留，空态和数据共用原表面。",
     "resize": "1440→1024→768→390→1440 的静默窗内，布局属性动画计数为 0，所测内容和布局投影的 transform 为 none。",
-    "reducedMotion": "四个亮暗与视口组合的操作通过。所测抽屉、标签和规则行无位移，页面无循环动画。"
+    "reducedMotion": "两个亮色视口的减弱动态操作通过。所测抽屉、标签和规则行无位移，页面无循环动画。"
   },
   "captures": [
     {
@@ -65,33 +81,6 @@
       "video": "/var/tmp/swy1263-phase-one.Dlv6mI/final/video/78a8b20ac8d24e38bc9e8d3509a11375.webm"
     },
     {
-      "scenario": "desktop-dark",
-      "screenshots": [
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-h-start.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-h-middle.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-h-end.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-b-config-start.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-g-segmented.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-b-review-end.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-h-add-end.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-h-delete-end.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-b-difference.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-b-device-config.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-b-device-review.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-b-device-return.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-b-empty.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-b-data.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-g-start.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-g-middle.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-g-end.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-resize-1024-1.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-resize-768-2.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-resize-390-3.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-resize-1440-4.png"
-      ],
-      "video": "/var/tmp/swy1263-phase-one.Dlv6mI/final/video/9829314eec0d15f24b0b20151a6f5137.webm"
-    },
-    {
       "scenario": "mobile-light",
       "screenshots": [
         "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-h-start.png",
@@ -120,34 +109,6 @@
       "video": "/var/tmp/swy1263-phase-one.Dlv6mI/final/video/41ad036f26a1bed36633067a9377640f.webm"
     },
     {
-      "scenario": "mobile-dark",
-      "screenshots": [
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-h-start.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-h-middle.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-h-end.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-b-config-start.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-g-segmented.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-b-review-end.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-h-add-end.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-h-delete-end.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-b-difference.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-b-device-config.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-b-device-review.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-b-device-return.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-b-empty.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-b-data.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-g-start.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-g-middle.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-g-end.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-resize-1440-1.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-resize-1024-2.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-resize-768-3.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-resize-390-4.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-resize-1440-5.png"
-      ],
-      "video": "/var/tmp/swy1263-phase-one.Dlv6mI/final/video/8c62ba57b7da19cf5f6ac9006f6aad79.webm"
-    },
-    {
       "scenario": "desktop-light-reduced",
       "screenshots": [
         "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-reduced-h-start.png",
@@ -172,32 +133,6 @@
         "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-reduced-reduced.png"
       ],
       "video": "/var/tmp/swy1263-phase-one.Dlv6mI/final/video/1090bb5131b5a3036462471fc05fc2de.webm"
-    },
-    {
-      "scenario": "desktop-dark-reduced",
-      "screenshots": [
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-reduced-h-start.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-reduced-h-end.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-reduced-b-config-start.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-reduced-g-segmented.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-reduced-b-review-end.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-reduced-h-add-end.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-reduced-h-delete-end.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-reduced-b-difference.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-reduced-b-device-config.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-reduced-b-device-review.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-reduced-b-device-return.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-reduced-b-empty.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-reduced-b-data.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-reduced-g-start.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-reduced-g-end.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-reduced-resize-1024-1.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-reduced-resize-768-2.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-reduced-resize-390-3.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-reduced-resize-1440-4.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-dark-reduced-reduced.png"
-      ],
-      "video": "/var/tmp/swy1263-phase-one.Dlv6mI/final/video/da637de9371caf5653581c3bdc4bebbd.webm"
     },
     {
       "scenario": "mobile-light-reduced",
@@ -225,33 +160,6 @@
         "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-reduced-reduced.png"
       ],
       "video": "/var/tmp/swy1263-phase-one.Dlv6mI/final/video/82b78017cdb59fc078ac9c140431d552.webm"
-    },
-    {
-      "scenario": "mobile-dark-reduced",
-      "screenshots": [
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-reduced-h-start.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-reduced-h-end.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-reduced-b-config-start.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-reduced-g-segmented.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-reduced-b-review-end.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-reduced-h-add-end.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-reduced-h-delete-end.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-reduced-b-difference.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-reduced-b-device-config.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-reduced-b-device-review.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-reduced-b-device-return.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-reduced-b-empty.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-reduced-b-data.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-reduced-g-start.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-reduced-g-end.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-reduced-resize-1440-1.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-reduced-resize-1024-2.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-reduced-resize-768-3.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-reduced-resize-390-4.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-reduced-resize-1440-5.png",
-        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-dark-reduced-reduced.png"
-      ],
-      "video": "/var/tmp/swy1263-phase-one.Dlv6mI/final/video/073b12e7c1f40a4825d31a65f2774ec2.webm"
     }
   ]
 }
