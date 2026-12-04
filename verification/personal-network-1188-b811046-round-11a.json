@@ -53,7 +53,12 @@
       "tenantDataKeys": 0,
       "tenantId": "tenant-a"
     },
-    "temporaryEnvironmentCleanup": null,
+    "temporaryEnvironmentCleanup": {
+      "projectId": "b7024ca5-9041-464a-83e0-2d7dfc95d636",
+      "projectRemoved": true,
+      "qemuAfter": 0,
+      "standingConsoleListening": false
+    },
     "logs": [
       "/var/tmp/swy1188-night-run.ngYlRA/controller-resources.txt",
       "/var/tmp/swy1188-night-run.ngYlRA/controller.log",
