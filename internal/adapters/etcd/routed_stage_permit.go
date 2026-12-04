@@ -228,6 +228,7 @@ func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStag
 		}
 		conditions = append(conditions, protectionReadiness.conditions...)
 	}
+	fixedPFProtectionWindow := false
 	if scopedPFProtection {
 		continued, err := s.pinPFContinuationExecution(ctx, assignment)
 		if err != nil && (!continued.requiresOpenWrtPeerRefresh || !errors.Is(err, domain.ErrPFRetainedPeerNotReady)) {
@@ -236,15 +237,16 @@ func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStag
 		deps.add(continued)
 		if continued.requiresOpenWrtPeerRefresh {
 			now = time.Now()
-			window := min(lifetime, maximumScheduledNativeActivation)
 			continued.expiresAt = deps.expiresAt
-			if err := checkPFContinuationProtectionWindow(now, window, protectionReadiness, continued); err != nil {
-				return empty, err
+			window, windowErr := pfContinuationProtectionWindow(now, lifetime, protectionReadiness, continued)
+			if windowErr != nil {
+				return empty, windowErr
 			}
 			if err != nil {
 				return empty, err
 			}
 			lifetime = window
+			fixedPFProtectionWindow = true
 		}
 		conditions = append(conditions, continued.conditions...)
 	}
@@ -257,7 +259,9 @@ func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStag
 	if boundedActivation {
 		now = time.Now()
 	}
-	lifetime = routeStageExecutionWindow(now, lifetime, deps, boundedActivation)
+	if !fixedPFProtectionWindow {
+		lifetime = routeStageExecutionWindow(now, lifetime, deps, boundedActivation)
+	}
 	minimumActivation := minimumScheduledNativeActivation
 	if scheduledActivation && (len(withdrawal.conditions) != 0 || pfWithdrawal) {
 		// Allow time for the terminal's native reload and authenticated

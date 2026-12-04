@@ -23,15 +23,15 @@ func TestPFContinuationProtectionWaitsForExactFreshPeerSample(t *testing.T) {
 		mutate func(*routedDependencyChecks, *routedDependencyChecks)
 		want   error
 	}{
-		{name: "new exact peer sample immediately allows the full window"},
+		{name: "new exact peer sample allows a 30 second native hold"},
 		{name: "previous peer sample cannot start protection", mutate: func(_, p *routedDependencyChecks) {
 			p.peerActivationReportRevision = local.localPreparationReadyRevision - 1
 		}, want: domain.ErrPFRetainedPeerNotReady},
-		{name: "short window does not start protection", mutate: func(_, p *routedDependencyChecks) {
-			p.expiresAt = now.Add(maximumScheduledNativeActivation - time.Millisecond)
+		{name: "short observation horizon does not start protection", mutate: func(_, p *routedDependencyChecks) {
+			p.expiresAt = now.Add(minPFContinuationReadyWindow - time.Millisecond)
 		}, want: domain.ErrPFRetainedPeerNotReady},
-		{name: "exact window succeeds", mutate: func(_, p *routedDependencyChecks) {
-			p.expiresAt = now.Add(maximumScheduledNativeActivation)
+		{name: "exact observation horizon succeeds", mutate: func(_, p *routedDependencyChecks) {
+			p.expiresAt = now.Add(minPFContinuationReadyWindow)
 		}},
 		{name: "expired local preparation cannot start protection", mutate: func(l, _ *routedDependencyChecks) {
 			l.expiresAt = now
@@ -50,9 +50,16 @@ func TestPFContinuationProtectionWaitsForExactFreshPeerSample(t *testing.T) {
 			if tc.mutate != nil {
 				tc.mutate(&l, &p)
 			}
-			if err := checkPFContinuationProtectionWindow(now, maximumScheduledNativeActivation, l, p); !errors.Is(err, tc.want) {
+			window, err := pfContinuationProtectionWindow(now, 90*time.Second, l, p)
+			if !errors.Is(err, tc.want) {
 				t.Fatalf("decision = %v, want %v", err, tc.want)
 			}
+			if err == nil && window != 30*time.Second {
+				t.Fatalf("PF native hold = %s, want 30s", window)
+			}
 		})
+	}
+	if window, err := pfContinuationProtectionWindow(now, 20*time.Second, local, peer); err != nil || window != 20*time.Second {
+		t.Fatalf("a caller's shorter window must be respected: %s %v", window, err)
 	}
 }

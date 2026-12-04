@@ -302,8 +302,8 @@ func checkPFContinuationProtectAfterPeerRefresh(t *testing.T, f inventoryAuthori
 	}
 	start, _ := time.Parse(time.RFC3339Nano, protect.Permit.IssuedAt)
 	end, _ := time.Parse(time.RFC3339Nano, protect.Permit.ExpiresAt)
-	if end.Sub(start) != maximumScheduledNativeActivation {
-		t.Fatalf("protection permit duration %s, want %s", end.Sub(start), maximumScheduledNativeActivation)
+	if end.Sub(start) != 30*time.Second {
+		t.Fatalf("protection permit duration %s, want 30s", end.Sub(start))
 	}
 }
 

@@ -116,7 +116,9 @@ func TestOpenWrtActivationWindowCannotOutlastItsLocalProtectionSample(t *testing
 	if got != 17*time.Second+102*time.Millisecond || got >= 18*time.Second {
 		t.Fatalf("the stale local protection must delay activation: %s", got)
 	}
-	got = openWrtActivationWindow(issued, 24*time.Second, issued.Add(28*time.Second))
+	scheduled := routeStageExecutionWindow(issued, scheduledRouteStageTTL,
+		routedDependencyChecks{protectionEnds: issued.Add(30 * time.Second)}, true)
+	got = openWrtActivationWindow(issued, scheduled, issued.Add(28*time.Second))
 	if got != 24*time.Second {
 		t.Fatalf("fresh paired preparations should admit the full activation window: %s", got)
 	}

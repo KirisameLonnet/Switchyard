@@ -349,26 +349,30 @@ func (s *Store) pinPFContinuationProtectionConsumer(ctx context.Context, permit 
 	return checks, nil
 }
 
-// Readiness compares the exact durable peer sample against the local
-// preparation receipts. An old but still valid peer sample may not start
-// a hold that would leave too little time for native activation.
-func checkPFContinuationProtectionWindow(now time.Time, window time.Duration, local, peer routedDependencyChecks) error {
+const (
+	maxPFContinuationProtectionWindow = 30 * time.Second
+	minPFContinuationReadyWindow      = 24 * time.Second
+)
+
+// The local hold has its own rollback cutoff. Admission still requires
+// the exact newer peer sample and the original observation headroom.
+func pfContinuationProtectionWindow(now time.Time, lifetime time.Duration, local, peer routedDependencyChecks) (time.Duration, error) {
 	if local.localPreparationReadyRevision == 0 || local.localPreparationReadyAt.IsZero() ||
 		local.expiresAt.IsZero() || !now.Before(local.expiresAt) {
-		return ErrRoutedDependency
+		return 0, ErrRoutedDependency
 	}
 	if peer.peerActivationReportRevision > local.localPreparationReadyRevision &&
-		!peer.peerActivationObservedAt.IsZero() && !peer.expiresAt.Before(now.Add(window)) {
-		return nil
+		!peer.peerActivationObservedAt.IsZero() && !peer.expiresAt.Before(now.Add(min(lifetime, minPFContinuationReadyWindow))) {
+		return min(lifetime, maxPFContinuationProtectionWindow), nil
 	}
 	last := local.localPreparationReadyAt
 	if peer.peerActivationObservedAt.After(last) {
 		last = peer.peerActivationObservedAt
 	}
 	if now.Sub(last) >= 3*domain.EnrolledRouteStagePollInterval {
-		return domain.ErrPFPeerRefreshTimeout
+		return 0, domain.ErrPFPeerRefreshTimeout
 	}
-	return domain.ErrPFRetainedPeerNotReady
+	return 0, domain.ErrPFRetainedPeerNotReady
 }
 
 // pinPFContinuationGuardConflict retains the public dependency guard for a
