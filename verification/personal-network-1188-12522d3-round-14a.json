@@ -1,0 +1,415 @@
+{
+  "task": "icsm-1188",
+  "recordedAt": "2026-12-04T05:02:38.330511+00:00",
+  "build": {
+    "candidateCommit": "12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1",
+    "latestCrossBuildSha256": {
+      "switchyard-linux-amd64": "c123d0a2137bfcabade2ac8b61918cf9b817ce4726afc9bf0639c8c821499aad",
+      "switchyard-freebsd-amd64": "44521b4cf205b0397093f5b829a083b220c8977d70fd179381634fa1656c3d06"
+    },
+    "webManifestSha256": "a4acc527cf2f05dc5534fc0249c53bb3e1c2086a777562818985bf1831a17ab9",
+    "entry": {
+      "file": "umi.a97cc145.js",
+      "sha256": "b34da783b329c61b8cc415af7ccfa2a35d1d492d7837b8aea1a6f17a888520e5"
+    },
+    "installedDigests": {
+      "opnsense": {
+        "expected": "44521b4cf205b0397093f5b829a083b220c8977d70fd179381634fa1656c3d06",
+        "matches": true
+      },
+      "openwrt": {
+        "expected": "c123d0a2137bfcabade2ac8b61918cf9b817ce4726afc9bf0639c8c821499aad",
+        "matches": true
+      },
+      "relay-a": {
+        "expected": "c123d0a2137bfcabade2ac8b61918cf9b817ce4726afc9bf0639c8c821499aad",
+        "matches": true
+      }
+    }
+  },
+  "checks": {
+    "make check": {
+      "exitCode": 0,
+      "log": "/var/tmp/swy1188-gns3.ETAtCD/pf-dual-egress-make-check.log"
+    },
+    "targetedTests": {
+      "exitCode": 0,
+      "names": [
+        "TestPreparedPFPolicyKeepsEgressesScopedToSignedSource/single_IPv4_source",
+        "TestPreparedPFPolicyKeepsEgressesScopedToSignedSource/one_role_and_egress_with_two_address_families",
+        "TestPreparedPFPolicyKeepsEgressesScopedToSignedSource/same_source_and_egress_with_conflicting_gateways",
+        "TestPreparedPFPolicyKeepsEgressesScopedToSignedSource/IPv4_source_with_an_IPv6_gateway",
+        "TestPreparedPFPolicyKeepsEgressesScopedToSignedSource/IPv6_source_with_an_IPv4_gateway",
+        "TestMixedV3BindsPFResolverToPreparedIngress/direct_PF_DNS_preview_references_its_prepared_group",
+        "TestMixedV3BindsPFResolverToPreparedIngress/group_revision_differs_from_the_PF_preparation",
+        "TestMixedV3BindsPFResolverToPreparedIngress/group_digest_differs_from_the_PF_preparation",
+        "TestMeshAllocationNeedsNoPerHostPreparation/Linux_mesh_requires_its_resolver"
+      ],
+      "log": "/var/tmp/swy1188-gns3.ETAtCD/pf-dual-egress-targeted-tests.log",
+      "failureBeforeFix": "/var/tmp/swy1188-gns3.ETAtCD/pf-dual-egress-before-regression.log"
+    },
+    "exactOfflineReplay": {
+      "exitCode": 0,
+      "generation": 5,
+      "inputSha256": "07fd631a93280f25cabfd8737e79b6e050d98ec55a6386e87417f17b1bbdc844",
+      "intentSha256": "9bc670e2e7c0191253d7e99953a7d093284881bd5b474999c2d10fb118f88183",
+      "nativeArtifactSha256": "b07222b8fd20c15268123683146eae6dd13e685678f757c24879edfaf194ff88",
+      "planHash": "5c5fe129031c2d291d95aa22f21fdea18f3929f5845cb52e7c730748e9684601",
+      "log": "/var/tmp/swy1188-night-run.1REn4E/dns-v6-fixed-compiler-replay.json"
+    }
+  },
+  "environment": {
+    "directory": "/var/tmp/swy1188-night-run.OSSLcG",
+    "blankControlPlane": {
+      "authorityRevision": 3,
+      "initialAuthorizationKeys": 4,
+      "mode": "empty-personal-network",
+      "tenantDataKeys": 0,
+      "tenantId": "tenant-a"
+    },
+    "temporaryEnvironmentCleanup": null,
+    "logs": [
+      "/var/tmp/swy1188-night-run.OSSLcG/controller-resources.txt",
+      "/var/tmp/swy1188-night-run.OSSLcG/controller.log",
+      "/var/tmp/swy1188-night-run.OSSLcG/etcd-health-start.txt",
+      "/var/tmp/swy1188-night-run.OSSLcG/etcd-shm-start.txt",
+      "/var/tmp/swy1188-night-run.OSSLcG/tunnel-preflight.json",
+      "/var/tmp/swy1188-night-run.OSSLcG/controller-scheduler.txt",
+      "/var/tmp/swy1188-night-run.OSSLcG/qemu-scheduler.json",
+      "/var/tmp/swy1188-night-run.OSSLcG/etcd-8443-samples.ndjson",
+      "/var/tmp/swy1188-night-run.OSSLcG/etcd-8444-samples.ndjson",
+      "/var/tmp/swy1188-night-run.OSSLcG/host-load-samples.ndjson"
+    ],
+    "batchAClientSchedule": {
+      "projectID": "2dea8296-97ec-4cc9-94c2-6a03acda5465",
+      "rosterCount": 15,
+      "activeClients": [
+        "lan-pf-1",
+        "lan-pf-2",
+        "lan-pf-3",
+        "wg-pf-1"
+      ],
+      "stopped": [
+        "lan-wrt-1",
+        "lan-wrt-2",
+        "lan-wrt-3",
+        "lan-wrt-4",
+        "lan-wrt-5",
+        "wg-wrt-1",
+        "wg-wrt-2",
+        "wg-wrt-3",
+        "lan-pf-4",
+        "lan-pf-5",
+        "wg-pf-2"
+      ],
+      "at": "2026-12-04T05:02:08.635Z"
+    },
+    "preflightLogs": [
+      "/var/tmp/swy1188-night-run.OSSLcG/tunnel-preflight.json",
+      "/var/tmp/swy1188-night-run.OSSLcG/batch-a-client-schedule.json"
+    ],
+    "gns3": {
+      "listener": "127.0.0.1:3080",
+      "configuration": "/var/tmp/swy1188-gns3.ETAtCD/gns3.conf",
+      "version": "2.2.61"
+    }
+  },
+  "repairs": {
+    "budget": 2,
+    "used": 0,
+    "items": [
+      {
+        "kind": "fixture",
+        "scenario": "双栈 DNS 原生前置",
+        "countsAgainstProductBudget": false,
+        "description": "使用 OpenWrt 原生 ifdown/ifup 使已声明 IPv6 WireGuard 地址和 AllowedIPs 生效并检查活体。OPNsense DNS 清理声明为 3600 秒，需核对厂商每 15 分钟任务。IPv4 和 IPv6 的缺转发拒绝均关联各自真实 POST。",
+        "priorEvidence": "verification/personal-network-1188-5bac7a8-round-13a.json",
+        "followupTask": "icsm-1276"
+      }
+    ]
+  },
+  "acceptanceScripts": {
+    "browser-bind.cjs": {
+      "path": "/var/tmp/swy1188-night-run.OSSLcG/browser-bind.cjs",
+      "sha256": "59a0407a0816cf53ef9fba9da54af9c50bf28472d621a093e92ad596b095f230"
+    },
+    "browser-import.cjs": {
+      "path": "/var/tmp/swy1188-night-run.OSSLcG/browser-import.cjs",
+      "sha256": "a5aa385e608b43fae94233f72789e15071f9fa4c382609967fcd84fe8a3f155c"
+    },
+    "browser-home.cjs": {
+      "path": "/var/tmp/swy1188-night-run.OSSLcG/browser-home.cjs",
+      "sha256": "f4eea9c11207947d83558184c7b6ef326617861a07f34ac2ef00c480f127ac25"
+    },
+    "swy1188-final-accounts.cjs": {
+      "path": "/var/tmp/swy1188-night-run.OSSLcG/swy1188-final-accounts.cjs",
+      "sha256": "6ac0dd547b52531c967216f02ecfe99ba37c01dc158af22b8ec47fb49d37dc8a"
+    },
+    "swy1188-final-mesh.cjs": {
+      "path": "/var/tmp/swy1188-night-run.OSSLcG/swy1188-final-mesh.cjs",
+      "sha256": "2966c0bb0be222fbdd311b3df2cb34db49e11ebf9c693b127264d0e2e82ff4d8"
+    },
+    "tunnel-preflight.cjs": {
+      "path": "/var/tmp/swy1188-night-run.OSSLcG/tunnel-preflight.cjs",
+      "sha256": "525974a0f84ae1cb543723b42e6205ef5869555f78ec327afa82b9377942ea24"
+    }
+  },
+  "signedNativePreparationReports": [],
+  "scenarios": {
+    "onboarding": {
+      "result": "passed",
+      "nodes": [
+        {
+          "alias": "company-router",
+          "platform": "OPNsense",
+          "enrollmentId": "14abf093f3d81636043ca2511a7a28cdf3fab3a69a943bdd01f5c3b192314ace",
+          "nodeId": "node-14abf093f3d81636043ca2511a7a28cdf3fab3a69a943bdd01f5c3b192314ace",
+          "status": 200,
+          "state": "ready"
+        },
+        {
+          "alias": "dorm-router",
+          "platform": "OpenWrt",
+          "enrollmentId": "07ab8290c389c8bbfab7762deb20bbbbe49a6043dca304b415be9c225e9ff121",
+          "nodeId": "node-07ab8290c389c8bbfab7762deb20bbbbe49a6043dca304b415be9c225e9ff121",
+          "status": 200,
+          "state": "ready"
+        },
+        {
+          "alias": "relay-a",
+          "platform": "Linux",
+          "enrollmentId": "9c426251b21e5a46228a7906fb5825afd6d88a9a3b237cccbc8e78982a62fea8",
+          "nodeId": "node-9c426251b21e5a46228a7906fb5825afd6d88a9a3b237cccbc8e78982a62fea8",
+          "status": 200,
+          "state": "ready"
+        }
+      ],
+      "logs": [
+        "/var/tmp/swy1188-night-run.OSSLcG/browser-onboarding.log"
+      ]
+    },
+    "devices": {
+      "result": "passed",
+      "counts": {
+        "lan": 10,
+        "wg": 5
+      },
+      "roster": [
+        {
+          "alias": "company-router",
+          "nodeId": "node-14abf093f3d81636043ca2511a7a28cdf3fab3a69a943bdd01f5c3b192314ace",
+          "devices": [
+            {
+              "alias": "lan-pf-1",
+              "subjectId": "role-d4f95485fe74ce78c2f1cf41d4d72286f3899d1003bdc4fcf99a3dd798c649c5",
+              "observedAddresses": [
+                "10.64.20.11/32"
+              ]
+            },
+            {
+              "alias": "wg-pf-1",
+              "subjectId": "role-bc49a7f062294ef18a0d9b2a47ede6ada0c2e7ec43c0119e96f4d3bae8bb60b4",
+              "observedAddresses": [
+                "10.66.20.11/32",
+                "fd00:66:20::11/128"
+              ]
+            },
+            {
+              "alias": "lan-pf-2",
+              "subjectId": "role-153726bc4c516f13860cce2f2f4a135aa6aa29772f9939224691a25d61ec0165",
+              "observedAddresses": [
+                "10.64.20.12/32"
+              ]
+            },
+            {
+              "alias": "lan-pf-5",
+              "subjectId": "role-16995c51b801cc751bcc614e27cd055e8c26ea2897ec4fc822b8fbbc7d0d7bce",
+              "observedAddresses": [
+                "10.64.20.15/32"
+              ]
+            },
+            {
+              "alias": "lan-pf-3",
+              "subjectId": "role-6119cc8e4b8011ed904f97a8ea5cf92ad4fe26076d6bcbea48d7654da008606e",
+              "observedAddresses": [
+                "10.64.20.13/32"
+              ]
+            },
+            {
+              "alias": "wg-pf-2",
+              "subjectId": "role-9eb17e07dab08b4372035e82755221bd6aeeba4bf1e5dfe714f1a136e5c84ebb",
+              "observedAddresses": [
+                "10.66.20.12/32"
+              ]
+            },
+            {
+              "alias": "lan-pf-4",
+              "subjectId": "role-90ed2ccc792aefe9560d9e373a4d67c1115c824f4383bbdb32095a971b467afe",
+              "observedAddresses": [
+                "10.64.20.14/32"
+              ]
+            }
+          ]
+        },
+        {
+          "alias": "dorm-router",
+          "nodeId": "node-07ab8290c389c8bbfab7762deb20bbbbe49a6043dca304b415be9c225e9ff121",
+          "devices": [
+            {
+              "alias": "wg-wrt-1",
+              "subjectId": "role-aedf6d0ec558fa6f463114d1424fb41d16afe53e91df44a99a7bb2827008a842",
+              "observedAddresses": [
+                "10.66.10.11/32"
+              ]
+            },
+            {
+              "alias": "lan-wrt-4",
+              "subjectId": "role-4d1dcf4ec920cb3ab8a9fe4684b8ab2960a4f58e8719d296ad5a1a976ffb5d5f",
+              "observedAddresses": [
+                "10.64.10.14/32"
+              ]
+            },
+            {
+              "alias": "lan-wrt-2",
+              "subjectId": "role-648b74560d8190353b5ecedad11a2de5185a247d70c09c4405868937c1618dbf",
+              "observedAddresses": [
+                "10.64.10.12/32"
+              ]
+            },
+            {
+              "alias": "lan-wrt-1",
+              "subjectId": "role-14bdc304c7872a60c7b5055f2094bf1d86a7b01931d8508bbd429b816bffee7f",
+              "observedAddresses": [
+                "10.64.10.11/32"
+              ]
+            },
+            {
+              "alias": "lan-wrt-3",
+              "subjectId": "role-1bbee037677a196dfc03e7edbcbed923cfa2a5dee8a0c46bdcaa34698f46245e",
+              "observedAddresses": [
+                "10.64.10.13/32"
+              ]
+            },
+            {
+              "alias": "wg-wrt-2",
+              "subjectId": "role-2c7becc6c8dc8bc0ec9de8ec22915b15ed2dcac043e94e323778d8ee430a126e",
+              "observedAddresses": [
+                "10.66.10.12/32"
+              ]
+            },
+            {
+              "alias": "lan-wrt-5",
+              "subjectId": "role-6d5150f39a133c46d0a34d8689548ebb2c69b3edd321d9d75b0c4f372ad22522",
+              "observedAddresses": [
+                "10.64.10.15/32"
+              ]
+            },
+            {
+              "alias": "wg-wrt-3",
+              "subjectId": "role-26c613490dd41c1ef3d3bfbac60dd69dc8104d297752536f2cc963c84f1a109a",
+              "observedAddresses": [
+                "10.66.10.13/32"
+              ]
+            }
+          ]
+        }
+      ],
+      "logs": [
+        "/var/tmp/swy1188-night-run.OSSLcG/browser-devices.json",
+        "/var/tmp/swy1188-night-run.OSSLcG/browser-devices.log"
+      ]
+    },
+    "localPolicy": {
+      "result": "not-run",
+      "works": [
+        {
+          "workId": "work-c4d1beb1a8d3717d7a2be991a166cf536e79222e223d9d457f33166ca5236505",
+          "revision": "1",
+          "resourceId": "device-deployment-68b3a1fd0c9b1268c5a339e00074cab16de4d46f361bb8676e3cf1dfaee24dd9",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "1",
+            "nodes": [
+              {
+                "nodeId": "node-14abf093f3d81636043ca2511a7a28cdf3fab3a69a943bdd01f5c3b192314ace",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "1",
+                "observedDigest": "d317a381d17b74b9e9b952012617ce54a4b896adc734d8482559dc07936c735e",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              }
+            ],
+            "stages": []
+          },
+          "action": "bind",
+          "address": "10.64.20.12",
+          "confirmed": true
+        }
+      ],
+      "traffic": [],
+      "logs": [
+        "/var/tmp/swy1188-night-run.OSSLcG/browser-local-policies.json",
+        "/var/tmp/swy1188-night-run.OSSLcG/binding.log"
+      ]
+    },
+    "multihopAndLinkRecovery": {
+      "result": "not-run",
+      "work": [],
+      "traffic": {},
+      "logs": [
+        "/var/tmp/swy1188-night-run.OSSLcG/controller.log"
+      ]
+    },
+    "nativeImportAndRestart": {
+      "result": "not-run",
+      "failure": null,
+      "response": null,
+      "works": [],
+      "traffic": {},
+      "browserBindingPreparation": [],
+      "recovery": {},
+      "governance": {},
+      "logs": []
+    },
+    "residentialCrossSite": {
+      "result": "not-run",
+      "failure": null,
+      "response": null,
+      "works": [],
+      "traffic": {},
+      "preparationStarts": [],
+      "retries": [],
+      "submissionAttempts": [],
+      "logs": []
+    },
+    "dnsPort53": {
+      "result": "not-run",
+      "evidence": {},
+      "logs": [
+        "/var/tmp/swy1188-night-run.OSSLcG/dual-underlay.json"
+      ]
+    },
+    "accountAndRevocation": {
+      "result": "not-run",
+      "failure": null,
+      "operations": [],
+      "membershipReadbacks": [],
+      "accessChecks": [],
+      "logs": []
+    }
+  },
+  "screenshots": {
+    "result": "not-run",
+    "manifest": [],
+    "pages": [],
+    "directory": "/var/tmp/swy1188-night-run.OSSLcG/screenshots"
+  },
+  "browserStepRetries": [],
+  "status": "running",
+  "round": 14,
+  "batch": "A",
+  "attempt": 1,
+  "countsAsAcceptance": true
+}
