@@ -67,7 +67,23 @@
       "tenantDataKeys": 0,
       "tenantId": "tenant-a"
     },
-    "temporaryEnvironmentCleanup": null,
+    "temporaryEnvironmentCleanup": {
+      "projectId": "dfc12948-90bc-404c-b064-a694f554fe96",
+      "projectRemoved": true,
+      "qemuAfter": 0,
+      "standingConsoleListening": false,
+      "projectListCheckedEmpty": true,
+      "gns3ServerPid": 83676,
+      "gns3ListenerStopped": true,
+      "temporaryControllerStopped": true,
+      "fixtureEndpointsClosed": true,
+      "standingConsoleBefore": false,
+      "completedAt": "2026-12-04T05:54:26Z",
+      "audit": {
+        "path": "/var/tmp/swy1188-night-run.cHRUdO/final-cleanup.json",
+        "sha256": "e78ed07412cbce60de7e9737b23e9df95267948810eb197c9ff7b85555903ef2"
+      }
+    },
     "logs": [
       "/var/tmp/swy1188-night-run.cHRUdO/controller-resources.txt",
       "/var/tmp/swy1188-night-run.cHRUdO/controller.log",

@@ -750,3 +750,30 @@ options:
     cost: 沿用现有 Dnsmasq/PF，递归链仍由当前 Unbound 配置承担
     related:
       - icsm-1204
+  - id: icsm-1277
+    title: 复用隔离 etcd 的授权读取和 Txn 诊断
+    status: open
+    description: 沿用现有 etcd 事务读取和授权 fence 核对，使用脱敏结构化错误区分 DeadlineExceeded 与其他存储失败。空白控制面浏览器入口的签名和实际流量见 verification/personal-network-1188-12522d3-round-14a.json。
+    kind: cots
+    catalog: etcd v3.6.17 和现有 Go 客户端
+    cost: 沿用现有依赖和隔离测试，无额外运行服务。
+    related:
+      - icsm-1217
+  - id: icsm-1278
+    title: 复用原生 OPNsense Dnsmasq、PF External Alias 和 Unbound
+    status: open
+    description: 以已授权入口的原生解析器身份和代次签名，使用 PF 原生动态别名及厂商空闲清理，由已有 Unbound 为托管后缀转发。见 verification/personal-network-1188-12522d3-round-14a.json。
+    kind: cots
+    catalog: OPNsense 26.1.11_10 的 Dnsmasq Firewall Alias IPset、PF、Cron 和 Unbound
+    cost: 沿用厂商原生服务，无额外递归解析器。
+    related:
+      - icsm-1218
+  - id: icsm-1279
+    title: 复用 OpenWrt netifd、fw4 和 Linux IPv6 RPDB
+    status: open
+    description: 复用现有 WireGuard、netifd 接口及 fw4 原生租约，以 Linux IPv6 RPDB 核对同族的出口、回程和已签名来源。验收取得 tun2 22006 与真实家宽 IPv6 流量，见 verification/personal-network-1188-12522d3-round-14a.json。
+    kind: cots
+    catalog: 本项目固定的 ImmortalWrt OpenWrt 兼容镜像中的 netifd、fw4 和 Linux IPv6 FIB/RPDB
+    cost: 继续使用原生镜像组件，无新增路由守护进程。
+    related:
+      - icsm-1219

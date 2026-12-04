@@ -50,6 +50,26 @@
       "nativeArtifactSha256": "b07222b8fd20c15268123683146eae6dd13e685678f757c24879edfaf194ff88",
       "planHash": "5c5fe129031c2d291d95aa22f21fdea18f3929f5845cb52e7c730748e9684601",
       "log": "/var/tmp/swy1188-night-run.1REn4E/dns-v6-fixed-compiler-replay.json"
+    },
+    "postClosure": {
+      "validate": {
+        "exitCode": 0,
+        "path": "/var/tmp/swy1188-gns3.ETAtCD/final-post-closure-validate.json",
+        "sha256": "faa838859e2f2eed642caba3212251f7ef8a325bfe1a14b1cd4799b88c6f54c1",
+        "warnings": [
+          "ICSM-R119",
+          "ICSM-R119"
+        ]
+      },
+      "make check": {
+        "exitCode": 0,
+        "path": "/var/tmp/swy1188-gns3.ETAtCD/final-12522d3-make-check.log",
+        "sha256": "5db0cbe7070507e6ef215d5f64179c4e4b18ab7a21df4b3fa9a44f82d1a45a0e"
+      },
+      "closureConditions": {
+        "path": "/var/tmp/swy1188-gns3.ETAtCD/final-task-conditions-tests.log",
+        "sha256": "14586dabe63f8e9397c45f6f70be829414fc78a5edc683d7f928fad7aad09966"
+      }
     }
   },
   "dnsFix": "仅当直连 PF/OpenWrt 的 DNS 条件由已核实的 PF 准备完整覆盖时移出 Linux 专用冻结路径。预览和提交仍用 authorizedDNSDomainGroup 对每个 PF 引用核对读权限、精确修订和摘要，并固定授权读条件。保留 Unbound 转发前置和发证窗口。",
@@ -607,7 +627,7 @@
       "icsm1162": "PASS"
     }
   ],
-  "recordedAt": "2026-12-04T05:54:16.615615+00:00",
+  "recordedAt": "2026-12-04T05:59:45.244364+00:00",
   "taskClosureEvidence": {
     "icsm-1217": {
       "file": "verification/personal-network-1188-12522d3-round-14a.json",
@@ -622,5 +642,83 @@
     "entry": "screenshots.reviewComparison",
     "path": "/var/tmp/swy1188-night-run.cHRUdO/agy-ui-review-package-12522d3.json",
     "primaryManifest": "/var/tmp/swy1188-night-run.cHRUdO/official-screenshots-final.json"
+  },
+  "closure": {
+    "closedTasks": [
+      "icsm-1202",
+      "icsm-1203",
+      "icsm-1204",
+      "icsm-1217",
+      "icsm-1218",
+      "icsm-1219",
+      "icsm-1188"
+    ],
+    "requestedTasksRemaining": [],
+    "icsmStatus": {
+      "path": "/var/tmp/swy1188-gns3.ETAtCD/final-icsm-status.json",
+      "sha256": "269ad7ec78a04f8c78eef05edc0440aeefba81fc8c2a2a709b21460ca2c1030f",
+      "files": 51,
+      "objects": 1286,
+      "frontier": {
+        "ready": 22,
+        "blocked": 13,
+        "indeterminate": 0,
+        "submitted": 0,
+        "done": 372,
+        "cancelled": 48,
+        "withdrawn": 213,
+        "consider": 38
+      }
+    },
+    "followUps": [
+      {
+        "id": "icsm-1264",
+        "title": "修复改密后旧会话返回 503",
+        "status": "blocked",
+        "reason": "独立处理管理员重置后旧会话返回 503。"
+      },
+      {
+        "id": "icsm-1275",
+        "title": "负载下激活许可发证余量过小",
+        "status": "ready",
+        "reason": "独立评估负载下激活许可的发证余量。"
+      },
+      {
+        "id": "icsm-1276",
+        "title": "OPNsense DNS 别名亚小时清理预检与原生 Cron 不一致",
+        "status": "ready",
+        "reason": "独立评估 OPNsense DNS 别名亚小时清理预检与厂商 Cron。"
+      }
+    ],
+    "automaticResearchTasks": [
+      {
+        "id": "icsm-1280",
+        "title": "Research mature COTS for icsm-1211"
+      },
+      {
+        "id": "icsm-1281",
+        "title": "Research mature COTS for icsm-1212"
+      },
+      {
+        "id": "icsm-1282",
+        "title": "Research mature COTS for icsm-1213"
+      },
+      {
+        "id": "icsm-1283",
+        "title": "Research mature COTS for icsm-1277"
+      },
+      {
+        "id": "icsm-1284",
+        "title": "Research mature COTS for icsm-1278"
+      },
+      {
+        "id": "icsm-1285",
+        "title": "Research mature COTS for icsm-1279"
+      }
+    ],
+    "temporaryCleanup": {
+      "file": "verification/personal-network-1188-12522d3-round-16c.json",
+      "entry": "environment.temporaryEnvironmentCleanup"
+    }
   }
 }
