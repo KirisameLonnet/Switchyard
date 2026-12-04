@@ -93,6 +93,13 @@ func (s *Store) CurrentRouteStage(ctx context.Context, scope domain.NodeRecovery
 			return empty, domain.ErrRouteStageReceipt
 		}
 	} else if !permit.ValidAt(time.Now()) {
+		if stage == domain.ActivateIngress && assignment.PFContinuation != (domain.PFRouteContinuation{}) {
+			rollback, err := s.pinPFContinuationRollback(ctx, scope)
+			if err == nil && rollback.head == assignment {
+				state := rollback.observation
+				return domain.RouteStageCurrent{Permit: state.proof.Receipt.Permit, Recorded: true}, nil
+			}
+		}
 		return empty, domain.ErrRouteStageNotIssued
 	}
 	return domain.RouteStageCurrent{Permit: permit, Recorded: present}, nil

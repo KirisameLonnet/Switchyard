@@ -78,15 +78,26 @@ func (s *Store) readPFContinuationBasis(ctx context.Context, scope domain.NodeRe
 		mesh = policy.ContinuationProtection.Mesh
 	}
 	active, checks, err := worker.readRetainedStageActivation(ctx, anchor, operation.Local.Identity(scope.TenantID))
-	if err != nil || active.Receipt.Receipt.Permit.Assignment != a ||
+	activeProjection := assignment.Projection
+	predecessor, signed := readSignedRouteStage(rows[1], worker.writer.head)
+	if signed && predecessor.Receipt.Permit.Assignment != a && a.PFContinuation != (domain.PFRouteContinuation{}) {
+		rollback, rollbackErr := worker.pinPFContinuationRollback(ctx, scope)
+		state := rollback.observation
+		if rollbackErr != nil || rollback.head != a || !sameDurableAssignment(rows[1], state.confirmed) {
+			return empty, domain.ErrPFContinuationInactive
+		}
+		active, checks, err = worker.readPFContinuationRollbackObservation(ctx, state)
+		activeProjection = rollback.assignment.Projection
+	}
+	if err != nil || !signed || active.Receipt.Receipt.Permit.Assignment != predecessor.Receipt.Permit.Assignment ||
 		active.Ready.ReadyRevision != rows[1].ModRevision || digestBytes(rows[1].Value) != active.Ready.ReceiptDigest {
 		return empty, domain.ErrPFContinuationInactive
 	}
 	checks.conditions = append(checks.conditions, publication.conditions...)
 	checks.conditions = append(checks.conditions, recordCondition(assignmentKey, rows[0]), recordCondition(watermarkKey, rows[1]))
 	out := pfContinuationBasis{store: worker, publication: publication, assignment: assignment, watermark: rows[1], checks: checks, meshSources: mesh.Model.Sources,
-		preflight: compiler.PFContinuationPreflight{Predecessor: active.Receipt, PriorArtifact: assignment.Projection},
-		evidence:  compiler.PFContinuationEvidence{ActiveProjection: assignment.Projection, Active: active},
+		preflight: compiler.PFContinuationPreflight{Predecessor: active.Receipt, PriorArtifact: activeProjection},
+		evidence:  compiler.PFContinuationEvidence{ActiveProjection: activeProjection, Active: active},
 	}
 	for _, step := range steps {
 		if step.Scope == pf {

@@ -40,6 +40,7 @@ type pinnedRouteStageObservation struct {
 	conflictKey string
 	conflict    *mvccpb.KeyValue
 	checks      routedDependencyChecks
+	notBefore   time.Time
 }
 
 // ClaimRouteStageObservation returns read-only measurement inputs for an
@@ -52,7 +53,7 @@ func (s *Store) ClaimRouteStageObservation(ctx context.Context, proof domain.Sig
 	}
 	// A recorded activation can measure local drift while its dependencies
 	// are unavailable. Publishing fresh readiness still checks those dependencies.
-	state, err := s.pinRouteStageObservation(ctx, p.Target, p.OperationID, p.Target.Stage != domain.ActivateIngress)
+	state, err := s.pinClaimedRouteStageObservation(ctx, p.Target, p.OperationID, p.Target.Stage != domain.ActivateIngress)
 	if err != nil || !bytes.Equal(raw, state.confirmed.Value) || !state.checks.fresh() {
 		return nil, domain.ErrRouteStageObservation
 	}
@@ -83,9 +84,15 @@ func (s *Store) RecordRouteStageObservation(ctx context.Context, signed domain.S
 	if err != nil || len(raw) > routeStageObservationLimit {
 		return domain.ErrRouteStageObservation
 	}
-	state, err := s.pinRouteStageObservation(ctx, o.Target, o.OperationID, true)
+	state, err := s.pinClaimedRouteStageObservation(ctx, o.Target, o.OperationID, true)
 	if err != nil || !o.Matches(state.proof) {
 		return domain.ErrRouteStageObservation
+	}
+	if !state.notBefore.IsZero() {
+		at, err := time.Parse(time.RFC3339Nano, o.ObservedAt)
+		if err != nil || at.Before(state.notBefore) {
+			return domain.ErrRouteStageObservation
+		}
 	}
 	condition := recordCondition(state.key, state.sample)
 	write := clientv3.OpPut(state.key, string(raw))

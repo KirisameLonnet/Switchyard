@@ -327,11 +327,12 @@ func (s *Store) pinPFContinuationProtectionConsumer(ctx context.Context, permit 
 	target := op.Local.Identity(a.Scope.TenantID)
 	permitKey := routeStagePermitKey(s.root, target)
 	readyKey := routeStageReadyKey(s.root, target, a.Fence)
-	view, err := s.txn(ctx).Then(clientv3.OpGet(permitKey), clientv3.OpGet(readyKey)).Commit()
+	failureKey := routeStageFailureKey(s.root, target, a.Fence)
+	view, err := s.txn(ctx).Then(clientv3.OpGet(permitKey), clientv3.OpGet(readyKey), clientv3.OpGet(failureKey)).Commit()
 	if err != nil {
 		return checks, err
 	}
-	rows, err := transactionReads(view.Responses, 2)
+	rows, err := transactionReads(view.Responses, 3)
 	if err != nil || rows[1] != nil {
 		return checks, ErrRoutedDependency
 	}
@@ -343,8 +344,16 @@ func (s *Store) pinPFContinuationProtectionConsumer(ctx context.Context, permit 
 			p.Assignment != a && !newerRouteStageAssignment(a, target, p) {
 			return checks, ErrRoutedDependency
 		}
+		if p.Assignment == a && rows[2] != nil {
+			failure, signed := readRouteStageFailure(rows[2], s.writer.head)
+			if !signed || failure.Receipt.Permit.Equal(p) {
+				// Renewals inside the original hold are still allowed. A
+				// failed current activation cannot start another hold.
+				return checks, ErrRoutedDependency
+			}
+		}
 	}
-	checks.conditions = []clientv3.Cmp{recordCondition(permitKey, rows[0]), recordCondition(readyKey, nil)}
+	checks.conditions = []clientv3.Cmp{recordCondition(permitKey, rows[0]), recordCondition(readyKey, nil), recordCondition(failureKey, rows[2])}
 	checks.add(prepared)
 	return checks, nil
 }

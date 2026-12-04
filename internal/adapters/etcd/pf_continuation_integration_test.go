@@ -273,10 +273,121 @@ func testDevicePolicyPFContinuation(t *testing.T, fail bool) {
 	}
 	for _, stage := range readback.Installation.Stages {
 		if stage.Stage == domain.ActivateIngress && stage.FailureCode == domain.OPNsenseActivationDeadline {
+			assertFailedPFPredecessorRefresh(t, f, mesh, request, change, auth, before.Kvs[0].Value)
 			return
 		}
 	}
 	t.Fatalf("failure reason was not projected to the local Work: %+v", readback.Installation)
+}
+
+// The fixture already has a verified signed failure and the previous signed
+// activation as its watermark. Model watchdog restoration of that native
+// checkpoint by sending the same signed activation back for fresh readback.
+func assertFailedPFPredecessorRefresh(t *testing.T, f inventoryAuthorityFixture, mesh pfContinuationMeshFixture,
+	request controller.AtomicCommit, change domain.DevicePolicyDeploymentChange, auth DevicePolicyAuthorizer, priorRaw []byte,
+) {
+	t.Helper()
+	scope := change.Scope
+	var prior domain.SignedRouteStageReceipt
+	if err := json.Unmarshal(priorRaw, &prior); err != nil {
+		t.Fatal(err)
+	}
+	hold, err := f.store.CurrentRouteStage(f.ctx, scope, domain.ProtectIngress)
+	if err != nil || !hold.Recorded {
+		t.Fatalf("failed hold record unavailable: %v", err)
+	}
+	deadline, err := time.Parse(time.RFC3339Nano, hold.Permit.ExpiresAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.ClaimRouteStageObservation(f.ctx, prior); err == nil {
+		t.Fatal("previous native activation could refresh while the failed hold remained valid")
+	}
+	time.Sleep(max(0, time.Until(deadline)+25*time.Millisecond))
+	p := prior.Receipt.Permit
+	if _, _, err := f.store.pinDevicePolicyContinuation(f.ctx, request, scope, change.Binding.Subject); !errors.Is(err, domain.ErrPFContinuationInactive) {
+		t.Fatalf("old sample reopened publication without a new native observation: %v", err)
+	}
+	if _, err := f.store.ClaimRouteStageObservation(f.ctx, prior); err != nil {
+		_, basisErr := f.store.readPFContinuationBasis(f.ctx, scope)
+		t.Fatalf("after the signed hold expires a restored checkpoint cannot read back: claim=%v, basis=%v", err, basisErr)
+	}
+	discovered, err := f.store.CurrentRouteStage(f.ctx, scope, domain.ActivateIngress)
+	if err != nil || !discovered.Recorded || !discovered.Permit.Equal(p) {
+		t.Fatalf("node could not discover the read-only predecessor: %v", err)
+	}
+	if _, err := f.store.ClaimRouteStage(f.ctx, p); err == nil {
+		t.Fatal("archived activation regained write authority")
+	}
+	digest, err := prior.Digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := domain.RouteStageObservation{SchemaVersion: domain.RouteStageObservationVersion, Target: p.Target,
+		OperationID: p.OperationID, ReceiptDigest: digest, ObservationDigest: prior.Receipt.ObservationDigest,
+		ObservedAt: deadline.Add(-time.Millisecond).UTC().Format(time.RFC3339Nano)}
+	stale, err := domain.SignRouteStageObservation(report, f.signing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.RecordRouteStageObservation(f.ctx, stale); !errors.Is(err, domain.ErrRouteStageObservation) {
+		t.Fatalf("observation from before rollback cutoff was accepted: %v", err)
+	}
+	report.ObservedAt = time.Now().UTC().Format(time.RFC3339Nano)
+	observed, err := domain.SignRouteStageObservation(report, f.signing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.RecordRouteStageObservation(f.ctx, observed); err != nil {
+		t.Fatalf("record the fresh native readback after rollback: %v", err)
+	}
+	// The real OpenWrt node renews these samples while PF recovers.
+	for _, stage := range []domain.NativeStage{domain.PrepareEgress, domain.PrepareReturn, domain.ProtectIngress} {
+		current, err := f.store.CurrentRouteStage(f.ctx, mesh.peerSigner.Scope, stage)
+		if err != nil || !current.Recorded {
+			t.Fatalf("no recorded OpenWrt %s: %v", stage, err)
+		}
+		p := current.Permit
+		ready, err := f.primary.Get(f.ctx, routeStageReadyKey(f.root, p.Target, p.Assignment.Fence))
+		if err != nil || len(ready.Kvs) != 1 {
+			t.Fatalf("missing signed OpenWrt %s: %v", stage, err)
+		}
+		proof, valid := readSignedRouteStage(ready.Kvs[0], f.store.writer.head)
+		if !valid {
+			t.Fatalf("invalid signed OpenWrt %s", stage)
+		}
+		digest, err := proof.Digest()
+		if err != nil {
+			t.Fatal(err)
+		}
+		sample, err := domain.SignRouteStageObservation(domain.RouteStageObservation{
+			SchemaVersion: domain.RouteStageObservationVersion, Target: p.Target, OperationID: p.OperationID,
+			ReceiptDigest: digest, ObservationDigest: proof.Receipt.ObservationDigest,
+			ObservedAt: time.Now().UTC().Format(time.RFC3339Nano),
+		}, mesh.peerKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.store.RecordRouteStageObservation(f.ctx, sample); err != nil {
+			t.Fatalf("refresh OpenWrt %s after PF rollback: %v", stage, err)
+		}
+	}
+	verifyRetainedOpenWrtCanReport(t, f, mesh)
+	basis, _, err := f.store.pinDevicePolicyContinuation(f.ctx, request, scope, change.Binding.Subject)
+	if err != nil || basis == nil || basis.preflight.Predecessor.Receipt.Permit.OperationID != p.OperationID ||
+		basis.assignment.Assignment.Fence != hold.Permit.Assignment.Fence {
+		t.Fatalf("the restored proof did not reopen publication with the failed fence retained: %v", err)
+	}
+	request.ExpectedRevision, request.Precondition = 1, controller.UpdateRevision
+	change.ExpectedRoleRevision, change.ExpectedNodeRevision = 1, 1
+	change.Binding = domain.RoleBindingIntent{SchemaVersion: domain.RoleBindingIntentVersion, Subject: change.Binding.Subject}
+	work := publishPFContinuationFixture(t, f, request, change, auth, "local-after-rollback")
+	assertPFContinuationConfirmed(t, f, request, mesh, work)
+	current, err := f.store.CurrentRouteStage(f.ctx, scope, domain.ActivateIngress)
+	if err != nil || !current.Recorded || current.Permit.Assignment.Fence != hold.Permit.Assignment.Fence+1 ||
+		current.Permit.Assignment.PredecessorDigest != digest || current.Permit.Assignment.Release != p.Assignment.Release {
+		t.Fatalf("new activation did not advance the fence from the exact restored checkpoint: %+v %v", current, err)
+	}
 }
 
 func checkPFContinuationProtectAfterPeerRefresh(t *testing.T, f inventoryAuthorityFixture, mesh pfContinuationMeshFixture) {
