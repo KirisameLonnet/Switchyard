@@ -12751,7 +12751,7 @@ tasks:
       epoch: 1
   - id: icsm-937
     title: 完成业务控制台角色绑定至故障定位的浏览器主流程
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 以真实角色列表为入口，完成节点与接口、对象库、策略排序与语义预览、安装结果和审计/租户设置。用两个隔离授权上下文和不同命名数据集操作正式服务，验证失权、断线、部分失败及旧回执。
@@ -12769,6 +12769,16 @@ tasks:
     refs:
       - target: spec/modules/console/ui-standards.yaml
         required: true
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-937-partial-failure#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-937-partial-failure
+      since: 2026-12-04T07:06:19.296Z
+      until: 2026-12-04T19:41:10.231Z
+      epoch: 2
   - id: icsm-938
     title: 准备可重建的隔离 GNS3 与 QEMU 多平台拓扑
     status: done
