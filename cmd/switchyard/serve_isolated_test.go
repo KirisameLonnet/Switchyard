@@ -413,6 +413,11 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if accountAdministration {
 		configureServeTestAccountAdmin(t, ctx, dir, &config)
 	}
+	nativeAccountProvider := strings.TrimPrefix(config.Ory.Whoami, "https://")
+	if browserAccounts {
+		relay.replaceTarget(nativeAccountProvider)
+		config.Ory.Whoami = "https://" + relay.listener.Addr().String()
+	}
 	var largeStorage *serveTestReleaseStorage
 	if mode == "serve-large-release" || mode == "serve-large-node" || mode == "serve-large-node-crash" || mode == "serve-large-recovery-activate" {
 		largeStorage = startServeTestReleaseStorage(t, ctx, pem)
@@ -618,7 +623,12 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	t.Log("real Ory login on one origin succeeded across both serve replicas")
 	if browserAccounts {
-		serveTestBrowserAccounts(t, ctx, pem, client, peer, replicaOne, replicaTwo, strings.TrimPrefix(config.Ory.Whoami, "https://"))
+		serveTestBrowserAccounts(t, ctx, pem, client, peer, replicaOne, replicaTwo, nativeAccountProvider, relay, func(reviewer string) {
+			change := initial["tenant-a"]
+			change.OperationID, change.ExpectedRevision = "grant-reviewer", 1
+			change.Read = append(change.Read, policy.Grant{Actor: reviewer, Resource: "policy", Operation: controller.IntentReadOperation})
+			runServeTestAuthorize(t, ctx, dir, operator, change, 2)
+		})
 		return
 	}
 	if mode == inventoryConsoleMode {
@@ -843,7 +853,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		return
 	}
 	if mode == "serve-password" {
-		serveTestPasswordChange(t, ctx, dir, config, pem, password, readPath, firstReplica.Process, client, peer, jar)
+		serveTestPasswordChange(t, ctx, dir, config, pem, password, readPath, firstReplica.Process, client, peer, jar, relay)
 		return
 	}
 	browserURL, _ := url.Parse(serveTestOrigin)
@@ -1494,6 +1504,23 @@ func serveTestRequest(t *testing.T, ctx context.Context, client *http.Client, me
 		t.Fatalf("service request failed: %v", err)
 	}
 	return code, data
+}
+
+func serveTestDeniedSessionRead(t *testing.T, ctx context.Context, client *http.Client, path string, want int, reason string) {
+	t.Helper()
+	code, body := serveTestRequest(t, ctx, client, http.MethodGet, path, nil, false)
+	var problem struct {
+		Code     int               `json:"code"`
+		Reason   string            `json:"reason"`
+		Message  string            `json:"message"`
+		Metadata map[string]string `json:"metadata"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.DisallowUnknownFields()
+	if code != want || decoder.Decode(&problem) != nil || decoder.Decode(new(any)) != io.EOF ||
+		problem.Code != want || problem.Reason != reason || len(problem.Metadata) != 0 {
+		t.Fatalf("protected read returned HTTP %d (%s), want only HTTP %d (%s)", code, problem.Reason, want, reason)
+	}
 }
 
 func serveTestExchange(ctx context.Context, client *http.Client, method, path string, body []byte, sameOrigin bool) (int, []byte, error) {

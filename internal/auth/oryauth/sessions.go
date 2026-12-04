@@ -2,6 +2,7 @@ package oryauth
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"net/http"
 	"time"
@@ -19,11 +20,15 @@ type SessionRef struct {
 	ExpiresAt  time.Time
 }
 
+// CookieProof is a keyed digest of the browser cookie verified at admission.
+type CookieProof [sha256.Size]byte
+
 // SessionLedger binds admission to the credential generation observed before
 // the password request. The account and admission must be checked together.
 type SessionLedger interface {
 	LoginVersion(context.Context, string) (int64, error)
-	Register(context.Context, SessionRef, int64) error
+	Register(context.Context, SessionRef, int64, CookieProof) error
+	CookieInactive(context.Context, CookieProof) (bool, error)
 	Hold(context.Context, SessionRef) (release func(), err error)
 	Revoke(context.Context, SessionRef) error
 	BeginPasswordChange(context.Context, SessionRef, string) error

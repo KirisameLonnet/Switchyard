@@ -72,6 +72,8 @@ PostgreSQL 推进成功后，运行 `switchyard stage-recovered-grant-fences --c
 
 应用 [退役操作迁移](internal/adapters/postgres/migrations/007_retired_password_operations.sql) 后，正式会话服务把挂起的普通改密与活动代次绑定。过期或没有原生成功记录时，通过成对身份库恢复并独立启用后继代次，再以 `reset-account-password --replace-retired PREVIOUS_UUID` 指定该账户的已退役操作，同时给出新的操作 ID 和新密码。相同代次或操作不符会保持账户关闭。[退役凭据恢复隔离验收](verification/local-retired-credential-recovery-2026-11-25.json)
 
+升级正式会话服务前应用 [会话 Cookie 摘要迁移](internal/adapters/postgres/migrations/010_session_cookie_proofs.sql)。迁移后的新登录会登记摘要，已有有效会话可继续使用原登记。没有摘要的旧会话仍按原规则处理 Kratos 的 401。
+
 应用 [授权迁移](internal/adapters/postgres/migrations/003_authorization.sql) 后，受保护的运维命令 `switchyard authorize --config OPERATOR_CONFIG --change GRANTS_FILE` 可发布租户的精确授权快照。变更包含 `operationId`、`tenantId`、`expectedRevision`、`commitGrants` 和 `readGrants`。初始修订前置值为 `0`。主体、资源和操作逐项授权，空列表可撤销相应权限。发布中断后使用同一操作 ID 和同一内容重试。[授权发布验证](verification/authorization-publication-2026-11-25.json)
 
 正式 gRPC 监听共享专用客户端 CA，通过 `grpc.clientCaPem` 配置。运维人员可用 `mtls:v1:` 加客户端叶证书 DER 的小写 SHA-256 作为授权主体，按租户、资源和操作授予机器客户端所需权限。证书更换时为新摘要发布授权，并撤销旧摘要。浏览器使用独立的 HTTPS 会话入口。[正式 gRPC 联测](verification/serve-grpc-2026-11-25.json)

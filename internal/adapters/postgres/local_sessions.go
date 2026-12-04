@@ -63,6 +63,10 @@ func (s *LocalSessions) Ready(ctx context.Context) error {
 		FROM switchyard_identity.local_password_resets WHERE false`); err != nil {
 		return ErrUnavailable
 	}
+	if _, err := s.pool.Exec(ctx, `SELECT cookie_proof, cookie_authority_scope
+		FROM switchyard_identity.local_session_admissions WHERE false`); err != nil {
+		return ErrUnavailable
+	}
 	if _, err := s.pool.Exec(ctx, `INSERT INTO switchyard_identity.session_realm (singleton, namespace)
 		VALUES (true, $1) ON CONFLICT DO NOTHING`, s.namespace); err != nil {
 		return ErrUnavailable
@@ -107,7 +111,10 @@ func (s *LocalSessions) LoginVersion(ctx context.Context, username string) (int6
 	return version, nil
 }
 
-func (s *LocalSessions) Register(ctx context.Context, session oryauth.SessionRef, version int64) error {
+func (s *LocalSessions) Register(ctx context.Context, session oryauth.SessionRef, version int64, proof oryauth.CookieProof) error {
+	if proof == (oryauth.CookieProof{}) {
+		return ErrInvalid
+	}
 	admission, err := s.admissionID(session)
 	if err != nil {
 		return err
@@ -145,9 +152,9 @@ func (s *LocalSessions) Register(ctx context.Context, session oryauth.SessionRef
 		return ErrUnavailable
 	}
 	command, err := tx.Exec(ctx, `INSERT INTO switchyard_identity.local_session_admissions
-		(session_id, identity_id, credential_version, expires_at)
-		SELECT $1, $2, $3, $4::timestamptz WHERE $4 > clock_timestamp()
-		ON CONFLICT (session_id) DO NOTHING`, admission, session.IdentityID, version, session.ExpiresAt)
+		(session_id, identity_id, credential_version, expires_at, cookie_proof, cookie_authority_scope)
+		SELECT $1, $2, $3, $4::timestamptz, $5, $6 WHERE $4 > clock_timestamp()
+		ON CONFLICT (session_id) DO NOTHING`, admission, session.IdentityID, version, session.ExpiresAt, proof[:], s.scope)
 	if err != nil {
 		return ErrUnavailable
 	}
@@ -155,6 +162,28 @@ func (s *LocalSessions) Register(ctx context.Context, session oryauth.SessionRef
 		return oryauth.ErrInactive
 	}
 	return commit(ctx, tx)
+}
+
+// CookieInactive confirms a durable revocation or credential version change
+// for a known cookie in this authority. The proof expires with its admission.
+func (s *LocalSessions) CookieInactive(ctx context.Context, proof oryauth.CookieProof) (bool, error) {
+	if proof == (oryauth.CookieProof{}) {
+		return false, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
+	defer cancel()
+	var inactive bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM switchyard_identity.local_session_admissions admission
+		JOIN switchyard_identity.local_accounts account USING (identity_id)
+		WHERE admission.cookie_authority_scope = $1 AND admission.cookie_proof = $2
+		  AND admission.expires_at > clock_timestamp()
+		  AND (admission.revoked OR account.credential_version > admission.credential_version)
+	) FROM switchyard_identity.session_realm WHERE namespace = $3`, s.scope, proof[:], s.namespace).Scan(&inactive)
+	if err != nil {
+		return false, ErrUnavailable
+	}
+	return inactive, nil
 }
 
 // Hold orders a protected request before any concurrent account disable or

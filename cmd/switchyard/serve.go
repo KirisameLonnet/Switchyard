@@ -187,11 +187,11 @@ func runServe(args []string) error {
 		return errors.New("first administrator initialization or admin socket sealing is incomplete")
 	}
 	key, err := base64.StdEncoding.DecodeString(c.Postgres.Key)
+	defer clear(key)
 	if err != nil {
 		return fmt.Errorf("postgres key encoding: %w", err)
 	}
 	limiter, err := postgres.NewLoginRateLimit(pool, key)
-	clear(key)
 	if err != nil || limiter.Ready(bootCtx) != nil {
 		return errors.New("postgres login rate limit is unavailable")
 	}
@@ -212,7 +212,8 @@ func runServe(args []string) error {
 	if providerVerifier != nil && oryauth.CheckProductionPeer(bootCtx, c.Ory.Whoami, roots, providerVerifier) != nil {
 		return errors.New("issued Kratos TLS identity is unavailable")
 	}
-	auth, err := oryauth.NewProduction(c.Ory.Whoami, c.Ory.CookieName, c.Ory.PrincipalBinding, roots, sessions, providerVerifier)
+	auth, err := oryauth.NewProduction(c.Ory.Whoami, c.Ory.CookieName, c.Ory.PrincipalBinding, roots, sessions, key, providerVerifier)
+	clear(key)
 	if err != nil {
 		return fmt.Errorf("ory authenticator: %w", err)
 	}

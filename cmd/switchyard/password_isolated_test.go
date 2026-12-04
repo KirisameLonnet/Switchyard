@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -18,6 +19,7 @@ import (
 
 func serveTestPasswordChange(t *testing.T, ctx context.Context, dir string, config serveConfig, pem, original []byte,
 	readPath string, firstReplica *os.Process, browser, peer *http.Client, jar *cookiejar.Jar,
+	relay *serveTestRelay,
 ) {
 	t.Helper()
 	const (
@@ -72,14 +74,31 @@ func serveTestPasswordChange(t *testing.T, ctx context.Context, dir string, conf
 		t.Fatal(err)
 	}
 	stale.SetCookies(origin, oldCookies)
-	if status, _ := serveTestRequest(t, ctx, serveTestClient(t, first, pem, stale), http.MethodGet, readPath, nil, false); status != http.StatusUnauthorized {
-		t.Fatalf("old session after password change returned %d", status)
+	oldBrowsers := []*http.Client{serveTestClient(t, first, pem, stale), serveTestClient(t, second, pem, stale)}
+	for _, old := range oldBrowsers {
+		serveTestDeniedSessionRead(t, ctx, old, readPath, http.StatusUnauthorized, "UNAUTHENTICATED")
 	}
 	login(browser, middle, http.StatusOK)
-	if status, _ := serveTestRequest(t, ctx, peer, http.MethodGet, readPath, nil, false); status != http.StatusOK {
-		t.Fatalf("access using the new password returned %d", status)
+	assertFresh := func() {
+		t.Helper()
+		for _, fresh := range []*http.Client{browser, peer} {
+			status, body := serveTestRequest(t, ctx, fresh, http.MethodGet, readPath, nil, false)
+			var result struct{ Content []byte }
+			if status != http.StatusOK || json.Unmarshal(body, &result) != nil || len(result.Content) == 0 {
+				t.Fatalf("new session could not read the protected intent: HTTP %d", status)
+			}
+		}
 	}
-	t.Log("a same-origin password change succeeded, old sessions failed, and the new credential worked on both replicas")
+	assertFresh()
+	func() {
+		relay.setBlocked(true)
+		defer relay.setBlocked(false)
+		for _, client := range append(oldBrowsers, browser, peer) {
+			serveTestDeniedSessionRead(t, ctx, client, readPath, http.StatusServiceUnavailable, "INTENT_UNAVAILABLE")
+		}
+	}()
+	assertFresh()
+	t.Log("both replicas returned 401 without intent data for the old self-password Cookie, 200 with intent data for the fresh Cookie, and 503 without data for both during the provider fault")
 
 	pool, err := pgxpool.New(ctx, isolatedBootstrapDSN)
 	if err != nil {
