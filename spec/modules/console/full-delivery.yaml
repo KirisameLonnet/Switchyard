@@ -87,3 +87,20 @@ requirements:
     source:
       - icsm-1177
       - icsm-62
+scenarios:
+  - id: icsm-1296
+    title: 从空白控制面完成两站浏览器日常管理
+    requirement: icsm-1178
+    source: 管理公司和宿舍网络的租户管理员
+    stimulus: 初装后通过浏览器完成接入、角色登记、策略发布与解绑、规则复制导入、账户与资源管理，并遇到断链、拒绝和重启
+    environment: 无预置业务策略、编译输入或安装结果的独立 GNS3 公司与宿舍复刻，运行 Linux、OpenWrt 和 OPNsense
+    artifact: 真实控制台、控制面及三平台节点的管理和安装链路
+    response: 浏览器操作持久生效，签名安装和实际双栈流量与预期一致；断链阻断且恢复后续跑，原生声明不变，撤权拒绝访问；同一构建的全站截图经 agy 评审
+    qualityAttribute: functional-suitability
+    measure: 18 项浏览器验收全部通过；每项均有同一冻结候选的有效轮次证据。
+    measureSpec:
+      value: "18"
+      unit: passed-browser-acceptance-scenarios
+      kind: numeric
+      direction: higher_is_better
+      decisionRule: 按 verification/personal-network-1188-acceptance-12522d3.json 的 18 项原验收映射逐项核对，18 项须全部通过并指向同一候选的有效验收轮次；真实操作、适用的签名与实流量记录、全站截图及评审缺一项即不通过。
