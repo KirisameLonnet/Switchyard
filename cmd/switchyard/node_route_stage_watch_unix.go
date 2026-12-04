@@ -106,11 +106,8 @@ func followNodeRouteStages(ctx context.Context, receiver v1.RoutedReceiptService
 			return err
 		}
 		if config.platform == "opnsense" {
-			if !routeStageDiscoveryFailed(last) {
-				waitNodeRouteStage(ctx, receiver, config.scope, last, &previousFallback, routeStagePollInterval)
-				continue
-			}
-			recordNodeStageFallback(ctx, &previousFallback, codes.Unavailable)
+			waitNodeRouteStage(ctx, receiver, config.scope, last, &previousFallback, routeStagePollInterval)
+			continue
 		}
 		select {
 		case <-ctx.Done():

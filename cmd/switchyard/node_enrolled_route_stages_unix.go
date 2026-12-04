@@ -55,10 +55,6 @@ func pollEnrolledRouteStages(ctx context.Context, directory string, last map[dom
 		config.platform != "opnsense" {
 		return false
 	}
-	if routeStageDiscoveryFailed(last) {
-		recordNodeStageFallback(ctx, previousFallback, codes.Unavailable)
-		return false
-	}
 	waitNodeRouteStage(ctx, receiver, scope, last, previousFallback, routeStagePollInterval)
 	return true
 }
