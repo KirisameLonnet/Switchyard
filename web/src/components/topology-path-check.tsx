@@ -223,6 +223,7 @@ function TopologyPathPreparation({ flow, expired, policies, initialPolicy, forwa
   const diagnostic = problem instanceof ControlError ? problem.compilation?.code : undefined;
   const blockedByFirewall = diagnostic === 'openwrt-forwarding-zone-unavailable';
   const occupied = diagnostic === 'mesh-native-target-in-use';
+  const missingDNSForwarding = diagnostic === 'resolver-forwarding-missing';
 
   return <Drawer rootClassName="sy-drawer" title="为策略准备路径" width={620} open onClose={onClose}
     footer={<div className="sy-binding-footer"><Space>
@@ -245,8 +246,9 @@ function TopologyPathPreparation({ flow, expired, policies, initialPolicy, forwa
       </InlineStateBanner>}
       {stale && <InlineStateBanner status="stale" title="路径回报或策略已更新，请重新核对" />}
       {!stale && problem !== undefined && <InlineStateBanner status="unknown"
-        title={timeout ? '等待设备回复超时' : status === 412 && !blockedByFirewall && !occupied ? '设备未通过路径核对' : controlMessage(problem)}>
+        title={timeout ? '等待设备回复超时' : missingDNSForwarding ? '域名转发未通过核对' : status === 412 && !blockedByFirewall && !occupied ? '设备未通过路径核对' : controlMessage(problem)}>
         {timeout ? '未对设备做任何修改，请检查节点连接后重试。' :
+          missingDNSForwarding ? controlMessage(problem) :
           blockedByFirewall ? '请在设备防火墙中将隧道接口加入允许转发至出口的区域，再点击「重新核对」。' :
           status === 412 && !occupied ? '请核对出口设备的连接和回程路由，再重试。' : undefined}
       </InlineStateBanner>}

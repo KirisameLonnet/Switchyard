@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	kerrors "github.com/go-kratos/kratos/v2/errors"
+	"google.golang.org/protobuf/proto"
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/controller"
 	"switchyard/internal/domain"
@@ -207,7 +208,7 @@ func routedWorkResponse(status *domain.RoutedWorkStatus) (*v1.RoutedInstallation
 			return nil, false
 		}
 		switch stage.State {
-		case "waiting", "running", "unknown":
+		case "waiting", "running", "unknown", "failed":
 			if stage.ObservedAt != "" {
 				return nil, false
 			}
@@ -218,8 +219,23 @@ func routedWorkResponse(status *domain.RoutedWorkStatus) (*v1.RoutedInstallation
 		default:
 			return nil, false
 		}
-		out.Stages = append(out.Stages, &v1.RoutedStageProgress{NodeId: stage.NodeID, NamespaceId: stage.NamespaceID,
-			Stage: string(stage.Stage), State: stage.State, ObservedAt: stage.ObservedAt})
+		progress := &v1.RoutedStageProgress{NodeId: stage.NodeID, NamespaceId: stage.NamespaceID,
+			Stage: string(stage.Stage), State: stage.State, ObservedAt: stage.ObservedAt}
+		if stage.FailureCode != "" || stage.FailureSummary != "" || stage.FailureAt != "" {
+			if stage.Stage != domain.ActivateIngress || stage.State == "confirmed" ||
+				!domain.ValidActivationFailureSummary("", stage.FailureCode, stage.FailureSummary) {
+				return nil, false
+			}
+			if at, err := time.Parse(time.RFC3339Nano, stage.FailureAt); err != nil || at.UTC().Format(time.RFC3339Nano) != stage.FailureAt {
+				return nil, false
+			}
+			progress.FailureCode = proto.String(stage.FailureCode)
+			progress.FailureSummary = proto.String(stage.FailureSummary)
+			progress.FailureAt = proto.String(stage.FailureAt)
+		} else if stage.State == "failed" {
+			return nil, false
+		}
+		out.Stages = append(out.Stages, progress)
 	}
 	return out, true
 }

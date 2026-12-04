@@ -158,8 +158,10 @@ type RouteStageReceipt struct {
 	SchemaVersion     string           `json:"schemaVersion"`
 	Permit            RouteStagePermit `json:"permit"`
 	ObservedAt        string           `json:"observedAt"`
-	ObservationDigest string           `json:"observationSha256"`
-	JournalDigest     string           `json:"journalSha256"`
+	ObservationDigest string           `json:"observationSha256,omitempty"`
+	JournalDigest     string           `json:"journalSha256,omitempty"`
+	FailureCode       string           `json:"failureCode,omitempty"`
+	FailureSummary    string           `json:"failureSummary,omitempty"`
 }
 
 type SignedRouteStageReceipt struct {
@@ -168,8 +170,18 @@ type SignedRouteStageReceipt struct {
 }
 
 func (r RouteStageReceipt) signable() ([]byte, error) {
-	if r.SchemaVersion != RouteStageReceiptVersion || !r.Permit.ValidAt(routeStageTime(r.ObservedAt)) ||
-		!proofDigest(r.ObservationDigest) || !proofDigest(r.JournalDigest) {
+	at := routeStageTime(r.ObservedAt)
+	if r.SchemaVersion != RouteStageReceiptVersion || !r.Permit.Valid() {
+		return nil, ErrRouteStageReceipt
+	}
+	if r.FailureCode != "" || r.FailureSummary != "" {
+		if r.Permit.Target.Stage != ActivateIngress ||
+			!ValidActivationFailureSummary(r.Permit.Target.Platform, r.FailureCode, r.FailureSummary) ||
+			r.ObservationDigest != "" || r.JournalDigest != "" ||
+			at.Before(routeStageTime(r.Permit.IssuedAt)) || at.After(routeStageTime(r.Permit.ExpiresAt).Add(RouteStagePermitLifetime)) {
+			return nil, ErrRouteStageReceipt
+		}
+	} else if !r.Permit.ValidAt(at) || !proofDigest(r.ObservationDigest) || !proofDigest(r.JournalDigest) {
 		return nil, ErrRouteStageReceipt
 	}
 	return json.Marshal(r)
@@ -187,6 +199,20 @@ func SignRouteStageReceipt(receipt RouteStageReceipt, key ed25519.PrivateKey) (S
 }
 
 func (s SignedRouteStageReceipt) Verify(issued RouteStagePermit, signer NodeRecoverySigner) error {
+	if s.Receipt.FailureCode != "" || s.Receipt.FailureSummary != "" {
+		return ErrRouteStageReceipt
+	}
+	return s.verify(issued, signer)
+}
+
+func (s SignedRouteStageReceipt) VerifyFailure(issued RouteStagePermit, signer NodeRecoverySigner) error {
+	if s.Receipt.FailureCode == "" {
+		return ErrRouteStageReceipt
+	}
+	return s.verify(issued, signer)
+}
+
+func (s SignedRouteStageReceipt) verify(issued RouteStagePermit, signer NodeRecoverySigner) error {
 	if signer.Scope != issued.Target.Scope || !s.Receipt.Permit.Equal(issued) {
 		return ErrRouteStageReceipt
 	}

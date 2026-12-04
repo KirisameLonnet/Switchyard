@@ -2404,6 +2404,8 @@ components:
                     type: string
                 expiresAt:
                     type: string
+                failureSummary:
+                    type: string
         switchyard.v1.DevicePolicyTrafficScope:
             type: object
             properties:
@@ -5298,6 +5300,13 @@ components:
                 observedAt:
                     type: string
                     description: Time of the recorded confirmation, independent of present health.
+                failureCode:
+                    type: string
+                    description: A signed failure for this installation stage, independent of confirmation.
+                failureSummary:
+                    type: string
+                failureAt:
+                    type: string
         switchyard.v1.SaveDnsDomainGroupRequest:
             required:
                 - tenantId

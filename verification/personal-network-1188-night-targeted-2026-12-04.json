@@ -1,0 +1,213 @@
+{
+  "task": "icsm-1188",
+  "scope": "正式全量验收前的编译器、隔离 etcd 和单节点真实浏览器核对",
+  "candidateCommit": "e0f2ef7c9b96c71a82816a4b249116a68c39f61b",
+  "checks": {
+    "makeCheck": {
+      "exitCode": 0,
+      "log": "/var/tmp/swy1188-night-diagnostics.B6dyu3/make-check.log"
+    },
+    "isolatedEtcdAndCompiler": {
+      "exitCode": 0,
+      "log": "/var/tmp/swy1188-night-diagnostics.B6dyu3/isolated-check.log"
+    }
+  },
+  "openWrtTerminal": {
+    "result": "passed-targeted-tests",
+    "rootCause": "同一 OpenWrt 已有 tun0 独立策略时，旧终点预检把合成租约列表第一项当作当前跨站路径。wg_site→tun2 被拿来和 tun0 比对。",
+    "reservedSourceSeparation": "选取 LocalRoutes 之后的当前路径租约。失败原因码与摘要随节点签名回报，并通过准备 API 显示。",
+    "regressionComparison": "c52dffc 的 IPv6 租约和 0d255b2 的 NDP 解析均不改变此 IPv4 路径的预检。旧检查从未适配独立路径排在前面的合成顺序。",
+    "oldSignedReports": "/var/tmp/swy1188-night-run.u5h3IY/native-preparation-result.ndjson",
+    "source": "internal/agent/openwrt_mesh_preparation_linux.go",
+    "test": "internal/agent/openwrt_mesh_preparation_linux_test.go"
+  },
+  "pfImportAndBinding": {
+    "result": "passed-live-single-node",
+    "environment": "/var/tmp/swy1188-pf-targeted-run.7JGzio",
+    "initialScope": {
+      "authorityRevision": 3,
+      "initialAuthorizationKeys": 4,
+      "mode": "empty-personal-network",
+      "tenantDataKeys": 0,
+      "tenantId": "tenant-a"
+    },
+    "candidateFreeBSD": {
+      "expectedSha256": "dadba5e2e01fcfa8e9d9f0d511e0810a180fc9ae2caa786d322f2e5131f95162",
+      "installedSha256": "dadba5e2e01fcfa8e9d9f0d511e0810a180fc9ae2caa786d322f2e5131f95162"
+    },
+    "previousFailure": {
+      "result": "同时间段控制面记录 503 映射条件，旧脚本只等待抽屉按钮超时。",
+      "controllerLog": "/var/tmp/swy1188-night-run.u5h3IY/controller.log",
+      "loggedError": "2026/12/03 17:35:32 WARN device policy operation unavailable error=\"commit outcome unknown\"",
+      "remainingUncertainty": "旧轮未采集具体请求响应，无法把这一行归因到具体的比较条件或请求。",
+      "httpMapping": "cmd/switchyard/device_policy_http.go:594"
+    },
+    "previews": [
+      {
+        "states": [
+          {
+            "at": "2026-12-03T18:00:18.493Z",
+            "endpoint": "/v1/device-policy:prepare",
+            "http": 200,
+            "state": "pending",
+            "nativeFailure": "",
+            "preparationId": "70e306a55dc23cee81c946e5ccca52b8ba04ad658daadc3f61d76ccb51d6408c",
+            "ready": false
+          },
+          {
+            "at": "2026-12-03T18:00:19.294Z",
+            "endpoint": "/v1/device-policy/preview",
+            "http": 200,
+            "state": "pending",
+            "nativeFailure": "",
+            "preparationId": "70e306a55dc23cee81c946e5ccca52b8ba04ad658daadc3f61d76ccb51d6408c",
+            "ready": false
+          },
+          {
+            "at": "2026-12-03T18:00:20.456Z",
+            "endpoint": "/v1/device-policy/preview",
+            "http": 200,
+            "state": "pending",
+            "nativeFailure": "",
+            "preparationId": "70e306a55dc23cee81c946e5ccca52b8ba04ad658daadc3f61d76ccb51d6408c",
+            "ready": false
+          },
+          {
+            "at": "2026-12-03T18:00:22.052Z",
+            "endpoint": "/v1/device-policy/preview",
+            "http": 200,
+            "state": "pending",
+            "nativeFailure": "",
+            "preparationId": "70e306a55dc23cee81c946e5ccca52b8ba04ad658daadc3f61d76ccb51d6408c",
+            "ready": false
+          },
+          {
+            "at": "2026-12-03T18:00:24.000Z",
+            "endpoint": "/v1/device-policy/preview",
+            "http": 200,
+            "state": "pending",
+            "nativeFailure": "",
+            "preparationId": "70e306a55dc23cee81c946e5ccca52b8ba04ad658daadc3f61d76ccb51d6408c",
+            "ready": false
+          },
+          {
+            "at": "2026-12-03T18:00:25.760Z",
+            "endpoint": "/v1/device-policy/preview",
+            "http": 200,
+            "state": "ready",
+            "nativeFailure": "",
+            "preparationId": "70e306a55dc23cee81c946e5ccca52b8ba04ad658daadc3f61d76ccb51d6408c",
+            "ready": true
+          }
+        ],
+        "drawer": "设置上网策略\nlan-pf-5\ncompany-router · 10.64.20.15\n配置\n2确认变更\n变更前\n设备原有规则\n变更后\n复制导入 opnsense-filter.v1 · 版本 1\n此次下发只更新这台设备的策略。\n技术详情\n← 返回修改\n确认并下发"
+      },
+      {
+        "states": [
+          {
+            "at": "2026-12-03T18:03:31.931Z",
+            "endpoint": "/v1/current-intent",
+            "http": 200,
+            "ready": false
+          },
+          {
+            "at": "2026-12-03T18:03:32.171Z",
+            "endpoint": "/v1/device-policy:prepare",
+            "http": 200,
+            "state": "pending",
+            "nativeFailure": "",
+            "preparationId": "f7932a2f6842ca040b482532f005fbd803daee13e7ec547d6a0697a752a522fd",
+            "ready": false
+          },
+          {
+            "at": "2026-12-03T18:03:32.278Z",
+            "endpoint": "/v1/device-policy/preview",
+            "http": 200,
+            "state": "pending",
+            "nativeFailure": "",
+            "preparationId": "f7932a2f6842ca040b482532f005fbd803daee13e7ec547d6a0697a752a522fd",
+            "ready": false
+          },
+          {
+            "at": "2026-12-03T18:03:33.994Z",
+            "endpoint": "/v1/device-policy/preview",
+            "http": 200,
+            "state": "pending",
+            "nativeFailure": "",
+            "preparationId": "f7932a2f6842ca040b482532f005fbd803daee13e7ec547d6a0697a752a522fd",
+            "ready": false
+          },
+          {
+            "at": "2026-12-03T18:03:35.766Z",
+            "endpoint": "/v1/device-policy/preview",
+            "http": 200,
+            "state": "pending",
+            "nativeFailure": "",
+            "preparationId": "f7932a2f6842ca040b482532f005fbd803daee13e7ec547d6a0697a752a522fd",
+            "ready": false
+          },
+          {
+            "at": "2026-12-03T18:03:37.768Z",
+            "endpoint": "/v1/device-policy/preview",
+            "http": 200,
+            "state": "ready",
+            "nativeFailure": "",
+            "preparationId": "f7932a2f6842ca040b482532f005fbd803daee13e7ec547d6a0697a752a522fd",
+            "ready": true
+          }
+        ],
+        "drawer": "设置上网策略\nlan-pf-5\ncompany-router · 10.64.20.15\n配置\n2确认变更\n变更前\n设备原有规则\n变更后\n复制导入 opnsense-filter.v1 · 版本 1\n此次下发只更新这台设备的策略。\n技术详情\n← 返回修改\n确认并下发"
+      }
+    ],
+    "installation": {
+      "resourceId": "device-deployment-770ed1b8a7b88fcd0298fd093f994762324c59a93fdc5baf513d00675e306919",
+      "workId": "work-b3a311c9f1b4abe9f739b973aef394c3a871c4f25f86ea0e495c7235d841fb56",
+      "revision": "4",
+      "routedInstallation": {
+        "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+        "desiredRevision": "4",
+        "nodes": [
+          {
+            "nodeId": "node-ec2c38bd6859b85aeb172fe561bc127f2dec168fa82b278c22e0c79552be486a",
+            "namespaceId": "root",
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "confirmedRevision": "4",
+            "observedDigest": "bb0d12dfa394e42dddb73bdfd3ea70c891b640b7ead4182a74653b2acd2a49e2",
+            "conflictReason": "",
+            "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+            "nativeObservedAt": ""
+          }
+        ],
+        "stages": []
+      }
+    },
+    "traffic": {
+      "before": {
+        "http": 200,
+        "siteSource": "192.0.2.2",
+        "request": "/native-import-opnsense-filter.v1-targeted-before-1796321007987"
+      },
+      "after": {
+        "http": 200,
+        "siteSource": "198.51.100.2",
+        "request": "/native-import-opnsense-filter.v1-targeted-after-1796321030607"
+      }
+    },
+    "originalDeclarationSha256": "b6b7ab7a34a786e80a50e5941fd6de6d89a643d3bcde055e81e7f962858caf5a",
+    "afterDeclarationSha256": "b6b7ab7a34a786e80a50e5941fd6de6d89a643d3bcde055e81e7f962858caf5a",
+    "logs": [
+      "/var/tmp/swy1188-pf-targeted-run.7JGzio/pf-targeted-source-diagnostic.json",
+      "/var/tmp/swy1188-pf-targeted-run.7JGzio/pf-targeted-preview.json",
+      "/var/tmp/swy1188-pf-targeted-run.7JGzio/pf-targeted-installed.json",
+      "/var/tmp/swy1188-pf-targeted-run.7JGzio/controller.log"
+    ],
+    "cleanup": {
+      "projectId": "01f1230a-53f5-4f1c-a74d-99b3eb058aff",
+      "projectRemoved": true,
+      "qemuAfter": 22,
+      "standingConsoleHTTP": "200"
+    }
+  },
+  "accountCheck": "正式轮以改密、会话、授权清单和撤权接口响应作为判定。",
+  "remaining": "同一候选的完整 GNS3 场景、正式全站截图与集中评审。"
+}

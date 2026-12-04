@@ -22,6 +22,11 @@ type OpenWrtPolicyCapabilities struct {
 	Bootstrap                 *OpenWrtPolicyBootstrap           `json:"bootstrap,omitempty"`
 	EnrolledExecutionVerified bool                              `json:"enrolledExecutionVerified,omitempty"`
 	DNSResolver               *domain.OpenWrtDNSResolverProfile `json:"dnsResolver,omitempty"`
+	// The receipt field is shared by the original neutral handoff and by
+	// an active handoff that also keeps the previous local program.
+	MeshLocalNeutral *domain.SignedOpenWrtRoutedInstallation `json:"meshLocalNeutral,omitempty"`
+	MeshLocalActive  *domain.OpenWrtPolicyCandidate          `json:"meshLocalActive,omitempty"`
+	MeshRetirementOf string                                  `json:"meshRetirementOf,omitempty"`
 }
 
 type OpenWrtPolicyCompilation struct {
@@ -105,7 +110,8 @@ func readOpenWrtPolicyObservations(tenant string, byKind map[domain.SnapshotKind
 	var c OpenWrtPolicyCapabilities
 	var inventory compileInventory
 	if decodeBlockSnapshot(byKind[domain.SnapshotInventory], blockInventorySchema(), &inventory) != nil || inventory.SchemaVersion != InventoryCompileSchema || !inventory.Complete ||
-		!decodeCanonicalArtifact(byKind[domain.SnapshotCapabilities].Content, &c) || !validOpenWrtPolicyCapabilities(tenant, c) {
+		!decodeCanonicalArtifact(byKind[domain.SnapshotCapabilities].Content, &c) || !validOpenWrtPolicyCapabilities(tenant, c) ||
+		c.MeshLocalNeutral != nil || c.MeshLocalActive != nil || c.MeshRetirementOf != "" {
 		return c, ErrCompile
 	}
 	blocks, err := classifyBlockIngress(tenant, inventory.Ingress)

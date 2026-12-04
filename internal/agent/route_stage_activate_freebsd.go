@@ -31,6 +31,7 @@ type opnsenseStageActivation struct {
 func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.ManagementPath, permit domain.RouteStagePermit,
 	key ed25519.PrivateKey, authorize func(context.Context) ([]byte, error),
 ) (domain.SignedRouteStageReceipt, error) {
+	started := time.Now()
 	var empty domain.SignedRouteStageReceipt
 	if ctx == nil || authorize == nil || !validOPNsenseStageActivation(permit) || len(key) != ed25519.PrivateKeySize {
 		return empty, domain.ErrRouteStagePermit
@@ -79,7 +80,7 @@ func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.Manag
 		return empty, err
 	}
 	if artifact.OPNsense != nil && artifact.OPNsense.Native.Policy != nil {
-		return activatePreparedPF(ctx, journal, management, permit, key, artifact, func() error {
+		return activatePreparedPF(ctx, journal, management, permit, key, artifact, started, func() error {
 			current, err := authorize(ctx)
 			if err != nil || !bytes.Equal(claimed, current) || !permit.ValidAt(time.Now()) {
 				return errors.Join(domain.ErrRouteStagePermit, err)
@@ -202,6 +203,31 @@ func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.Manag
 		return empty, err
 	}
 	return proof, nil
+}
+
+func SignOPNsenseActivationFailure(permit domain.RouteStagePermit, key ed25519.PrivateKey, cause error) (domain.SignedRouteStageReceipt, error) {
+	code := domain.OPNsenseActivationNative
+	var activePF *opnsense.ActivePFError
+	switch {
+	case errors.As(cause, &activePF):
+		code = domain.OPNsenseActivationActivePF
+	case errors.Is(cause, opnsense.ErrScopedConfig):
+		code = domain.OPNsenseActivationScopedRule
+	case errors.Is(cause, context.DeadlineExceeded), errors.Is(cause, ErrOPNsenseDeadline):
+		code = domain.OPNsenseActivationDeadline
+	case errors.Is(cause, opnsense.ErrManagementPath):
+		code = domain.OPNsenseActivationManagement
+	case errors.Is(cause, ErrJournal), errors.Is(cause, ErrOPNsenseNode), errors.Is(cause, domain.ErrRouteStagePermit):
+		code = domain.OPNsenseActivationCheckpoint
+	}
+	summary := domain.OPNsenseActivationFailureSummary(code)
+	if activePF != nil {
+		summary += activePF.Diagnostics.String()
+	}
+	return domain.SignRouteStageReceipt(domain.RouteStageReceipt{
+		SchemaVersion: domain.RouteStageReceiptVersion, Permit: permit, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano),
+		FailureCode: code, FailureSummary: summary,
+	}, key)
 }
 
 // Only an expired, unsigned attempt can relinquish its local checkpoint to a

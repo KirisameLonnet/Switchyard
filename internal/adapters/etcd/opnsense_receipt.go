@@ -98,6 +98,7 @@ func (s *Store) recordOPNsenseInstallation(ctx context.Context, p domain.OPNsens
 		return false, domain.ErrOPNsenseReceipt
 	}
 	conditions := make([]clientv3.Cmp, 0, len(names)+1)
+	conditions = append(conditions, recordCondition(routeStageAssignmentKey(s.root, p.NodeRecoveryScope), nil))
 	for i, name := range names {
 		conditions = append(conditions, recordCondition(name, rows[i]))
 	}

@@ -47,9 +47,9 @@ func (s *Store) lookupRoutedStageProgress(ctx context.Context, keys commitKeys, 
 		batch := append([]clientv3.Cmp(nil), conditions...)
 		ops := make([]clientv3.Op, 0, (end-i)*2)
 		type observation struct {
-			index, ready int
-			id           domain.RouteStageIdentity
-			assignment   domain.RouteStageAssignment
+			index, ready, failure int
+			id                    domain.RouteStageIdentity
+			assignment            domain.RouteStageAssignment
 		}
 		var readings []observation
 		pinned := make(map[domain.NodeRecoveryScope]bool)
@@ -74,9 +74,14 @@ func (s *Store) lookupRoutedStageProgress(ctx context.Context, keys commitKeys, 
 				batch = append(batch, recordCondition(routeStageAssignmentKey(s.root, scope), row))
 				pinned[scope] = true
 			}
-			readings = append(readings, observation{index, len(ops), id, record.Assignment})
+			read := observation{index: index, ready: len(ops), failure: -1, id: id, assignment: record.Assignment}
 			ops = append(ops, clientv3.OpGet(routeStageReadyKey(s.root, id, record.Assignment.Fence)),
 				clientv3.OpGet(routeStagePermitKey(s.root, id)))
+			if id.Stage == domain.ActivateIngress && (id.Platform == string(compiler.RoutePlatformOPNsense) || id.Platform == string(compiler.RoutePlatformOpenWrt)) {
+				read.failure = len(ops)
+				ops = append(ops, clientv3.OpGet(routeStageFailureKey(s.root, id, record.Assignment.Fence)))
+			}
+			readings = append(readings, read)
 		}
 		if len(ops) == 0 {
 			continue
@@ -107,6 +112,14 @@ func (s *Store) lookupRoutedStageProgress(ctx context.Context, keys commitKeys, 
 					if record.Permit.ValidAt(now) {
 						entry.State = "running"
 					}
+					if read.failure >= 0 {
+						failure, valid := readRouteStageFailure(state[read.failure], s.writer.head)
+						receipt := failure.Receipt
+						if valid && receipt.Permit.Target == read.id && receipt.Permit.Assignment == read.assignment &&
+							receipt.Permit.AttemptFence <= record.Permit.AttemptFence {
+							projectRoutedStageFailure(entry, receipt, record.Permit)
+						}
+					}
 				}
 			}
 		}
@@ -126,4 +139,13 @@ func (s *Store) lookupRoutedStageProgress(ctx context.Context, keys commitKeys, 
 		}
 	}
 	return out, nil
+}
+
+func projectRoutedStageFailure(entry *domain.RoutedStageStatus, failure domain.RouteStageReceipt, current domain.RouteStagePermit) {
+	entry.FailureCode = failure.FailureCode
+	entry.FailureSummary = failure.FailureSummary
+	entry.FailureAt = failure.ObservedAt
+	if failure.Permit.Equal(current) {
+		entry.State = "failed"
+	}
 }

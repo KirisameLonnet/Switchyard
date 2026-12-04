@@ -22,7 +22,7 @@ func (s *Store) usePolicyPreparation(ctx context.Context, keys commitKeys, r con
 		if err != nil {
 			return baseline, nil, nil, err
 		}
-		return s.useLinuxMeshDNSGroups(ctx, keys, r, baseline, guard)
+		return s.useMeshDNSGroups(ctx, keys, r, baseline, guard)
 	}
 	fail := func(err error) (domain.CompilationInputs, []clientv3.Cmp, []clientv3.Op, error) {
 		return domain.CompilationInputs{}, nil, nil, err

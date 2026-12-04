@@ -182,7 +182,7 @@ func (s *Store) LookupReplay(ctx context.Context, request controller.AtomicCommi
 		clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch), clientv3.OpGet(keys.idem),
 	).Commit()
 	if err != nil {
-		return controller.CommitResult{}, false, controller.ErrOutcomeUnknown
+		return controller.CommitResult{}, false, publicationStorageFailure("read idempotency record", err)
 	}
 	if !response.Succeeded {
 		return controller.CommitResult{}, false, controller.ErrAuthorizationChanged
@@ -377,7 +377,7 @@ func (s *Store) commitIntent(ctx context.Context, request controller.AtomicCommi
 	}
 	transaction, err := s.txn(ctx).If(uniqueDevicePolicyGuards(conditions)...).Then(puts...).Commit()
 	if err != nil {
-		return controller.CommitResult{}, controller.ErrOutcomeUnknown
+		return controller.CommitResult{}, publicationStorageFailure("commit publication transaction", err)
 	}
 	if transaction.Succeeded {
 		return result, nil
@@ -401,7 +401,7 @@ func (s *Store) commitIntent(ctx context.Context, request controller.AtomicCommi
 	}
 	// An unexpected existing version, work or audit key is a collision or
 	// corrupted authority state, not a successful no-op or revision conflict.
-	return controller.CommitResult{}, controller.ErrOutcomeUnknown
+	return controller.CommitResult{}, controller.PublicationOutcomeUnknown("transaction-compare-rejected", "the publication transaction rejected a comparison and read-back found no matching commit")
 }
 
 // readAuthoritySnapshot verifies the current pointer and any replay against
@@ -436,7 +436,7 @@ func (s *Store) readAuthorityScope(ctx context.Context, request controller.Atomi
 			clientv3.OpGet(keys.history, clientv3.WithPrefix(), clientv3.WithKeysOnly(), clientv3.WithLimit(1)),
 		).Else(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
 		if err != nil {
-			return authoritySnapshot{}, controller.ErrOutcomeUnknown
+			return authoritySnapshot{}, publicationStorageFailure("read publication authority", err)
 		}
 		if !first.Succeeded {
 			failureReads, err := transactionReads(first.Responses, 2)
@@ -546,7 +546,7 @@ func (s *Store) readAuthorityScope(ctx context.Context, request controller.Atomi
 		}
 		refs, err := s.txn(ctx).If(conditions...).Then(ops...).Commit()
 		if err != nil {
-			return authoritySnapshot{}, controller.ErrOutcomeUnknown
+			return authoritySnapshot{}, publicationStorageFailure("read publication history", err)
 		}
 		if !refs.Succeeded {
 			continue

@@ -96,6 +96,23 @@ func TestOPNsenseDNSPublicationPinsPreparationAndGroupVersion(t *testing.T) {
 	if _, _, err := CompileArtifact("tenant", OPNsensePolicyReleaseCompiler, snapshots); err == nil {
 		t.Fatal("different group version reused the prepared release")
 	}
+
+	removed, err := OPNsenseMeshWithdrawalProgram(next, model.Sources)
+	if err != nil || removed.DNS != nil || !OPNsensePolicyRemovalMatches(removed, next) {
+		t.Fatalf("the final mesh withdrawal did not remove the DNS policy: %v", err)
+	}
+	withdrawal := domain.OPNsensePolicyPreparation{Program: removed,
+		Removal: &domain.OPNsensePolicyRemoval{Predecessor: next},
+		DNS: &domain.OPNsenseDNSChange{Previous: next.DNS, Native: domain.OPNsenseDNSBaseline{
+			BaselineSHA256: digest, CurrentIncludeSHA256: digest, ExternalSHA256: digest,
+		}}}
+	if !validOPNsenseDNSChange(withdrawal) || !validOPNsensePreparedDNSResolver(withdrawal) {
+		t.Fatal("withdrawing the last source lost the signed resolver predecessor")
+	}
+	withdrawal.DNS.Previous = nil
+	if validOPNsenseDNSChange(withdrawal) {
+		t.Fatal("accepted withdrawing DNS without the installed DNS program")
+	}
 }
 
 func TestOPNsenseDNSPolicyKeepsOrderedAliasesWithinTheStaticScope(t *testing.T) {

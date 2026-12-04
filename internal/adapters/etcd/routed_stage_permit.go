@@ -3,6 +3,8 @@ package etcd
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"log/slog"
 	"math"
 	"time"
 
@@ -20,6 +22,8 @@ type routeStageRecord struct {
 	RequestedTTL    time.Duration                   `json:"requestedTtlNanos"`
 	Recovery        *domain.SignedRouteStageReceipt `json:"recovery,omitempty"`
 }
+
+const minimumScheduledNativeActivation = 18 * time.Second
 
 func routeStagePermitKey(root string, target domain.RouteStageIdentity) string {
 	return routeStageScopeKey(root, target.Scope) + "/current/" + component(target.StepID)
@@ -127,7 +131,7 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 			return empty, domain.ErrRouteStagePermit
 		}
 		rearm := rows[2] != nil
-		if rearm && (replacing || !renewablePFProtection(old.Permit) || !supportsRearmingPFProtection(artifact) ||
+		if rearm && (replacing || !renewablePFProtection(old.Permit) || !canRearmPFProtection(artifact, assignment) ||
 			operationID != scheduledRouteStageID(assignment, target, old.Permit.AttemptFence+1)) {
 			return empty, domain.ErrRouteStagePermit
 		}
@@ -194,12 +198,15 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 	openWrtActivation := scheduledActivation && assignment.Platform == string(compiler.RoutePlatformOpenWrt)
 	boundedActivation := scheduledActivation && (pfActivation || openWrtActivation || !deps.protectionEnds.IsZero())
 	lifetime = routeStageExecutionWindow(now, lifetime, deps, boundedActivation)
-	minimumActivation := 18 * time.Second
+	minimumActivation := minimumScheduledNativeActivation
 	if scheduledActivation && (len(withdrawal.conditions) != 0 || pfWithdrawal) {
 		// Allow time for the terminal's native reload and authenticated
 		// readback, within the signed ingress hold's rollback boundary.
 		lifetime = min(requestedTTL, 36*time.Second, deps.protectionEnds.Sub(now))
 		minimumActivation = 27 * time.Second
+	}
+	if openWrtActivation {
+		lifetime = openWrtActivationWindow(now, lifetime, deps.localExpiresAt)
 	}
 	// Both native firewall reloads need time to pick up the permit, write
 	// the rules, and report signed readback.
@@ -245,6 +252,15 @@ func routeStageExecutionWindow(now time.Time, lifetime time.Duration, dependenci
 	return lifetime
 }
 
+func openWrtActivationWindow(now time.Time, lifetime time.Duration, localExpiresAt time.Time) time.Duration {
+	// The same OpenWrt worker refreshes its local preparations and activates
+	// the firewall. Those observations cannot renew while it is activating.
+	if !localExpiresAt.IsZero() {
+		return min(lifetime, localExpiresAt.Sub(now))
+	}
+	return lifetime
+}
+
 func renewablePFProtection(permit domain.RouteStagePermit) bool {
 	return permit.Target.Stage == domain.ProtectIngress && permit.Target.Platform == string(compiler.RoutePlatformOPNsense) &&
 		permit.Assignment.TakeoverDigest == "" && (permit.Assignment.PredecessorDigest != "" ||
@@ -275,7 +291,15 @@ func (s *Store) ClaimRouteStage(ctx context.Context, permit domain.RouteStagePer
 	return nil, domain.ErrRouteStagePermit
 }
 
-func (s *Store) claimRouteStage(ctx context.Context, permit domain.RouteStagePermit) ([]byte, error) {
+func (s *Store) claimRouteStage(ctx context.Context, permit domain.RouteStagePermit) (projection []byte, resultErr error) {
+	start := time.Now()
+	branch := "permit-lifetime"
+	defer func() {
+		if projection == nil {
+			slog.WarnContext(ctx, "route stage authority claim not granted", "branch", branch,
+				"error_type", fmt.Sprintf("%T", resultErr), "duration_ms", time.Since(start).Milliseconds())
+		}
+	}()
 	if !permit.ValidAt(time.Now()) {
 		return nil, domain.ErrRouteStagePermit
 	}
@@ -289,10 +313,12 @@ func (s *Store) claimRouteStage(ctx context.Context, permit domain.RouteStagePer
 	}
 	watermarkIndex := len(names)
 	names = append(names, routeStageConfirmedKey(s.root, permit.Target.Scope))
+	branch = "read-active-permit"
 	view, err := s.txn(ctx).Then(routedDependencyReads(names)...).Commit()
 	if err != nil {
 		return nil, domain.ErrRouteStagePermit
 	}
+	branch = "permit-and-watermark"
 	rows, err := transactionReads(view.Responses, len(names))
 	if err != nil || !sameDurableAssignment(rows[0], rows[1]) || conflictIndex >= 0 && rows[conflictIndex] != nil ||
 		!s.stageActivationBaseMatches(ctx, permit, rows[watermarkIndex]) {
@@ -302,10 +328,12 @@ func (s *Store) claimRouteStage(ctx context.Context, permit domain.RouteStagePer
 	if !ok || !issued.Permit.Equal(permit) {
 		return nil, domain.ErrRouteStagePermit
 	}
+	branch = "publication-and-readiness"
 	base, checks, err := s.pinRouteStageWrite(ctx, issued, time.Now())
 	if err != nil {
 		return nil, err
 	}
+	branch = "predecessor-fence"
 	if permit.Assignment.PredecessorDigest != "" && s.stagePredecessorMatches(ctx, permit.Assignment, rows[watermarkIndex]) &&
 		rows[watermarkIndex].ModRevision != base.PredecessorRevision {
 		return nil, domain.ErrRouteStagePermit
@@ -314,18 +342,22 @@ func (s *Store) claimRouteStage(ctx context.Context, permit domain.RouteStagePer
 	for i, name := range names {
 		conditions = append(conditions, recordCondition(name, rows[i]))
 	}
+	branch = "readiness-lifetime"
 	if !checks.fresh() || !permit.ValidAt(time.Now()) {
 		return nil, domain.ErrRouteStagePermit
 	}
+	branch = "compare-guards"
 	conditions, err = compactGuardComparisons(conditions)
 	if err != nil {
 		return nil, err
 	}
+	branch = "authorization-transaction"
 	checked, err := s.txn(ctx).If(conditions...).Then(clientv3.OpGet(current)).Commit()
 	if err != nil || !checks.fresh() || !permit.ValidAt(time.Now()) {
 		return nil, domain.ErrRouteStagePermit
 	}
 	if !checked.Succeeded {
+		branch = "authorization-snapshot-changed"
 		return nil, nil
 	}
 	return base.Projection, nil
@@ -343,7 +375,7 @@ func (s *Store) pinRouteStageExecution(ctx context.Context, issued routeStageRec
 	}
 	for i, pin := range pins {
 		if pin != p.Prerequisites[i] {
-			if err := s.pinEarlierWithdrawalHold(ctx, pin, p.Prerequisites[i], &dependencies); err != nil {
+			if err := s.pinEarlierPFHold(ctx, pin, p.Prerequisites[i], &dependencies); err != nil {
 				return stagedRouteAssignment{}, routedDependencyChecks{}, err
 			}
 		}

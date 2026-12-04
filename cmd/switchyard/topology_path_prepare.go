@@ -139,6 +139,11 @@ func startTopologyPathPreparation(ctx khttp.Context, catalogs inventoryCatalogQu
 			Details: "the existing path cannot supply the terminal ingress configuration"}))
 	}
 	job, err := catalogs.store.StartOpenWrtMeshPreparation(ctx, request, operation, needed.Path)
+	if err == nil && job.State == "failed" && job.FailureCode == domain.PolicyPreparationOpenWrtSourceOccupied {
+		return planerror.Rejected(controller.RejectCompilation(compiler.CompileDiagnostic{
+			Code: domain.PolicyPreparationOpenWrtSourceOccupied, NodeID: job.NodeID, Field: "source." + needed.Path.Request.SubjectID,
+		}))
+	}
 	return writeTopologyNativePreparation(ctx, path, job, err, "terminal-preparation-pending")
 }
 
@@ -221,6 +226,15 @@ func writeTopologyNativePreparation(ctx khttp.Context, path *v1.ObservedTopology
 	if job.State == "failed" {
 		if job.FailureCode == domain.PolicyPreparationOpenWrtForwarding {
 			return planerror.Rejected(controller.RejectCompilation(compiler.CompileDiagnostic{Code: domain.PolicyPreparationOpenWrtForwarding}))
+		}
+		if suffixes, missing := domain.ResolverForwardingMissingSuffixes(job.FailureCode); missing {
+			return kerrors.New(http.StatusPreconditionFailed, "PLAN_REJECTED", "Check the native Unbound forwarding configuration").
+				WithMetadata(map[string]string{"compileCode": domain.PolicyPreparationResolverForwarding, "missingSuffixes": suffixes})
+		}
+		if job.FailureSummary != "" {
+			return kerrors.New(http.StatusPreconditionFailed, "PLAN_REJECTED", "The OpenWrt exit did not pass native preparation").
+				WithMetadata(map[string]string{"compileCode": "native-preparation-required", "compileNodeId": job.NodeID,
+					"nativeCode": job.FailureCode, "nativeSummary": job.FailureSummary})
 		}
 		return topologyPathError(controller.RejectCompilation(compiler.CompileDiagnostic{Code: "native-preparation-required",
 			Field: "capabilities.nativePreparation", NodeID: job.NodeID, Details: job.FailureCode}))

@@ -37,7 +37,7 @@ func (s *Store) reconcileRouteStages(ctx context.Context, target routedDeploymen
 		if err != nil {
 			return false, err
 		}
-		ready, err := s.reconcileRouteStage(ctx, assigned, step.Local.Identity(work.TenantID), supportsRearmingPFProtection(artifact))
+		ready, err := s.reconcileRouteStage(ctx, assigned, step.Local.Identity(work.TenantID), canRearmPFProtection(artifact, assigned))
 		if err != nil {
 			blocked = err
 		}

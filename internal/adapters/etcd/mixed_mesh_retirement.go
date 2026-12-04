@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"reflect"
 	"slices"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
@@ -35,7 +36,11 @@ func (s *Store) StartMeshRetirementPreparation(ctx context.Context, req controll
 			Request: compiler.ObservedTopologyRequest{TenantID: scope.TenantID, Origin: compiler.TopologyEndpoint{Scope: scope}},
 		})
 	case domain.NodeEnrollmentOpenWrt:
-		guards, err := s.meshPreparationGuards(ctx, req, scope)
+		guards, local, err := s.pinOpenWrtLocalCheckpoint(ctx, req, scope)
+		if err != nil {
+			return PolicyPreparationView{}, err
+		}
+		guards, err = s.pinMeshPolicyForPreparation(ctx, req, scope, guards)
 		if err != nil {
 			return PolicyPreparationView{}, err
 		}
@@ -43,13 +48,15 @@ func (s *Store) StartMeshRetirementPreparation(ctx context.Context, req controll
 		if err != nil {
 			return PolicyPreparationView{}, err
 		}
-		if prior.OpenWrt == nil {
+		if prior.OpenWrt == nil || !reflect.DeepEqual(prior.OpenWrt.MeshLocalNeutral, local.proof) ||
+			!reflect.DeepEqual(prior.OpenWrt.MeshLocalActive, local.active) {
 			return PolicyPreparationView{}, preparationRequired()
 		}
 		terminal := domain.OpenWrtMeshPreparation{PolicyResourceID: req.ResourceID, PolicyRevision: req.ExpectedRevision,
 			Predecessor: &receipt, Prior: &prior.OpenWrt.Preparation, WithdrawSources: needed.Sources, RetireTerminal: true}
 		target := req
 		target.ResourceID, target.ExpectedRevision = domain.EnrolledPolicyTargetResourceID(scope), 0
+		target.ExpectedRevision = local.bind(&terminal)
 		target.Content, err = compiler.OpenWrtMeshIntent(req.TenantID, terminal)
 		if err != nil {
 			return PolicyPreparationView{}, preparationRequired()
@@ -122,7 +129,7 @@ func (s *Store) rebuildMeshRetirement(ctx context.Context, req controller.Atomic
 			}
 			pins = append(pins, recordCondition(owner, rows[0]))
 		} else {
-			pins, err = s.meshPreparationGuards(ctx, req, node.Scope)
+			pins, err = s.pinMeshPolicyForPreparation(ctx, req, node.Scope, nil)
 			if err != nil {
 				return empty, nil, err
 			}
@@ -139,6 +146,22 @@ func (s *Store) rebuildMeshRetirement(ctx context.Context, req controller.Atomic
 			linux = append(linux, *prior.Linux)
 			continue
 		}
+		if platform == compiler.RoutePlatformOpenWrt {
+			native, local, err := s.pinOpenWrtLocalCheckpoint(ctx, req, node.Scope)
+			if err != nil || prior.OpenWrt == nil || !reflect.DeepEqual(local.proof, prior.OpenWrt.MeshLocalNeutral) ||
+				!reflect.DeepEqual(local.active, prior.OpenWrt.MeshLocalActive) {
+				return empty, nil, preparationRequired()
+			}
+			conditions = append(conditions, native...)
+		} else if prior.OPNsense != nil && prior.OPNsense.Native.Policy != nil {
+			native, _, err := s.pinMeshNativeTargetBasis(ctx, req, node.Scope, nil, prior.OPNsense.Native.Policy.MeshLocal)
+			if err != nil {
+				return empty, nil, err
+			}
+			conditions = append(conditions, native...)
+		} else {
+			return empty, nil, preparationRequired()
+		}
 		raw, pins, err := s.loadMeshNativePreparation(ctx, req, node.Scope, node.Platform, node.Sources)
 		if errors.Is(err, controller.ErrPlanRejected) {
 			return empty, nil, &node
@@ -150,15 +173,22 @@ func (s *Store) rebuildMeshRetirement(ctx context.Context, req controller.Atomic
 		switch node.Platform {
 		case domain.NodeEnrollmentOPNsense:
 			var prepared compiler.OPNsensePolicyCapabilities
-			if prior.OPNsense == nil || prior.OPNsense.Native.Policy == nil || json.Unmarshal(raw, &prepared) != nil ||
-				!compiler.OPNsensePolicyRemovalMatches(prepared.Preparation.Program, prior.OPNsense.Native.Policy.Program) {
+			if json.Unmarshal(raw, &prepared) != nil || !compiler.OPNsensePolicyWithdrawsMesh(prepared.Preparation) {
+				return empty, nil, &node
+			}
+			before, after := prior.OPNsense.Native.Policy, prepared.Preparation
+			if after.Removal != nil && !compiler.OPNsensePolicyRemovalMatches(after.Program, before.Program) ||
+				after.Removal == nil && !reflect.DeepEqual(after.WithdrawFrom, &before.Program) {
 				return empty, nil, &node
 			}
 			pf = append(pf, prepared)
 		case domain.NodeEnrollmentOpenWrt:
 			var prepared compiler.OpenWrtPolicyCapabilities
-			if prior.OpenWrt == nil || json.Unmarshal(raw, &prepared) != nil ||
-				prepared.Model.RemovalOf != compiler.OpenWrtPolicyProgramDigest(prior.OpenWrt.Preparation.Candidate.Program) {
+			if prior.OpenWrt == nil || json.Unmarshal(raw, &prepared) != nil {
+				return empty, nil, &node
+			}
+			predecessor := compiler.OpenWrtPolicyProgramDigest(prior.OpenWrt.Preparation.Candidate.Program)
+			if prepared.Model.RemovalOf != predecessor && prepared.MeshRetirementOf != predecessor {
 				return empty, nil, &node
 			}
 			openWrt = append(openWrt, prepared)
@@ -172,7 +202,7 @@ func (s *Store) rebuildMeshRetirement(ctx context.Context, req controller.Atomic
 }
 
 func meshRetirementScopes(paths []compiler.MeshPathPin, tenant string) ([]MeshRetirementPreparationNeeded, error) {
-	if len(paths) == 0 || len(paths[0].Forward) < 3 {
+	if len(paths) == 0 || len(paths[0].Forward) < 2 {
 		return nil, preparationRequired()
 	}
 	first := paths[0]
@@ -191,7 +221,7 @@ func meshRetirementScopes(paths []compiler.MeshPathPin, tenant string) ([]MeshRe
 		return true
 	}
 	for _, pin := range paths {
-		if len(pin.Forward) < 3 || pin.Forward[0] != first.Forward[0] || pin.SubjectID != first.SubjectID ||
+		if len(pin.Forward) < 2 || pin.Forward[0] != first.Forward[0] || pin.SubjectID != first.SubjectID ||
 			pin.OriginIngressPointID == "" || pin.OriginIngressPointID != first.OriginIngressPointID ||
 			!pin.PreparedPFOrigin.Valid() || pin.Terminal != compiler.RoutePlatformOpenWrt {
 			return nil, preparationRequired()

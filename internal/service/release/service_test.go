@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"sync"
 	"testing"
 
+	kerrors "github.com/go-kratos/kratos/v2/errors"
 	"github.com/go-kratos/kratos/v2/middleware"
 	"github.com/go-kratos/kratos/v2/transport"
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
@@ -114,6 +116,53 @@ func fixture(t *testing.T) (*Service, *fakeStore) {
 }
 func request() *v1.SubmitIntentRequest {
 	return &v1.SubmitIntentRequest{TenantId: "tenant", ResourceId: "resource", RequestId: "request", IdempotencyKey: "key", Precondition: &v1.SubmitIntentRequest_CreateIfAbsent{CreateIfAbsent: true}, IntentJson: []byte(`{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant","defaultAction":{"kind":"block"},"rules":[],"addressGroups":[]}`)}
+}
+
+func TestPublicationUnknownLogsOneSafeDiagnostic(t *testing.T) {
+	for _, tt := range []struct {
+		name, errorType, summary string
+		cause                    error
+	}{
+		{
+			name: "raw error", errorType: "*errors.errorString", summary: "storage did not establish a committed result",
+			cause: errors.New("private backend error with a credential"),
+		},
+		{
+			name: "storage diagnostic", errorType: "transaction-compare-rejected", summary: "the publication comparison was rejected",
+			cause: controller.PublicationOutcomeUnknown("transaction-compare-rejected", "the publication comparison was rejected"),
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var events bytes.Buffer
+			previous := slog.Default()
+			slog.SetDefault(slog.New(slog.NewJSONHandler(&events, nil)))
+			t.Cleanup(func() { slog.SetDefault(previous) })
+
+			s, store := fixture(t)
+			store.fail = tt.cause
+			input := request()
+			input.RequestId = "private-request-id"
+			input.IdempotencyKey = "private-replay-key"
+			result, err := s.submit(context.Background(), input)
+			problem := kerrors.FromError(err)
+			if result != nil || problem.Code != 503 || problem.Reason != "OUTCOME_UNKNOWN" {
+				t.Fatalf("publication returned %v, %v", result, err)
+			}
+
+			lines := json.NewDecoder(bytes.NewReader(events.Bytes()))
+			var diagnostic map[string]string
+			if err := lines.Decode(&diagnostic); err != nil {
+				t.Fatal(err)
+			}
+			if len(diagnostic) != 5 || diagnostic["level"] != "WARN" || diagnostic["msg"] != "policy publication outcome is unknown" ||
+				diagnostic["error_type"] != tt.errorType || diagnostic["summary"] != tt.summary {
+				t.Fatalf("unexpected log fields: %v", diagnostic)
+			}
+			if err := lines.Decode(&diagnostic); err != io.EOF || strings.Contains(events.String(), "private-") || strings.Contains(events.String(), "private backend") {
+				t.Fatal("expected one log without request identifiers or raw error strings")
+			}
+		})
+	}
 }
 
 func TestSubmitAuthScopeAndUnknown(t *testing.T) {

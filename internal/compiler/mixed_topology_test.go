@@ -426,10 +426,24 @@ func TestMeshAllocationNeedsNoPerHostPreparation(t *testing.T) {
 	}
 	group := matcher.Group()
 	dns := bytes.Replace(base[0].Content, []byte(`"match":{`), append([]byte(`"match":{"destinationDomainGroups":[`), append(encode(group.Version), []byte(`],`)...)...), 1)
-	refs, err := LinuxMeshDNSReferences(prepared, dns, 0)
-	if err != nil || !slices.Equal(refs, []domain.DNSGroupVersion{group.Version}) {
+	refs, pf, err := MeshDNSPublicationReferences(prepared, dns, 0)
+	if err != nil || len(pf) != 0 || !slices.Equal(refs, []domain.DNSGroupVersion{group.Version}) {
 		t.Fatalf("candidate did not select its exact domain group: %v %v", refs, err)
 	}
+	t.Run("Linux mesh requires its resolver", func(t *testing.T) {
+		withoutResolver := prepared
+		capabilities, err := decodeMixedMeshCapabilities(prepared.Capabilities)
+		if err != nil {
+			t.Fatal(err)
+		}
+		capabilities.LinuxDNSResolvers = nil
+		withoutResolver.Capabilities.Content = encode(capabilities)
+		withoutResolver.Capabilities.Digest = policyDigest(withoutResolver.Capabilities.Content)
+		_, _, err = MeshDNSPublicationReferences(withoutResolver, dns, 0)
+		if diagnostic, ok := err.(CompileDiagnostic); !ok || diagnostic.Details != "no Linux mesh resolver is registered" {
+			t.Fatalf("Linux publication without a resolver: %v", err)
+		}
+	})
 	dnsSnapshots := slices.Clone(base)
 	dnsSnapshots[0].Content, dnsSnapshots[0].Digest = dns, policyDigest(dns)
 	diff, err := DiffInstalledDNSIntent("tenant", dnsSnapshots[0], base[0])
@@ -460,7 +474,7 @@ func TestMeshAllocationNeedsNoPerHostPreparation(t *testing.T) {
 			t.Fatalf("the DNS predicate must run exactly at the proven origin, hop %d: %v", hop, err)
 		}
 	}
-	if refs, err := LinuxMeshDNSReferences(frozen, base[0].Content, 1); err != nil || len(refs) != 0 {
+	if refs, pf, err := MeshDNSPublicationReferences(frozen, base[0].Content, 1); err != nil || len(refs)+len(pf) != 0 {
 		t.Fatalf("withdrawal retained domain group references: %v %v", refs, err)
 	}
 	nextDNS := mesh

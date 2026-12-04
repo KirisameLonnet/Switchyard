@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"net/netip"
+	"slices"
 	"time"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
@@ -23,51 +24,70 @@ func (s *Store) pinDevicePolicyFacts(ctx context.Context, version domain.RoleBin
 	if err != nil || !binding.Managed || binding.Management.Visibility != domain.SubjectIndividual || version.Revision == 0 {
 		return compiler.DevicePolicyBinding{}, nil, domain.ErrRoleBindingFacts
 	}
+	native, guards, err := s.pinDevicePolicySource(ctx, binding.Management.Interface.Scope.NodeRecoveryScope, binding.Subject, binding.Management)
+	if err != nil {
+		return compiler.DevicePolicyBinding{}, nil, err
+	}
+	native.Version = version
+	return native, guards, nil
+}
+
+// A target check uses the registered device's current attachment. A subsequent
+// binding must also match the exact attachment and revision the user selected.
+func (s *Store) pinDevicePolicySource(ctx context.Context, scope domain.NodeRecoveryScope, subject domain.RoleBindingSubject,
+	selection *domain.RoleBindingManagement,
+) (compiler.DevicePolicyBinding, []clientv3.Cmp, error) {
 	var empty compiler.DevicePolicyBinding
-	subject, reference := binding.Subject, binding.Management.Interface
-	role, guards, err := s.readRegisteredDevicePolicyRole(ctx, reference.Scope.NodeRecoveryScope, subject)
+	role, guards, err := s.readRegisteredDevicePolicyRole(ctx, scope, subject)
 	if err != nil {
 		return empty, nil, err
 	}
-	if role.Discovery.Source != reference.Source {
-		return empty, nil, domain.ErrRoleBindingFacts
-	}
-	signer, issuer, err := s.activeInventorySigner(ctx, reference.Scope.NodeRecoveryScope)
+	point := domain.InventoryObservationScope{NodeRecoveryScope: scope, IngressPointID: subject.IngressPointID}
+	source := role.Discovery.Source
+	signer, issuer, err := s.activeInventorySigner(ctx, scope)
 	if err != nil {
 		return empty, nil, err
 	}
-	stream, err := s.readInventoryStream(ctx, inventoryKeys(s.root, reference.Scope, reference.Source), reference.Scope, reference.Source, signer)
-	if err != nil {
-		return empty, nil, err
-	}
-	confirmation, err := s.readInventoryInterfaceConfirmation(ctx, reference)
+	stream, err := s.readInventoryStream(ctx, inventoryKeys(s.root, point, source), point, source, signer)
 	if err != nil {
 		return empty, nil, err
 	}
 	view := inventoryConfirmationObservation(stream, s.writer.head)
-	if err := domain.ValidateRoleBindingIdentity(binding, view, confirmation.confirmation, time.Now()); err != nil {
-		return empty, nil, err
+	if view.LastObservation == nil {
+		return empty, nil, domain.ErrRoleBindingFacts
 	}
 	snapshot := view.LastObservation.Observation.Snapshot
 	if snapshot.Clients == nil || !snapshot.Clients.Complete {
-		return empty, nil, domain.ErrRoleBindingFacts
-	}
-	var attachment domain.InventoryInterface
-	for _, item := range snapshot.Interfaces {
-		if item.InterfaceID == reference.InterfaceID {
-			attachment = item
-			break
-		}
-	}
-	if attachment.NativeName == "" || attachment.Link == domain.InventoryLinkDown {
 		return empty, nil, domain.ErrRoleBindingFacts
 	}
 	for _, device := range snapshot.Clients.Clients {
 		if device.CandidateID != role.Discovery.CandidateID {
 			continue
 		}
-		if device.InterfaceID != reference.InterfaceID || device.Visibility != domain.SubjectIndividual ||
-			device.State == "conflict" || domain.InventoryClientFingerprint(reference.Scope, reference.Source, device) != device.CandidateID {
+		reference := domain.InventoryInterfaceReference{Scope: point, Source: source, InterfaceID: device.InterfaceID}
+		if device.Visibility != domain.SubjectIndividual || device.State == "conflict" ||
+			domain.InventoryClientFingerprint(point, source, device) != device.CandidateID ||
+			selection != nil && selection.Interface != reference {
+			return empty, nil, domain.ErrRoleBindingFacts
+		}
+		index := slices.IndexFunc(snapshot.Interfaces, func(item domain.InventoryInterface) bool {
+			return item.InterfaceID == reference.InterfaceID
+		})
+		if index < 0 {
+			return empty, nil, domain.ErrRoleBindingFacts
+		}
+		attachment := snapshot.Interfaces[index]
+		if attachment.NativeName == "" || attachment.Link == domain.InventoryLinkDown {
+			return empty, nil, domain.ErrRoleBindingFacts
+		}
+		confirmation, err := s.readInventoryInterfaceConfirmation(ctx, reference)
+		if err != nil {
+			return empty, nil, err
+		}
+		now := time.Now()
+		identity, err := domain.AssessInventoryInterfaceIdentity(reference, view, confirmation.confirmation, now)
+		if err != nil || identity.State != domain.InventoryIdentityConfirmed || confirmation.confirmation == nil ||
+			selection != nil && selection.ConfirmationRevision != confirmation.confirmation.Revision {
 			return empty, nil, domain.ErrRoleBindingFacts
 		}
 		sources := make([]netip.Prefix, 0, len(device.Addresses))
@@ -78,13 +98,13 @@ func (s *Store) pinDevicePolicyFacts(ctx context.Context, version domain.RoleBin
 			}
 			sources = append(sources, prefix)
 		}
-		if attachment.Link != domain.InventoryLinkUp && !verifiedDevicePolicyTunnelClient(attachment.WireGuard, device, sources, time.Now()) {
+		if attachment.Link != domain.InventoryLinkUp && !verifiedDevicePolicyTunnelClient(attachment.WireGuard, device, sources, now) {
 			return empty, nil, domain.ErrRoleBindingFacts
 		}
 		guards = append(guards, issuer...)
 		guards = append(guards, stream.conditions...)
 		guards = append(guards, confirmation.conditions...)
-		return compiler.DevicePolicyBinding{Version: version, NativeDevice: attachment.NativeName,
+		return compiler.DevicePolicyBinding{NativeDevice: attachment.NativeName,
 			NativeInterfaceKey: attachment.NativeConfigID, Sources: sources}, guards, nil
 	}
 	return empty, nil, domain.ErrRoleBindingFacts

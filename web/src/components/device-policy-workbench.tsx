@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Collapse, Drawer, Form, Segmented, Select, Steps } from 'antd';
+import { Button, Collapse, Drawer, Form, Segmented, Select, Space, Steps } from 'antd';
 import { ArrowRightOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import { ControlError, controlMessage, getIntent, getWork, requireSuccess, submitIntent, type VerifiedWork } from '../api/control';
 import type { ConsoleResource } from '../api/console-directory';
@@ -140,7 +140,7 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
       verificationOperation.current = undefined;
       if (result?.state === 'registered') await load(signal, true);
       else setTargetFailure(result?.failureCode === 'occupied' ? '设备已有下发配置，无法从空白开始。' :
-        result?.state === 'rejected' ? '设备未通过配置核对，请检查防火墙及出口。' : '设备未及时回复，请检查连接后重试。');
+        result?.state === 'rejected' ? result.failureSummary || '设备未通过配置核对，请检查防火墙及出口。' : '设备未及时回复，请检查连接后重试。');
     } catch (error) {
       if (!signal.aborted) fail(error);
     } finally { if (!signal.aborted) setVerifying(false); }
@@ -251,10 +251,12 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
       onBack={() => { setWithdrawalReview(undefined); resetReview(); }} onCancel={closeWithdrawal}
       onRetrySameKey={() => void submitWithdrawal()} onAbandon={onClose} /> :
     state?.meshManaged ? <div className="sy-binding-footer">
-    {mesh?.canWithdraw && <Button onClick={() => setWithdraw(true)}>撤下此设备策略</Button>}
-    <Button onClick={onClose}>关闭</Button>
-    {meshPathURL && <Button type="primary" href={meshPathURL}>配置跨站路径</Button>}
-  </div> :
+      {mesh?.canWithdraw && <Button onClick={() => setWithdraw(true)}>撤下此设备策略</Button>}
+      <Space size={8}>
+        <Button onClick={onClose}>关闭</Button>
+        {meshPathURL && <Button type="primary" href={meshPathURL}>配置跨站路径</Button>}
+      </Space>
+    </div> :
     <PlanHashFooter state={planState} stage={review ? 'confirm' : 'configure'} previewDisabled={locked || !canPreview}
       previewLoading={busy === 'preview'} submitLabel="确认并下发" onPreview={() => { setReview(undefined); void prepare(); }}
       onSubmit={() => void submit()} onBack={resetReview} onCancel={onClose} onRetrySameKey={() => void submit()} onAbandon={onClose} />;
@@ -296,8 +298,8 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
               <dd><HashChip label="Rule ID" value={rule.ruleId!} /></dd></div>)}
         </dl> }]} />}
       </> : state?.meshManaged ? <>
-        {publishedPaths.length === 0 && <InlineStateBanner status={mesh?.paths ? 'config_only' : 'unknown'}
-          title={mesh?.paths ? '这台设备未指定跨站出口' : '暂时无法读取这台设备的跨站路径'} />}
+        {publishedPaths.length === 0 && <InlineStateBanner status={mesh?.paths ? 'pending' : 'unknown'}
+          title={mesh?.paths ? '已提交撤下，等待设备确认' : '暂时无法读取这台设备的跨站路径'} />}
         {mesh && <dl className="sy-detail-list">
           <div><dt>{publishedPaths.length ? '已发布策略' : '节点策略'}</dt><dd>
             {meshPolicyURL ? <a href={meshPolicyURL}>{mesh.name || '跨站路径策略'}</a> : mesh.name || '跨站路径策略'} · 版本 {mesh.revision}

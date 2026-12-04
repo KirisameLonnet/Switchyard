@@ -17,8 +17,8 @@ func validMeshPFPreparation(tenant string, capability OPNsensePolicyCapabilities
 	p := capability.Preparation
 	return capability.SchemaVersion == OPNsensePolicyCapabilitiesSchema && capability.EnrolledExecutionVerified &&
 		p.Program.Model.NamespaceID == "root" && validOPNsensePolicyScope(tenant, p.Program.Model) &&
-		p.DNS == nil && p.Program.DNS == nil && p.Program.Model.DNSResolver == nil &&
-		ValidOPNsensePolicyPreparation(p)
+		ValidOPNsensePolicyPreparation(p) &&
+		(p.Program.DNS == nil || p.DNS != nil && ValidOPNsenseDNSResolver(p.Program.Model))
 }
 
 func preparedPFRuleMatches(rule domain.OPNsensePolicyRule, facts domain.InventoryOPNsensePreparedPath) bool {
@@ -69,10 +69,10 @@ func validStagedPreparedPF(tenant string, plan OPNsenseStagedPlan) bool {
 	}
 	prep := *plan.Native.Policy
 	model := prep.Program.Model
-	if model.NamespaceID != "root" || prep.DNS != nil || prep.Program.DNS != nil || model.DNSResolver != nil {
+	if model.NamespaceID != "root" {
 		return false
 	}
-	if prep.Removal != nil {
+	if OPNsensePolicyWithdrawsMesh(prep) {
 		return len(plan.PreparedPaths) == 0
 	}
 	if len(plan.PreparedPaths) == 0 {
@@ -87,7 +87,7 @@ func validStagedPreparedPF(tenant string, plan OPNsenseStagedPlan) bool {
 		paths[path.RuleUUID] = path
 	}
 	for _, rule := range prep.Program.Rules {
-		if rule.Action != domain.ActionRoute {
+		if rule.Action != domain.ActionRoute || prep.MeshLocal != nil && isOPNsenseLocalRule(prep.MeshLocal.Program, rule) {
 			continue
 		}
 		if path, exists := paths[rule.UUID]; !exists || !preparedPFRuleMatches(rule, path) {
@@ -98,18 +98,19 @@ func validStagedPreparedPF(tenant string, plan OPNsenseStagedPlan) bool {
 	return len(paths) == 0
 }
 
-func validStagedPreparedPFPolicy(tenant string, policy domain.Policy, pins []MeshPathPin, plan OPNsenseStagedPlan) bool {
+func validStagedPreparedPFPolicy(tenant string, policy domain.Policy, conditions []domain.DNSRuleCondition, pins []MeshPathPin, plan OPNsenseStagedPlan) bool {
 	if !validStagedPreparedPF(tenant, plan) {
 		return false
 	}
-	native := plan.Native.Policy.Program
+	prep := *plan.Native.Policy
+	native := OPNsenseMeshAffectedProgram(prep.Program, prep.MeshLocal)
 	scope := plan.Native.scope()
-	if plan.Native.Policy.Removal != nil {
+	if OPNsensePolicyWithdrawsMesh(prep) {
 		return !slices.ContainsFunc(pins, func(pin MeshPathPin) bool {
 			return slices.Contains(pin.Forward, scope) || slices.Contains(pin.Return, scope)
 		})
 	}
-	exits := make(map[string]map[string]string)
+	exits := make(map[domain.OPNsensePolicySource]map[string]string)
 	witnessed := 0
 	for _, pin := range pins {
 		if pin.Forward[0] != scope {
@@ -123,23 +124,39 @@ func validStagedPreparedPFPolicy(tenant string, policy domain.Policy, pins []Mes
 			return false
 		}
 		rule := native.Rules[index]
-		if !matchesPreparedPFSubject(tenant, scope, pin, rule.SubjectID) {
+		if !matchesPreparedPFSubject(tenant, scope, pin, rule.SubjectID) ||
+			rule.Source.Addr().BitLen() != rule.Gateway.NextHop.BitLen() {
 			return false
 		}
-		if exits[rule.SubjectID] == nil {
-			exits[rule.SubjectID] = make(map[string]string)
+		conditionIndex := slices.IndexFunc(conditions, func(condition domain.DNSRuleCondition) bool { return condition.RuleID == rule.RuleID })
+		if conditionIndex >= 0 || rule.DNSAlias != "" {
+			resolver := native.Model.DNSResolver
+			if conditionIndex < 0 || resolver == nil || len(conditions[conditionIndex].Groups) != 1 ||
+				resolver.Scope.IngressPointID != pin.OriginIngressPointID || resolver.IngressDevice != rule.Device {
+				return false
+			}
+			alias, _ := OPNsenseDNSAliasIdentity(resolver.Scope, conditions[conditionIndex].Groups[0])
+			if rule.DNSAlias != alias {
+				return false
+			}
 		}
-		previous := exits[rule.SubjectID][pin.EgressID]
+		source := domain.OPNsensePolicySource{
+			SubjectID: rule.SubjectID, InterfaceKey: rule.InterfaceKey, Device: rule.Device, Source: rule.Source,
+		}
+		if exits[source] == nil {
+			exits[source] = make(map[string]string)
+		}
+		previous := exits[source][pin.EgressID]
 		if previous != "" && previous != rule.EgressID {
 			return false
 		}
-		exits[rule.SubjectID][pin.EgressID] = rule.EgressID
+		exits[source][pin.EgressID] = rule.EgressID
 		witnessed++
 	}
 	if witnessed != len(plan.PreparedPaths) {
 		return false
 	}
-	expected, err := compileOPNsensePolicyProgram(tenant, native.Model, func(source domain.OPNsensePolicySource) domain.Policy {
+	sourcePolicy := func(source domain.OPNsensePolicySource) domain.Policy {
 		local := policy
 		local.Rules = make([]domain.Rule, 0, len(policy.Rules))
 		for _, rule := range policy.Rules {
@@ -152,12 +169,58 @@ func validStagedPreparedPFPolicy(tenant string, policy domain.Policy, pins []Mes
 				match.Sources, match.NegateSources = nil, false
 			}
 			if rule.Action.Kind == domain.ActionRoute {
-				rule.Action.Egress = exits[source.SubjectID][rule.Action.Egress]
+				rule.Action.Egress = exits[source][rule.Action.Egress]
 			}
 			local.Rules = append(local.Rules, rule)
 		}
 		return local
-	})
+	}
+	var expected domain.OPNsensePolicyProgram
+	var err error
+	if native.DNS == nil {
+		expected, err = compileOPNsensePolicyProgram(tenant, native.Model, sourcePolicy)
+	} else {
+		for _, condition := range native.DNS.Conditions {
+			if !slices.ContainsFunc(conditions, func(selected domain.DNSRuleCondition) bool {
+				return reflect.DeepEqual(selected, condition)
+			}) {
+				return false
+			}
+		}
+		for _, source := range native.Model.Sources {
+			local := sourcePolicy(source)
+			model := native.Model
+			model.Sources = []domain.OPNsensePolicySource{source}
+			analysis := domain.IntentAnalysis{Resolved: domain.ResolvedPolicy{TenantID: tenant, Policy: local}}
+			var groups []domain.DNSDomainGroup
+			for _, condition := range native.DNS.Conditions {
+				if !slices.ContainsFunc(local.Rules, func(rule domain.Rule) bool { return rule.ID == condition.RuleID }) {
+					continue
+				}
+				analysis.DNSConditions = append(analysis.DNSConditions, condition)
+				for _, group := range native.DNS.Groups {
+					if group.Version == condition.Groups[0] && !slices.ContainsFunc(groups, func(g domain.DNSDomainGroup) bool { return g.Version == group.Version }) {
+						groups = append(groups, group)
+					}
+				}
+			}
+			var scoped domain.OPNsensePolicyProgram
+			if len(analysis.DNSConditions) == 0 {
+				scoped, err = CompileOPNsensePolicyProgram(tenant, local, model)
+			} else {
+				dns := &domain.OPNsenseDNSPolicy{Groups: groups, Conditions: analysis.DNSConditions, ScopedMesh: native.DNS.ScopedMesh}
+				if !validOPNsenseDNSPolicy(model, dns) {
+					return false
+				}
+				resolver := model.DNSResolver
+				scoped, err = compileOPNsenseDNSPolicyProgram(analysis, model, resolver.Scope, resolver.IngressDevice, dns.ScopedMesh)
+			}
+			if err != nil {
+				return false
+			}
+			expected.Rules = append(expected.Rules, scoped.Rules...)
+		}
+	}
 	if err != nil {
 		return false
 	}
@@ -178,6 +241,11 @@ func validStagedPreparedPFPolicy(tenant string, policy domain.Policy, pins []Mes
 		a.UUID, a.RuleID, b.UUID, b.RuleID = "", "", "", ""
 		return reflect.DeepEqual(a, b)
 	})
+}
+
+func OPNsensePolicyWithdrawsMesh(p domain.OPNsensePolicyPreparation) bool {
+	return p.Removal != nil || p.WithdrawFrom != nil && p.MeshLocal != nil &&
+		len(OPNsenseMeshAffectedProgram(p.Program, p.MeshLocal).Model.Sources) == 0
 }
 
 func matchesPreparedPFSubject(tenant string, scope RouteScope, pin MeshPathPin, nativeSubject string) bool {

@@ -195,8 +195,9 @@ export function NativePolicyImport({ tenantId, target, resources, preferredNode,
       {target && <Steps size="small" current={mapping ? 1 : 0} items={[{ title: '查看和选择规则' }, { title: '映射设备与出口' }]} />}
       {problem && <InlineStateBanner status="unknown" title={problem} />}
       {inspecting ? <>
-        <Form layout="vertical" requiredMark={false}>
-          {fixedNode ? <div className="sy-binding-identity"><strong>{fixedNode.alias || fixedNode.nodeId}</strong></div> :
+        {fixedNode && <div className="sy-binding-identity"><strong>{fixedNode.alias || fixedNode.nodeId}</strong></div>}
+        <Form className="sy-native-source-form" layout="vertical" requiredMark={false}>
+          {!fixedNode &&
             <Form.Item label="节点"><Select value={chosenNode} onChange={setChosenNode} options={nodes.map(row =>
               ({ value: nodeKey(row), label: row.alias || row.nodeId }))} loading={loading && !nodes.length} disabled={busy} placeholder="选择节点" /></Form.Item>}
           <Form.Item label="配置来源"><Select value={sourceId} onChange={id => { setSourceId(id); setCatalog(undefined); setSelectedRules([]); }}

@@ -1,0 +1,131 @@
+{
+  "task": "icsm-1188",
+  "round": 8,
+  "attempt": 1,
+  "recordedAt": "2026-12-04T00:05:53.319949+00:00",
+  "status": "preflight-failed",
+  "build": {
+    "candidateCommit": "e15d4389264d3c8e6b1bd2a172bd5fad03ad63e3",
+    "latestCrossBuildSha256": {
+      "switchyard-freebsd-amd64": "df69ab0175a76929da47458205497bd54b1320f433115c3c11cd65101f5be7b8",
+      "switchyard-linux-amd64": "798a70409525748326c373769e06a4064986fd39919e6281b157dddabf1c9d76"
+    }
+  },
+  "checks": {
+    "make check": {
+      "exitCode": 0,
+      "log": "/var/tmp/swy1188-r8-make-check.log"
+    },
+    "scopedEtcdAndWorkService": {
+      "exitCode": 0,
+      "log": "/var/tmp/swy1188-r8-targeted.log"
+    },
+    "isolatedWorkHTTP": {
+      "exitCode": 0,
+      "log": "/var/tmp/swy1188-r8-work-http.log"
+    }
+  },
+  "environment": {
+    "directory": "/var/tmp/swy1188-night-run.L4D2cm",
+    "blankControlPlane": {
+      "authorityRevision": 3,
+      "initialAuthorizationKeys": 4,
+      "mode": "empty-personal-network",
+      "tenantDataKeys": 0,
+      "tenantId": "tenant-a"
+    },
+    "temporaryEnvironmentCleanup": {
+      "projectId": "6a7ba15e-4071-4372-8546-77dc2badd1f7",
+      "projectRemoved": true,
+      "qemuAfter": 22,
+      "standingConsoleHTTP": "200"
+    },
+    "etcdHealth": {
+      "path": "/var/tmp/swy1188-night-run.L4D2cm/etcd-health-start.txt",
+      "sha256": "549282696be92676a90ab761081497934a165b42d50c8d4fc55665398b8576e9"
+    },
+    "artifactsServedMatch": true,
+    "installationDigestsVerified": false
+  },
+  "preflight": {
+    "node": "openwrt",
+    "interface": "tun2",
+    "helperSha256": "49a5454a93366820edc4799fa759e3b3717067c234db573aecdfaeedd14626cc",
+    "firstFailure": "read /dev/net/tun: not pollable",
+    "recoveryFailure": "nohup: not found",
+    "recoveryInvocations": [
+      {
+        "attempt": 1,
+        "at": "2026-12-04T00:03:43.867Z",
+        "commandMissing": true,
+        "carrierDown": true,
+        "recovered": false
+      },
+      {
+        "attempt": 2,
+        "at": "2026-12-04T00:03:50.936Z",
+        "commandMissing": true,
+        "carrierDown": true,
+        "recovered": false
+      },
+      {
+        "attempt": 3,
+        "at": "2026-12-04T00:03:58.395Z",
+        "commandMissing": true,
+        "carrierDown": true,
+        "recovered": false
+      }
+    ],
+    "budgetDecision": "三次调用均未启动辅助进程。总监批准按实际可用命令修复自愈脚本，同一候选从空白环境重跑，自愈计数清零。",
+    "logs": [
+      {
+        "path": "/var/tmp/swy1188-night-run.L4D2cm/tunnel-preflight.log",
+        "sha256": "17f884e500826ea15f5369b02a2447f2caeb87b0af79531ea0ba4feb232fc706"
+      },
+      {
+        "path": "/var/tmp/swy1188-night-run.L4D2cm/tunnel-preflight.json",
+        "sha256": "c6933d26bd1e61336563efd6d3659c38af7a0dd19f7a56a54d5440ae7f14ead2"
+      },
+      {
+        "path": "/var/tmp/swy1188-night-run.L4D2cm/dual-underlay.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "path": "/var/tmp/swy1188-night-run.L4D2cm/cleanup-r8.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ]
+  },
+  "scenarios": {
+    "onboarding": {
+      "result": "not-run"
+    },
+    "devices": {
+      "result": "not-run"
+    },
+    "localPolicy": {
+      "result": "not-run"
+    },
+    "nativeImport": {
+      "result": "not-run"
+    },
+    "residentialCrossSite": {
+      "result": "not-run"
+    },
+    "dnsPort53": {
+      "result": "not-run"
+    },
+    "multihopAndLinkRecovery": {
+      "result": "not-run"
+    },
+    "accountAndRevocation": {
+      "result": "not-run"
+    },
+    "restartRecovery": {
+      "result": "not-run"
+    },
+    "sameBuildScreenshots": {
+      "result": "not-run"
+    }
+  }
+}

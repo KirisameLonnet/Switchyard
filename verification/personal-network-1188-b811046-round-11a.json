@@ -1,0 +1,2102 @@
+{
+  "task": "icsm-1188",
+  "recordedAt": "2026-12-04T03:49:51.288064+00:00",
+  "build": {
+    "candidateCommit": "b811046822f38c855fbf440bc59338c5f6eaef3a",
+    "latestCrossBuildSha256": {
+      "switchyard-linux-amd64": "f89b078c4ee04b17d017f4ff409fb20a645bf67b9ae329ec5abd82a17c83bb64",
+      "switchyard-freebsd-amd64": "df55c230d46746c60d53c3c757d3c06b377a5079d2ca767ce1991b38ec231c78"
+    },
+    "installedDigests": {
+      "opnsense": {
+        "expected": "df55c230d46746c60d53c3c757d3c06b377a5079d2ca767ce1991b38ec231c78",
+        "matches": true
+      },
+      "openwrt": {
+        "expected": "f89b078c4ee04b17d017f4ff409fb20a645bf67b9ae329ec5abd82a17c83bb64",
+        "matches": true
+      },
+      "relay-a": {
+        "expected": "f89b078c4ee04b17d017f4ff409fb20a645bf67b9ae329ec5abd82a17c83bb64",
+        "matches": true
+      }
+    },
+    "webManifestSha256": "a4acc527cf2f05dc5534fc0249c53bb3e1c2086a777562818985bf1831a17ab9",
+    "entry": {
+      "file": "umi.a97cc145.js",
+      "sha256": "b34da783b329c61b8cc415af7ccfa2a35d1d492d7837b8aea1a6f17a888520e5"
+    }
+  },
+  "checks": {
+    "make check": {
+      "exitCode": 0,
+      "log": "/var/tmp/swy1188-first-pf-make-check.log"
+    },
+    "targetedTests": {
+      "exitCode": 0,
+      "names": [
+        "TestScheduledPFActivationWindowAtProtectionFloor",
+        "TestIsolatedPFReleaseKeepsDownstreamReceiptAcrossProtectionAttempts",
+        "TestInitialPFRearmRequiresPreparedOrdinaryPublication",
+        "TestScheduledPFExecutionWindowRespectsNativeProtection",
+        "TestOpenWrtActivationWindowCannotOutlastItsLocalProtectionSample"
+      ],
+      "log": "/var/tmp/swy1188-first-pf-targeted.log"
+    }
+  },
+  "environment": {
+    "directory": "/var/tmp/swy1188-night-run.ngYlRA",
+    "blankControlPlane": {
+      "authorityRevision": 3,
+      "initialAuthorizationKeys": 4,
+      "mode": "empty-personal-network",
+      "tenantDataKeys": 0,
+      "tenantId": "tenant-a"
+    },
+    "temporaryEnvironmentCleanup": {
+      "projectId": "b7024ca5-9041-464a-83e0-2d7dfc95d636",
+      "projectRemoved": true,
+      "qemuAfter": 0,
+      "standingConsoleListening": false
+    },
+    "logs": [
+      "/var/tmp/swy1188-night-run.ngYlRA/controller-resources.txt",
+      "/var/tmp/swy1188-night-run.ngYlRA/controller.log",
+      "/var/tmp/swy1188-night-run.ngYlRA/etcd-health-start.txt",
+      "/var/tmp/swy1188-night-run.ngYlRA/etcd-shm-start.txt",
+      "/var/tmp/swy1188-night-run.ngYlRA/tunnel-preflight.json",
+      "/var/tmp/swy1188-night-run.ngYlRA/controller-scheduler.txt",
+      "/var/tmp/swy1188-night-run.ngYlRA/qemu-scheduler.json",
+      "/var/tmp/swy1188-night-run.ngYlRA/etcd-8443-samples.ndjson",
+      "/var/tmp/swy1188-night-run.ngYlRA/etcd-8444-samples.ndjson",
+      "/var/tmp/swy1188-night-run.ngYlRA/host-load-samples.ndjson"
+    ],
+    "batchAClientSchedule": {
+      "projectID": "b7024ca5-9041-464a-83e0-2d7dfc95d636",
+      "rosterCount": 15,
+      "activeClients": [
+        "lan-pf-1",
+        "lan-pf-2",
+        "lan-pf-3",
+        "wg-pf-1"
+      ],
+      "stopped": [
+        "lan-wrt-1",
+        "lan-wrt-2",
+        "lan-wrt-3",
+        "lan-wrt-4",
+        "lan-wrt-5",
+        "wg-wrt-1",
+        "wg-wrt-2",
+        "wg-wrt-3",
+        "lan-pf-4",
+        "lan-pf-5",
+        "wg-pf-2"
+      ],
+      "at": "2026-12-04T03:29:47.237Z"
+    },
+    "preflightLogs": [
+      "/var/tmp/swy1188-night-run.ngYlRA/tunnel-preflight.json",
+      "/var/tmp/swy1188-night-run.ngYlRA/batch-a-client-schedule.json"
+    ],
+    "gns3": {
+      "listener": "127.0.0.1:3080",
+      "configuration": "/var/tmp/swy1188-gns3.ETAtCD/gns3.conf",
+      "version": "2.2.61"
+    },
+    "liveTemporaryConsoleProof": {
+      "proof": "live-serial-shells",
+      "ready": [
+        {
+          "name": "openwrt",
+          "shell": "ready"
+        },
+        {
+          "name": "opnsense",
+          "shell": "ready"
+        },
+        {
+          "name": "internet",
+          "shell": "ready"
+        },
+        {
+          "name": "restricted-site",
+          "shell": "ready"
+        },
+        {
+          "name": "relay-a",
+          "shell": "ready"
+        },
+        {
+          "name": "relay-b",
+          "shell": "ready"
+        },
+        {
+          "name": "residential",
+          "shell": "ready"
+        },
+        {
+          "name": "lan-wrt-1",
+          "shell": "ready"
+        },
+        {
+          "name": "lan-wrt-2",
+          "shell": "ready"
+        },
+        {
+          "name": "lan-wrt-3",
+          "shell": "ready"
+        },
+        {
+          "name": "lan-wrt-4",
+          "shell": "ready"
+        },
+        {
+          "name": "lan-wrt-5",
+          "shell": "ready"
+        },
+        {
+          "name": "wg-wrt-1",
+          "shell": "ready"
+        },
+        {
+          "name": "wg-wrt-2",
+          "shell": "ready"
+        },
+        {
+          "name": "wg-wrt-3",
+          "shell": "ready"
+        },
+        {
+          "name": "lan-pf-1",
+          "shell": "ready"
+        },
+        {
+          "name": "lan-pf-2",
+          "shell": "ready"
+        },
+        {
+          "name": "lan-pf-3",
+          "shell": "ready"
+        },
+        {
+          "name": "lan-pf-4",
+          "shell": "ready"
+        },
+        {
+          "name": "lan-pf-5",
+          "shell": "ready"
+        },
+        {
+          "name": "wg-pf-1",
+          "shell": "ready"
+        },
+        {
+          "name": "wg-pf-2",
+          "shell": "ready"
+        }
+      ],
+      "opnsenseRootWritable": true,
+      "at": "2026-12-04T03:25:58.098Z"
+    }
+  },
+  "repairs": {
+    "budget": 2,
+    "used": 0,
+    "items": [
+      {
+        "category": "fixture-repair",
+        "countsAgainstRepairBudget": false,
+        "scenario": "空白隔离控制面启动等待",
+        "failure": "宿主 I/O 压力较高。启动包装器先后耗尽 180 秒及续等 330 秒，底层 Postgres、Kratos、控制面和浏览器桥接制品的初始化仍有进展。",
+        "recovery": "保留同一隔离控制面进程和本轮空数据。续等精确进程，启动拓扑前仍核对空 GNS3 项目列表和租户数据键为 0；仅将本轮私有 Docker 进程和控制面夹具提升至 best-effort 0。",
+        "logs": [
+          "/var/tmp/swy1188-gns3.ETAtCD/round-11a-retry-exit",
+          "/var/tmp/swy1188-gns3.ETAtCD/round-11a-resume-exit",
+          "/var/tmp/swy1188-gns3.ETAtCD/round-11a-controller-start-deadline-io.txt",
+          "/var/tmp/swy1188-gns3.ETAtCD/round-11a-private-docker-io-priority.txt",
+          "/var/tmp/swy1188-gns3.ETAtCD/formal-night-round-11-batch-a-continued.log"
+        ]
+      },
+      {
+        "category": "fixture-repair",
+        "countsAgainstRepairBudget": false,
+        "scenario": "临时 OPNsense 单用户串口",
+        "failure": "冷启动晚于串口脚本期限，后续以延迟出现的单用户 shell 为准。首次重接时 /tmp 仍为只读，默认就绪探针未完成。控制程序续接期间 / 根分区挂载成功，但回显晚于等待时间。",
+        "recovery": "在同一 GNS3 项目保留 22 台虚拟机，重新接入已挂载的原生 shell，核对 / 可写和原配置存在，并对全部临时节点重新执行真实串口命令确认就绪，再继续同一空控制面。",
+        "logs": [
+          "/var/tmp/swy1188-night-run.ngYlRA/gns3-first-console-attempt.log",
+          "/var/tmp/swy1188-night-run.ngYlRA/opnsense-single-user-before-reconnect.log",
+          "/var/tmp/swy1188-night-run.ngYlRA/opnsense-boot-timeout-io.txt",
+          "/var/tmp/swy1188-night-run.ngYlRA/gns3-before-live-console-proof.log",
+          "/var/tmp/swy1188-night-run.ngYlRA/gns3-live-console-proof.json",
+          "/var/tmp/swy1188-gns3.ETAtCD/formal-night-round-11-batch-a-native.log"
+        ]
+      },
+      {
+        "category": "fixture-recovery",
+        "countsAgainstRepairBudget": false,
+        "scenario": "浏览器解绑等待结束后的原 Work 续验",
+        "recovery": "检测到同一原 Work 自动签名完成，以只读查询核对后补验 LAN/WG 实流量，再从确认版本接续 DNS。DNS 浏览器读回等待增加至十分钟。",
+        "logs": [
+          "/var/tmp/swy1188-night-run.ngYlRA/browser-home-at-withdrawal-deadline.json",
+          "/var/tmp/swy1188-night-run.ngYlRA/browser-home-resume-dns.log",
+          "/var/tmp/swy1188-night-run.ngYlRA/withdrawal-openwrt-observation-timeline.ndjson"
+        ]
+      }
+    ]
+  },
+  "acceptanceScripts": {
+    "browser-bind.cjs": {
+      "path": "/var/tmp/swy1188-night-run.ngYlRA/browser-bind.cjs",
+      "sha256": "59a0407a0816cf53ef9fba9da54af9c50bf28472d621a093e92ad596b095f230"
+    },
+    "browser-import.cjs": {
+      "path": "/var/tmp/swy1188-night-run.ngYlRA/browser-import.cjs",
+      "sha256": "a5aa385e608b43fae94233f72789e15071f9fa4c382609967fcd84fe8a3f155c"
+    },
+    "browser-home.cjs": {
+      "path": "/var/tmp/swy1188-night-run.ngYlRA/browser-home.cjs",
+      "sha256": "48c2b4b22f0350ef1b97622a13d9487d15e28d58564b2c111c3f11e49fc99854"
+    },
+    "swy1188-final-accounts.cjs": {
+      "path": "/var/tmp/swy1188-night-run.ngYlRA/swy1188-final-accounts.cjs",
+      "sha256": "6ac0dd547b52531c967216f02ecfe99ba37c01dc158af22b8ec47fb49d37dc8a"
+    },
+    "swy1188-final-mesh.cjs": {
+      "path": "/var/tmp/swy1188-night-run.ngYlRA/swy1188-final-mesh.cjs",
+      "sha256": "2966c0bb0be222fbdd311b3df2cb34db49e11ebf9c693b127264d0e2e82ff4d8"
+    },
+    "tunnel-preflight.cjs": {
+      "path": "/var/tmp/swy1188-night-run.ngYlRA/tunnel-preflight.cjs",
+      "sha256": "525974a0f84ae1cb543723b42e6205ef5869555f78ec327afa82b9377942ea24"
+    },
+    "browser-home-resume-dns.cjs": {
+      "path": "/var/tmp/swy1188-night-run.ngYlRA/browser-home-resume-dns.cjs",
+      "sha256": "e7650911d4ecfa389cdf2e61a747b918be7c70d2796bf3bb5134e6de70b72377"
+    }
+  },
+  "signedNativePreparationReports": [],
+  "scenarios": {
+    "onboarding": {
+      "result": "passed",
+      "nodes": [
+        {
+          "alias": "company-router",
+          "platform": "OPNsense",
+          "enrollmentId": "81fc3046464972eabb21d31f912a4a2fd47dd038f2db4ed9c927a09277da0fe8",
+          "nodeId": "node-81fc3046464972eabb21d31f912a4a2fd47dd038f2db4ed9c927a09277da0fe8",
+          "status": 200,
+          "state": "ready"
+        },
+        {
+          "alias": "dorm-router",
+          "platform": "OpenWrt",
+          "enrollmentId": "52c6cb11d28d6a5c74dd585ce17239d6af616285366dfff44ffcff65db3d38b3",
+          "nodeId": "node-52c6cb11d28d6a5c74dd585ce17239d6af616285366dfff44ffcff65db3d38b3",
+          "status": 200,
+          "state": "ready"
+        },
+        {
+          "alias": "relay-a",
+          "platform": "Linux",
+          "enrollmentId": "2c0a94398623534e23adeaab333d87fd3d1aa460302e03eb6ea78de099f0dc07",
+          "nodeId": "node-2c0a94398623534e23adeaab333d87fd3d1aa460302e03eb6ea78de099f0dc07",
+          "status": 200,
+          "state": "ready"
+        }
+      ],
+      "logs": [
+        "/var/tmp/swy1188-night-run.ngYlRA/browser-onboarding.log"
+      ]
+    },
+    "devices": {
+      "result": "passed",
+      "counts": {
+        "lan": 10,
+        "wg": 5
+      },
+      "roster": [
+        {
+          "alias": "company-router",
+          "nodeId": "node-81fc3046464972eabb21d31f912a4a2fd47dd038f2db4ed9c927a09277da0fe8",
+          "devices": [
+            {
+              "alias": "wg-pf-1",
+              "subjectId": "role-9ff717b292132636f5a193fe998bb8f96d5c33825db8229d349e271619f4993b",
+              "observedAddresses": [
+                "10.66.20.11/32",
+                "fd00:66:20::11/128"
+              ]
+            },
+            {
+              "alias": "wg-pf-2",
+              "subjectId": "role-34a1466b43f906cb30603396eb5401aa745db0f41088690328e29f82f53dcf33",
+              "observedAddresses": [
+                "10.66.20.12/32"
+              ]
+            },
+            {
+              "alias": "lan-pf-3",
+              "subjectId": "role-ba3c02078c9ac988033b2fd0d7596fc1347a65f146d006ebcbbe5f19c0100dbd",
+              "observedAddresses": [
+                "10.64.20.13/32"
+              ]
+            },
+            {
+              "alias": "lan-pf-2",
+              "subjectId": "role-6b4bbb754e81721103aff5abbde705cb35a37e7bdbccbbba375b5812bb6e49dd",
+              "observedAddresses": [
+                "10.64.20.12/32"
+              ]
+            },
+            {
+              "alias": "lan-pf-4",
+              "subjectId": "role-d596de2fca42a657b2a5db0ed3a58947c6d9a97200038123c83eb23bded6b023",
+              "observedAddresses": [
+                "10.64.20.14/32"
+              ]
+            },
+            {
+              "alias": "lan-pf-1",
+              "subjectId": "role-f33c6cb0bad6c30913bb03e9dae28287f46f9cf7f7f6972c41c1ce38da1e3a49",
+              "observedAddresses": [
+                "10.64.20.11/32"
+              ]
+            },
+            {
+              "alias": "lan-pf-5",
+              "subjectId": "role-db4ea843a7741c75e124a0ae90cfd42f60cd3d4b551cd34b961ad4a3437f6bc2",
+              "observedAddresses": [
+                "10.64.20.15/32"
+              ]
+            }
+          ]
+        },
+        {
+          "alias": "dorm-router",
+          "nodeId": "node-52c6cb11d28d6a5c74dd585ce17239d6af616285366dfff44ffcff65db3d38b3",
+          "devices": [
+            {
+              "alias": "lan-wrt-5",
+              "subjectId": "role-08bfbfebee3085f4fb10ab86614665c9fd0df245ab5764c763f632ada82f9611",
+              "observedAddresses": [
+                "10.64.10.15/32"
+              ]
+            },
+            {
+              "alias": "wg-wrt-1",
+              "subjectId": "role-ee088cf8fca3a88174d24d71630ecd8a04e7eb5c0546659a25aa337078d09a0e",
+              "observedAddresses": [
+                "10.66.10.11/32"
+              ]
+            },
+            {
+              "alias": "lan-wrt-1",
+              "subjectId": "role-e595ff044fb9b09ae82b08db3f918c95cc1a94b3241f9d3729f6f146c9a31c48",
+              "observedAddresses": [
+                "10.64.10.11/32"
+              ]
+            },
+            {
+              "alias": "lan-wrt-3",
+              "subjectId": "role-66a028d685eb9943b9c8e13c7093bccfb639546ea5fe301c378e059439af0f8d",
+              "observedAddresses": [
+                "10.64.10.13/32"
+              ]
+            },
+            {
+              "alias": "wg-wrt-3",
+              "subjectId": "role-5581dda54b6d1953bacece4c04d4365836b3655480ad83ad7c95c2fac185728c",
+              "observedAddresses": [
+                "10.66.10.13/32"
+              ]
+            },
+            {
+              "alias": "lan-wrt-4",
+              "subjectId": "role-e2a3d323bf3d3150c0d57fd7a52f1a7b993feb05a1df6993da78f820522b2752",
+              "observedAddresses": [
+                "10.64.10.14/32"
+              ]
+            },
+            {
+              "alias": "lan-wrt-2",
+              "subjectId": "role-41f10d8eab4e80335517d19847ba9cec942bed7e2e695bc6f0c18939ba225e51",
+              "observedAddresses": [
+                "10.64.10.12/32"
+              ]
+            },
+            {
+              "alias": "wg-wrt-2",
+              "subjectId": "role-8cd338c97e2b87240590cf45128931d2920fc76d07f33abd21fe0f6b368941ee",
+              "observedAddresses": [
+                "10.66.10.12/32"
+              ]
+            }
+          ]
+        }
+      ],
+      "logs": [
+        "/var/tmp/swy1188-night-run.ngYlRA/browser-devices.json",
+        "/var/tmp/swy1188-night-run.ngYlRA/browser-devices.log"
+      ]
+    },
+    "localPolicy": {
+      "result": "passed",
+      "works": [
+        {
+          "workId": "work-46944a40110b129d13e988f5c212cc7719ebc0adeecb84cde9878d484e32bd43",
+          "revision": "1",
+          "resourceId": "device-deployment-ada7b423372242b24980bef3607ccce77f1d9386ea83a5067c7967a669de81f2",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "1",
+            "nodes": [
+              {
+                "nodeId": "node-81fc3046464972eabb21d31f912a4a2fd47dd038f2db4ed9c927a09277da0fe8",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "1",
+                "observedDigest": "3db73934a4d346b0964b2fb14fef6f6bd8d69a23d83b80dc48ec1652d9a7dfa2",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              }
+            ],
+            "stages": []
+          },
+          "action": "bind",
+          "address": "10.64.20.12",
+          "confirmed": true
+        },
+        {
+          "workId": "work-455e239b9f161404b7158e28db085be724176bafb771f87fba747c6d1a8af4ec",
+          "revision": "2",
+          "resourceId": "device-deployment-ada7b423372242b24980bef3607ccce77f1d9386ea83a5067c7967a669de81f2",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "2",
+            "nodes": [
+              {
+                "nodeId": "node-81fc3046464972eabb21d31f912a4a2fd47dd038f2db4ed9c927a09277da0fe8",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "2",
+                "observedDigest": "d84a33ee95170a5a624bbf182b18fbcd005d1d65e321ca5fc6fcb48af158669a",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              }
+            ],
+            "stages": []
+          },
+          "action": "unbind",
+          "address": "10.64.20.12",
+          "confirmed": true
+        },
+        {
+          "workId": "work-a78e9f6072e7ee21ab59ba99c455bcbd1d4863173e183b089dbad0e8634ecfbc",
+          "revision": "3",
+          "resourceId": "device-deployment-ada7b423372242b24980bef3607ccce77f1d9386ea83a5067c7967a669de81f2",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "3",
+            "nodes": [
+              {
+                "nodeId": "node-81fc3046464972eabb21d31f912a4a2fd47dd038f2db4ed9c927a09277da0fe8",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "3",
+                "observedDigest": "aed2582839888bfad52fda2464bc289892069cd404b5766ac7f549b406f0c303",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              }
+            ],
+            "stages": []
+          },
+          "action": "bind",
+          "address": "10.64.20.11",
+          "confirmed": true
+        }
+      ],
+      "traffic": [
+        {
+          "alias": "company-router",
+          "address": "10.64.20.12",
+          "action": "bind",
+          "before": {
+            "code": 0,
+            "http200": true,
+            "output": [
+              "HTTP/1.1 200 OK",
+              {
+                "alerts": 0,
+                "allowed": true,
+                "at": "2026-12-04T03:29:54.317572272Z",
+                "request": "/local-before-1796354995143",
+                "service": "domestic",
+                "source": "198.51.100.2"
+              }
+            ]
+          },
+          "after": {
+            "code": 1,
+            "http200": false,
+            "output": []
+          }
+        },
+        {
+          "alias": "company-router",
+          "address": "10.64.20.12",
+          "action": "unbind",
+          "before": {
+            "code": 1,
+            "http200": false,
+            "output": []
+          },
+          "after": {
+            "code": 0,
+            "http200": true,
+            "output": [
+              "HTTP/1.1 200 OK",
+              {
+                "alerts": 0,
+                "allowed": true,
+                "at": "2026-12-04T03:30:42.036588921Z",
+                "request": "/local-after-1796355042871",
+                "service": "domestic",
+                "source": "198.51.100.2"
+              }
+            ]
+          }
+        },
+        {
+          "alias": "company-router",
+          "address": "10.64.20.11",
+          "action": "bind",
+          "before": {
+            "code": 0,
+            "http200": true,
+            "output": [
+              "HTTP/1.1 200 OK",
+              {
+                "alerts": 0,
+                "allowed": true,
+                "at": "2026-12-04T03:30:42.445982182Z",
+                "request": "/local-before-1796355043279",
+                "service": "domestic",
+                "source": "198.51.100.2"
+              }
+            ]
+          },
+          "after": {
+            "code": 1,
+            "http200": false,
+            "output": []
+          }
+        }
+      ],
+      "logs": [
+        "/var/tmp/swy1188-night-run.ngYlRA/browser-local-policies.json",
+        "/var/tmp/swy1188-night-run.ngYlRA/binding.log"
+      ]
+    },
+    "multihopAndLinkRecovery": {
+      "result": "not-run",
+      "work": [],
+      "traffic": {},
+      "logs": [
+        "/var/tmp/swy1188-night-run.ngYlRA/controller.log"
+      ]
+    },
+    "nativeImportAndRestart": {
+      "result": "not-run",
+      "failure": null,
+      "response": null,
+      "works": [],
+      "traffic": {},
+      "browserBindingPreparation": [],
+      "recovery": {},
+      "governance": {},
+      "logs": []
+    },
+    "residentialCrossSite": {
+      "result": "passed",
+      "failure": {
+        "stage": "DNS IPv4 signed Work readback",
+        "reason": "{\"code\":412,\"reason\":\"PLAN_REJECTED\",\"message\":\"The candidate cannot compile with the current inputs\",\"metadata\":{\"compileCode\":\"unsupported-capability\",\"compileField\":\"rules.match.destinationDomainGroups\"}}"
+      },
+      "response": {
+        "uri": "/v1/topology-path:prepare",
+        "status": 412,
+        "body": {
+          "code": 412,
+          "reason": "PLAN_REJECTED",
+          "message": "Check the native Unbound forwarding configuration",
+          "metadata": {
+            "compileCode": "resolver-forwarding-missing",
+            "missingSuffixes": "route.example.net"
+          }
+        }
+      },
+      "works": [
+        {
+          "workId": "work-b07d466db3d9b3d54fb4c0cb99f2c3daa4cba8a9518b88660ee60e5159b9797e",
+          "revision": "1",
+          "resourceId": "policy-package-6a194394598129c0b89bf836f223503e4f4aeab20cabe9e08e37f226931f8a45",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "1",
+            "nodes": [
+              {
+                "nodeId": "node-52c6cb11d28d6a5c74dd585ce17239d6af616285366dfff44ffcff65db3d38b3",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "1",
+                "observedDigest": "baaf7131f44499e84756912b7f26c0be248f99e2b00f7b6eaf82f4acc57c4b58",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              },
+              {
+                "nodeId": "node-81fc3046464972eabb21d31f912a4a2fd47dd038f2db4ed9c927a09277da0fe8",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "1",
+                "observedDigest": "9126ac6e3ee4a149ce9335483e3e7cdb9e4853749dfe55b345712dfed8c19e1e",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              }
+            ],
+            "stages": [
+              {
+                "nodeId": "node-81fc3046464972eabb21d31f912a4a2fd47dd038f2db4ed9c927a09277da0fe8",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:32:58.913770497Z"
+              },
+              {
+                "nodeId": "node-52c6cb11d28d6a5c74dd585ce17239d6af616285366dfff44ffcff65db3d38b3",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:32:52.30101697Z"
+              },
+              {
+                "nodeId": "node-81fc3046464972eabb21d31f912a4a2fd47dd038f2db4ed9c927a09277da0fe8",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:32:43.280491067Z"
+              },
+              {
+                "nodeId": "node-81fc3046464972eabb21d31f912a4a2fd47dd038f2db4ed9c927a09277da0fe8",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:32:42.9099494Z"
+              },
+              {
+                "nodeId": "node-52c6cb11d28d6a5c74dd585ce17239d6af616285366dfff44ffcff65db3d38b3",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:32:46.303344634Z"
+              },
+              {
+                "nodeId": "node-52c6cb11d28d6a5c74dd585ce17239d6af616285366dfff44ffcff65db3d38b3",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:32:49.31135545Z"
+              },
+              {
+                "nodeId": "node-52c6cb11d28d6a5c74dd585ce17239d6af616285366dfff44ffcff65db3d38b3",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:33:11.840792954Z"
+              },
+              {
+                "nodeId": "node-81fc3046464972eabb21d31f912a4a2fd47dd038f2db4ed9c927a09277da0fe8",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:33:20.672785491Z"
+              }
+            ]
+          },
+          "action": "home-v1"
+        },
+        {
+          "workId": "work-577f50c7a9dd1857b713dfe91aeda46a4e5c34e792c3688fe2e5adcbbeb05a47",
+          "revision": "2",
+          "resourceId": "policy-package-6a194394598129c0b89bf836f223503e4f4aeab20cabe9e08e37f226931f8a45",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "2",
+            "nodes": [
+              {
+                "nodeId": "node-52c6cb11d28d6a5c74dd585ce17239d6af616285366dfff44ffcff65db3d38b3",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "2",
+                "observedDigest": "64d88579bee852f16cd3078ceeaa4a195e85aa6fa9ae9671750c9c103b109db9",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              },
+              {
+                "nodeId": "node-81fc3046464972eabb21d31f912a4a2fd47dd038f2db4ed9c927a09277da0fe8",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "2",
+                "observedDigest": "7ca5705a3c4c5fc319d31d1279a0bbce4980254206e8ee2d68e43b75340bac23",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              }
+            ],
+            "stages": [
+              {
+                "nodeId": "node-81fc3046464972eabb21d31f912a4a2fd47dd038f2db4ed9c927a09277da0fe8",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:34:48.185768895Z"
+              },
+              {
+                "nodeId": "node-52c6cb11d28d6a5c74dd585ce17239d6af616285366dfff44ffcff65db3d38b3",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:34:21.864442464Z"
+              },
+              {
+                "nodeId": "node-81fc3046464972eabb21d31f912a4a2fd47dd038f2db4ed9c927a09277da0fe8",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:34:18.496662749Z"
+              },
+              {
+                "nodeId": "node-81fc3046464972eabb21d31f912a4a2fd47dd038f2db4ed9c927a09277da0fe8",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:34:17.950495802Z"
+              },
+              {
+                "nodeId": "node-52c6cb11d28d6a5c74dd585ce17239d6af616285366dfff44ffcff65db3d38b3",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:34:18.545233797Z"
+              },
+              {
+                "nodeId": "node-52c6cb11d28d6a5c74dd585ce17239d6af616285366dfff44ffcff65db3d38b3",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:34:34.615155606Z"
+              },
+              {
+                "nodeId": "node-52c6cb11d28d6a5c74dd585ce17239d6af616285366dfff44ffcff65db3d38b3",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:34:55.029648044Z"
+              },
+              {
+                "nodeId": "node-81fc3046464972eabb21d31f912a4a2fd47dd038f2db4ed9c927a09277da0fe8",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:35:04.714227162Z"
+              }
+            ]
+          },
+          "action": "home-v2"
+        },
+        {
+          "workId": "work-a2364c9aff1cfb903e30d27e4da8dd357869826db3178fd7e0fa4126cda90b74",
+          "revision": "3",
+          "resourceId": "policy-package-6a194394598129c0b89bf836f223503e4f4aeab20cabe9e08e37f226931f8a45",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "3",
+            "nodes": [
+              {
+                "nodeId": "node-52c6cb11d28d6a5c74dd585ce17239d6af616285366dfff44ffcff65db3d38b3",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "3",
+                "observedDigest": "8ad7f87cd6034cf680f9191bb3a9604af1f3e64c9f7f1db6121850a242fbee8d",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+                "nativeObservedAt": "2026-12-04T03:43:59.264777972Z"
+              },
+              {
+                "nodeId": "node-81fc3046464972eabb21d31f912a4a2fd47dd038f2db4ed9c927a09277da0fe8",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "3",
+                "observedDigest": "29f22df32694672bb1a3a1e600dada708551007a921443246566beca66fde81a",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+                "nativeObservedAt": "2026-12-04T03:43:55.544724404Z"
+              }
+            ],
+            "stages": [
+              {
+                "nodeId": "node-81fc3046464972eabb21d31f912a4a2fd47dd038f2db4ed9c927a09277da0fe8",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:42:19.875322965Z"
+              },
+              {
+                "nodeId": "node-52c6cb11d28d6a5c74dd585ce17239d6af616285366dfff44ffcff65db3d38b3",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:36:21.173254242Z"
+              },
+              {
+                "nodeId": "node-81fc3046464972eabb21d31f912a4a2fd47dd038f2db4ed9c927a09277da0fe8",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:36:10.261819769Z"
+              },
+              {
+                "nodeId": "node-81fc3046464972eabb21d31f912a4a2fd47dd038f2db4ed9c927a09277da0fe8",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:36:09.788465498Z"
+              },
+              {
+                "nodeId": "node-52c6cb11d28d6a5c74dd585ce17239d6af616285366dfff44ffcff65db3d38b3",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:36:14.890116131Z"
+              },
+              {
+                "nodeId": "node-52c6cb11d28d6a5c74dd585ce17239d6af616285366dfff44ffcff65db3d38b3",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:36:18.085126887Z"
+              },
+              {
+                "nodeId": "node-52c6cb11d28d6a5c74dd585ce17239d6af616285366dfff44ffcff65db3d38b3",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:41:28.407747647Z"
+              },
+              {
+                "nodeId": "node-81fc3046464972eabb21d31f912a4a2fd47dd038f2db4ed9c927a09277da0fe8",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-04T03:42:35.634927123Z"
+              }
+            ]
+          },
+          "action": "home-withdraw-lan"
+        }
+      ],
+      "traffic": [
+        {
+          "device": "lan-pf-3",
+          "label": "lan-baseline",
+          "status": 403,
+          "src": "198.51.100.2",
+          "expected": 403,
+          "site": {
+            "code": 0,
+            "output": []
+          }
+        },
+        {
+          "device": "wg-pf-1",
+          "label": "wg-baseline",
+          "status": 403,
+          "src": "198.51.100.2",
+          "expected": 403,
+          "site": {
+            "code": 0,
+            "output": []
+          }
+        },
+        {
+          "device": "lan-pf-3",
+          "label": "lan-v1",
+          "status": 200,
+          "src": "198.18.1.30",
+          "expected": 200,
+          "site": {
+            "code": 0,
+            "output": [
+              {
+                "alerts": 2,
+                "allowed": true,
+                "at": "2026-12-04T03:33:20.910766881Z",
+                "request": "/1188-lan-v1-1796355201736",
+                "service": "residential-only",
+                "source": "198.18.1.30"
+              }
+            ]
+          }
+        },
+        {
+          "device": "wg-pf-1",
+          "label": "wg-v1",
+          "status": 403,
+          "src": "198.51.100.2",
+          "expected": 403,
+          "site": {
+            "code": 0,
+            "output": []
+          }
+        },
+        {
+          "device": "lan-pf-3",
+          "label": "lan-v2",
+          "status": 200,
+          "src": "198.18.1.30",
+          "expected": 200,
+          "site": {
+            "code": 0,
+            "output": [
+              {
+                "alerts": 3,
+                "allowed": true,
+                "at": "2026-12-04T03:35:05.020567395Z",
+                "request": "/1188-lan-v2-1796355305840",
+                "service": "residential-only",
+                "source": "198.18.1.30"
+              }
+            ]
+          }
+        },
+        {
+          "device": "wg-pf-1",
+          "label": "wg-v2",
+          "status": 200,
+          "src": "198.18.1.30",
+          "expected": 200,
+          "site": {
+            "code": 0,
+            "output": [
+              {
+                "alerts": 3,
+                "allowed": true,
+                "at": "2026-12-04T03:35:05.625952813Z",
+                "request": "/1188-wg-v2-1796355306452",
+                "service": "residential-only",
+                "source": "198.18.1.30"
+              }
+            ]
+          }
+        },
+        {
+          "device": "lan-pf-3",
+          "label": "lan-withdrawn",
+          "status": 403,
+          "src": "198.51.100.2",
+          "expected": 403,
+          "site": {
+            "code": 0,
+            "output": []
+          }
+        },
+        {
+          "device": "wg-pf-1",
+          "label": "wg-retained",
+          "status": 200,
+          "src": "198.18.1.30",
+          "expected": 200,
+          "site": {
+            "code": 0,
+            "output": [
+              {
+                "alerts": 4,
+                "allowed": true,
+                "at": "2026-12-04T03:44:01.788297429Z",
+                "request": "/1188-wg-retained-1796355842612",
+                "service": "residential-only",
+                "source": "198.18.1.30"
+              }
+            ]
+          }
+        }
+      ],
+      "preparationStarts": [
+        {
+          "label": "home-v1",
+          "at": "2026-12-04T03:31:32.403Z",
+          "verifiedUntil": "2026-12-04T03:32:50Z",
+          "action": "initial preparation"
+        },
+        {
+          "label": "home-v2",
+          "at": "2026-12-04T03:33:23.035Z",
+          "verifiedUntil": "2026-12-04T03:34:50Z",
+          "action": "initial preparation"
+        },
+        {
+          "label": "DNS without forwarding",
+          "at": "2026-12-04T03:44:09.115Z",
+          "verifiedUntil": "2026-12-04T03:45:15Z",
+          "action": "initial preparation"
+        },
+        {
+          "label": "DNS IPv4",
+          "at": "2026-12-04T03:44:27.604Z",
+          "verifiedUntil": "2026-12-04T03:45:15Z",
+          "action": "initial preparation"
+        }
+      ],
+      "retries": [],
+      "submissionAttempts": [
+        {
+          "action": "home-v1",
+          "http": 200,
+          "requestSha256": "9337a3c35be99dadc8fb4f88cae014f2aaf643426e31bc6019d8ac5b1053def3"
+        },
+        {
+          "action": "home-v2",
+          "http": 200,
+          "requestSha256": "b28f75be37cb8b031e53393f2768489e740bebc19d5fd6a74e96ef8c3418095a"
+        },
+        {
+          "action": "home-withdraw-lan",
+          "http": 200,
+          "requestSha256": "62ad943156930e7a3f9da41f9dc40a83d3f79b0acd7db485d3be184ba738e3cf"
+        }
+      ],
+      "logs": [
+        "/var/tmp/swy1188-night-run.ngYlRA/browser-home.json",
+        "/var/tmp/swy1188-night-run.ngYlRA/home.log"
+      ],
+      "pathResponses": [
+        {
+          "label": "home-v1 checked",
+          "http": 200,
+          "at": "2026-12-04T03:31:32.403Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:31:32.608Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:31:34.596Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:31:36.615Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:31:38.621Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:31:40.711Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:31:42.716Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:31:44.722Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:31:46.739Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:31:48.728Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:31:50.736Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:31:52.737Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:31:54.748Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:31:56.738Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:31:58.734Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:32:00.730Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:32:02.689Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:32:04.636Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:32:06.578Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:32:08.521Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:32:10.484Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:32:12.427Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:32:14.368Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:32:16.322Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:32:18.265Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:32:20.200Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:32:22.161Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:32:24.117Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:32:26.061Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:32:27.992Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:32:29.932Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:32:31.863Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:32:33.813Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v1",
+          "http": 200,
+          "at": "2026-12-04T03:32:35.799Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2 checked",
+          "http": 200,
+          "at": "2026-12-04T03:33:23.034Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T03:33:23.262Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T03:33:25.290Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T03:33:27.314Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T03:33:29.366Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T03:33:31.364Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T03:33:33.326Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T03:33:35.305Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T03:33:37.261Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T03:33:39.228Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T03:33:41.277Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T03:33:43.248Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T03:33:45.222Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T03:33:47.197Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T03:33:49.174Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T03:33:51.159Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T03:33:53.114Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T03:33:55.069Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T03:33:57.029Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T03:33:59.052Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T03:34:01.056Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T03:34:03.057Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T03:34:05.017Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "home-v2",
+          "http": 200,
+          "at": "2026-12-04T03:34:07.161Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS without forwarding checked",
+          "http": 200,
+          "at": "2026-12-04T03:44:09.113Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS without forwarding",
+          "http": 200,
+          "at": "2026-12-04T03:44:09.348Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS without forwarding",
+          "http": 200,
+          "at": "2026-12-04T03:44:11.359Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS without forwarding",
+          "http": 200,
+          "at": "2026-12-04T03:44:13.457Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS without forwarding",
+          "http": 200,
+          "at": "2026-12-04T03:44:15.462Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS without forwarding",
+          "http": 200,
+          "at": "2026-12-04T03:44:17.520Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS without forwarding",
+          "http": 200,
+          "at": "2026-12-04T03:44:19.556Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS without forwarding",
+          "http": 200,
+          "at": "2026-12-04T03:44:21.581Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS without forwarding",
+          "http": 200,
+          "at": "2026-12-04T03:44:23.684Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4 checked",
+          "http": 200,
+          "at": "2026-12-04T03:44:27.595Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:27.985Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:30.240Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:32.338Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:34.632Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:36.730Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:38.825Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:40.915Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:43.117Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:45.230Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:47.341Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:49.475Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:51.761Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:53.869Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:55.970Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:44:58.176Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:45:00.312Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:45:02.422Z",
+          "state": null,
+          "metadata": null
+        },
+        {
+          "label": "DNS IPv4",
+          "http": 200,
+          "at": "2026-12-04T03:45:04.441Z",
+          "state": null,
+          "metadata": null
+        }
+      ],
+      "stageFailureSnapshots": [],
+      "nativeTiming": {
+        "ioSampleIntervalSeconds": 1,
+        "attempts": [
+          {
+            "activation": {
+              "operation": "stage-auto-c85d4d397dff6905ea1ccbcc3ee2507c9acccdfb0bb4493e1f9ef3a9dc3c1db8",
+              "started_at": "2026-12-04T03:33:17.290081248Z",
+              "readback_finished_at": "2026-12-04T03:33:20.442985516Z",
+              "elapsed_to_readback_ms": 3152,
+              "readback_ms": 455,
+              "result": "confirmed"
+            },
+            "ioDuring": [
+              {
+                "at": "2026-12-04T03:33:17.948664+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.96,
+                    "avg60": 1.64,
+                    "avg300": 26.54,
+                    "total": 2180100609.0
+                  },
+                  "full": {
+                    "avg10": 0.93,
+                    "avg60": 1.49,
+                    "avg300": 23.26,
+                    "total": 2029217114.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T03:33:18.949051+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.96,
+                    "avg60": 1.64,
+                    "avg300": 26.54,
+                    "total": 2180100843.0
+                  },
+                  "full": {
+                    "avg10": 0.93,
+                    "avg60": 1.49,
+                    "avg300": 23.26,
+                    "total": 2029217318.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T03:33:19.949429+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.79,
+                    "avg60": 1.59,
+                    "avg300": 26.35,
+                    "total": 2180100848.0
+                  },
+                  "full": {
+                    "avg10": 0.76,
+                    "avg60": 1.44,
+                    "avg300": 23.1,
+                    "total": 2029217323.0
+                  }
+                }
+              }
+            ],
+            "lastBefore": {
+              "at": "2026-12-04T03:33:16.948252+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 1.18,
+                  "avg60": 1.7,
+                  "avg300": 26.72,
+                  "total": 2180100609.0
+                },
+                "full": {
+                  "avg10": 1.13,
+                  "avg60": 1.54,
+                  "avg300": 23.42,
+                  "total": 2029217114.0
+                }
+              }
+            },
+            "firstAfter": {
+              "at": "2026-12-04T03:33:20.949817+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.79,
+                  "avg60": 1.59,
+                  "avg300": 26.35,
+                  "total": 2180101950.0
+                },
+                "full": {
+                  "avg10": 0.76,
+                  "avg60": 1.44,
+                  "avg300": 23.1,
+                  "total": 2029218377.0
+                }
+              }
+            }
+          },
+          {
+            "activation": {
+              "operation": "stage-auto-43ffecef54c6eca6fe5cb45f3ec7a3fb568e8590b12f8c5e71718ce9775ece60",
+              "started_at": "2026-12-04T03:35:00.491544564Z",
+              "readback_finished_at": "2026-12-04T03:35:04.389247522Z",
+              "elapsed_to_readback_ms": 3897,
+              "readback_ms": 545,
+              "result": "confirmed"
+            },
+            "ioDuring": [
+              {
+                "at": "2026-12-04T03:35:00.988304+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.32,
+                    "avg300": 18.7,
+                    "total": 2180303627.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.29,
+                    "avg300": 16.4,
+                    "total": 2029401041.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T03:35:01.988694+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.31,
+                    "avg300": 18.57,
+                    "total": 2180303627.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.28,
+                    "avg300": 16.28,
+                    "total": 2029401041.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T03:35:02.989093+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.31,
+                    "avg300": 18.57,
+                    "total": 2180304665.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.28,
+                    "avg300": 16.28,
+                    "total": 2029402012.0
+                  }
+                }
+              },
+              {
+                "at": "2026-12-04T03:35:03.989492+00:00",
+                "ioPSI": {
+                  "some": {
+                    "avg10": 0.0,
+                    "avg60": 0.3,
+                    "avg300": 18.45,
+                    "total": 2180305848.0
+                  },
+                  "full": {
+                    "avg10": 0.0,
+                    "avg60": 0.27,
+                    "avg300": 16.17,
+                    "total": 2029403159.0
+                  }
+                }
+              }
+            ],
+            "lastBefore": {
+              "at": "2026-12-04T03:34:59.987903+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.0,
+                  "avg60": 0.32,
+                  "avg300": 18.7,
+                  "total": 2180303617.0
+                },
+                "full": {
+                  "avg10": 0.0,
+                  "avg60": 0.29,
+                  "avg300": 16.4,
+                  "total": 2029401032.0
+                }
+              }
+            },
+            "firstAfter": {
+              "at": "2026-12-04T03:35:04.989936+00:00",
+              "ioPSI": {
+                "some": {
+                  "avg10": 0.0,
+                  "avg60": 0.3,
+                  "avg300": 18.45,
+                  "total": 2180306167.0
+                },
+                "full": {
+                  "avg10": 0.0,
+                  "avg60": 0.27,
+                  "avg300": 16.17,
+                  "total": 2029403451.0
+                }
+              }
+            }
+          }
+        ]
+      },
+      "withdrawalDiagnostics": {
+        "workId": "work-a2364c9aff1cfb903e30d27e4da8dd357869826db3178fd7e0fa4126cda90b74",
+        "revision": "3",
+        "submissionCount": 1,
+        "browserConfirmationWindowSeconds": 240,
+        "phaseAtDeadline": "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION",
+        "snapshots": [
+          {
+            "node": "company-router",
+            "path": "/var/tmp/swy1188-night-run.ngYlRA/round-11a-withdrawal-stage-company-router.ndjson",
+            "sha256": "f5aeeaf849089a4574d0435a8dbb583dd67cf1631ba053c0b9b1ac417f3f0309",
+            "activationPermitObserved": false,
+            "latestProtectionAttempt": 4
+          },
+          {
+            "node": "dorm-router",
+            "path": "/var/tmp/swy1188-night-run.ngYlRA/round-11a-withdrawal-stage-dorm-router.ndjson",
+            "sha256": "6a655e2b957e9b5586759b420c61ae70904407910597cb4c7d606c27d72b59a1",
+            "activationPermitObserved": false,
+            "latestProtectionAttempt": 3
+          }
+        ],
+        "detail": "原 Work 在浏览器四分钟等待结束后自动继续，真实浏览器按同一 Work 读到双端签名确认并补验流量。没有重复提交或变更许可。",
+        "recovery": [
+          {
+            "node": "dorm-router",
+            "priorWorkId": "work-577f50c7a9dd1857b713dfe91aeda46a4e5c34e792c3688fe2e5adcbbeb05a47",
+            "priorRevision": 2,
+            "predecessorReceiptSha256": "e8211a4609617a63e805927d39a0cab881b4c6b075073392cdd1a91461316f8c",
+            "matchesPreviouslyActivatedReceipt": true,
+            "permitIssuedAt": "2026-12-04T03:41:19.270087949Z",
+            "permitExpiresAt": "2026-12-04T03:41:46.465241974Z",
+            "activationObservedAt": "2026-12-04T03:41:28.407747647Z",
+            "activationReceiptMvcc": 592,
+            "authoritySnapshot": "/var/tmp/swy1188-night-run.ngYlRA/withdrawal-recovered-dorm-router.ndjson",
+            "authoritySnapshotSha256": "1b595ea865ec8d3dda2fe3cd603fda8dd24fc947d8356eb6d891017b91b803d6",
+            "historicalSnapshot": "/var/tmp/swy1188-night-run.ngYlRA/withdrawal-mvcc-dorm-router-584.ndjson",
+            "historicalSnapshotSha256": "befba7d330f50ecd5b8536d403e641049b37117d038bf3942b3d8194b6934ec4"
+          },
+          {
+            "node": "company-router",
+            "priorWorkId": "work-577f50c7a9dd1857b713dfe91aeda46a4e5c34e792c3688fe2e5adcbbeb05a47",
+            "priorRevision": 2,
+            "predecessorReceiptSha256": "f1d33f448167156798bf99220981c23a5a56c29e79909fa839a6f74d6700dbfd",
+            "matchesPreviouslyActivatedReceipt": true,
+            "permitIssuedAt": "2026-12-04T03:42:29.389273457Z",
+            "permitExpiresAt": "2026-12-04T03:43:05.389273457Z",
+            "activationObservedAt": "2026-12-04T03:42:35.634927123Z",
+            "activationReceiptMvcc": 643,
+            "authoritySnapshot": "/var/tmp/swy1188-night-run.ngYlRA/withdrawal-recovered-company-router.ndjson",
+            "authoritySnapshotSha256": "4c75f155f87b5bdc86bc2cc8743e5e4027e6f40cc71715fa284a312b04a9e6d2",
+            "historicalSnapshot": "/var/tmp/swy1188-night-run.ngYlRA/withdrawal-mvcc-company-router-643.ndjson",
+            "historicalSnapshotSha256": "e2165cb4283ce006435856d87ef6bfd62818ae99418def9422c5a56ea72021e0"
+          }
+        ],
+        "predecessorEligibility": "b811046 的 canRearmPFProtection 保留非空已安装前序的续设资格；本次 WithdrawFrom 携带 v2，且同 Work 实际获得 PF 续设许可。两端前序原始回执的 SHA-256 均与 v3 assignment 一致。",
+        "openWrtIssueWindow": {
+          "mvccRevision": 584,
+          "localSignedObservationsAt": "2026-12-04T03:41:16.465241974Z",
+          "issuedAt": "2026-12-04T03:41:19.270087949Z",
+          "expiresAt": "2026-12-04T03:41:46.465241974Z",
+          "nativeObservationLifetimeSeconds": 30,
+          "preexistingWithdrawalMinimumSeconds": 27,
+          "permitDurationSeconds": 27.195154025
+        },
+        "olderEvidenceScope": "第九轮在 v1 停止，第七轮 v2 未确认。旧版验收轮次未见相同直连 PF/OpenWrt 的 LAN 单设备解绑。personal-network-native-ingress-mesh-2026-12-03.json 的 deviceWithdrawal 证明常驻 PF→Linux→OpenWrt 拓扑从版本 9 撤下 WG 的另一场景。"
+      }
+    },
+    "dnsPort53": {
+      "result": "failed",
+      "evidence": {
+        "packets": [],
+        "group": {
+          "summary": {
+            "reference": {
+              "tenantId": "tenant-a",
+              "libraryId": "library-9d1653ee3562ff35f54fac89b34ed9b41015c021523f601de1a940a29f40ebcc",
+              "groupId": "domain-group-e8a1097ac0bd4ac6c34bcfc2d3740da3ed5f3f483a219706af731ec4c671f911",
+              "revision": "1",
+              "sha256": "f3fdcab8d68eae51696161da9a0abf208d8931df5401b177bf6fa36e3f215a22"
+            },
+            "name": "走家宽的测试域名",
+            "included": 1,
+            "excluded": 0
+          },
+          "patterns": [
+            {
+              "kind": "suffix",
+              "name": "route.example.net",
+              "excluded": false
+            }
+          ],
+          "sources": [],
+          "savedAt": "2026-12-04T03:44:05.386583735Z"
+        },
+        "unboundWithout": {
+          "code": 0,
+          "output": []
+        },
+        "negative": {
+          "uri": "/v1/topology-path:prepare",
+          "status": 412,
+          "body": {
+            "code": 412,
+            "reason": "PLAN_REJECTED",
+            "message": "Check the native Unbound forwarding configuration",
+            "metadata": {
+              "compileCode": "resolver-forwarding-missing",
+              "missingSuffixes": "route.example.net"
+            }
+          }
+        },
+        "unboundWith": {
+          "code": 0,
+          "output": []
+        },
+        "beforeAliasMembership": [],
+        "afterAliasMembership": [],
+        "normalPort53": []
+      },
+      "logs": [
+        "/var/tmp/swy1188-night-run.ngYlRA/browser-home.json",
+        "/var/tmp/swy1188-night-run.ngYlRA/dual-underlay.json"
+      ],
+      "compilationTriage": {
+        "negativeForwarding": {
+          "uri": "/v1/topology-path:prepare",
+          "status": 412,
+          "body": {
+            "code": 412,
+            "reason": "PLAN_REJECTED",
+            "message": "Check the native Unbound forwarding configuration",
+            "metadata": {
+              "compileCode": "resolver-forwarding-missing",
+              "missingSuffixes": "route.example.net"
+            }
+          }
+        },
+        "forwardingRestored": true,
+        "preparedInputGeneration": 4,
+        "positivePreview": {
+          "http": 412,
+          "reason": "PLAN_REJECTED",
+          "compileCode": "unsupported-capability",
+          "compileField": "rules.match.destinationDomainGroups",
+          "submitted": false
+        },
+        "readOnlyOfflineReplay": {
+          "backend": "switchyard.mixed-route.release.v3",
+          "candidateSha256": "d5a3c06b7c8920853768339d6ac0dba535b1091c7b96c42f1b2e1f56838aef44",
+          "currentInputSha256": "b43b35cf306684f3baf1f61705123130d39c62f3bbdc35d861009c92ec8e4055",
+          "generation": 4,
+          "hasSingleNodePreparationBackend": false,
+          "linuxMeshPools": 0,
+          "linuxResolverCount": 0,
+          "offlineArtifactBytes": 34006,
+          "offlineArtifactSha256": "5e086882b47415a1e71f25ae4b9d4012a60f761cb6fb450b3be445b9f9923a47",
+          "offlineCompilerError": "<nil>",
+          "offlinePlanHash": "915a061b518c11470239e0498cb3b4ca37cf47a1ec444d60a5e22354ad74fc69",
+          "precompileGate": "cannot compile intent: unsupported-capability rules.match.destinationDomainGroups: no Linux mesh resolver is registered",
+          "preparedPFCount": 1,
+          "preparedPFDNSConditions": 1
+        },
+        "rawProof": {
+          "path": "/var/tmp/swy1188-night-run.ngYlRA/pf-dns-compile-diagnostic.json",
+          "sha256": "261b8781219d963b5de6d4cc5f9dd8855e5a31b6d0d21cb223329897f5c4b99e"
+        },
+        "cause": "usePolicyPreparation 将分阶段路由交给 LinuxMeshDNSReferences；后者对已由签名 PF 准备绑定的域名条件仍强制要求 Linux mesh resolver。精确的同套输入由混合 v3 编译器离线生成了原生制品。浏览器入口在该编译前拒绝。",
+        "proposedScope": "仅在已核实属于直连 PF/OpenWrt 且被签名 PF 准备完整覆盖的域名条件上跳过 Linux 专属解析器前置。保留未覆盖条件、混合 Linux 源、授权、转发、冻结代次和全部发证窗口的现有校验。"
+      }
+    },
+    "accountAndRevocation": {
+      "result": "not-run",
+      "failure": null,
+      "operations": [],
+      "membershipReadbacks": [],
+      "accessChecks": [],
+      "logs": []
+    }
+  },
+  "screenshots": {
+    "result": "not-run",
+    "manifest": [],
+    "pages": [],
+    "directory": "/var/tmp/swy1188-night-run.ngYlRA/screenshots"
+  },
+  "browserStepRetries": [],
+  "status": "dns-preview-rejected",
+  "round": 11,
+  "batch": "A",
+  "attempt": 2,
+  "countsAsAcceptance": true
+}

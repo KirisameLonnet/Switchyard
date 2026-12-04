@@ -25,11 +25,14 @@ type RoutedNodeStatus struct {
 }
 
 type RoutedStageStatus struct {
-	NodeID      string
-	NamespaceID string
-	Stage       NativeStage
-	State       string
-	ObservedAt  string
+	NodeID         string
+	NamespaceID    string
+	Stage          NativeStage
+	State          string
+	ObservedAt     string
+	FailureCode    string
+	FailureSummary string
+	FailureAt      string
 }
 
 type RoutedWorkStatus struct {

@@ -206,9 +206,17 @@ func MeshEgressScopes(raw []byte, tenant, hash string) ([]MeshEgressScope, error
 	return result, err
 }
 
+type MeshNativeReservation struct {
+	Scope              domain.NodeRecoveryScope
+	Platform           RoutePlatform
+	PFLocal            *domain.OPNsenseMeshLocalBaseline
+	OpenWrtLocal       *domain.SignedOpenWrtRoutedInstallation
+	OpenWrtLocalActive *domain.OpenWrtPolicyCandidate
+}
+
 // MeshReservationScopes lists Linux pools and enrolled native targets that a
 // verified mixed plan must reserve in the Work publication transaction.
-func MeshReservationScopes(raw []byte, tenant, hash string) ([]MeshEgressScope, []domain.NodeRecoveryScope, error) {
+func MeshReservationScopes(raw []byte, tenant, hash string) ([]MeshEgressScope, []MeshNativeReservation, error) {
 	var header struct {
 		SchemaVersion string `json:"schemaVersion"`
 	}
@@ -225,21 +233,23 @@ func MeshReservationScopes(raw []byte, tenant, hash string) ([]MeshEgressScope, 
 			result = append(result, MeshEgressScope{Scope: plan.scope(), Slots: plan.MeshEgress})
 		}
 	}
-	var native []domain.NodeRecoveryScope
-	add := func(node, namespace string) {
-		scope := domain.NodeRecoveryScope{TenantID: tenant, NodeID: node, NamespaceID: namespace}
-		if domain.EnrolledPolicyTargetResourceID(scope) != "" {
-			native = append(native, scope)
-		}
-	}
+	var native []MeshNativeReservation
 	for _, plan := range verified.OPNsense {
-		if plan.Native.Policy != nil && (len(plan.PreparedPaths) != 0 || plan.Native.Policy.Removal != nil) {
-			add(plan.Native.NodeID, plan.Native.NamespaceID)
+		if p := plan.Native.Policy; p != nil && (len(plan.PreparedPaths) != 0 || OPNsensePolicyWithdrawsMesh(*p)) {
+			scope := domain.NodeRecoveryScope{TenantID: tenant, NodeID: plan.Native.NodeID, NamespaceID: plan.Native.NamespaceID}
+			if domain.EnrolledPolicyTargetResourceID(scope) != "" {
+				native = append(native, MeshNativeReservation{Scope: scope, Platform: RoutePlatformOPNsense, PFLocal: p.MeshLocal})
+			}
 		}
 	}
 	for _, plan := range verified.OpenWrt {
 		if plan.EnrolledExecutionVerified {
-			add(plan.Model.NodeID, plan.Model.NamespaceID)
+			scope := domain.NodeRecoveryScope{TenantID: tenant, NodeID: plan.Model.NodeID, NamespaceID: plan.Model.NamespaceID}
+			if domain.EnrolledPolicyTargetResourceID(scope) != "" {
+				native = append(native, MeshNativeReservation{
+					Scope: scope, Platform: RoutePlatformOpenWrt, OpenWrtLocal: plan.MeshLocalNeutral, OpenWrtLocalActive: plan.MeshLocalActive,
+				})
+			}
 		}
 	}
 	return result, native, nil

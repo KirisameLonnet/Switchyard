@@ -196,7 +196,7 @@ func (w *opnsenseFollower) preparePolicy(ctx context.Context, job domain.PolicyP
 		prepared, err = agent.PrepareOPNsensePolicyCandidate(ctx, resolved, model)
 	}
 	if err != nil {
-		return nil, "native-preflight-failed"
+		return nil, opnsensePolicyPreparationFailure(err)
 	}
 	raw, err := json.Marshal(compiler.OPNsensePolicyCapabilities{SchemaVersion: compiler.OPNsensePolicyCapabilitiesSchema, Preparation: prepared})
 	if err != nil {

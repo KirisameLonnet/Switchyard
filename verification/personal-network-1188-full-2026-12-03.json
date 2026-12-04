@@ -1,0 +1,3297 @@
+{
+  "task": "icsm-1188",
+  "acceptance": "icsm-1178",
+  "status": "incomplete",
+  "recordedAt": "2026-12-03T10:42:00.448304+00:00",
+  "browserRun": {
+    "baseCommit": "43a97308b419b9c6d4040cb12cc9a251b05dddd7",
+    "branch": "swy-1188-coexist",
+    "initial": {
+      "authorityRevision": 3,
+      "initialAuthorizationKeys": 4,
+      "mode": "empty-personal-network",
+      "tenantDataKeys": 0,
+      "tenantId": "tenant-a"
+    },
+    "chromium": "Playwright Chromium",
+    "liveBinarySha256": {
+      "/tmp/switchyard": "d5bf505ae2732d98a8a9a8fdc0d600c4fed223289ce81db7a2f4efb36470d0b2",
+      "/tmp/console-node-packages/switchyard-linux-amd64": "d5bf505ae2732d98a8a9a8fdc0d600c4fed223289ce81db7a2f4efb36470d0b2",
+      "/tmp/console-node-packages/switchyard-freebsd-amd64": "7b11a21550eeaa52290e17f95791ac5bb1936e6df2a002fc2e50686e2b1c083b",
+      "/umi.71114140.js": "71029334834ab1e79d4d9a352e6c0095f03a6d0e4042754d6a08aae8d162633a"
+    },
+    "includesLatestBackendChanges": false,
+    "nodes": [
+      {
+        "alias": "company-router",
+        "platform": "OPNsense",
+        "nodeId": "node-bad7ad4cc8a864bbf22765b3e02f0afe904c0109fea8fb7982d5dec0d0764506",
+        "http": 200,
+        "state": "ready"
+      },
+      {
+        "alias": "dorm-router",
+        "platform": "OpenWrt",
+        "nodeId": "node-0d8ace42533058172b97c0ad166deb77d49357cac8600663e6e224e516b307d5",
+        "http": 200,
+        "state": "ready"
+      },
+      {
+        "alias": "relay-a",
+        "platform": "Linux",
+        "nodeId": "node-dc894ed826f4c42c5615e99c1f51a8edf5ad896613eeec69fb43d40555541c87",
+        "http": 200,
+        "state": "ready"
+      }
+    ],
+    "registeredRoles": [
+      {
+        "node": "company-router",
+        "registered": 7,
+        "lan": 5,
+        "wireguard": 2
+      },
+      {
+        "node": "dorm-router",
+        "registered": 8,
+        "lan": 5,
+        "wireguard": 3
+      }
+    ],
+    "screenshots": [
+      {
+        "route": "login",
+        "http": 200,
+        "file": "/var/tmp/swy1188-ebj5OZ/overview-login.png",
+        "entry": "/umi.71114140.js",
+        "sha256": "0e4efd2dd51975bb66aad008f69526dfa364f48be18b70d438f83ce4b1c5b0b4"
+      },
+      {
+        "route": "subjects",
+        "http": 200,
+        "file": "/var/tmp/swy1188-ebj5OZ/overview-subjects.png",
+        "entry": "/umi.71114140.js",
+        "sha256": "edd72198bc44771341d01c23c186149c91e69a2e298aee614481d5d67418505a"
+      },
+      {
+        "route": "policies",
+        "http": 200,
+        "file": "/var/tmp/swy1188-ebj5OZ/overview-policies.png",
+        "entry": "/umi.71114140.js",
+        "sha256": "f2df2dbb430d198f71ff884fe8284a78f0bee43002965602316cb2cb8f3714ed"
+      },
+      {
+        "route": "installations",
+        "http": 200,
+        "file": "/var/tmp/swy1188-ebj5OZ/overview-installations.png",
+        "entry": "/umi.71114140.js",
+        "sha256": "9482dfd784c6acc88a02dffb356e0037c3be1b8a3a767c571880d099446c7410"
+      },
+      {
+        "route": "nodes",
+        "http": 200,
+        "file": "/var/tmp/swy1188-ebj5OZ/overview-nodes.png",
+        "entry": "/umi.71114140.js",
+        "sha256": "b1e1fc423005c954349812e8139cbcb7452cb49a3b32399410db9938dc00651f"
+      },
+      {
+        "route": "objects",
+        "http": 200,
+        "file": "/var/tmp/swy1188-ebj5OZ/overview-objects.png",
+        "entry": "/umi.71114140.js",
+        "sha256": "efc8501e4c0bbccd02abed9a7a2bac453af74dc0c0e6a947e402084601892aaf"
+      },
+      {
+        "route": "egresses",
+        "http": 200,
+        "file": "/var/tmp/swy1188-ebj5OZ/overview-egresses.png",
+        "entry": "/umi.71114140.js",
+        "sha256": "ab880c9c5cb09ab1dfbaa1af0f22aafe550d88048363529213aff18e1789b624"
+      },
+      {
+        "route": "audit",
+        "http": 200,
+        "file": "/var/tmp/swy1188-ebj5OZ/overview-audit.png",
+        "entry": "/umi.71114140.js",
+        "sha256": "7b6b81c7d00d0fdad15617502b18b44819bd5ffbfca942c0419eed7b90de6bb3"
+      },
+      {
+        "route": "settings",
+        "http": 200,
+        "file": "/var/tmp/swy1188-ebj5OZ/overview-settings.png",
+        "entry": "/umi.71114140.js",
+        "sha256": "6ac2bec574c3bf337134249468de06cd4776d0ab8385c7064e37e369693beb5a"
+      }
+    ]
+  },
+  "localBindings": {
+    "status": "blocked",
+    "baselineHTTP": [
+      {
+        "node": "lan-pf-2",
+        "label": "icsm1188-lan-pf-2-before",
+        "serialCode": 0,
+        "status": "HTTP/1.1 200 OK",
+        "body": "{\"alerts\":0,\"allowed\":true,\"at\":\"2026-12-03T10:22:07.571914682Z\",\"request\":\"/icsm1188-lan-pf-2-before\",\"service\":\"domestic\",\"source\":\"198.51.100.2\"}",
+        "exitCode": "0"
+      }
+    ],
+    "latestRequests": [
+      {
+        "method": "POST",
+        "path": "/v1/device-policy:open",
+        "status": 503,
+        "body": {
+          "code": 503,
+          "reason": "DEVICE_POLICY_UNAVAILABLE",
+          "message": "Device policy is temporarily unavailable",
+          "metadata": {}
+        }
+      }
+    ],
+    "failure": {
+      "stage": "binding company-router 10.64.20.12 bind",
+      "reason": "locator.waitFor: Timeout 50000ms exceeded.",
+      "visible": "设置上网策略\nlan-pf-2\ncompany-router · 10.64.20.12\n1配置\n2确认变更\n结果暂时无法确认，请稍后重试。\n取消\n预览变更 →"
+    },
+    "signedConfirmedWorks": [],
+    "issue": "icsm-1217"
+  },
+  "directHomePath": {
+    "status": "not-published",
+    "observedEgressRegistration": {
+      "http": 200,
+      "nativeInterface": "tun2",
+      "name": "验收宿舍家宽"
+    },
+    "observedPathCheck": {
+      "http": 200,
+      "state": "unavailable",
+      "reason": "forward-path-unverified"
+    },
+    "lastBrowserAttempt": {
+      "stage": "login",
+      "reason": "locator.fill: Timeout 20000ms exceeded."
+    },
+    "signedConfirmedWorks": []
+  },
+  "nativeImport": {
+    "status": "read-only-review-complete",
+    "catalogs": [
+      {
+        "alias": "company-router",
+        "source": "OPNsense · PF",
+        "snapshot": "顺序\t类型\t条件\t导入\n\n顺序\n\t\n类型\n\t\n条件\n\t\n导入\n\n1\t防火墙规则\t来源 10.64.20.15/32 · 目的 203.0.113.20/32\t可复制\n2\t防火墙规则\t—\t仅查看\n3\t防火墙规则\t—\t仅查看\n4\t防火墙规则\t—\t仅查看\n5\t防火墙规则\t—\t仅查看\n6\t防火墙规则\tUDP\t仅查看",
+        "file": "/var/tmp/swy1188-ebj5OZ/1188-native-0.png"
+      },
+      {
+        "alias": "dorm-router",
+        "source": "OpenWrt · UCI",
+        "snapshot": "顺序\t类型\t条件\t导入\n\n顺序\n\t\n类型\n\t\n条件\n\t\n导入\n\n1\t策略路由\t来源 10.64.10.15/32 · 目的 0.0.0.0/0\t可复制\n2\t策略路由\t目的 0.0.0.0/0\t仅查看\n3\t策略路由\t目的 10.64.20.0/24 / 目的 10.66.20.0/24\t仅查看\n4\t策略路由\t目的 0.0.0.0/0\t仅查看\n5\t策略路由\t目的 10.64.20.0/24 / 目的 10.66.20.0/24\t仅查看\n6\t策略路由\t目的 0.0.0.0/0\t仅查看\n7\t策略路由\t目的 10.64.20.0/24 / 目的 10.66.20.0/24\t仅查看\n8\t策略路由\t目的 0.0.0.0/0\t仅查看\n9\t策略路由\t目的 10.64.20.0/24 / 目的 10.66.20.0/24\t仅查看",
+        "file": "/var/tmp/swy1188-ebj5OZ/1188-native-1.png"
+      },
+      {
+        "alias": "dorm-router",
+        "source": "BIRD",
+        "snapshot": "顺序\t类型\t条件\t导入\n\n顺序\n\t\n类型\n\t\n条件\n\t\n导入\n\n1\t静态路由\t目的 198.51.100.0/24\t可复制\n2\t静态路由\t目的 203.0.113.10/32\t可复制\n3\t静态路由\t目的 0.0.0.0/0\t可复制\n4\t静态路由\t目的 203.0.113.90/32\t可复制",
+        "file": "/var/tmp/swy1188-ebj5OZ/1188-native-2.png"
+      }
+    ],
+    "readyResponses": 3,
+    "copyPublishAndTrafficConfirmed": false
+  },
+  "remaining": [
+    "排除本轮设备策略入口 HTTP 503，保留一条已签名的本地绑定，验证其与跨站策略同时生效",
+    "验证公司 LAN 和 WireGuard 经宿舍家宽上网，保留另一台设备的本地策略",
+    "补齐经授权的 PF 解析器声明与 IPv6 终端租约，并验证同轮双栈 DNS 实包",
+    "完成原生规则复制导入、流量和恢复，并补齐同轮治理",
+    "在最终同轮验收中用同一跨站策略连续发布两个版本，再解绑其中一台设备。逐次核对签名确认、出口与 HTTP 实测",
+    "在最终构建上重跑原验收并交 agy 集中评审"
+  ],
+  "openIssues": [
+    {
+      "task": "icsm-1226",
+      "finding": "同节点的独立策略先发布、跨站策略后发布已在正向共存验收中通过。反向独立下发的共享部署续代由 icsm-1226 单独交付。",
+      "source": [
+        "internal/adapters/etcd/node_opnsense_permit.go:222",
+        "internal/adapters/etcd/routed_stage_assignment.go:155",
+        "internal/domain/routed_stage_predecessor.go:22"
+      ]
+    },
+    {
+      "task": "icsm-1217",
+      "finding": "浏览器打开已登记 OPNsense 客户端的策略工作台返回 HTTP 503，未产生 Work。控制器出现 commit outcome unknown 和 commit authorization unknown，具体失败的读取阶段尚未定位。",
+      "source": [
+        "/var/tmp/swy1188-ebj5OZ/browser-bind.json",
+        "/var/tmp/swy1188-ebj5OZ/controller.log"
+      ]
+    },
+    {
+      "task": "icsm-1218",
+      "finding": "OPNsense 默认接入缺少经授权的 Dnsmasq/PF 解析器身份、代次及过期能力声明。代码已支持携带该声明的签名 PF 跨站准备。",
+      "source": [
+        "cmd/switchyard/node_enrolled_policy_auto_freebsd.go",
+        "cmd/switchyard/node_enrolled_policy_freebsd.go"
+      ]
+    },
+    {
+      "task": "icsm-1219",
+      "finding": "OpenWrt 自动接入生成 IPv4 出口和回程租约，未能提供同轮双栈所需的 IPv6 终端签名准备。",
+      "source": [
+        "cmd/switchyard/node_enrolled_policy_auto_linux.go"
+      ]
+    }
+  ],
+  "implementationChecks": {
+    "targetedCompilerAndRealEtcd": "passed",
+    "targetedLog": "/var/tmp/swy1188-ebj5OZ/final-targeted.log",
+    "firstMakeCheck": {
+      "result": "failed",
+      "reason": "隔离 etcd 请求超时",
+      "log": "/var/tmp/swy1188-ebj5OZ/make-check.log"
+    },
+    "latestMakeCheck": {
+      "result": "passed",
+      "log": "/var/tmp/swy1188-ebj5OZ/make-check-latest.log",
+      "exitCode": 0
+    },
+    "latestCrossBuildSha256": {
+      "switchyard-freebsd-amd64": "78b10fca595f475ffda4af7df81dd4a860cddc80e37d535833d0a836c4e8bb6e",
+      "switchyard-linux-amd64": "9a572d37f63dcc012f79f925486dc6350217e9bdcdebdcae92295fd798809a76"
+    },
+    "latestCrossBuildInstalledInThisRun": false,
+    "withdrawalCandidate": {
+      "baseCommit": "43a97308b419b9c6d4040cb12cc9a251b05dddd7",
+      "committed": false,
+      "sourceDiffSha256": "798cdf7a64ce624abf92d98949aa131f98a42936ec62c16d1bfbc316b858b1bc",
+      "sourceDiffScope": "cmd, internal, web/src and spec; tracked binary diff and untracked source files",
+      "crossBuildSha256": {
+        "switchyard-freebsd-amd64": "2b16dd31056bd38ed6b8193a1f82731606c664a8ca1a530c3eccbc049382c158",
+        "switchyard-linux-amd64": "70dda89ba586fa32de2ed37ce3724058e6d7648a278fbabe7e07b5f4d86db469"
+      },
+      "installedInGns3": false,
+      "targetedCompilerAndRealEtcd": {
+        "exitCode": 0,
+        "log": "/var/tmp/swy1188-ebj5OZ/withdrawal-targeted.log"
+      },
+      "makeCheck": {
+        "exitCode": 0,
+        "log": "/var/tmp/swy1188-ebj5OZ/make-check-withdrawal.log"
+      }
+    }
+  },
+  "logs": {
+    "browserBinding": "/var/tmp/swy1188-ebj5OZ/browser-bind.json",
+    "topology": "/var/tmp/swy1188-ebj5OZ/browser-mesh.json",
+    "nativeCatalogs": "/var/tmp/swy1188-ebj5OZ/browser-native-catalogs.json"
+  },
+  "cleanup": {
+    "project": "Switchyard 1188 isolated ebj5OZ",
+    "projectId": "e168c9a8-0548-411a-baaa-e412c9be1f68",
+    "services": [
+      "isolated relay inventory",
+      "isolated relay intent",
+      "isolated relay recovery",
+      "isolated relay work",
+      "temporary controller",
+      "personal_network_lab"
+    ],
+    "projectRemoved": true,
+    "temporaryNodeBridgeRemoved": true,
+    "runningQemuAfter": 22,
+    "standingConsoleHTTP": "200"
+  },
+  "narrowRerun": {
+    "recordedAt": "2026-12-03T11:20:52.342424+00:00",
+    "candidateCommit": "21b250ba90225043d74bd7e8166bef0067f7a0db",
+    "latestCrossBuildSha256": {
+      "switchyard-linux-amd64": "6bae096a1d58cdf4c8b27348dd26122b0c12f13f118e5d0f6100bc5d53e45621",
+      "switchyard-freebsd-amd64": "301f29307316e109f51fa967a35eac48fab2f566773b02db72b2b0b21becc853"
+    },
+    "includesLatestBackendChanges": true,
+    "servedPackageSha256": {
+      "switchyard-linux-amd64": "6bae096a1d58cdf4c8b27348dd26122b0c12f13f118e5d0f6100bc5d53e45621",
+      "switchyard-freebsd-amd64": "301f29307316e109f51fa967a35eac48fab2f566773b02db72b2b0b21becc853"
+    },
+    "installedNodeSha256": {
+      "opnsense": "301f29307316e109f51fa967a35eac48fab2f566773b02db72b2b0b21becc853",
+      "openwrt": "6bae096a1d58cdf4c8b27348dd26122b0c12f13f118e5d0f6100bc5d53e45621"
+    },
+    "initial": {
+      "authorityRevision": 3,
+      "initialAuthorizationKeys": 4,
+      "mode": "empty-personal-network",
+      "tenantDataKeys": 0,
+      "tenantId": "tenant-a"
+    },
+    "scope": [
+      "single local PF device policy",
+      "direct PF to OpenWrt residential egress with local policy retained"
+    ],
+    "makeCheck": {
+      "exitCode": 0,
+      "log": "/var/tmp/swy1188-ebj5OZ/make-check-withdrawal.log"
+    },
+    "devicePolicy503": {
+      "task": "icsm-1217",
+      "status": "not-reproduced",
+      "openResponses": [
+        200,
+        200
+      ],
+      "environmentChanges": "9 temporary KVM guests; isolated origin files packed as real files; isolated container increased to 4 CPUs and 1280 MiB; disposable etcd on tmpfs; no product code changes",
+      "priorRootCauseVerified": false,
+      "controllerLog": "/var/tmp/swy1188-ab.Nhtf5T/controller-artifacts.log"
+    },
+    "a": {
+      "passed": true,
+      "workId": "work-9ac31e2225fa958097576b961a70cf6946d2b5cd638d35edd08f98cb9beb91ff",
+      "revision": "1",
+      "installation": {
+        "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+        "desiredRevision": "1",
+        "nodes": [
+          {
+            "nodeId": "node-7fcd8a001d34a3aec34d16129dfc1ceb48c2fbb782a0e96e5539823a9f994c4a",
+            "namespaceId": "root",
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "confirmedRevision": "1",
+            "observedDigest": "8757b312d7fc21442736ee67f9241065f576c881720b651e7c1fbc14befd2e5a",
+            "conflictReason": "",
+            "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+            "nativeObservedAt": ""
+          }
+        ],
+        "stages": []
+      },
+      "signedReceipt": {
+        "path": "/var/tmp/swy1188-ab.Nhtf5T/opnsense-local-receipt.json",
+        "sha256": "e71bbb089665d6726ad44bf5d6e392064026eb2db4f0f116d58a866a9fe8589c"
+      },
+      "http": [
+        {
+          "node": "lan-pf-2",
+          "label": "icsm1188-lan-pf-2-before",
+          "serialCode": 0,
+          "status": "HTTP/1.1 200 OK",
+          "body": "{\"alerts\":0,\"allowed\":true,\"at\":\"2026-12-03T11:15:07.283110587Z\",\"request\":\"/icsm1188-lan-pf-2-before\",\"service\":\"domestic\",\"source\":\"198.51.100.2\"}",
+          "exitCode": "0"
+        },
+        {
+          "node": "lan-pf-2",
+          "label": "icsm1188-lan-pf-2-bind-revision-1",
+          "serialCode": 0,
+          "exitCode": "1"
+        }
+      ],
+      "browserLog": "/var/tmp/swy1188-ab.Nhtf5T/browser-bind.json"
+    },
+    "b": {
+      "passed": false,
+      "submission": null,
+      "installation": {},
+      "before": {
+        "alarm": "访问错误：来源不是家宽出口",
+        "alerts": 3,
+        "allowed": false,
+        "at": "2026-12-03T11:18:11.91452044Z",
+        "request": "/1188-ab-before-1796296692624",
+        "service": "residential-only",
+        "source": "198.51.100.2"
+      },
+      "after": {},
+      "responses": [
+        {
+          "path": "/v1/topology-path:prepare",
+          "http": 200,
+          "state": "preparing",
+          "reason": "ingress-preparation-pending"
+        },
+        {
+          "path": "/v1/topology-path:prepare",
+          "http": 200,
+          "state": "preparing",
+          "reason": "ingress-preparation-pending"
+        },
+        {
+          "path": "/v1/topology-path:prepare",
+          "http": 200,
+          "state": "preparing",
+          "reason": "ingress-preparation-pending"
+        },
+        {
+          "path": "/v1/topology-path:prepare",
+          "http": 200,
+          "state": "preparing",
+          "reason": "ingress-preparation-pending"
+        },
+        {
+          "path": "/v1/topology-path:prepare",
+          "http": 200,
+          "state": "preparing",
+          "reason": "ingress-preparation-pending"
+        },
+        {
+          "path": "/v1/topology-path:prepare",
+          "http": 200,
+          "state": "preparing",
+          "reason": "ingress-preparation-pending"
+        },
+        {
+          "path": "/v1/topology-path:prepare",
+          "http": 200,
+          "state": "preparing",
+          "reason": "ingress-preparation-pending"
+        },
+        {
+          "path": "/v1/topology-path:prepare",
+          "http": 403,
+          "reason": "PERMISSION_DENIED"
+        }
+      ],
+      "failure": {
+        "stage": "sign native direct preparation",
+        "reason": "locator.waitFor: Timeout 100000ms exceeded.",
+        "visible": "为策略准备路径\n选择策略\n2确认路径\n路径回报或策略已更新，请重新核对\n策略\n验收跨站策略\n去程\ncompany-router → dorm-router\n回程\ndorm-router → company-router\n返回重新核对路径"
+      },
+      "browserLog": "/var/tmp/swy1188-ab.Nhtf5T/browser-mesh.json",
+      "terminalLog": "/var/tmp/swy1188-ab.Nhtf5T/browser-mesh.log",
+      "terminalNativeFacts": {
+        "path": {
+          "state": "preparable",
+          "reason": "ingress-preparation-required",
+          "verifiedUntil": "2026-12-03T11:20:02.686135179Z",
+          "forward": [
+            {
+              "fromNodeId": "node-7fcd8a001d34a3aec34d16129dfc1ceb48c2fbb782a0e96e5539823a9f994c4a",
+              "fromNamespaceId": "root",
+              "toNodeId": "node-d74f8d0625e9f31ee89366f2855ba12d78801b8d204d050747ed7a1a89a4d74d",
+              "toNamespaceId": "root",
+              "linkId": "wireguard-2830bb424155c2861db2f2e4f17c3853a11cd5bb545f6fd5d937fdfea73457b7"
+            }
+          ],
+          "reply": [
+            {
+              "fromNodeId": "node-d74f8d0625e9f31ee89366f2855ba12d78801b8d204d050747ed7a1a89a4d74d",
+              "fromNamespaceId": "root",
+              "toNodeId": "node-7fcd8a001d34a3aec34d16129dfc1ceb48c2fbb782a0e96e5539823a9f994c4a",
+              "toNamespaceId": "root",
+              "linkId": "wireguard-2830bb424155c2861db2f2e4f17c3853a11cd5bb545f6fd5d937fdfea73457b7"
+            }
+          ]
+        },
+        "lastPreparation": {
+          "status": 403,
+          "reason": "PERMISSION_DENIED",
+          "message": "The selected topology resources are unavailable to this account"
+        },
+        "submission": null
+      }
+    },
+    "cleanup": {
+      "projectId": "2873d8bf-df0a-4f9f-a8d2-35129eb63d7e",
+      "projectRemoved": true,
+      "qemuAfter": 22,
+      "standingConsoleHTTP": "200"
+    }
+  },
+  "direct403Followup": {
+    "recordedAt": "2026-12-03T12:22:17.883924+00:00",
+    "candidateCommit": "d5d0292bc0df92d36afafa52daf71e2472034295",
+    "latestCrossBuildSha256": {
+      "switchyard-linux-amd64": "9b594a75dd881e979b9f043aa9db89a4b819f7b30c8ac918fb309678f9e31816",
+      "switchyard-freebsd-amd64": "8fd4b7e40212daf9e345488f22dc691b44195782ee8b918ce3a5afecc75f410c"
+    },
+    "testedScenario": "b only; the signed PF local binding was established as a prerequisite without repeating its HTTP acceptance",
+    "productCodeChanged": false,
+    "makeCheck": {
+      "exitCode": 0,
+      "log": "/var/tmp/swy1188-403.6LQaVQ/make-check.log"
+    },
+    "servedPackageSha256": {
+      "switchyard-linux-amd64": "9b594a75dd881e979b9f043aa9db89a4b819f7b30c8ac918fb309678f9e31816",
+      "switchyard-freebsd-amd64": "8fd4b7e40212daf9e345488f22dc691b44195782ee8b918ce3a5afecc75f410c"
+    },
+    "installedNodeSha256": {
+      "opnsense": "8fd4b7e40212daf9e345488f22dc691b44195782ee8b918ce3a5afecc75f410c",
+      "openwrt": "9b594a75dd881e979b9f043aa9db89a4b819f7b30c8ac918fb309678f9e31816"
+    },
+    "prior403": {
+      "log": "/var/tmp/swy1188-ab.Nhtf5T/browser-mesh.json",
+      "controllerLog": "/var/tmp/swy1188-ab.Nhtf5T/controller-artifacts.log",
+      "httpReason": "PERMISSION_DENIED",
+      "metadata": {},
+      "condition": "The first terminal stage checks commit-intent on the exact OpenWrt deployment target. The old browser script only verified the PF node. No grant or signed neutral template had been installed for the OpenWrt target.",
+      "source": "internal/adapters/etcd/mixed_openwrt.go:90",
+      "explicitGrantEndpoint": "cmd/switchyard/device_policy_target_http.go:72",
+      "regression": {
+        "log": "/var/tmp/swy1188-403.6LQaVQ/reproduce-403-final.log",
+        "source": "/var/tmp/swy1188-403.6LQaVQ/mesh_terminal_grant_reproduction_test.go",
+        "exitCode": 0
+      },
+      "resolution": "The browser script verifies the dormant OpenWrt deployment through the existing node-configuration check before requesting the cross-site path."
+    },
+    "fixturePreflight": {
+      "priorities": [
+        70,
+        71
+      ],
+      "preservedOperatorPriority": 96,
+      "before": "/var/tmp/swy1188-403.6LQaVQ/openwrt-rpdb-before.json",
+      "rejectedReadback": "/var/tmp/swy1188-403.6LQaVQ/openwrt-route-lease-check.json",
+      "verifiedReadback": "/var/tmp/swy1188-403.6LQaVQ/openwrt-route-lease-check-fixed.json"
+    },
+    "localPrerequisite": {
+      "workId": "work-b24ea4cf792ce60fc3bb370e511b0c321ea52487df9c42c17fea94e9bfad1ad0",
+      "revision": "1",
+      "observed": {
+        "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+        "desiredRevision": "1",
+        "nodes": [
+          {
+            "nodeId": "node-61fecd46392c14edb3f2427a811447433c5ed22a88a00945a48e01bf6100b57d",
+            "namespaceId": "root",
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "confirmedRevision": "1",
+            "observedDigest": "0a3ec686e55f3086c7aff4a6f2029707ee89d651632b1f46008f247e60916928",
+            "conflictReason": "",
+            "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+            "nativeObservedAt": ""
+          }
+        ],
+        "stages": []
+      },
+      "retainedAfter": {
+        "source": "10.64.20.12",
+        "activeBlockRules": 63,
+        "readback": "/var/tmp/swy1188-403.6LQaVQ/opnsense-retained-rule.json",
+        "sha256": "4cb880b25e7d5790a23324e717d5b3cd7e41161d7b7a3fb75bdf4440a5dfb8fa"
+      },
+      "signedReceipt": {
+        "path": "/var/tmp/swy1188-403.6LQaVQ/opnsense-local-receipt.json",
+        "sha256": "a22d60be06ab3070b3677cbf626d5939e2e8d66923a48ebb2592f02b2e4a4bcc"
+      }
+    },
+    "b": {
+      "passed": true,
+      "openWrtTarget": {
+        "state": "registered",
+        "registrationId": "f97f0a80b36eddd9624ee77731cd1e2642fc744196f3cc7e2ac3bca65bfcde9c",
+        "failureCode": ""
+      },
+      "pathResponses": [
+        {
+          "path": "/v1/topology-path",
+          "http": 200,
+          "at": "2026-12-03T12:18:21.766Z",
+          "state": "proposed",
+          "reason": ""
+        },
+        {
+          "path": "/v1/topology-path:prepare",
+          "http": 200,
+          "at": "2026-12-03T12:18:24.624Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "revision": "0",
+          "operationId": "6b857fa1-809c-492d-b8e9-a0d8ec386793"
+        },
+        {
+          "path": "/v1/topology-path:prepare",
+          "http": 200,
+          "at": "2026-12-03T12:18:26.947Z",
+          "state": "preparing",
+          "reason": "ingress-preparation-pending",
+          "revision": "0",
+          "operationId": "6b857fa1-809c-492d-b8e9-a0d8ec386793"
+        },
+        {
+          "path": "/v1/topology-path:prepare",
+          "http": 200,
+          "at": "2026-12-03T12:18:29.212Z",
+          "state": "proposed",
+          "reason": "",
+          "revision": "0",
+          "operationId": "6b857fa1-809c-492d-b8e9-a0d8ec386793"
+        }
+      ],
+      "work": {
+        "status": 200,
+        "workID": "work-d1bde46e2e7d922b507c3081cc55389b73e322679ca37426d536b531a53c541e"
+      },
+      "installation": {
+        "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+        "desiredRevision": "1",
+        "nodes": [
+          {
+            "nodeId": "node-21f8d82eaf205b082608029394fa5311efc1004fae7c1172f59e57630a6d73ce",
+            "namespaceId": "root",
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "confirmedRevision": "1",
+            "observedDigest": "e4bc1281b0e65064a3fece37523f6edecb1398f1b62f9841dc0492973eaf6bf4",
+            "conflictReason": "",
+            "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+            "nativeObservedAt": ""
+          },
+          {
+            "nodeId": "node-61fecd46392c14edb3f2427a811447433c5ed22a88a00945a48e01bf6100b57d",
+            "namespaceId": "root",
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "confirmedRevision": "1",
+            "observedDigest": "93050e7512f414d56eb67788476df76b48b2a6fc4c06565c646728397d8e8e46",
+            "conflictReason": "",
+            "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+            "nativeObservedAt": ""
+          }
+        ],
+        "stages": [
+          {
+            "nodeId": "node-61fecd46392c14edb3f2427a811447433c5ed22a88a00945a48e01bf6100b57d",
+            "namespaceId": "root",
+            "stage": "prepare-egress",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T12:18:40.953947154Z"
+          },
+          {
+            "nodeId": "node-21f8d82eaf205b082608029394fa5311efc1004fae7c1172f59e57630a6d73ce",
+            "namespaceId": "root",
+            "stage": "protect-ingress",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T12:18:50.517848953Z"
+          },
+          {
+            "nodeId": "node-61fecd46392c14edb3f2427a811447433c5ed22a88a00945a48e01bf6100b57d",
+            "namespaceId": "root",
+            "stage": "prepare-return",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T12:18:41.408996462Z"
+          },
+          {
+            "nodeId": "node-61fecd46392c14edb3f2427a811447433c5ed22a88a00945a48e01bf6100b57d",
+            "namespaceId": "root",
+            "stage": "protect-ingress",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T12:18:58.919634566Z"
+          },
+          {
+            "nodeId": "node-21f8d82eaf205b082608029394fa5311efc1004fae7c1172f59e57630a6d73ce",
+            "namespaceId": "root",
+            "stage": "prepare-egress",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T12:18:42.43486429Z"
+          },
+          {
+            "nodeId": "node-21f8d82eaf205b082608029394fa5311efc1004fae7c1172f59e57630a6d73ce",
+            "namespaceId": "root",
+            "stage": "prepare-return",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T12:18:46.534572094Z"
+          },
+          {
+            "nodeId": "node-21f8d82eaf205b082608029394fa5311efc1004fae7c1172f59e57630a6d73ce",
+            "namespaceId": "root",
+            "stage": "activate-ingress",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T12:19:21.231042361Z"
+          },
+          {
+            "nodeId": "node-61fecd46392c14edb3f2427a811447433c5ed22a88a00945a48e01bf6100b57d",
+            "namespaceId": "root",
+            "stage": "activate-ingress",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T12:19:41.490079407Z"
+          }
+        ]
+      },
+      "before": {
+        "alarm": "访问错误：来源不是家宽出口",
+        "alerts": 2,
+        "allowed": false,
+        "at": "2026-12-03T12:18:15.695609885Z",
+        "request": "/1188-ab-before-1796300296104",
+        "service": "residential-only",
+        "source": "198.51.100.2",
+        "http": 403
+      },
+      "after": {
+        "alerts": 2,
+        "allowed": true,
+        "at": "2026-12-03T12:19:44.830376132Z",
+        "request": "/1188-ab-after-1796300385086",
+        "service": "residential-only",
+        "source": "198.18.1.30",
+        "http": 200
+      },
+      "signedStageProofs": [
+        {
+          "node": "openwrt",
+          "signature": "9tXS2_vvVRfCrGmiSYz-J0Y4HefjLt7WqmELX0hDXOymOqWYJYABqkjAFNUxVnbXzEqBrzGJOjDJnOedqylmCQ",
+          "receipt": {
+            "schemaVersion": "switchyard.route-stage-receipt.v2",
+            "permit": {
+              "schemaVersion": "switchyard.route-stage-permit.v2",
+              "assignment": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-21f8d82eaf205b082608029394fa5311efc1004fae7c1172f59e57630a6d73ce",
+                  "namespaceId": "root"
+                },
+                "platform": "openwrt",
+                "authorityId": "isolated-recovery",
+                "epoch": "isolated-epoch",
+                "authorityGeneration": 1,
+                "assignmentFence": 1,
+                "release": {
+                  "resourceId": "policy-package-7716d00de378220d2a3306413305a6d3c6a2044809c72ad98c284076f78671f6",
+                  "workId": "work-d1bde46e2e7d922b507c3081cc55389b73e322679ca37426d536b531a53c541e",
+                  "revision": 1,
+                  "inputGeneration": 2,
+                  "planHash": "40017ff5be638e2f03f3288f10bbfa2fa42aca2a7cc43c2a2a06e0e650ed232b",
+                  "artifactSha256": "25a106fcfb22964eea1caf268ccd35fbfcc990c32f7698dc527b076ee645f032"
+                },
+                "projectedArtifactSha256": "554c240278c3056e1aa55e27fa203045a25595e0af86120fbef93c3f1c9aa108",
+                "expectedRevision": 0
+              },
+              "target": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-21f8d82eaf205b082608029394fa5311efc1004fae7c1172f59e57630a6d73ce",
+                  "namespaceId": "root"
+                },
+                "platform": "openwrt",
+                "stepId": "7089a372369bfbb91787c609a919cd45d089b2408dc33ecb3ea1b42fee0dd1c9",
+                "stage": "activate-ingress",
+                "programSha256": "ed8573847ff63f54da26dd4b1a7805c30d477b4068758d57bb85a9e239088ea8"
+              },
+              "attemptFence": 1,
+              "operationId": "stage-auto-e879ce62debb01ccc11be249a60be71e3fad50eb029a06bf98a934d12b739fb2",
+              "prerequisites": [
+                {
+                  "identity": {
+                    "scope": {
+                      "tenantId": "tenant-a",
+                      "nodeId": "node-21f8d82eaf205b082608029394fa5311efc1004fae7c1172f59e57630a6d73ce",
+                      "namespaceId": "root"
+                    },
+                    "platform": "openwrt",
+                    "stepId": "2db3e6755eb78bfa481af92e2c8e4a0e417b354170ca27c3d6f582c1be12f1a6",
+                    "stage": "protect-ingress",
+                    "programSha256": "ed8573847ff63f54da26dd4b1a7805c30d477b4068758d57bb85a9e239088ea8"
+                  },
+                  "assignmentFence": 1,
+                  "attemptFence": 1,
+                  "receiptSha256": "7e800376e84f333190c41b1e9ea8378fd34c436a5fa60354914c364bab06319d",
+                  "readyRevision": 152
+                },
+                {
+                  "identity": {
+                    "scope": {
+                      "tenantId": "tenant-a",
+                      "nodeId": "node-21f8d82eaf205b082608029394fa5311efc1004fae7c1172f59e57630a6d73ce",
+                      "namespaceId": "root"
+                    },
+                    "platform": "openwrt",
+                    "stepId": "9d478da1a5c9fa0688023b16baab59c6085a0b7e22ae26ec40bd1dcec53d859a",
+                    "stage": "prepare-return",
+                    "programSha256": "ed8573847ff63f54da26dd4b1a7805c30d477b4068758d57bb85a9e239088ea8"
+                  },
+                  "assignmentFence": 1,
+                  "attemptFence": 1,
+                  "receiptSha256": "4bdbaa83429e6dc263177b25c9c039dab32ba85934c9fe3bdf259aebd0fc71a7",
+                  "readyRevision": 151
+                },
+                {
+                  "identity": {
+                    "scope": {
+                      "tenantId": "tenant-a",
+                      "nodeId": "node-61fecd46392c14edb3f2427a811447433c5ed22a88a00945a48e01bf6100b57d",
+                      "namespaceId": "root"
+                    },
+                    "platform": "opnsense",
+                    "stepId": "c8ad2310285d9b1efcb1cdcd9355d51b25da1e6c244766f2ec36f8a0f81bc0fa",
+                    "stage": "protect-ingress",
+                    "programSha256": "a7217bf5b86dac9ee1a537c967f347fccd7334467bfdab0408c1acc41126cf82"
+                  },
+                  "assignmentFence": 1,
+                  "attemptFence": 1,
+                  "receiptSha256": "928dde5961b11b12aa456bf8bb9187f369236ca9272a8ed319c29750938896e5",
+                  "readyRevision": 156
+                },
+                {
+                  "identity": {
+                    "scope": {
+                      "tenantId": "tenant-a",
+                      "nodeId": "node-21f8d82eaf205b082608029394fa5311efc1004fae7c1172f59e57630a6d73ce",
+                      "namespaceId": "root"
+                    },
+                    "platform": "openwrt",
+                    "stepId": "f28afc560b570ff877d84feded8a8958e2f7215747902011dfecce7f0c1e695b",
+                    "stage": "prepare-egress",
+                    "programSha256": "ed8573847ff63f54da26dd4b1a7805c30d477b4068758d57bb85a9e239088ea8"
+                  },
+                  "assignmentFence": 1,
+                  "attemptFence": 1,
+                  "receiptSha256": "9d1e6670ac4f000fb26a622352c97fed04ee7189e09c7c34bbab8f5e85dc0870",
+                  "readyRevision": 148
+                }
+              ],
+              "issuedAt": "2026-12-03T12:19:01.931109167Z",
+              "expiresAt": "2026-12-03T12:19:25.931109167Z"
+            },
+            "observedAt": "2026-12-03T12:19:21.231042361Z",
+            "observationSha256": "e4bc1281b0e65064a3fece37523f6edecb1398f1b62f9841dc0492973eaf6bf4",
+            "journalSha256": "f58db6709ea58db85ccddb777eb067fea2aaaeaf7ca5ee405f602ab26e5f80dd"
+          }
+        },
+        {
+          "node": "opnsense",
+          "signature": "4adMztPYVtpxq9JN-U7elVw5GYhm4CEiwB7sHlXlyNRzw-n4TvfF6cVjjbhJyvXd9hoVLVS_3jJ5xFhy_fyWCQ",
+          "receipt": {
+            "schemaVersion": "switchyard.route-stage-receipt.v2",
+            "permit": {
+              "schemaVersion": "switchyard.route-stage-permit.v2",
+              "assignment": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-61fecd46392c14edb3f2427a811447433c5ed22a88a00945a48e01bf6100b57d",
+                  "namespaceId": "root"
+                },
+                "platform": "opnsense",
+                "authorityId": "isolated-recovery",
+                "epoch": "isolated-epoch",
+                "authorityGeneration": 1,
+                "assignmentFence": 1,
+                "release": {
+                  "resourceId": "policy-package-7716d00de378220d2a3306413305a6d3c6a2044809c72ad98c284076f78671f6",
+                  "workId": "work-d1bde46e2e7d922b507c3081cc55389b73e322679ca37426d536b531a53c541e",
+                  "revision": 1,
+                  "inputGeneration": 2,
+                  "planHash": "40017ff5be638e2f03f3288f10bbfa2fa42aca2a7cc43c2a2a06e0e650ed232b",
+                  "artifactSha256": "25a106fcfb22964eea1caf268ccd35fbfcc990c32f7698dc527b076ee645f032"
+                },
+                "projectedArtifactSha256": "908df0f1587c7bb68a8d39babbf1b19104f4fea139aa24f776e3cb141ad16ad5",
+                "expectedRevision": 0
+              },
+              "target": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-61fecd46392c14edb3f2427a811447433c5ed22a88a00945a48e01bf6100b57d",
+                  "namespaceId": "root"
+                },
+                "platform": "opnsense",
+                "stepId": "24d1ea146c224f9cd401d24bde4229e1d0ae3a5ec5eed3833f04753f549d97b4",
+                "stage": "prepare-egress",
+                "programSha256": "a7217bf5b86dac9ee1a537c967f347fccd7334467bfdab0408c1acc41126cf82"
+              },
+              "attemptFence": 1,
+              "operationId": "stage-auto-e1e45fa00df187703bfec335928a5ae7ee88bbc0f640dd85f6e2e40a0d32175f",
+              "issuedAt": "2026-12-03T12:18:37.47181633Z",
+              "expiresAt": "2026-12-03T12:20:07.47181633Z"
+            },
+            "observedAt": "2026-12-03T12:18:40.953947154Z",
+            "observationSha256": "c19f3b691eb8bf8a079c01c6dc0679a5e41493885c079228718be6410063f103",
+            "journalSha256": "714d4244290b2c86eb003ac5d57428c4f58eceef507e56cff50fee3d0c28b90a"
+          }
+        },
+        {
+          "node": "opnsense",
+          "signature": "H-isVo8f4uLsagXKASYUeNTsk9nYKFgBJlPvUhc_sboTwv9mr_ljsurdD-vz-KZsZtQQZyiPNCeZsIHbApFqCQ",
+          "receipt": {
+            "schemaVersion": "switchyard.route-stage-receipt.v2",
+            "permit": {
+              "schemaVersion": "switchyard.route-stage-permit.v2",
+              "assignment": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-61fecd46392c14edb3f2427a811447433c5ed22a88a00945a48e01bf6100b57d",
+                  "namespaceId": "root"
+                },
+                "platform": "opnsense",
+                "authorityId": "isolated-recovery",
+                "epoch": "isolated-epoch",
+                "authorityGeneration": 1,
+                "assignmentFence": 1,
+                "release": {
+                  "resourceId": "policy-package-7716d00de378220d2a3306413305a6d3c6a2044809c72ad98c284076f78671f6",
+                  "workId": "work-d1bde46e2e7d922b507c3081cc55389b73e322679ca37426d536b531a53c541e",
+                  "revision": 1,
+                  "inputGeneration": 2,
+                  "planHash": "40017ff5be638e2f03f3288f10bbfa2fa42aca2a7cc43c2a2a06e0e650ed232b",
+                  "artifactSha256": "25a106fcfb22964eea1caf268ccd35fbfcc990c32f7698dc527b076ee645f032"
+                },
+                "projectedArtifactSha256": "908df0f1587c7bb68a8d39babbf1b19104f4fea139aa24f776e3cb141ad16ad5",
+                "expectedRevision": 0
+              },
+              "target": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-61fecd46392c14edb3f2427a811447433c5ed22a88a00945a48e01bf6100b57d",
+                  "namespaceId": "root"
+                },
+                "platform": "opnsense",
+                "stepId": "c8ad2310285d9b1efcb1cdcd9355d51b25da1e6c244766f2ec36f8a0f81bc0fa",
+                "stage": "protect-ingress",
+                "programSha256": "a7217bf5b86dac9ee1a537c967f347fccd7334467bfdab0408c1acc41126cf82"
+              },
+              "attemptFence": 1,
+              "operationId": "stage-auto-4a7d0789e625748fcf2239a0d629800e0bdd1859e4ddef33e485c4a2601a7aec",
+              "issuedAt": "2026-12-03T12:18:52.986988577Z",
+              "expiresAt": "2026-12-03T12:20:22.986988577Z"
+            },
+            "observedAt": "2026-12-03T12:18:58.919634566Z",
+            "observationSha256": "9e8f3ca9fda90718735034cad498b0da33f6a8723d542c443c3a6778211eb18c",
+            "journalSha256": "7c9b0d3e43d14cfb9063b1aaf6b578f0a550602cecfd31441aa676521279a6fe"
+          }
+        },
+        {
+          "node": "opnsense",
+          "signature": "RPaVkULciIIqbrPIN9yVUEuke4WNGR702tj-dburEbZ9Z8u1cW2SqTKp6mc8Zs9Vg6ZV2JWOE3o7W4H6EXnoDA",
+          "receipt": {
+            "schemaVersion": "switchyard.route-stage-receipt.v2",
+            "permit": {
+              "schemaVersion": "switchyard.route-stage-permit.v2",
+              "assignment": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-61fecd46392c14edb3f2427a811447433c5ed22a88a00945a48e01bf6100b57d",
+                  "namespaceId": "root"
+                },
+                "platform": "opnsense",
+                "authorityId": "isolated-recovery",
+                "epoch": "isolated-epoch",
+                "authorityGeneration": 1,
+                "assignmentFence": 1,
+                "release": {
+                  "resourceId": "policy-package-7716d00de378220d2a3306413305a6d3c6a2044809c72ad98c284076f78671f6",
+                  "workId": "work-d1bde46e2e7d922b507c3081cc55389b73e322679ca37426d536b531a53c541e",
+                  "revision": 1,
+                  "inputGeneration": 2,
+                  "planHash": "40017ff5be638e2f03f3288f10bbfa2fa42aca2a7cc43c2a2a06e0e650ed232b",
+                  "artifactSha256": "25a106fcfb22964eea1caf268ccd35fbfcc990c32f7698dc527b076ee645f032"
+                },
+                "projectedArtifactSha256": "908df0f1587c7bb68a8d39babbf1b19104f4fea139aa24f776e3cb141ad16ad5",
+                "expectedRevision": 0
+              },
+              "target": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-61fecd46392c14edb3f2427a811447433c5ed22a88a00945a48e01bf6100b57d",
+                  "namespaceId": "root"
+                },
+                "platform": "opnsense",
+                "stepId": "48fa3e0754f5cf40b875ba2b352c3df4b5e68176569613f4a3b69037cc229bfa",
+                "stage": "prepare-return",
+                "programSha256": "a7217bf5b86dac9ee1a537c967f347fccd7334467bfdab0408c1acc41126cf82"
+              },
+              "attemptFence": 1,
+              "operationId": "stage-auto-f8f54ec6f1297bfbff3e2f06a0d153c58347023ac75be7685a17be3243a1f54c",
+              "issuedAt": "2026-12-03T12:18:37.497333212Z",
+              "expiresAt": "2026-12-03T12:20:07.497333212Z"
+            },
+            "observedAt": "2026-12-03T12:18:41.408996462Z",
+            "observationSha256": "c19f3b691eb8bf8a079c01c6dc0679a5e41493885c079228718be6410063f103",
+            "journalSha256": "768045a8cb46bec5a52454304ea27adb44ec147c5d3bfc70acf64e19890cdf2d"
+          }
+        }
+      ],
+      "failure": null,
+      "browserLog": "/var/tmp/swy1188-403.6LQaVQ/browser-mesh.json",
+      "terminalLog": "/var/tmp/swy1188-403.6LQaVQ/browser-mesh.log",
+      "script": "/var/tmp/swy1188-403.6LQaVQ/browser-mesh.cjs"
+    },
+    "cleanup": {
+      "projectId": "5cb7ee70-b516-4acc-bc30-6177c23b942e",
+      "projectRemoved": true,
+      "qemuAfter": 22,
+      "standingConsoleHTTP": "200"
+    }
+  },
+  "crossSiteThenLocalFollowup": {
+    "candidateCommit": "1f14b460125449df8503fff14935677e40d307b2",
+    "latestCrossBuildSha256": {
+      "switchyard-freebsd-amd64": "f3941ec162ef00d59a1b505998bb03873339c66d48b441c969e8560571e26565",
+      "switchyard-linux-amd64": "dc10d2bc4cf27798d38ce9b2c972bf42786285b1b2ca6a566180d220999a9ce4"
+    },
+    "recordedAt": "2026-12-03T12:53:26.027640+00:00",
+    "scenario": "Cross-site installation before an independent write on the same PF node",
+    "passed": false,
+    "initial": {
+      "authorityRevision": 3,
+      "initialAuthorizationKeys": 4,
+      "mode": "empty-personal-network",
+      "tenantDataKeys": 0,
+      "tenantId": "tenant-a"
+    },
+    "installedNodeSha256": {
+      "opnsense": "f3941ec162ef00d59a1b505998bb03873339c66d48b441c969e8560571e26565",
+      "openwrt": "dc10d2bc4cf27798d38ce9b2c972bf42786285b1b2ca6a566180d220999a9ce4"
+    },
+    "repairRounds": [
+      {
+        "scope": "fixture",
+        "condition": "etcd WAL preallocation reported no space left on the container shared-memory mount",
+        "correction": "raised the isolated controller container shared-memory capacity to 256 MiB",
+        "log": "/var/tmp/swy1188-reverse.9jFMaO/controller-shm-failed.log"
+      },
+      {
+        "scope": "fixture",
+        "condition": "simulated hosts could not download the traffic helper (HTTP 404)",
+        "correction": "built and served personallab from the candidate source",
+        "log": "/var/tmp/swy1188-reverse.9jFMaO/state/internet.configure-asset-404.json"
+      }
+    ],
+    "crossSite": {
+      "policy": null,
+      "submission": null,
+      "phase": null,
+      "nodes": null,
+      "siteBefore": null,
+      "siteAfter": null,
+      "signedStageProofs": {}
+    },
+    "local": {
+      "requests": [],
+      "submitWorkId": null,
+      "phase": null
+    },
+    "sharedDeploymentGeneration": null,
+    "http": {},
+    "failure": {
+      "stage": "before cross-site publication",
+      "node": "dorm-router",
+      "targetVerification": {
+        "http": 200,
+        "state": "rejected",
+        "failureCode": "unsupported"
+      },
+      "condition": "The fixture transport exited on read /dev/net/tun: not pollable. OpenWrt reports NO_DEVICE for tun2 and the reserved kernel FIB table 22000 does not exist. No cross-site Work was submitted, so the reverse write was not exercised.",
+      "logs": {
+        "browser": "/var/tmp/swy1188-reverse.9jFMaO/browser-mesh.json",
+        "tunnel": "/var/tmp/swy1188-reverse.9jFMaO/openwrt-tun-process.json",
+        "route": "/var/tmp/swy1188-reverse.9jFMaO/openwrt-terminal-route.json",
+        "native": "/var/tmp/swy1188-reverse.9jFMaO/openwrt-native-preflight.json"
+      }
+    },
+    "logs": {
+      "controller.log": "/var/tmp/swy1188-reverse.9jFMaO/controller.log",
+      "underlay.log": "/var/tmp/swy1188-reverse.9jFMaO/underlay.log",
+      "browser-progress.json": "/var/tmp/swy1188-reverse.9jFMaO/browser-progress.json",
+      "browser-devices.json": "/var/tmp/swy1188-reverse.9jFMaO/browser-devices.json",
+      "browser-mesh.json": "/var/tmp/swy1188-reverse.9jFMaO/browser-mesh.json"
+    },
+    "cleanup": {
+      "projectId": "497c850f-4fda-4065-952c-764f3045eff6",
+      "projectRemoved": true,
+      "qemuAfter": 22,
+      "standingConsoleHTTP": "200"
+    }
+  },
+  "crossSiteThenLocalRerun": {
+    "candidateCommit": "e612f1cce8c353adacecd9512252cdbecbbd4c89",
+    "latestCrossBuildSha256": {
+      "switchyard-freebsd-amd64": "82f5742bf593032a504ea08501f9f403165d62d3c647a422ab58936a08e35711",
+      "switchyard-linux-amd64": "f7b67a5c0a8c22faa0054b2e70db31c91fc62669124afc79c2b36c2653b6b534"
+    },
+    "recordedAt": "2026-12-03T13:16:40.745598+00:00",
+    "scenario": "Cross-site installation before an independent write on the same PF node",
+    "passed": false,
+    "initial": {
+      "authorityRevision": 3,
+      "initialAuthorizationKeys": 4,
+      "mode": "empty-personal-network",
+      "tenantDataKeys": 0,
+      "tenantId": "tenant-a"
+    },
+    "installedNodeSha256": {
+      "opnsense": "82f5742bf593032a504ea08501f9f403165d62d3c647a422ab58936a08e35711",
+      "openwrt": "f7b67a5c0a8c22faa0054b2e70db31c91fc62669124afc79c2b36c2653b6b534"
+    },
+    "repairRounds": [
+      {
+        "scope": "fixture",
+        "condition": "The freshly rebuilt transport crashed before tun2 could be configured",
+        "correction": "Reuse the cached personallab binary from the known working fixture with unchanged guest profile and start arguments",
+        "log": "/var/tmp/swy1188-resume.GJIyld/openwrt-tun-restored.json"
+      },
+      {
+        "scope": "browser fixture",
+        "condition": "The new cross-site-first flow skipped the ingress-interface confirmation previously supplied by the local binding workflow",
+        "correction": "Confirm vtnet2 through the regular signed interface confirmation API before finding the path",
+        "log": "/var/tmp/swy1188-resume.GJIyld/browser-mesh-ingress-unconfirmed.json"
+      }
+    ],
+    "tunnelRestored": {
+      "sameImageName": "immortalwrt.qcow2",
+      "baseImageSha256": "b32d085a859fcde26cd419fe6096eb922225fba69c88e2d688f45cb6d2c2c4d6",
+      "sameKernelModuleSetup": "kmod-tun via unchanged guest setup",
+      "sameArgv": "personallab tun --name tun2 --listen 0.0.0.0:52011 --peer 10.64.30.11:52011",
+      "failedGuestProbeSha256": "b43882c871d1dc6a938e6d897fc223b240402a0eca3f928296fdac5629c631e1",
+      "restoredFixtureProbeSha256": "49a5454a93366820edc4799fa759e3b3717067c234db573aecdfaeedd14626cc",
+      "restoredGuestEvidence": "/var/tmp/swy1188-resume.GJIyld/openwrt-tun-restored.json"
+    },
+    "crossSite": {
+      "policy": {
+        "resourceId": "policy-package-4080ef236cf0a0bcfa3c72de0962f6223c1622a8c1a07e9e6a367498aba17221",
+        "revision": "0"
+      },
+      "submission": {
+        "status": 200,
+        "workID": "work-0adc69f19f310cacf909e91e42219ccc54afd295a45b1d63c8f1ff18a167b38e"
+      },
+      "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+      "nodes": [
+        {
+          "nodeId": "node-9bb4e03fa5b0cddbaade4f2cf4f9e36adf6ad7df205b67fdfa3c1d0926e97a1b",
+          "namespaceId": "root",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "confirmedRevision": "1",
+          "observedDigest": "c06c35dcaecb4d35a7714b08026eec48bc714d03f2204d896683b3061bf2f7a6",
+          "conflictReason": "",
+          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+          "nativeObservedAt": ""
+        },
+        {
+          "nodeId": "node-eaeb4038fb8f84c69cccbdd10a85141752fe5bfbf43669bef299ce418b1b4584",
+          "namespaceId": "root",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "confirmedRevision": "1",
+          "observedDigest": "14a0190b5a9e4f09bcbb80bb615299e8ec1294ec47b89261ca89cfcf9545ccef",
+          "conflictReason": "",
+          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+          "nativeObservedAt": ""
+        }
+      ],
+      "siteBefore": {
+        "alarm": "访问错误：来源不是家宽出口",
+        "alerts": 2,
+        "allowed": false,
+        "at": "2026-12-03T13:13:15.728315623Z",
+        "request": "/1188-ab-before-1796303596430",
+        "service": "residential-only",
+        "source": "198.51.100.2"
+      },
+      "siteAfter": {
+        "alerts": 2,
+        "allowed": true,
+        "at": "2026-12-03T13:15:45.975032362Z",
+        "request": "/1188-ab-after-1796303746615",
+        "service": "residential-only",
+        "source": "198.18.1.30"
+      },
+      "signedStageProofs": [
+        {
+          "node": "opnsense",
+          "signature": "r8fiezxc24T09swuURNnqg81dutdU20hKkFvG7ZELQeLqi8E99BjxtZOfKk_xSrXgu_YNWMHBxKUDwYZCWsSAg",
+          "receipt": {
+            "schemaVersion": "switchyard.route-stage-receipt.v2",
+            "permit": {
+              "schemaVersion": "switchyard.route-stage-permit.v2",
+              "assignment": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-eaeb4038fb8f84c69cccbdd10a85141752fe5bfbf43669bef299ce418b1b4584",
+                  "namespaceId": "root"
+                },
+                "platform": "opnsense",
+                "authorityId": "isolated-recovery",
+                "epoch": "isolated-epoch",
+                "authorityGeneration": 1,
+                "assignmentFence": 1,
+                "release": {
+                  "resourceId": "policy-package-4080ef236cf0a0bcfa3c72de0962f6223c1622a8c1a07e9e6a367498aba17221",
+                  "workId": "work-0adc69f19f310cacf909e91e42219ccc54afd295a45b1d63c8f1ff18a167b38e",
+                  "revision": 1,
+                  "inputGeneration": 1,
+                  "planHash": "1975fc374d648dcba40434dc5b82e5a1d293d5b7bfcfe2be7086217aced994c7",
+                  "artifactSha256": "e2d69ce96e2e1e11861ba8b9e0f789ea0a244994673a9e884de852bd2e5687a9"
+                },
+                "projectedArtifactSha256": "b3a6d59f8d9ef8dca63058ebf89fbed27ed6d4e22ef8c5638be59a4dba847386",
+                "expectedRevision": 0
+              },
+              "target": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-eaeb4038fb8f84c69cccbdd10a85141752fe5bfbf43669bef299ce418b1b4584",
+                  "namespaceId": "root"
+                },
+                "platform": "opnsense",
+                "stepId": "e01cf72c1267abef5e30e806309eda7d47254bab56e0b778dc17b304870f5121",
+                "stage": "prepare-egress",
+                "programSha256": "dff33410b3246b5ea535e13564353be6440d3d318e249f03c45a4e62ddd7b9cd"
+              },
+              "attemptFence": 1,
+              "operationId": "stage-auto-167faafea62e9474e6ceb4f7ea097b0b257381ef7bab24bdba3d297e7ea26e92",
+              "issuedAt": "2026-12-03T13:14:26.249129636Z",
+              "expiresAt": "2026-12-03T13:15:56.249129636Z"
+            },
+            "observedAt": "2026-12-03T13:14:31.155312539Z",
+            "observationSha256": "dde774f2f2555e854ac6ece52b1125381ebc7fafadcc8f5a9b385e0eb9e9b119",
+            "journalSha256": "06afb2536e77334cb12bee1e2b32cea77f95e080e4573f0ca4a1a417437e9057"
+          }
+        },
+        {
+          "node": "opnsense",
+          "signature": "7Wa6CTfVinthE_gygLZUY3JxvfAPW_TlxH0Qs4kLvHZmynhjH60C1A9vkoKdnS03juIcseQavb9V1Q5hBCNlAQ",
+          "receipt": {
+            "schemaVersion": "switchyard.route-stage-receipt.v2",
+            "permit": {
+              "schemaVersion": "switchyard.route-stage-permit.v2",
+              "assignment": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-eaeb4038fb8f84c69cccbdd10a85141752fe5bfbf43669bef299ce418b1b4584",
+                  "namespaceId": "root"
+                },
+                "platform": "opnsense",
+                "authorityId": "isolated-recovery",
+                "epoch": "isolated-epoch",
+                "authorityGeneration": 1,
+                "assignmentFence": 1,
+                "release": {
+                  "resourceId": "policy-package-4080ef236cf0a0bcfa3c72de0962f6223c1622a8c1a07e9e6a367498aba17221",
+                  "workId": "work-0adc69f19f310cacf909e91e42219ccc54afd295a45b1d63c8f1ff18a167b38e",
+                  "revision": 1,
+                  "inputGeneration": 1,
+                  "planHash": "1975fc374d648dcba40434dc5b82e5a1d293d5b7bfcfe2be7086217aced994c7",
+                  "artifactSha256": "e2d69ce96e2e1e11861ba8b9e0f789ea0a244994673a9e884de852bd2e5687a9"
+                },
+                "projectedArtifactSha256": "b3a6d59f8d9ef8dca63058ebf89fbed27ed6d4e22ef8c5638be59a4dba847386",
+                "expectedRevision": 0
+              },
+              "target": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-eaeb4038fb8f84c69cccbdd10a85141752fe5bfbf43669bef299ce418b1b4584",
+                  "namespaceId": "root"
+                },
+                "platform": "opnsense",
+                "stepId": "a65b3e9544de673a636efe2e5e9aec839489fcd2accc69dd9984dffad1ba28da",
+                "stage": "protect-ingress",
+                "programSha256": "dff33410b3246b5ea535e13564353be6440d3d318e249f03c45a4e62ddd7b9cd"
+              },
+              "attemptFence": 1,
+              "operationId": "stage-auto-590d66bb94fe0a547db2404aae299cdda9bb9a40afb19df31f51a2d1f15dbe7c",
+              "issuedAt": "2026-12-03T13:14:54.649273082Z",
+              "expiresAt": "2026-12-03T13:16:24.649273082Z"
+            },
+            "observedAt": "2026-12-03T13:15:07.008986251Z",
+            "observationSha256": "548b4ec3f31658eb3c7ff2a4f12450d3e58b207b857ff604e6a448138f571ff4",
+            "journalSha256": "964052b752917eda1cdb53180ae7a19ca6a90eaaa8ff5f66efe9bae549764b06"
+          }
+        },
+        {
+          "node": "opnsense",
+          "signature": "1k2t5vAFRgMqGfcdw_NEm-yNLQY8KQpqSd5Lx42LNAElmx8QVwuBk-aQxz75aAt8imn4ZvfHA59enm0hr7kUBQ",
+          "receipt": {
+            "schemaVersion": "switchyard.route-stage-receipt.v2",
+            "permit": {
+              "schemaVersion": "switchyard.route-stage-permit.v2",
+              "assignment": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-eaeb4038fb8f84c69cccbdd10a85141752fe5bfbf43669bef299ce418b1b4584",
+                  "namespaceId": "root"
+                },
+                "platform": "opnsense",
+                "authorityId": "isolated-recovery",
+                "epoch": "isolated-epoch",
+                "authorityGeneration": 1,
+                "assignmentFence": 1,
+                "release": {
+                  "resourceId": "policy-package-4080ef236cf0a0bcfa3c72de0962f6223c1622a8c1a07e9e6a367498aba17221",
+                  "workId": "work-0adc69f19f310cacf909e91e42219ccc54afd295a45b1d63c8f1ff18a167b38e",
+                  "revision": 1,
+                  "inputGeneration": 1,
+                  "planHash": "1975fc374d648dcba40434dc5b82e5a1d293d5b7bfcfe2be7086217aced994c7",
+                  "artifactSha256": "e2d69ce96e2e1e11861ba8b9e0f789ea0a244994673a9e884de852bd2e5687a9"
+                },
+                "projectedArtifactSha256": "b3a6d59f8d9ef8dca63058ebf89fbed27ed6d4e22ef8c5638be59a4dba847386",
+                "expectedRevision": 0
+              },
+              "target": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-eaeb4038fb8f84c69cccbdd10a85141752fe5bfbf43669bef299ce418b1b4584",
+                  "namespaceId": "root"
+                },
+                "platform": "opnsense",
+                "stepId": "cb510be9b87eac3f61c43977b7eaf2fd1d9773dba6ac9fb5b6b709fb9d25233b",
+                "stage": "prepare-return",
+                "programSha256": "dff33410b3246b5ea535e13564353be6440d3d318e249f03c45a4e62ddd7b9cd"
+              },
+              "attemptFence": 1,
+              "operationId": "stage-auto-856156f870a44cab03e28d97a05da060adf51cd2b4f4767644c78ca0b68d54a4",
+              "issuedAt": "2026-12-03T13:14:26.287986967Z",
+              "expiresAt": "2026-12-03T13:15:56.287986967Z"
+            },
+            "observedAt": "2026-12-03T13:14:32.800231948Z",
+            "observationSha256": "dde774f2f2555e854ac6ece52b1125381ebc7fafadcc8f5a9b385e0eb9e9b119",
+            "journalSha256": "041649760c9fe9b3273d7a8da4e65425dccbc7c2351489d317d29f60cca9d6be"
+          }
+        },
+        {
+          "node": "openwrt",
+          "signature": "EiUY7eijNxLy2F4VkmgNGkTprarm6PqSOYsSOa_4GjCzMiRBLKhpytLS3rUBrBE-GREYlSbasRu9RNtmqDi1Bw",
+          "receipt": {
+            "schemaVersion": "switchyard.route-stage-receipt.v2",
+            "permit": {
+              "schemaVersion": "switchyard.route-stage-permit.v2",
+              "assignment": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-9bb4e03fa5b0cddbaade4f2cf4f9e36adf6ad7df205b67fdfa3c1d0926e97a1b",
+                  "namespaceId": "root"
+                },
+                "platform": "openwrt",
+                "authorityId": "isolated-recovery",
+                "epoch": "isolated-epoch",
+                "authorityGeneration": 1,
+                "assignmentFence": 1,
+                "release": {
+                  "resourceId": "policy-package-4080ef236cf0a0bcfa3c72de0962f6223c1622a8c1a07e9e6a367498aba17221",
+                  "workId": "work-0adc69f19f310cacf909e91e42219ccc54afd295a45b1d63c8f1ff18a167b38e",
+                  "revision": 1,
+                  "inputGeneration": 1,
+                  "planHash": "1975fc374d648dcba40434dc5b82e5a1d293d5b7bfcfe2be7086217aced994c7",
+                  "artifactSha256": "e2d69ce96e2e1e11861ba8b9e0f789ea0a244994673a9e884de852bd2e5687a9"
+                },
+                "projectedArtifactSha256": "d8e4f51418ea2ecd9cb617d9838957c6980542d74f743d83e0f8ef7386df8f57",
+                "expectedRevision": 0
+              },
+              "target": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-9bb4e03fa5b0cddbaade4f2cf4f9e36adf6ad7df205b67fdfa3c1d0926e97a1b",
+                  "namespaceId": "root"
+                },
+                "platform": "openwrt",
+                "stepId": "866ea567427463281afdcfd159f823270037979b16e63c723085814a0d3d8216",
+                "stage": "activate-ingress",
+                "programSha256": "ad22e2ac59ee7758299e2df54e58036e08d6ec7c3270322a27bdfd54e45483e7"
+              },
+              "attemptFence": 1,
+              "operationId": "stage-auto-7ff64659436954c91c2da2f58cad1ba5eceed27f52887ff7b642b7fdadbbb1fc",
+              "prerequisites": [
+                {
+                  "identity": {
+                    "scope": {
+                      "tenantId": "tenant-a",
+                      "nodeId": "node-9bb4e03fa5b0cddbaade4f2cf4f9e36adf6ad7df205b67fdfa3c1d0926e97a1b",
+                      "namespaceId": "root"
+                    },
+                    "platform": "openwrt",
+                    "stepId": "1706bd7e729e1abd36c9005a44e155888152523ece98f264b9c9314d7ed877fb",
+                    "stage": "protect-ingress",
+                    "programSha256": "ad22e2ac59ee7758299e2df54e58036e08d6ec7c3270322a27bdfd54e45483e7"
+                  },
+                  "assignmentFence": 1,
+                  "attemptFence": 1,
+                  "receiptSha256": "02b73c2e2d40402cfe8001d60f533ae07be579342a07b3a7b02cea0831ca4270",
+                  "readyRevision": 85
+                },
+                {
+                  "identity": {
+                    "scope": {
+                      "tenantId": "tenant-a",
+                      "nodeId": "node-9bb4e03fa5b0cddbaade4f2cf4f9e36adf6ad7df205b67fdfa3c1d0926e97a1b",
+                      "namespaceId": "root"
+                    },
+                    "platform": "openwrt",
+                    "stepId": "1dc6a3fdb144cca0f905a5c4e421b13d7bc38ebdc8ec2a98771585ae8316d039",
+                    "stage": "prepare-egress",
+                    "programSha256": "ad22e2ac59ee7758299e2df54e58036e08d6ec7c3270322a27bdfd54e45483e7"
+                  },
+                  "assignmentFence": 1,
+                  "attemptFence": 1,
+                  "receiptSha256": "faae90bbe940a59bb296ff4860fff8bc14ad8c4b683745f67df29133cf71996f",
+                  "readyRevision": 82
+                },
+                {
+                  "identity": {
+                    "scope": {
+                      "tenantId": "tenant-a",
+                      "nodeId": "node-9bb4e03fa5b0cddbaade4f2cf4f9e36adf6ad7df205b67fdfa3c1d0926e97a1b",
+                      "namespaceId": "root"
+                    },
+                    "platform": "openwrt",
+                    "stepId": "6cf74343e326a2027da91706e5eaf6ac263ee928919a16d5c4cf0e38e3592a0a",
+                    "stage": "prepare-return",
+                    "programSha256": "ad22e2ac59ee7758299e2df54e58036e08d6ec7c3270322a27bdfd54e45483e7"
+                  },
+                  "assignmentFence": 1,
+                  "attemptFence": 1,
+                  "receiptSha256": "500b0047a1993cf04a2146e86882fc5f00f4556471871a672171f2cfee09f1f1",
+                  "readyRevision": 93
+                },
+                {
+                  "identity": {
+                    "scope": {
+                      "tenantId": "tenant-a",
+                      "nodeId": "node-eaeb4038fb8f84c69cccbdd10a85141752fe5bfbf43669bef299ce418b1b4584",
+                      "namespaceId": "root"
+                    },
+                    "platform": "opnsense",
+                    "stepId": "a65b3e9544de673a636efe2e5e9aec839489fcd2accc69dd9984dffad1ba28da",
+                    "stage": "protect-ingress",
+                    "programSha256": "dff33410b3246b5ea535e13564353be6440d3d318e249f03c45a4e62ddd7b9cd"
+                  },
+                  "assignmentFence": 1,
+                  "attemptFence": 1,
+                  "receiptSha256": "6a98a171158604737f7dfca87688758715eb98b4a9e9550d1c831ca95f361ca1",
+                  "readyRevision": 101
+                }
+              ],
+              "issuedAt": "2026-12-03T13:15:09.206993816Z",
+              "expiresAt": "2026-12-03T13:15:33.206993816Z"
+            },
+            "observedAt": "2026-12-03T13:15:30.39907596Z",
+            "observationSha256": "c06c35dcaecb4d35a7714b08026eec48bc714d03f2204d896683b3061bf2f7a6",
+            "journalSha256": "d3352be2c37ac069879b9dbde7f639d79f62e058e89091ae93b20b3aed03cdb6"
+          }
+        }
+      ]
+    },
+    "local": {
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/v1/device-policy:open",
+          "status": 200,
+          "body": {
+            "preparationAvailable": false,
+            "targetVerificationAvailable": true,
+            "meshManaged": false,
+            "nodeRevision": "0"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/v1/device-policy/target:verify",
+          "status": 409,
+          "body": {
+            "code": 409,
+            "reason": "DEVICE_POLICY_TARGET_OCCUPIED",
+            "message": "The node or deployment resource already has native policy state",
+            "metadata": {}
+          }
+        }
+      ],
+      "submitWorkId": null,
+      "phase": null,
+      "logSha256": "8aba4a3fc4be293d3aa8ed2e996eea3f5512ceef86077049a254830035338733"
+    },
+    "sharedDeploymentGeneration": null,
+    "http": {
+      "before": {
+        "lan-pf-2": {
+          "http": 200,
+          "wgetExit": 0,
+          "log": "/var/tmp/swy1188-resume.GJIyld/reverse-before-lan-pf-2.json"
+        },
+        "lan-pf-3": {
+          "http": 200,
+          "wgetExit": 0,
+          "log": "/var/tmp/swy1188-resume.GJIyld/reverse-before-lan-pf-3.json"
+        }
+      },
+      "after": {
+        "lan-pf-2": {
+          "http": 200,
+          "wgetExit": 0,
+          "log": "/var/tmp/swy1188-resume.GJIyld/reverse-after-lan-pf-2.json"
+        },
+        "lan-pf-3": {
+          "http": 200,
+          "wgetExit": 0,
+          "log": "/var/tmp/swy1188-resume.GJIyld/reverse-after-lan-pf-3.json"
+        }
+      }
+    },
+    "failure": {
+      "stage": "local deployment after signed mesh installation",
+      "host": "10.64.20.12",
+      "meshHost": "10.64.20.13",
+      "condition": "A disjoint ingress gets preparationAvailable=false. Target verification returns HTTP 409 DEVICE_POLICY_TARGET_OCCUPIED. DevicePolicyTarget denies an already-owned namespace before checking independent source scope, and re-registering rejects the existing target.",
+      "locations": [
+        "internal/adapters/etcd/device_policy_target.go:44",
+        "internal/adapters/etcd/device_policy_target_owner.go:153",
+        "internal/adapters/etcd/device_policy_target_owner.go:63"
+      ],
+      "log": "/var/tmp/swy1188-resume.GJIyld/reverse-local.json"
+    },
+    "logs": {
+      "controller.log": "/var/tmp/swy1188-resume.GJIyld/controller.log",
+      "underlay.log": "/var/tmp/swy1188-resume.GJIyld/underlay.log",
+      "browser-progress.json": "/var/tmp/swy1188-resume.GJIyld/browser-progress.json",
+      "browser-devices.json": "/var/tmp/swy1188-resume.GJIyld/browser-devices.json",
+      "browser-mesh.json": "/var/tmp/swy1188-resume.GJIyld/browser-mesh.json",
+      "reverse-local.json": "/var/tmp/swy1188-resume.GJIyld/reverse-local.json"
+    },
+    "cleanup": {
+      "projectId": "c99c8958-d45e-43c9-9fc4-25ea5d3058f4",
+      "projectRemoved": true,
+      "qemuAfter": 22,
+      "standingConsoleHTTP": "200"
+    }
+  },
+  "crossSiteThenLocalSourceOwnershipFix": {
+    "candidateCommit": "801d71d9aa8a8b6b3f956a67d9fcae331f25e83a",
+    "latestCrossBuildSha256": {
+      "switchyard-freebsd-amd64": "c5b349d31e5a2d72a0a2e40aca54cba9f2e59af83c8d547a74f6692a6c8350c7",
+      "switchyard-linux-amd64": "a1f9f714dd408ecab2874eeee59e4c3e5df1c274298d0c6ed15476d07d3a4ce4"
+    },
+    "recordedAt": "2026-12-03T13:40:35.336571+00:00",
+    "initial": {
+      "authorityRevision": 3,
+      "initialAuthorizationKeys": 4,
+      "mode": "empty-personal-network",
+      "tenantDataKeys": 0,
+      "tenantId": "tenant-a"
+    },
+    "installedNodeSha256": {
+      "opnsense": "c5b349d31e5a2d72a0a2e40aca54cba9f2e59af83c8d547a74f6692a6c8350c7",
+      "openwrt": "a1f9f714dd408ecab2874eeee59e4c3e5df1c274298d0c6ed15476d07d3a4ce4"
+    },
+    "makeCheck": {
+      "exitCode": 0,
+      "log": "/var/tmp/swy1188-reverse-fix.f5vlEF/make-check.log"
+    },
+    "isolatedEtcdRegression": {
+      "passed": true,
+      "log": "/var/tmp/swy1202-reverse-tests.vfFkjj/reverse-signed-tests.log"
+    },
+    "crossSite": {
+      "work": {
+        "status": 200,
+        "workID": "work-04539aee65bccaf49fffb6b722fa9ced5e35dd30b10830bf118f2b319a64cde5"
+      },
+      "observation": {
+        "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+        "desiredRevision": "1",
+        "nodes": [
+          {
+            "nodeId": "node-3fd488f5761b42b3581496c95794ac7648dd07e7daa8e42aa64e6070cdcd59a0",
+            "namespaceId": "root",
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "confirmedRevision": "1",
+            "observedDigest": "50ca58592f0396a64cef7ce6648b2e10b2ed4ff62912f02769883980799f3f05",
+            "conflictReason": "",
+            "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+            "nativeObservedAt": ""
+          },
+          {
+            "nodeId": "node-4e802961fbd802a6f74d897b387f4a0c552f14397137d3661a9b6f7c57da039b",
+            "namespaceId": "root",
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "confirmedRevision": "1",
+            "observedDigest": "4d6df4064cb34b0ad374e93acc393c7f3537fb64de58091782b05bcc5ab57960",
+            "conflictReason": "",
+            "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+            "nativeObservedAt": ""
+          }
+        ],
+        "stages": [
+          {
+            "nodeId": "node-4e802961fbd802a6f74d897b387f4a0c552f14397137d3661a9b6f7c57da039b",
+            "namespaceId": "root",
+            "stage": "prepare-return",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T13:38:30.273017442Z"
+          },
+          {
+            "nodeId": "node-3fd488f5761b42b3581496c95794ac7648dd07e7daa8e42aa64e6070cdcd59a0",
+            "namespaceId": "root",
+            "stage": "protect-ingress",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T13:38:44.711691869Z"
+          },
+          {
+            "nodeId": "node-4e802961fbd802a6f74d897b387f4a0c552f14397137d3661a9b6f7c57da039b",
+            "namespaceId": "root",
+            "stage": "protect-ingress",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T13:38:56.836755343Z"
+          },
+          {
+            "nodeId": "node-3fd488f5761b42b3581496c95794ac7648dd07e7daa8e42aa64e6070cdcd59a0",
+            "namespaceId": "root",
+            "stage": "prepare-egress",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T13:38:35.133381094Z"
+          },
+          {
+            "nodeId": "node-4e802961fbd802a6f74d897b387f4a0c552f14397137d3661a9b6f7c57da039b",
+            "namespaceId": "root",
+            "stage": "prepare-egress",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T13:38:29.781160691Z"
+          },
+          {
+            "nodeId": "node-3fd488f5761b42b3581496c95794ac7648dd07e7daa8e42aa64e6070cdcd59a0",
+            "namespaceId": "root",
+            "stage": "prepare-return",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T13:38:40.4502154Z"
+          },
+          {
+            "nodeId": "node-3fd488f5761b42b3581496c95794ac7648dd07e7daa8e42aa64e6070cdcd59a0",
+            "namespaceId": "root",
+            "stage": "activate-ingress",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T13:39:20.020599408Z"
+          },
+          {
+            "nodeId": "node-4e802961fbd802a6f74d897b387f4a0c552f14397137d3661a9b6f7c57da039b",
+            "namespaceId": "root",
+            "stage": "activate-ingress",
+            "state": "confirmed",
+            "observedAt": "2026-12-03T13:39:34.284970621Z"
+          }
+        ]
+      },
+      "before": {
+        "alarm": "访问错误：来源不是家宽出口",
+        "alerts": 2,
+        "allowed": false,
+        "at": "2026-12-03T13:37:11.927496253Z",
+        "request": "/1188-ab-before-1796305033465",
+        "service": "residential-only",
+        "source": "198.51.100.2"
+      },
+      "after": {
+        "alerts": 2,
+        "allowed": true,
+        "at": "2026-12-03T13:39:35.87025178Z",
+        "request": "/1188-ab-after-1796305177412",
+        "service": "residential-only",
+        "source": "198.18.1.30"
+      },
+      "signedStageProofs": [
+        {
+          "node": "opnsense",
+          "signature": "L_U-lTogmNpflNn6iqD95KQRXy1XYa9TSIkXhQgiHb_K5B52FFN6XmW4GKkqJXnjK3Ulu1FoRVA-Q_T3cuivAA",
+          "receipt": {
+            "schemaVersion": "switchyard.route-stage-receipt.v2",
+            "permit": {
+              "schemaVersion": "switchyard.route-stage-permit.v2",
+              "assignment": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-4e802961fbd802a6f74d897b387f4a0c552f14397137d3661a9b6f7c57da039b",
+                  "namespaceId": "root"
+                },
+                "platform": "opnsense",
+                "authorityId": "isolated-recovery",
+                "epoch": "isolated-epoch",
+                "authorityGeneration": 1,
+                "assignmentFence": 1,
+                "release": {
+                  "resourceId": "policy-package-2ea4e8703e17f0859f3dc41ec752acc48ca540138f14db32f5b6b1100ebd87c2",
+                  "workId": "work-04539aee65bccaf49fffb6b722fa9ced5e35dd30b10830bf118f2b319a64cde5",
+                  "revision": 1,
+                  "inputGeneration": 1,
+                  "planHash": "a98eb80857b8d3217d4044eeb07cfe259cfdedbd70f6969d6954f4d597191eb0",
+                  "artifactSha256": "07948b670a268002f7366dfe4d5f0400db91a8057b554164a6492b0bab00a85d"
+                },
+                "projectedArtifactSha256": "481217f6fd3a3a2d834c6976d6ef36b17cf98e4a49bff41c549c19d509fbe00b",
+                "expectedRevision": 0
+              },
+              "target": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-4e802961fbd802a6f74d897b387f4a0c552f14397137d3661a9b6f7c57da039b",
+                  "namespaceId": "root"
+                },
+                "platform": "opnsense",
+                "stepId": "fa96b8df2fb8e1e1b4b2d40b42f615e472af21b3b8e0825f14673c4bd6d80bae",
+                "stage": "prepare-egress",
+                "programSha256": "81ce8916f0c7f3569eac33466ecfa2a49ac5d088ff52a8591875e8c31d012fad"
+              },
+              "attemptFence": 1,
+              "operationId": "stage-auto-0cb144b9a81672d42bc7c4cf312093dd6d79168219207bdeee4a703182bca566",
+              "issuedAt": "2026-12-03T13:38:27.209950385Z",
+              "expiresAt": "2026-12-03T13:39:57.209950385Z"
+            },
+            "observedAt": "2026-12-03T13:38:29.781160691Z",
+            "observationSha256": "3d639dfa48faea3c9cd05cfee9398d4f3d30bb72d8b62aaab0305109e9c09668",
+            "journalSha256": "dbdf98de5401e491593fae097bb22e7f11684e235983582765e3fc05e4ef4e2e"
+          }
+        },
+        {
+          "node": "opnsense",
+          "signature": "9eCIbcZ32WFAkRoXRQIDny0o0-cVGtY7WCodof4hM-ECr6xI14Nz9xH2Q04qOoHGpoNdxqo__hk5CHExJQwjDA",
+          "receipt": {
+            "schemaVersion": "switchyard.route-stage-receipt.v2",
+            "permit": {
+              "schemaVersion": "switchyard.route-stage-permit.v2",
+              "assignment": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-4e802961fbd802a6f74d897b387f4a0c552f14397137d3661a9b6f7c57da039b",
+                  "namespaceId": "root"
+                },
+                "platform": "opnsense",
+                "authorityId": "isolated-recovery",
+                "epoch": "isolated-epoch",
+                "authorityGeneration": 1,
+                "assignmentFence": 1,
+                "release": {
+                  "resourceId": "policy-package-2ea4e8703e17f0859f3dc41ec752acc48ca540138f14db32f5b6b1100ebd87c2",
+                  "workId": "work-04539aee65bccaf49fffb6b722fa9ced5e35dd30b10830bf118f2b319a64cde5",
+                  "revision": 1,
+                  "inputGeneration": 1,
+                  "planHash": "a98eb80857b8d3217d4044eeb07cfe259cfdedbd70f6969d6954f4d597191eb0",
+                  "artifactSha256": "07948b670a268002f7366dfe4d5f0400db91a8057b554164a6492b0bab00a85d"
+                },
+                "projectedArtifactSha256": "481217f6fd3a3a2d834c6976d6ef36b17cf98e4a49bff41c549c19d509fbe00b",
+                "expectedRevision": 0
+              },
+              "target": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-4e802961fbd802a6f74d897b387f4a0c552f14397137d3661a9b6f7c57da039b",
+                  "namespaceId": "root"
+                },
+                "platform": "opnsense",
+                "stepId": "a3bff5e44ad2f9ac4dc39f4242cb29c891d1881255cfd7fbe93f7a31e237d426",
+                "stage": "protect-ingress",
+                "programSha256": "81ce8916f0c7f3569eac33466ecfa2a49ac5d088ff52a8591875e8c31d012fad"
+              },
+              "attemptFence": 1,
+              "operationId": "stage-auto-19936424dfbf11156360fbc099cac1e3955f565d66fe6a83937aef4f393fb0fa",
+              "issuedAt": "2026-12-03T13:38:46.530119055Z",
+              "expiresAt": "2026-12-03T13:40:16.530119055Z"
+            },
+            "observedAt": "2026-12-03T13:38:56.836755343Z",
+            "observationSha256": "0fef44d0fe85151b5f8abf32c2322ba69db574d70dd3a2a4df347809736a3616",
+            "journalSha256": "5fe81ec615e753621ee7b5974209aa4c51cd618f03d23bee28221ce796bba4c4"
+          }
+        },
+        {
+          "node": "opnsense",
+          "signature": "74WoEtxduw165l5qi7ax-a4mUoN07v_L71ReKct-eErT6oilWDUxem-0ueWV1usxOx9e_8IVWrdRR5svxXKRCw",
+          "receipt": {
+            "schemaVersion": "switchyard.route-stage-receipt.v2",
+            "permit": {
+              "schemaVersion": "switchyard.route-stage-permit.v2",
+              "assignment": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-4e802961fbd802a6f74d897b387f4a0c552f14397137d3661a9b6f7c57da039b",
+                  "namespaceId": "root"
+                },
+                "platform": "opnsense",
+                "authorityId": "isolated-recovery",
+                "epoch": "isolated-epoch",
+                "authorityGeneration": 1,
+                "assignmentFence": 1,
+                "release": {
+                  "resourceId": "policy-package-2ea4e8703e17f0859f3dc41ec752acc48ca540138f14db32f5b6b1100ebd87c2",
+                  "workId": "work-04539aee65bccaf49fffb6b722fa9ced5e35dd30b10830bf118f2b319a64cde5",
+                  "revision": 1,
+                  "inputGeneration": 1,
+                  "planHash": "a98eb80857b8d3217d4044eeb07cfe259cfdedbd70f6969d6954f4d597191eb0",
+                  "artifactSha256": "07948b670a268002f7366dfe4d5f0400db91a8057b554164a6492b0bab00a85d"
+                },
+                "projectedArtifactSha256": "481217f6fd3a3a2d834c6976d6ef36b17cf98e4a49bff41c549c19d509fbe00b",
+                "expectedRevision": 0
+              },
+              "target": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-4e802961fbd802a6f74d897b387f4a0c552f14397137d3661a9b6f7c57da039b",
+                  "namespaceId": "root"
+                },
+                "platform": "opnsense",
+                "stepId": "0f8e285ba3a25da2904f1654411215f9eca61f58a2124e0896cab626366789e7",
+                "stage": "prepare-return",
+                "programSha256": "81ce8916f0c7f3569eac33466ecfa2a49ac5d088ff52a8591875e8c31d012fad"
+              },
+              "attemptFence": 1,
+              "operationId": "stage-auto-6b8a562eeac0696c4428c43e1120884b077cb12198104a54d379ab627c8ef73e",
+              "issuedAt": "2026-12-03T13:38:27.259069164Z",
+              "expiresAt": "2026-12-03T13:39:57.259069164Z"
+            },
+            "observedAt": "2026-12-03T13:38:30.273017442Z",
+            "observationSha256": "3d639dfa48faea3c9cd05cfee9398d4f3d30bb72d8b62aaab0305109e9c09668",
+            "journalSha256": "a95942ccc27da808fea6e7c3903c5212b7e81e4fced21d998b34abfd4fbba70a"
+          }
+        },
+        {
+          "node": "opnsense",
+          "signature": "hYi5HJFfstkSUiHwNQMHWvvLXUHJ4b_DwcFD29Zkp2w5olBpKwhHaNWK4YAQItt_D3IZwb5bEj0NQEvpoaoABw",
+          "receipt": {
+            "schemaVersion": "switchyard.route-stage-receipt.v2",
+            "permit": {
+              "schemaVersion": "switchyard.route-stage-permit.v2",
+              "assignment": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-4e802961fbd802a6f74d897b387f4a0c552f14397137d3661a9b6f7c57da039b",
+                  "namespaceId": "root"
+                },
+                "platform": "opnsense",
+                "authorityId": "isolated-recovery",
+                "epoch": "isolated-epoch",
+                "authorityGeneration": 1,
+                "assignmentFence": 1,
+                "release": {
+                  "resourceId": "policy-package-2ea4e8703e17f0859f3dc41ec752acc48ca540138f14db32f5b6b1100ebd87c2",
+                  "workId": "work-04539aee65bccaf49fffb6b722fa9ced5e35dd30b10830bf118f2b319a64cde5",
+                  "revision": 1,
+                  "inputGeneration": 1,
+                  "planHash": "a98eb80857b8d3217d4044eeb07cfe259cfdedbd70f6969d6954f4d597191eb0",
+                  "artifactSha256": "07948b670a268002f7366dfe4d5f0400db91a8057b554164a6492b0bab00a85d"
+                },
+                "projectedArtifactSha256": "481217f6fd3a3a2d834c6976d6ef36b17cf98e4a49bff41c549c19d509fbe00b",
+                "expectedRevision": 0
+              },
+              "target": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-4e802961fbd802a6f74d897b387f4a0c552f14397137d3661a9b6f7c57da039b",
+                  "namespaceId": "root"
+                },
+                "platform": "opnsense",
+                "stepId": "29dfb6397790ea080f1babd6b34b24d235afb10e10c631c656699e2cb40c6b77",
+                "stage": "activate-ingress",
+                "programSha256": "81ce8916f0c7f3569eac33466ecfa2a49ac5d088ff52a8591875e8c31d012fad"
+              },
+              "attemptFence": 1,
+              "operationId": "stage-auto-f924e105597ee9d27ccb86a33f5e70a9fe78630cd9954d1b56574bd95adb9710",
+              "prerequisites": [
+                {
+                  "identity": {
+                    "scope": {
+                      "tenantId": "tenant-a",
+                      "nodeId": "node-4e802961fbd802a6f74d897b387f4a0c552f14397137d3661a9b6f7c57da039b",
+                      "namespaceId": "root"
+                    },
+                    "platform": "opnsense",
+                    "stepId": "0f8e285ba3a25da2904f1654411215f9eca61f58a2124e0896cab626366789e7",
+                    "stage": "prepare-return",
+                    "programSha256": "81ce8916f0c7f3569eac33466ecfa2a49ac5d088ff52a8591875e8c31d012fad"
+                  },
+                  "assignmentFence": 1,
+                  "attemptFence": 1,
+                  "receiptSha256": "7c47268af1f9e4ae95458bc76524d3aa002503c955a77b3451e82985d7fca02d",
+                  "readyRevision": 87
+                },
+                {
+                  "identity": {
+                    "scope": {
+                      "tenantId": "tenant-a",
+                      "nodeId": "node-3fd488f5761b42b3581496c95794ac7648dd07e7daa8e42aa64e6070cdcd59a0",
+                      "namespaceId": "root"
+                    },
+                    "platform": "openwrt",
+                    "stepId": "7a8cd224d5df1b450c30dcbb6de636e59dd06a404d4ecfee2d4f125969662dcc",
+                    "stage": "activate-ingress",
+                    "programSha256": "6e5866bb16b6bccebee7cdfe4c1c1b44f5a76fb72fd9c7bd8c5d2609a3c9a184"
+                  },
+                  "assignmentFence": 1,
+                  "attemptFence": 1,
+                  "receiptSha256": "1a916ca1d2e97c8ac0f0d1f0ba92b7bfb5dc3df2a91d308c0c0a8516ef31d1ab",
+                  "readyRevision": 116
+                },
+                {
+                  "identity": {
+                    "scope": {
+                      "tenantId": "tenant-a",
+                      "nodeId": "node-4e802961fbd802a6f74d897b387f4a0c552f14397137d3661a9b6f7c57da039b",
+                      "namespaceId": "root"
+                    },
+                    "platform": "opnsense",
+                    "stepId": "a3bff5e44ad2f9ac4dc39f4242cb29c891d1881255cfd7fbe93f7a31e237d426",
+                    "stage": "protect-ingress",
+                    "programSha256": "81ce8916f0c7f3569eac33466ecfa2a49ac5d088ff52a8591875e8c31d012fad"
+                  },
+                  "assignmentFence": 1,
+                  "attemptFence": 1,
+                  "receiptSha256": "3ad9f4b57106a195f2f98037df338fe82c81ab8487e9d35ae7dc6afc32e035ca",
+                  "readyRevision": 102
+                },
+                {
+                  "identity": {
+                    "scope": {
+                      "tenantId": "tenant-a",
+                      "nodeId": "node-4e802961fbd802a6f74d897b387f4a0c552f14397137d3661a9b6f7c57da039b",
+                      "namespaceId": "root"
+                    },
+                    "platform": "opnsense",
+                    "stepId": "fa96b8df2fb8e1e1b4b2d40b42f615e472af21b3b8e0825f14673c4bd6d80bae",
+                    "stage": "prepare-egress",
+                    "programSha256": "81ce8916f0c7f3569eac33466ecfa2a49ac5d088ff52a8591875e8c31d012fad"
+                  },
+                  "assignmentFence": 1,
+                  "attemptFence": 1,
+                  "receiptSha256": "dfa840dd92182fc056c2e17420f6b12ccc6c3db6973d82b36963dd46258cb3cb",
+                  "readyRevision": 86
+                }
+              ],
+              "issuedAt": "2026-12-03T13:39:22.133645621Z",
+              "expiresAt": "2026-12-03T13:39:46.133645621Z"
+            },
+            "observedAt": "2026-12-03T13:39:34.284970621Z",
+            "observationSha256": "4d6df4064cb34b0ad374e93acc393c7f3537fb64de58091782b05bcc5ab57960",
+            "journalSha256": "8b938bcdfe2068f65cde1b7d1dc40be220f5e5fcdc884ba22f1320eb7fb9cdcb"
+          }
+        },
+        {
+          "node": "openwrt",
+          "signature": "a6xc8iDv6-mQxybEDrlJ5T4UiKWevKuoydCHKqtlVt4yRIBiiqD6-T66MNJLQCgwox6wOpTZGuIz8Ey85KT5Dg",
+          "receipt": {
+            "schemaVersion": "switchyard.route-stage-receipt.v2",
+            "permit": {
+              "schemaVersion": "switchyard.route-stage-permit.v2",
+              "assignment": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-3fd488f5761b42b3581496c95794ac7648dd07e7daa8e42aa64e6070cdcd59a0",
+                  "namespaceId": "root"
+                },
+                "platform": "openwrt",
+                "authorityId": "isolated-recovery",
+                "epoch": "isolated-epoch",
+                "authorityGeneration": 1,
+                "assignmentFence": 1,
+                "release": {
+                  "resourceId": "policy-package-2ea4e8703e17f0859f3dc41ec752acc48ca540138f14db32f5b6b1100ebd87c2",
+                  "workId": "work-04539aee65bccaf49fffb6b722fa9ced5e35dd30b10830bf118f2b319a64cde5",
+                  "revision": 1,
+                  "inputGeneration": 1,
+                  "planHash": "a98eb80857b8d3217d4044eeb07cfe259cfdedbd70f6969d6954f4d597191eb0",
+                  "artifactSha256": "07948b670a268002f7366dfe4d5f0400db91a8057b554164a6492b0bab00a85d"
+                },
+                "projectedArtifactSha256": "e1abac80e104ee9d701f9692a43ae7320977f177913e03bb899b2fa195d133a4",
+                "expectedRevision": 0
+              },
+              "target": {
+                "scope": {
+                  "tenantId": "tenant-a",
+                  "nodeId": "node-3fd488f5761b42b3581496c95794ac7648dd07e7daa8e42aa64e6070cdcd59a0",
+                  "namespaceId": "root"
+                },
+                "platform": "openwrt",
+                "stepId": "7a8cd224d5df1b450c30dcbb6de636e59dd06a404d4ecfee2d4f125969662dcc",
+                "stage": "activate-ingress",
+                "programSha256": "6e5866bb16b6bccebee7cdfe4c1c1b44f5a76fb72fd9c7bd8c5d2609a3c9a184"
+              },
+              "attemptFence": 1,
+              "operationId": "stage-auto-d73c8da0763cc9ca68fee1859e469c6af54f9dc6e5a502eb217bad00170993df",
+              "prerequisites": [
+                {
+                  "identity": {
+                    "scope": {
+                      "tenantId": "tenant-a",
+                      "nodeId": "node-3fd488f5761b42b3581496c95794ac7648dd07e7daa8e42aa64e6070cdcd59a0",
+                      "namespaceId": "root"
+                    },
+                    "platform": "openwrt",
+                    "stepId": "2858d0e14fe4d993bd16e5379206c5d0cc5a668f64ddd7c740d7f4a0c0785db8",
+                    "stage": "prepare-return",
+                    "programSha256": "6e5866bb16b6bccebee7cdfe4c1c1b44f5a76fb72fd9c7bd8c5d2609a3c9a184"
+                  },
+                  "assignmentFence": 1,
+                  "attemptFence": 1,
+                  "receiptSha256": "7937cdf8d92d36b9278639eb2c6e89e091f35f6df5de7da93540d71a0a7b3b68",
+                  "readyRevision": 92
+                },
+                {
+                  "identity": {
+                    "scope": {
+                      "tenantId": "tenant-a",
+                      "nodeId": "node-3fd488f5761b42b3581496c95794ac7648dd07e7daa8e42aa64e6070cdcd59a0",
+                      "namespaceId": "root"
+                    },
+                    "platform": "openwrt",
+                    "stepId": "7bf28f63a1cf635df792620222c30e1d434c356ccb315fd9851d18d7f9976306",
+                    "stage": "protect-ingress",
+                    "programSha256": "6e5866bb16b6bccebee7cdfe4c1c1b44f5a76fb72fd9c7bd8c5d2609a3c9a184"
+                  },
+                  "assignmentFence": 1,
+                  "attemptFence": 1,
+                  "receiptSha256": "a40d7ee2ccc009c909ddafb4df35a73ef6845164320f3c2efac3d58cb7304fd4",
+                  "readyRevision": 96
+                },
+                {
+                  "identity": {
+                    "scope": {
+                      "tenantId": "tenant-a",
+                      "nodeId": "node-4e802961fbd802a6f74d897b387f4a0c552f14397137d3661a9b6f7c57da039b",
+                      "namespaceId": "root"
+                    },
+                    "platform": "opnsense",
+                    "stepId": "a3bff5e44ad2f9ac4dc39f4242cb29c891d1881255cfd7fbe93f7a31e237d426",
+                    "stage": "protect-ingress",
+                    "programSha256": "81ce8916f0c7f3569eac33466ecfa2a49ac5d088ff52a8591875e8c31d012fad"
+                  },
+                  "assignmentFence": 1,
+                  "attemptFence": 1,
+                  "receiptSha256": "3ad9f4b57106a195f2f98037df338fe82c81ab8487e9d35ae7dc6afc32e035ca",
+                  "readyRevision": 102
+                },
+                {
+                  "identity": {
+                    "scope": {
+                      "tenantId": "tenant-a",
+                      "nodeId": "node-3fd488f5761b42b3581496c95794ac7648dd07e7daa8e42aa64e6070cdcd59a0",
+                      "namespaceId": "root"
+                    },
+                    "platform": "openwrt",
+                    "stepId": "c68b7247921c5a8a83221f07e2f13bfb2479329cfff17aa74232a720b37ddd50",
+                    "stage": "prepare-egress",
+                    "programSha256": "6e5866bb16b6bccebee7cdfe4c1c1b44f5a76fb72fd9c7bd8c5d2609a3c9a184"
+                  },
+                  "assignmentFence": 1,
+                  "attemptFence": 1,
+                  "receiptSha256": "8a499ddf94655a922661ba9140b7b9de4513b8cde7f64a68df96f3290aec896e",
+                  "readyRevision": 89
+                }
+              ],
+              "issuedAt": "2026-12-03T13:38:57.909120281Z",
+              "expiresAt": "2026-12-03T13:39:21.909120281Z"
+            },
+            "observedAt": "2026-12-03T13:39:20.020599408Z",
+            "observationSha256": "50ca58592f0396a64cef7ce6648b2e10b2ed4ff62912f02769883980799f3f05",
+            "journalSha256": "74e22ba0076de49d4092254291b9e62d2aaadbf44c65f16292754a3671180db1"
+          }
+        }
+      ],
+      "log": "/var/tmp/swy1188-reverse-409.GjUz8U/browser-mesh.json"
+    },
+    "independent": {
+      "overlap": {
+        "status": 409,
+        "body": {
+          "code": 409,
+          "reason": "DEVICE_POLICY_TARGET_OCCUPIED",
+          "message": "The node or deployment resource already has native policy state",
+          "metadata": {
+            "source": "10.64.20.13/32"
+          }
+        }
+      },
+      "target": {
+        "status": 200,
+        "body": {
+          "registrationId": "99af04d537e1b57019d13563d90ed0d87c1cee226dffc80695b1075ca48767d0",
+          "state": "registered",
+          "failureCode": "",
+          "expiresAt": "2026-12-03T13:35:37.46180328Z"
+        }
+      },
+      "afterTarget": {
+        "status": 200,
+        "preparationAvailable": false,
+        "nodeRevision": "0"
+      },
+      "works": [],
+      "http": {
+        "before": {
+          "lan-pf-2": {
+            "http": 200,
+            "exit": 0,
+            "log": "/var/tmp/swy1188-reverse-409.GjUz8U/reverse-before-lan-pf-2.json"
+          },
+          "lan-pf-3": {
+            "http": 200,
+            "exit": 0,
+            "log": "/var/tmp/swy1188-reverse-409.GjUz8U/reverse-before-lan-pf-3.json"
+          }
+        },
+        "after": {
+          "lan-pf-2": {
+            "http": 200,
+            "exit": 0,
+            "log": "/var/tmp/swy1188-reverse-409.GjUz8U/reverse-after-lan-pf-2.json"
+          },
+          "lan-pf-3": {
+            "http": 200,
+            "exit": 0,
+            "log": "/var/tmp/swy1188-reverse-409.GjUz8U/reverse-after-lan-pf-3.json"
+          }
+        }
+      },
+      "sharedDeploymentGeneration": null,
+      "log": "/var/tmp/swy1188-reverse-409.GjUz8U/reverse-local.json"
+    },
+    "passed": false,
+    "failure": {
+      "stage": "independent PF device Work after successful recheck",
+      "localSource": "10.64.20.12/32",
+      "meshSource": "10.64.20.13/32",
+      "condition": "Same-source target verification returns 409 with the authorized source; disjoint recheck returns registered, but device-policy:open reports preparationAvailable=false. The active mesh and standalone PF permit/receipt paths still use separate writers, with no authenticated common deployment successor. No local Work was created.",
+      "locations": [
+        "internal/adapters/etcd/device_policy_target.go:44",
+        "internal/adapters/etcd/node_opnsense_permit.go:222",
+        "internal/adapters/etcd/routed_stage_assignment.go:155",
+        "internal/domain/routed_stage_predecessor.go:22"
+      ],
+      "log": "/var/tmp/swy1188-reverse-409.GjUz8U/reverse-local.json"
+    },
+    "cleanup": {
+      "projectId": "1c521652-2009-47d7-b917-d6157b4cfa37",
+      "projectRemoved": true,
+      "qemuAfter": 22,
+      "standingConsoleHTTP": "200",
+      "resumedControllersRemoved": true
+    }
+  },
+  "multihopFollowup": {
+    "candidateCommit": "92f3ff7fb91046ac44c612de242d21aca36da0d7",
+    "recordedAt": "2026-12-03T13:52:12.881812+00:00",
+    "scope": "Isolated Linux kernel namespaces with existing real WireGuard and C TUN. Browser-operated current candidate, separate from final three-platform GNS3 acceptance.",
+    "emptyControlPlane": {
+      "businessPolicies": 0,
+      "inputGenerationsBeforeBrowser": 0,
+      "preparationGenerations": [
+        1,
+        2
+      ]
+    },
+    "installedLinuxSha256": "ab9375458555552e843ac92ca77c71188001c994de3f838bf49b12bb3d583548",
+    "workId": "work-ee3420512889d21d6f5355b2e98a9d014ac11462e8cf59510a49c8cf4249445a",
+    "paths": {
+      "X": {
+        "state": "observed",
+        "reason": "",
+        "verifiedUntil": "2026-12-03T13:51:39.05536548Z",
+        "forward": [
+          {
+            "fromNodeId": "a",
+            "fromNamespaceId": "mesh",
+            "toNodeId": "b",
+            "toNamespaceId": "mesh",
+            "linkId": "wireguard-59e978d1c28a70424111a23aca0a799c64421648c597b2187703de0ca5fb1900"
+          }
+        ],
+        "reply": [
+          {
+            "fromNodeId": "b",
+            "fromNamespaceId": "mesh",
+            "toNodeId": "a",
+            "toNamespaceId": "mesh",
+            "linkId": "wireguard-59e978d1c28a70424111a23aca0a799c64421648c597b2187703de0ca5fb1900"
+          }
+        ]
+      },
+      "Y": {
+        "state": "observed",
+        "reason": "",
+        "verifiedUntil": "2026-12-03T13:51:39.05536548Z",
+        "forward": [
+          {
+            "fromNodeId": "a",
+            "fromNamespaceId": "mesh",
+            "toNodeId": "b",
+            "toNamespaceId": "mesh",
+            "linkId": "wireguard-59e978d1c28a70424111a23aca0a799c64421648c597b2187703de0ca5fb1900"
+          },
+          {
+            "fromNodeId": "b",
+            "fromNamespaceId": "mesh",
+            "toNodeId": "node-58630df44445e07c8a2d5f831578d412595f8f7c227376ec40b655c1a5e8c0c2",
+            "toNamespaceId": "root",
+            "linkId": "wireguard-dedb5c16808dbb11759518bdf9a6e33292a954345cd8a627ad9f92e230148b90"
+          }
+        ],
+        "reply": [
+          {
+            "fromNodeId": "node-58630df44445e07c8a2d5f831578d412595f8f7c227376ec40b655c1a5e8c0c2",
+            "fromNamespaceId": "root",
+            "toNodeId": "b",
+            "toNamespaceId": "mesh",
+            "linkId": "wireguard-dedb5c16808dbb11759518bdf9a6e33292a954345cd8a627ad9f92e230148b90"
+          },
+          {
+            "fromNodeId": "b",
+            "fromNamespaceId": "mesh",
+            "toNodeId": "a",
+            "toNamespaceId": "mesh",
+            "linkId": "wireguard-59e978d1c28a70424111a23aca0a799c64421648c597b2187703de0ca5fb1900"
+          }
+        ]
+      }
+    },
+    "routedInstallation": {
+      "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+      "desiredRevision": "1",
+      "nodes": [
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "confirmedRevision": "1",
+          "observedDigest": "4a156c243057fafc71a5c1bb32186a293a7b4f958354f05ae4a42232367def6d",
+          "conflictReason": "",
+          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+          "nativeObservedAt": "2026-12-03T13:50:45.54042199Z"
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "confirmedRevision": "1",
+          "observedDigest": "9f053f20d45afa762e77d31565fefda22e31193fe472c2ebd1e170769ba92364",
+          "conflictReason": "",
+          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+          "nativeObservedAt": "2026-12-03T13:50:45.602161366Z"
+        },
+        {
+          "nodeId": "node-58630df44445e07c8a2d5f831578d412595f8f7c227376ec40b655c1a5e8c0c2",
+          "namespaceId": "root",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "confirmedRevision": "1",
+          "observedDigest": "35816bb2e0a9a6545ce50924c188f4679f2393073caee7d25f70447fd68cfede",
+          "conflictReason": "",
+          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+          "nativeObservedAt": "2026-12-03T13:50:41.433115819Z"
+        }
+      ],
+      "stages": [
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "stage": "prepare-egress",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:14.381554253Z"
+        },
+        {
+          "nodeId": "node-58630df44445e07c8a2d5f831578d412595f8f7c227376ec40b655c1a5e8c0c2",
+          "namespaceId": "root",
+          "stage": "protect-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:11.011246013Z"
+        },
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "stage": "protect-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:15.065650396Z"
+        },
+        {
+          "nodeId": "node-58630df44445e07c8a2d5f831578d412595f8f7c227376ec40b655c1a5e8c0c2",
+          "namespaceId": "root",
+          "stage": "prepare-egress",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:10.331108185Z"
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "stage": "prepare-egress",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:14.469851096Z"
+        },
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:14.648105659Z"
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "stage": "protect-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:14.936162316Z"
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:19.290083349Z"
+        },
+        {
+          "nodeId": "node-58630df44445e07c8a2d5f831578d412595f8f7c227376ec40b655c1a5e8c0c2",
+          "namespaceId": "root",
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:22.849033058Z"
+        },
+        {
+          "nodeId": "node-58630df44445e07c8a2d5f831578d412595f8f7c227376ec40b655c1a5e8c0c2",
+          "namespaceId": "root",
+          "stage": "activate-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:33.002014471Z"
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "stage": "activate-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:37.470666357Z"
+        },
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "stage": "activate-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-03T13:50:42.209522069Z"
+        }
+      ]
+    },
+    "ports": {
+      "B": "wan",
+      "C": "tun0"
+    },
+    "packetChecks": [
+      "x -> 203.0.113.80: B",
+      "y -> 203.0.113.90: C",
+      "x -> 203.0.113.90: blocked",
+      "y -> 203.0.113.80: blocked",
+      "B-C transport down",
+      "y -> 203.0.113.90: blocked",
+      "y -> 203.0.113.80: blocked",
+      "x -> 203.0.113.80: B",
+      "B-C restored: y -> 203.0.113.90: C",
+      "x -> 203.0.113.80: B"
+    ],
+    "linkFault": "B-C WireGuard transport link bc down and up. The WireGuard interface and Switchyard policy routes were left configured during recovery.",
+    "runExitCode": 0,
+    "passed": true,
+    "artifactDirectory": "/var/tmp/swy1188-multihop.l7Ku5Y/evidence",
+    "savedProofSha256": {
+      "a-routes.json": "eea12ed819746cfda64fe72b2b776d4d5f5169dbb4174bc34eb6b1488d48622e",
+      "b-routes.json": "6ed3cfd5d458ff970c2b42b26f1d37f17dbf4c02533a35ce5452d13ddb26bf26",
+      "c-routes.json": "d12eda931c796aaecd1da72eafb49cfee7d44c4c13836caeab7fe9bce39a9695",
+      "work.json": "e86e93c3436e0dc3e0d934a2c4c4ff7704512495bf6d0daf122cf43cccc102ef",
+      "work-progress.json": "5ab62f6ddc37b05452df8f7f994b9deabbc5567e315f9137863411696fdc2a05",
+      "packets.log": "2b57e6fe129e68f2e8669c60bf3c50b83f13f9ee2cbb9caecd2c1e1763fa2599",
+      "traffic-diagnostic.json": "58c58ef3eec70cba2f0f0e7e0adf240ac449970a70eef84076ebfd554ae10f4a"
+    },
+    "environmentCorrections": [
+      {
+        "condition": "The isolated underlay had no wg executable",
+        "action": "Use the WireGuard tool already used by the isolated Linux fixture",
+        "log": "/var/tmp/swy1188-multihop.BHWeeY/evidence/underlay-trace.log"
+      },
+      {
+        "condition": "Traffic did not recover within the probe window after administratively cycling the WireGuard interface",
+        "action": "Disconnect and restore the existing B-C transport link beneath the WireGuard tunnel",
+        "log": "/var/tmp/swy1188-multihop.7y57nX/evidence/packets.log"
+      }
+    ]
+  },
+  "nativeImportFollowup": {
+    "candidateCommit": "ae45eecd9abc6616555669323f56a0b713f0af40",
+    "latestCrossBuildSha256": {
+      "switchyard-freebsd-amd64": "44a2eaefc7fa2fa4d28cc91abf7e3947e4b3bed7349e190b46fad34d8fb10e4c",
+      "switchyard-linux-amd64": "0f475152ecac07d3cac3b4d50f64b6c2546b90d1a74d16b07bc3d8f282057be2"
+    },
+    "result": "failed",
+    "initialBusinessDataKeyCount": 0,
+    "installedNodeSha256": {
+      "opnsense": "44a2eaefc7fa2fa4d28cc91abf7e3947e4b3bed7349e190b46fad34d8fb10e4c",
+      "openwrt": "0f475152ecac07d3cac3b4d50f64b6c2546b90d1a74d16b07bc3d8f282057be2"
+    },
+    "verified": {
+      "uciCatalogSha256": "ee684c2362f57405f6f8a39c429ad358a17aac50f006bea288ac0594a1181cad",
+      "source": "10.64.10.15/32",
+      "copyable": true,
+      "baselineHTTP": 200,
+      "baselineExit": "198.18.1.12",
+      "registeredTargets": [
+        {
+          "stage": "verify signed local target dorm-router",
+          "state": "registered"
+        },
+        {
+          "stage": "verify signed local target company-router",
+          "state": "registered"
+        }
+      ]
+    },
+    "failure": {
+      "stage": "map native sources and destinations uci-network.v1",
+      "condition": "GET /v1/native-import/egresses 返回 HTTP 200 和空 egresses。OpenWrt tun0/tun1 已在线，接口目录未返回对应 egressPaths，也无已确认出口映射。",
+      "source": "internal/service/nativeimport/catalog_mappings.go:192",
+      "attempts": [
+        {
+          "condition": "verify signed local target dorm-router returned unsupported while tun2 was absent",
+          "remediation": "复用已验探针，补齐持久 TUN 和原有 UCI/BIRD 声明，两个节点目标随后签名验证通过。"
+        },
+        {
+          "condition": "UCI 规则可读，已有 LAN 接入确认。浏览器出口映射为空，复核接口采集未得到出口路径。"
+        }
+      ]
+    },
+    "notRun": [
+      "UCI 复制发布后的实包和签名",
+      "PF/BIRD 复制发布后的实包和签名",
+      "重启恢复与解绑归档"
+    ],
+    "logs": {
+      "browser": "/var/tmp/swy1188-import.TEoUI1/browser-import.json",
+      "interfaceAndOutlets": "/var/tmp/swy1188-import.TEoUI1/import-readonly.json",
+      "fixtureRepair": "/var/tmp/swy1188-import.TEoUI1/import-underlay-repair.log",
+      "controller": "/var/tmp/swy1188-import.TEoUI1/controller.log",
+      "cleanup": "/var/tmp/swy1188-import.TEoUI1/cleanup.json"
+    },
+    "cleanup": {
+      "projectId": "184b7a2a-370b-4929-8b73-11e62fc377d7",
+      "projectRemoved": true,
+      "qemuAfter": 22,
+      "standingConsoleHTTP": "200"
+    }
+  },
+  "crossSiteDNSFollowup": {
+    "candidateCommit": "c52dffc313fc4c6f75b3ebcc5141fbabb92ab79e",
+    "latestCrossBuildSha256": {
+      "switchyard-freebsd-amd64": "0b190ab802ed8fa2b8a12bb9413a21b7ae408abbfe254b9f1771129bd1533b0f",
+      "switchyard-linux-amd64": "924bd7d66b04a910b893e48079777249938a8099367ecdb0607154bf9b61c371"
+    },
+    "result": "failed",
+    "initialBusinessDataKeyCount": 0,
+    "installedNodeSha256": {
+      "opnsense": "0b190ab802ed8fa2b8a12bb9413a21b7ae408abbfe254b9f1771129bd1533b0f",
+      "openwrt": "924bd7d66b04a910b893e48079777249938a8099367ecdb0607154bf9b61c371"
+    },
+    "makeCheckExit": 0,
+    "makeCheckLog": "/var/tmp/swy1188-dns-check.a6mogV/make-check.log",
+    "repairRounds": [
+      {
+        "condition": "PF fixture wrote the resolver declaration before the private enrollment directory existed",
+        "result": "Created owner-only directory and native dnsmasq syntax check passed. OpenWrt IPv6 neighbor passed."
+      },
+      {
+        "condition": "WireGuard IPv6 AllowedIPs were missing from the actual PF interfaces after native reload",
+        "result": "Re-applied the configured fixture AllowedIPs; company client ping to PF over IPv6 passed."
+      }
+    ],
+    "packets": {
+      "openwrtLANIPv6": "ping passed",
+      "opnsenseWireGuardIPv6": "ping passed after AllowedIPs repair",
+      "dnsBeforePublish": "NXDOMAIN from UDP 53 at 10.66.20.1 for both address families"
+    },
+    "failure": {
+      "stage": "register from current signed observation company-router",
+      "http": 400,
+      "reason": "INVALID_REQUEST",
+      "condition": "The Chromium fixture filled the optional native display name as the required registration alias. WireGuard discovery returned an empty nativeName. PF LAN registration had already returned HTTP 200.",
+      "where": "internal/service/inventory/client_registration_http.go:68; internal/domain/inventory_client.go:22"
+    },
+    "notRun": [
+      "signed PF and OpenWrt preparation with DNS",
+      "signed direct dual-stack release",
+      "dual-stack DNS traffic after publication"
+    ],
+    "logs": {
+      "browser": "/var/tmp/swy1188-dns.lNgeeu/browser-devices.json",
+      "controller": "/var/tmp/swy1188-dns.lNgeeu/controller.log",
+      "initialUnderlay": "/var/tmp/swy1188-dns.lNgeeu/dual-underlay-before-directory-repair.json",
+      "wireguardProbe": "/var/tmp/swy1188-dns.lNgeeu/pf-v6-neighbor-after-repair.json",
+      "nodeDigest": "/var/tmp/swy1188-dns.lNgeeu/latest-cross-build.sha256",
+      "cleanup": "/var/tmp/swy1188-dns.lNgeeu/cleanup.json"
+    },
+    "cleanup": {
+      "projectId": "11255685-cdb2-4cf7-b08d-d2ad3d394c11",
+      "projectRemoved": true,
+      "qemuAfter": 22,
+      "standingConsoleHTTP": "200"
+    }
+  },
+  "backendRehearsal": {
+    "firstCandidate": {
+      "candidateCommit": "0cf4d7c69e47240e802e17d8ff226baf17273969",
+      "latestCrossBuildSha256": {
+        "switchyard-freebsd-amd64": "d86e3aaa63ef4d23efc6ad8949aa1a1cb918e6884784a810998e3d048ae98dc2",
+        "switchyard-linux-amd64": "3d71bf8e2e2bc5e98285f550f8536cdd15d5de51f7c114f87332d0c98cbb5bce"
+      },
+      "result": "failed",
+      "initialBusinessDataKeyCount": 0,
+      "installedNodeSha256": {
+        "opnsense": "d86e3aaa63ef4d23efc6ad8949aa1a1cb918e6884784a810998e3d048ae98dc2",
+        "openwrt": "3d71bf8e2e2bc5e98285f550f8536cdd15d5de51f7c114f87332d0c98cbb5bce",
+        "relay-a": "3d71bf8e2e2bc5e98285f550f8536cdd15d5de51f7c114f87332d0c98cbb5bce"
+      },
+      "webBuildSha256": "a7030d0e18f650e6a1d3e7bfa4c17ab5558e386cc31f1f256bd7ce10016ace23",
+      "scenarios": {
+        "enrollment": {
+          "result": "passed",
+          "platforms": [
+            "OPNsense",
+            "OpenWrt",
+            "Linux"
+          ],
+          "log": "/var/tmp/swy1188-final-run.3FkSid/browser-progress.json"
+        },
+        "devices": {
+          "result": "passed",
+          "lan": 10,
+          "wireGuard": 5,
+          "log": "/var/tmp/swy1188-final-run.3FkSid/browser-devices.json"
+        },
+        "localPolicy": {
+          "result": "failed",
+          "condition": "原生预检 state=failed。LAN 源投影携带仅在 wg1 上有效的 DNS 声明，不符合原生准备验证。",
+          "file": "internal/compiler/device_policy_preparation.go:235",
+          "failure": {
+            "stage": "local device policy company-router 10.64.20.12 bind",
+            "reason": "locator.waitFor: Timeout 35000ms exceeded.",
+            "visible": "设置上网策略\nlan-pf-2\ncompany-router · 10.64.20.12\n1配置\n2确认变更\n设备未通过变更预检，请检查接口和出口状态。\n策略包\n验收阻断策略\n接入接口\nvtnet2 · 已确认\n取消\n预览变更 →"
+          },
+          "log": "/var/tmp/swy1188-final-run.3FkSid/browser-local-policies.json"
+        },
+        "crossSite": {
+          "result": "failed",
+          "condition": "脚本没有先打开该设备的策略工作台，从而未取得该角色的读权限。target:verify 返回 HTTP 403。",
+          "failure": {
+            "stage": "signed company-router target verification",
+            "reason": "/v1/device-policy/target:verify 403 {\"code\":403,\"reason\":\"PERMISSION_DENIED\",\"message\":\"Access is denied\",\"metadata\":{}}"
+          },
+          "log": "/var/tmp/swy1188-final-run.3FkSid/browser-home-dns.json"
+        },
+        "dns": {
+          "result": "not-run",
+          "condition": "跨站准备前失败。另确认测试查询的 UDP 53 到达原有 Unbound 并返回 NXDOMAIN，而配置的上游实测返回正确 A 记录。第二轮给测试 Dnsmasq 使用单独端口。",
+          "log": "/var/tmp/swy1188-final-run.3FkSid/dual-dns-diagnostic.json"
+        },
+        "nativeImport": {
+          "result": "failed",
+          "condition": "OpenWrt 原生目标验证 rejected/unsupported，早于导入和重启。",
+          "failure": {
+            "stage": "verify signed local target dorm-router",
+            "reason": "{\"registrationId\":\"7d00f77822d30d9476a28beb06ea48631a819113b33614ffb409b06f4f350f15\",\"state\":\"rejected\",\"failureCode\":\"unsupported\",\"expiresAt\":\"2026-12-03T14:34:19.555797232Z\"}"
+          },
+          "log": "/var/tmp/swy1188-final-run.3FkSid/browser-import.json",
+          "routeDiagnostics": "/var/tmp/swy1188-final-run.3FkSid/openwrt-terminal-diagnostics.json"
+        },
+        "multihop": {
+          "result": "failed",
+          "condition": "B 侧 HTTP 实包到达 witness 过滤链，但 Alpine BusyBox 没带 httpd，8080 没有监听。",
+          "log": "/var/tmp/swy1188-final-run.3FkSid/mesh-witness-diagnostic.json"
+        },
+        "rebootRecovery": {
+          "result": "not-run",
+          "condition": "原生预检及导入未完成。"
+        },
+        "accounts": {
+          "result": "partial",
+          "condition": "建账户、精确授权、本人改密、管理员重置及撤权提交成功。撤去所有租户授权后，目录返回 404，脚本误要求 200，停启用后续未执行。",
+          "accessChecks": [
+            {
+              "step": "company-in-scope",
+              "node": "company-router",
+              "http": 200
+            },
+            {
+              "step": "dorm-out-of-scope",
+              "node": "dorm-router",
+              "http": 403,
+              "reason": "PERMISSION_DENIED"
+            },
+            {
+              "step": "own-password-login",
+              "node": "company-router",
+              "http": 200
+            },
+            {
+              "step": "old-session-after-admin-reset",
+              "node": "company-router",
+              "http": 503,
+              "reason": "AUTHENTICATION_UNAVAILABLE"
+            },
+            {
+              "step": "administrator-reset-login",
+              "node": "company-router",
+              "http": 200
+            },
+            {
+              "step": "old-session-after-renewed-login",
+              "node": "company-router",
+              "http": 503,
+              "reason": "AUTHENTICATION_UNAVAILABLE"
+            },
+            {
+              "step": "renewed-session-after-revocation",
+              "http": 404
+            }
+          ],
+          "log": "/var/tmp/swy1188-final-run.3FkSid/browser-account-cycle.json"
+        }
+      },
+      "repair1": {
+        "condition": "Linux GNS3 磁盘无空间。Alpine 根 tmpfs 171 MiB 在下载和同时写入两份节点包时不足。",
+        "repair": "仅将临时 Alpine guest 的根 tmpfs 上限调至 288 MiB，用同一浏览器发出的首次安装脚本续接。",
+        "log": "/var/tmp/swy1188-final-run.3FkSid/linux-enrollment-diagnostic.json"
+      },
+      "cleanup": {
+        "projectId": "e957af1a-68f2-423d-b2e9-50762f7c7c8f",
+        "projectRemoved": true,
+        "qemuAfter": 22,
+        "standingConsoleHTTP": "200"
+      }
+    },
+    "secondCandidate": {
+      "candidateCommit": "24bcac9d2eef9c9c61ac7d0c037fc0460b51c5e4",
+      "latestCrossBuildSha256": {
+        "switchyard-freebsd-amd64": "3033bd53fb43bf6d4b95d843946c37f77b70e5e766f5f2ddd76220c0c07a83a5",
+        "switchyard-linux-amd64": "7bccf25331134dfb1961b5e042525cea410bb2b2866f9bc11703a2025ddf48b9"
+      },
+      "result": "stopped-before-business-acceptance",
+      "repairBudgetUsed": 2,
+      "initialBusinessDataKeyCount": 0,
+      "nodeBinaryEvidence": "Built cross-platform packages and recorded SHA-256. By instruction, stopped before enrollment or installation.",
+      "makeCheckExit": 0,
+      "makeCheckLog": "/var/tmp/swy1188-rehearsal-check.U8NqXm/make-check.log",
+      "openWrtPreflight": {
+        "result": "passed",
+        "tun2": "UP, LOWER_UP; native transport ready; on-link peer responded",
+        "ipv4Table": 22000,
+        "defaultNextHop": "172.19.0.10",
+        "personallabSha256": "49a5454a93366820edc4799fa759e3b3717067c234db573aecdfaeedd14626cc",
+        "birdReady": true,
+        "targetVerification": "not-run"
+      },
+      "gatewayDNS": {
+        "result": "failed",
+        "classification": "product",
+        "listeners": [
+          "tcp4 :53 (Unbound)",
+          "tcp6 :53 (Unbound)",
+          "udp4 :53 (Unbound)",
+          "udp6 :53 (Unbound)"
+        ],
+        "pfManagedDNSRedirects": 0,
+        "unboundForwardingDeclarationsObserved": 0,
+        "clientDualStackPort53Result": "not-run",
+        "reason": "OPNsense 的产品部署仅管理 Dnsmasq ipset include 与 PF 地址集合，未配置将网关 UDP/TCP 53 上的客户端 DNS 查询交给分流解析器的 PF rdr 或 Unbound 转发。",
+        "source": [
+          "internal/platform/opnsense/dnsmasq_pf.go:29",
+          "internal/platform/opnsense/dnsmasq_pf.go:130",
+          "internal/platform/opnsense/dnsmasq_pf_transition_freebsd.go:179"
+        ],
+        "portBypassTestRun": false
+      },
+      "otherScenarios": "本候选在开跑前按总监要求停止，首轮业务证据保留原适用范围。",
+      "logs": {
+        "preflight": "/var/tmp/swy1188-final-run.mSmFpz/rehearsal-second-preflight.json",
+        "controller": "/var/tmp/swy1188-final-run.mSmFpz/controller.log",
+        "crossBuildSHA256": "/var/tmp/swy1188-final-run.mSmFpz/latest-cross-build.sha256",
+        "cleanup": "/var/tmp/swy1188-final-run.mSmFpz/cleanup.json"
+      },
+      "officialScreenshots": false,
+      "agyReview": "not-requested",
+      "icsm1188": {
+        "status": "blocked",
+        "blockedBy": [
+          "icsm-1202",
+          "icsm-1203",
+          "icsm-1204"
+        ]
+      },
+      "cleanup": {
+        "projectId": "e12e20b1-3a58-49ee-a6c8-594d413b70f2",
+        "projectRemoved": true,
+        "qemuAfter": 22,
+        "standingConsoleHTTP": "200"
+      }
+    },
+    "secondCandidateBusinessOnly": {
+      "candidateCommit": "24bcac9d2eef9c9c61ac7d0c037fc0460b51c5e4",
+      "latestCrossBuildSha256": {
+        "switchyard-freebsd-amd64": "d511e37a5714797a3f37d4e416d4c7f2d91b22b289669e1587834446a3701f63",
+        "switchyard-linux-amd64": "a35fa28a291e07ee9499f0130e0b7e98f64122145e44dd2173dd26e25e2e3907"
+      },
+      "recordedAt": "2026-12-03T15:13:12+00:00",
+      "environment": "/var/tmp/swy1188-final-run.O0aAZm",
+      "initialBusinessDataKeyCount": 0,
+      "installedNodeSHA256": {
+        "company-router": "d511e37a5714797a3f37d4e416d4c7f2d91b22b289669e1587834446a3701f63",
+        "dorm-router": "a35fa28a291e07ee9499f0130e0b7e98f64122145e44dd2173dd26e25e2e3907",
+        "relay-a": "a35fa28a291e07ee9499f0130e0b7e98f64122145e44dd2173dd26e25e2e3907"
+      },
+      "candidateMakeCheck": {
+        "exitCode": 0,
+        "log": "/var/tmp/swy1188-rehearsal-check.U8NqXm/make-check.log",
+        "scope": "prior check of the exact source candidate"
+      },
+      "openWrtPreflight": {
+        "result": "passed",
+        "interface": "tun2",
+        "routingTable": 22000,
+        "logs": [
+          "/var/tmp/swy1188-final-run.O0aAZm/tunnel-preflight.json"
+        ]
+      },
+      "recoveryBudget": {
+        "allowed": 2,
+        "used": 2,
+        "attempts": [
+          "Resume browser after an etcd Txn deadline returned HTTP 503; the pending grant caused directory reads to deny.",
+          "Replay the exact pending authorization through switchyard authorize, then resume three-platform onboarding."
+        ],
+        "logs": [
+          "/var/tmp/swy1188-final-run.O0aAZm/controller.log",
+          "/var/tmp/swy1188-final-run.O0aAZm/browser-onboarding-first-503.log",
+          "/var/tmp/swy1188-final-run.O0aAZm/onboarding-ui-diagnostic.json",
+          "/var/tmp/swy1188-final-run.O0aAZm/onboarding-grant-replay.log",
+          "/var/tmp/swy1188-final-run.O0aAZm/served-package-sha-mismatch.txt"
+        ]
+      },
+      "scenarios": {
+        "onboarding": {
+          "result": "passed",
+          "platforms": [
+            "OPNsense",
+            "OpenWrt",
+            "Linux"
+          ],
+          "clients": {
+            "LAN": 10,
+            "WireGuard": 5
+          },
+          "logs": [
+            "/var/tmp/swy1188-final-run.O0aAZm/browser-progress-before-mesh.json",
+            "/var/tmp/swy1188-final-run.O0aAZm/browser-devices.json"
+          ]
+        },
+        "localPolicy": {
+          "result": "passed",
+          "exitCode": 0,
+          "works": [
+            {
+              "id": "work-fbb8292a14c27ffbbd01a37db7cf7a593e2beada8c986d286de17a6def0317c4",
+              "revision": "1",
+              "signedPhase": "ROUTED_INSTALLATION_PHASE_CONFIRMED"
+            },
+            {
+              "id": "work-4f49db636fab366afc788ae3f7c52691d7acc21afae5f862c3767f9a4a6c2812",
+              "revision": "2",
+              "signedPhase": "ROUTED_INSTALLATION_PHASE_CONFIRMED"
+            },
+            {
+              "id": "work-f4ec4a48f0f841e869d6e75415f0699a93ce8ed523f591b94886c1515a6fca81",
+              "revision": "3",
+              "signedPhase": "ROUTED_INSTALLATION_PHASE_CONFIRMED"
+            }
+          ],
+          "http": [
+            {
+              "client": "10.64.20.12",
+              "action": "bind",
+              "before200": true,
+              "after200": false
+            },
+            {
+              "client": "10.64.20.12",
+              "action": "unbind",
+              "before200": false,
+              "after200": true
+            },
+            {
+              "client": "10.64.20.11",
+              "action": "bind",
+              "before200": true,
+              "after200": false
+            }
+          ],
+          "logs": [
+            "/var/tmp/swy1188-final-run.O0aAZm/browser-local-policies.json",
+            "/var/tmp/swy1188-final-run.O0aAZm/binding.log"
+          ]
+        },
+        "crossSiteHome": {
+          "result": "failed",
+          "exitCode": 1,
+          "failure": {
+            "stage": "edit cross-site version 1",
+            "reason": "locator.click: Timeout 22000ms exceeded."
+          },
+          "finding": "An observed and registered tun2 residential exit was missing from the first policy rule's option list. No Work or two-version/withdrawal evidence was created. The exact cause is unverified.",
+          "registeredTunnelLease": [
+            {
+              "observationId": "9a7d0b210542fc003d39e941ae2725e3dc5ce5b31940b11e514175e00c5083da",
+              "family": "ipv4",
+              "nativeDevice": "tun2",
+              "gateway": "172.19.0.10",
+              "routingTable": 22000
+            }
+          ],
+          "logs": [
+            "/var/tmp/swy1188-final-run.O0aAZm/browser-home.json",
+            "/var/tmp/swy1188-final-run.O0aAZm/home.log"
+          ]
+        },
+        "multihop": {
+          "result": "failed",
+          "exitCode": 1,
+          "workId": "work-e3b18c50de968d0cc920ffc1aaffda43cbef21e595c00a56034c0842c785bef5",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_UNKNOWN",
+            "desiredRevision": "1",
+            "nodes": [
+              {
+                "nodeId": "node-562761b2d340cd6b65f577bc5ff809addf8249bde9da96c50015030a690eb334",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_UNKNOWN",
+                "confirmedRevision": "0",
+                "observedDigest": "",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED",
+                "nativeObservedAt": ""
+              },
+              {
+                "nodeId": "node-5a43248dba414cc15363cbb1e8d37e01615dc252f0ae6094989b3383b61dca38",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "1",
+                "observedDigest": "eff0b23cfb4656a00f6c3053f0daf537563d8e32ffbe5d03e19bc3d8b07b1a7f",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+                "nativeObservedAt": "2026-12-03T15:10:21.721829384Z"
+              },
+              {
+                "nodeId": "node-65d1cca9be201985974fb4591792683d87f2211bfe1586fc894436171f80e317",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "1",
+                "observedDigest": "a184b9f0c6193a3977b6670ff65adc5de7b6065ec67eca8df00b738c0618605a",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_STALE",
+                "nativeObservedAt": "2026-12-03T15:09:14.714221374Z"
+              }
+            ],
+            "stages": [
+              {
+                "nodeId": "node-5a43248dba414cc15363cbb1e8d37e01615dc252f0ae6094989b3383b61dca38",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T15:08:08.345725652Z"
+              },
+              {
+                "nodeId": "node-562761b2d340cd6b65f577bc5ff809addf8249bde9da96c50015030a690eb334",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T15:08:06.379956291Z"
+              },
+              {
+                "nodeId": "node-562761b2d340cd6b65f577bc5ff809addf8249bde9da96c50015030a690eb334",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T15:08:03.658597767Z"
+              },
+              {
+                "nodeId": "node-65d1cca9be201985974fb4591792683d87f2211bfe1586fc894436171f80e317",
+                "namespaceId": "root",
+                "stage": "protect-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T15:08:04.578468794Z"
+              },
+              {
+                "nodeId": "node-65d1cca9be201985974fb4591792683d87f2211bfe1586fc894436171f80e317",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T15:08:03.607284683Z"
+              },
+              {
+                "nodeId": "node-5a43248dba414cc15363cbb1e8d37e01615dc252f0ae6094989b3383b61dca38",
+                "namespaceId": "root",
+                "stage": "prepare-egress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T15:08:07.415286485Z"
+              },
+              {
+                "nodeId": "node-562761b2d340cd6b65f577bc5ff809addf8249bde9da96c50015030a690eb334",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T15:08:04.339224262Z"
+              },
+              {
+                "nodeId": "node-65d1cca9be201985974fb4591792683d87f2211bfe1586fc894436171f80e317",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T15:08:13.964001962Z"
+              },
+              {
+                "nodeId": "node-5a43248dba414cc15363cbb1e8d37e01615dc252f0ae6094989b3383b61dca38",
+                "namespaceId": "root",
+                "stage": "prepare-return",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T15:08:22.398851885Z"
+              },
+              {
+                "nodeId": "node-5a43248dba414cc15363cbb1e8d37e01615dc252f0ae6094989b3383b61dca38",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T15:08:34.149664522Z"
+              },
+              {
+                "nodeId": "node-65d1cca9be201985974fb4591792683d87f2211bfe1586fc894436171f80e317",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "confirmed",
+                "observedAt": "2026-12-03T15:08:42.837943077Z"
+              },
+              {
+                "nodeId": "node-562761b2d340cd6b65f577bc5ff809addf8249bde9da96c50015030a690eb334",
+                "namespaceId": "root",
+                "stage": "activate-ingress",
+                "state": "unknown",
+                "observedAt": ""
+              }
+            ]
+          },
+          "logs": [
+            "/var/tmp/swy1188-final-run.O0aAZm/mesh.log",
+            "/var/tmp/swy1188-final-run.O0aAZm/mesh-final/work-progress.json",
+            "/var/tmp/swy1188-final-run.O0aAZm/mesh-final/underlay-ready.json"
+          ]
+        },
+        "nativeImport": {
+          "result": "failed",
+          "exitCode": 1,
+          "failure": {
+            "stage": "verify signed local target dorm-router",
+            "reason": "/v1/device-policy/target:verify 409 {\"code\":409,\"reason\":\"DEVICE_POLICY_TARGET_OCCUPIED\",\"message\":\"The node or deployment resource already has native policy state\",\"metadata\":{}}"
+          },
+          "finding": "tun0/tun1 were confirmed and their IPv4 egresses were observed. OpenWrt had already returned a signed target registration in the residential stage. The script issued another registration after the device-policy workbench reported preparation unavailable, and received 409 before copying any rule.",
+          "logs": [
+            "/var/tmp/swy1188-final-run.O0aAZm/browser-import.json",
+            "/var/tmp/swy1188-final-run.O0aAZm/import.log"
+          ]
+        },
+        "accounts": {
+          "result": "passed",
+          "exitCode": 0,
+          "failure": null,
+          "accessChecks": [
+            {
+              "step": "tenant-directory-in-scope",
+              "http": 200
+            },
+            {
+              "step": "company-in-scope",
+              "node": "company-router",
+              "http": 200
+            },
+            {
+              "step": "dorm-out-of-scope",
+              "node": "dorm-router",
+              "http": 403,
+              "reason": "PERMISSION_DENIED"
+            },
+            {
+              "step": "own-password-login",
+              "node": "company-router",
+              "http": 200
+            },
+            {
+              "step": "old-session-after-admin-reset",
+              "node": "company-router",
+              "http": 503,
+              "reason": "AUTHENTICATION_UNAVAILABLE"
+            },
+            {
+              "step": "administrator-reset-login",
+              "node": "company-router",
+              "http": 200
+            },
+            {
+              "step": "old-session-after-renewed-login",
+              "node": "company-router",
+              "http": 503,
+              "reason": "AUTHENTICATION_UNAVAILABLE"
+            },
+            {
+              "step": "tenant-directory-after-revocation",
+              "http": 403,
+              "reason": "PERMISSION_DENIED"
+            },
+            {
+              "step": "company-after-revocation",
+              "node": "company-router",
+              "http": 403,
+              "reason": "PERMISSION_DENIED"
+            },
+            {
+              "step": "session-after-account-disabled",
+              "node": "company-router",
+              "http": 401,
+              "reason": "UNAUTHENTICATED"
+            },
+            {
+              "step": "directory-still-hidden-after-account-enabled",
+              "http": 403,
+              "reason": "PERMISSION_DENIED"
+            },
+            {
+              "step": "revocation-persists-after-enable",
+              "node": "company-router",
+              "http": 403,
+              "reason": "PERMISSION_DENIED"
+            },
+            {
+              "step": "session-after-final-disable",
+              "node": "company-router",
+              "http": 401,
+              "reason": "UNAUTHENTICATED"
+            }
+          ],
+          "logs": [
+            "/var/tmp/swy1188-final-run.O0aAZm/browser-account-cycle.json",
+            "/var/tmp/swy1188-final-run.O0aAZm/accounts.log"
+          ]
+        },
+        "gatewayDNS": {
+          "result": "excluded from this rehearsal by request"
+        }
+      },
+      "cleanup": {
+        "projectId": "ab9eb3a9-6dcf-44f1-8ee2-2fef2f969f36",
+        "projectRemoved": true,
+        "qemuAfter": 22,
+        "standingConsoleHTTP": "200"
+      },
+      "officialScreenshots": false,
+      "agyReview": false,
+      "readOnlyTriage": {
+        "sourceCandidate": "ce46284746f1b5bc7adc80402c629d27951c902b",
+        "crossSiteHome": {
+          "classification": "script divergence; no product defect established",
+          "facts": "The previous successful browser sequence registers the exit, checks and prepares the path from Nodes and Interfaces, then opens the draft and selects the exit by its displayed name. The failed script attempted the exact-text selection before preparation. The editor merges three sources; its per-node source appends an address-family label. Directory-listed authorized registered exits are selectable before native preparation. The failing run did not retain the options or directory response, so it cannot distinguish an options-label mismatch from an actual missing directory row.",
+          "source": [
+            "web/src/pages/policies.tsx:157",
+            "web/src/pages/policies.tsx:309",
+            "web/src/components/policy-rule-editor.tsx:68",
+            "web/src/components/policy-rule-editor.tsx:120",
+            "web/src/api/console-directory.ts:36",
+            "cmd/switchyard/console_directory.go:105"
+          ],
+          "knownGoodScript": "/var/tmp/swy1188-403.6LQaVQ/browser-mesh.cjs:131",
+          "failedScript": "/var/tmp/swy1188-final-run.O0aAZm/browser-home.cjs:114"
+        },
+        "multihop": {
+          "classification": "test diagnostics gap; native failure cause unverified",
+          "facts": "Linux node A (residential, node-562761b2d340cd6b65f577bc5ff809addf8249bde9da96c50015030a690eb334) was the sole stage without a durable verified receipt. UNKNOWN can represent a receipt that did not validate or the end of a permit without a usable receipt. No agent journal or report response was retained for A. The control log has a cancelled etcd transaction at 15:09:35 UTC and a real WAL ENOSPC at 15:11:31 UTC, after the 15:10:30 script exit. These logs show an undersized fixture and cannot establish that storage caused the earlier unknown status. The 145-second poll has no receipt/permit diagnostics and does not demonstrate a product failure.",
+          "source": [
+            "internal/adapters/etcd/routed_work_stages.go:90",
+            "cmd/switchyard/node_enrolled_route_stages_unix.go:18"
+          ],
+          "logs": [
+            "/var/tmp/swy1188-final-run.O0aAZm/controller.log:17",
+            "/var/tmp/swy1188-final-run.O0aAZm/mesh-final/work-progress.json",
+            "/var/tmp/swy1188-final-run.O0aAZm/residential.serial"
+          ],
+          "failedScript": "/var/tmp/swy1188-final-run.O0aAZm/swy1188-final-mesh-browser.cjs:244"
+        },
+        "nativeImport": {
+          "classification": "script requests a fresh target for the already registered node",
+          "facts": "The local-policy run installed only on company-router. The earlier residential step obtained a signed registered native target for dorm-router without creating a local Work. Registration is for a vacant target, and a sealed node owner is sufficient for 409. No import job had started. The copy API supports an existing policy draft and checks its exact revision and digest, then merges into that draft. This run does not demonstrate the reverse-writer limitation.",
+          "source": [
+            "internal/adapters/etcd/device_policy_target_registration.go:128",
+            "internal/adapters/etcd/device_policy_target_owner.go:203",
+            "cmd/switchyard/device_policy_http.go:188",
+            "internal/service/nativeimport/browser.go:108",
+            "web/src/components/native-policy-import.tsx:138"
+          ],
+          "knownRegistered": "/var/tmp/swy1188-final-run.O0aAZm/browser-home.json",
+          "failedScript": "/var/tmp/swy1188-final-run.O0aAZm/browser-import.cjs:105"
+        }
+      }
+    },
+    "targetedFirstPreflight": {
+      "candidate": "c0dce9fddbc59e16addb0233706a38705090c3a6",
+      "result": "stopped before business rehearsal",
+      "repairBudgetCharged": 1,
+      "etcd": {
+        "allocatedKiB": 1048576,
+        "availableKiB": 798524,
+        "log": "/var/tmp/swy1188-targeted-run.WZOfK0/etcd-shm-start.txt"
+      },
+      "nativeDNS": {
+        "product": "OPNsense's Unbound 1.24.2 reports live target addresses without ports. The first implementation interpreted the absent port as 53. The generated native declaration explicitly contained 5353.",
+        "fixture": "The copied Dnsmasq configuration still listened on port 53. The positive fixture must listen on 5353 and use port 53 only at the client-facing Unbound.",
+        "logs": [
+          "/var/tmp/swy1188-targeted-run.WZOfK0/unbound-forward-preflight-diagnosis.json",
+          "/var/tmp/swy1188-targeted-run.WZOfK0/unbound-native-provenance.json"
+        ]
+      },
+      "openWrt": "The LAN IPv6 address was not ready at the immediate ping after network reload. The unchanged fixture answered both packets when checked after address configuration converged.",
+      "logs": [
+        "/var/tmp/swy1188-targeted-run.WZOfK0/dual-underlay.log",
+        "/var/tmp/swy1188-targeted-run.WZOfK0/dual-underlay.json",
+        "/var/tmp/swy1188-targeted-run.WZOfK0/wrt-ipv6-client-dad.json"
+      ],
+      "cleanup": {
+        "projectId": "d7bb43b5-919d-4b90-bfdb-bfa0354db76a",
+        "projectRemoved": true,
+        "qemuAfter": 22,
+        "standingConsoleHTTP": "200"
+      }
+    },
+    "targetedRerun": {
+      "candidateCommit": "c0b89a00a8da45711c3b2b19101b74541e25f369",
+      "latestCrossBuildSha256": {
+        "switchyard-freebsd-amd64": "119dc540b1cbbd8d8b56ac50483e3caa95718d32fc82746d1b3c3cd018a44eea",
+        "switchyard-linux-amd64": "ab1bd8be50b55177bd22bd5c1e79beb2838f699bad58df47c31f9d6524ec8494"
+      },
+      "environment": "/var/tmp/swy1188-targeted-run.zyfcXl",
+      "recordedAt": "2026-12-03T15:49:53+00:00",
+      "result": "failed",
+      "webBuildSHA256": "535a70a6ac91937cd138fe834a1a9c6699079a3a755e318df4a95c99d9183382",
+      "candidateMakeCheck": {
+        "exitCode": 0,
+        "log": "/var/tmp/swy1188-targeted-repair1/make-check.log"
+      },
+      "initialBusinessDataKeyCount": 0,
+      "installedNodeSHA256": {
+        "opnsense": "119dc540b1cbbd8d8b56ac50483e3caa95718d32fc82746d1b3c3cd018a44eea",
+        "openwrt": "ab1bd8be50b55177bd22bd5c1e79beb2838f699bad58df47c31f9d6524ec8494",
+        "relay-a": "ab1bd8be50b55177bd22bd5c1e79beb2838f699bad58df47c31f9d6524ec8494"
+      },
+      "budget": {
+        "allowed": 2,
+        "used": 2,
+        "attempts": [
+          {
+            "repair": "Handle Unbound 1.24.2 port omission, correct Dnsmasq port and wait for OpenWrt IPv6 readiness",
+            "commit": "c0b89a00a8da45711c3b2b19101b74541e25f369"
+          },
+          {
+            "repair": "Update tunnel preflight's stale workspace prefix and resume in the same environment",
+            "logs": [
+              "/var/tmp/swy1188-targeted-run.zyfcXl/tunnel-preflight-stale-prefix.log",
+              "/var/tmp/swy1188-targeted-run.zyfcXl/tunnel-preflight.json"
+            ]
+          }
+        ]
+      },
+      "etcd": {
+        "start": {
+          "capacityKiB": 1048576,
+          "availableKiB": 798516
+        },
+        "before-mesh": {
+          "capacityKiB": 1048576,
+          "availableKiB": 798260
+        },
+        "after-mesh": {
+          "capacityKiB": 1048576,
+          "availableKiB": 798112
+        },
+        "end": {
+          "capacityKiB": 1048576,
+          "availableKiB": 797796
+        }
+      },
+      "scenarios": {
+        "crossSiteHome": {
+          "result": "failed",
+          "failure": {
+            "stage": "signed dorm-router target verification",
+            "reason": "dorm-router {\"registrationId\":\"9789eea8325543c48879a70a613146111ed01077edd05cc1155b41775b1a9bf9\",\"state\":\"rejected\",\"failureCode\":\"unsupported\",\"expiresAt\":\"2026-12-03T15:48:45.192053538Z\"}"
+          },
+          "diagnosis": "OpenWrt ip-full's interface-filtered IPv6 neighbor JSON omits dev. The enrolled-target reader already pins eth2 but passes the output to a generic parser that drops records without dev. The signed registration returned unsupported before a Work was created. Both policy route tables and the IPv6 forward/reply samples were valid.",
+          "parserReplay": {
+            "nativeRows": 2,
+            "productionParserRows": 0,
+            "sameRowsWithExplicitInterface": 2
+          },
+          "source": [
+            "internal/platform/openwrt/enrollment_reservations_linux.go:26",
+            "internal/inventory/native_clients.go:228",
+            "cmd/switchyard/node_enrolled_policy_auto_linux.go:115"
+          ],
+          "logs": [
+            "/var/tmp/swy1188-targeted-run.zyfcXl/browser-home.json",
+            "/var/tmp/swy1188-targeted-run.zyfcXl/home.log",
+            "/var/tmp/swy1188-targeted-run.zyfcXl/openwrt-target-probes.json",
+            "/var/tmp/swy1188-targeted-run.zyfcXl/ndp-parser-readonly-proof.json",
+            "/var/tmp/swy1188-targeted-run.zyfcXl/tunnel-preflight.json"
+          ]
+        },
+        "multihop": {
+          "result": "failed",
+          "diagnosis": "The A OpenRC log collector captured all four waiting-stage events. The serial shell prefixed MESH_LOGGING with its prompt, and the pre-publish script's exact whole-line check misclassified the collector as inactive. No Work was published. The previous activation UNKNOWN could not be reproduced or cleared in this attempt.",
+          "agentPreflight": {
+            "label": "profile-start",
+            "capturedAt": "2026-12-03T15:46:02.459Z",
+            "loggingConfigured": false,
+            "nodeCommandExit": 0,
+            "events": [
+              {
+                "stage": "prepare-egress",
+                "state": "awaiting-permit"
+              },
+              {
+                "stage": "prepare-return",
+                "state": "awaiting-permit"
+              },
+              {
+                "stage": "protect-ingress",
+                "state": "awaiting-permit"
+              },
+              {
+                "stage": "activate-ingress",
+                "state": "awaiting-permit"
+              }
+            ],
+            "errors": [],
+            "checkpoints": {},
+            "guestTime": "2026-12-03T15:46:01Z",
+            "localPublicKeyAvailable": true
+          },
+          "logs": [
+            "/var/tmp/swy1188-targeted-run.zyfcXl/mesh.log",
+            "/var/tmp/swy1188-targeted-run.zyfcXl/mesh-final/a-stage-timeline.ndjson",
+            "/var/tmp/swy1188-targeted-run.zyfcXl/residential.serial",
+            "/var/tmp/swy1188-targeted-run.zyfcXl/etcd-shm-after-mesh.txt"
+          ]
+        },
+        "nativeImport": {
+          "result": "failed",
+          "failure": {
+            "stage": "login",
+            "reason": "locator.fill: Timeout 18000ms exceeded."
+          },
+          "diagnosis": "Chromium timed out locating the login input before any native import operation. The isolated controller simultaneously logged etcd Txn deadlines without an ENOSPC message. The stored logs do not establish whether a login-page failure or timeout alone caused the missing input.",
+          "logs": [
+            "/var/tmp/swy1188-targeted-run.zyfcXl/import.log",
+            "/var/tmp/swy1188-targeted-run.zyfcXl/browser-import.json",
+            "/var/tmp/swy1188-targeted-run.zyfcXl/controller.log"
+          ]
+        },
+        "gatewayDNS": {
+          "result": "partial",
+          "wirePackets": [
+            "DNS_RESULT 10.66.20.1:53 udp preflight.route.example.net TypeA 203.0.113.90",
+            "DNS_RESULT 10.66.20.1:53 udp preflight.route.example.net TypeAAAA 2001:db8:90::90",
+            "DNS_RESULT 10.66.20.1:53 tcp preflight-tcp.route.example.net TypeA 203.0.113.90",
+            "DNS_RESULT 10.66.20.1:53 tcp preflight-tcp.route.example.net TypeAAAA 2001:db8:90::90"
+          ],
+          "unboundPrecondition": "UDP and TCP 53 each returned both A and AAAA for the test WireGuard client",
+          "managedPFAliasChange": "not run",
+          "rejectionAfterRemovingForwarding": "not run",
+          "reason": "The signed OpenWrt target was rejected before the shared cross-site/DNS rule could publish.",
+          "logs": [
+            "/var/tmp/swy1188-targeted-run.zyfcXl/unbound-port53-fixture.json",
+            "/var/tmp/swy1188-targeted-run.zyfcXl/dual-underlay.json",
+            "/var/tmp/swy1188-targeted-run.zyfcXl/browser-home.json"
+          ]
+        }
+      },
+      "cleanup": {
+        "projectId": "a7d6a8fa-4be7-4055-b7bd-d46bcd363374",
+        "projectRemoved": true,
+        "qemuAfter": 22,
+        "standingConsoleHTTP": "200"
+      },
+      "agyReview": false,
+      "icsm1188": "blocked"
+    }
+  }
+}

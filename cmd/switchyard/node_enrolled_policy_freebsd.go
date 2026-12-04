@@ -80,7 +80,7 @@ func enrolledPolicyExecutor(platform domain.NodeEnrollmentPlatform, scope domain
 				if err != nil || !localOPNsensePreparationModel(model, candidate.Model) {
 					return nil, "unsupported-capability"
 				}
-				facts, err := agent.PrepareInitialOPNsenseMesh(ctx, job, *options.OPNsenseManagement)
+				facts, err := agent.PrepareInitialOPNsenseMesh(ctx, job, *options.OPNsenseManagement, key)
 				return encodeEnrolledOPNsenseMeshPreparation(facts, err)
 			}
 			program := input.Prior.Program
@@ -106,6 +106,10 @@ func enrolledPolicyExecutor(platform domain.NodeEnrollmentPlatform, scope domain
 				if err != nil {
 					return nil, "unsupported-capability"
 				}
+			}
+			program, err := compiler.BindOPNsenseMeshDNS(program, input.DNS)
+			if err != nil {
+				return nil, "unsupported-capability"
 			}
 			if options.OPNsenseManagement == nil || !localOPNsensePreparationModel(model, program.Model) {
 				return nil, "unsupported-capability"
@@ -156,7 +160,7 @@ func encodeEnrolledOPNsenseMeshPreparation(facts domain.OPNsensePolicyPreparatio
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "node OPNsense mesh preflight failed:", err)
-		return nil, "native-preflight-failed"
+		return nil, opnsensePolicyPreparationFailure(err)
 	}
 	raw, err := json.Marshal(compiler.OPNsensePolicyCapabilities{SchemaVersion: compiler.OPNsensePolicyCapabilitiesSchema,
 		Preparation: facts, EnrolledExecutionVerified: true})
@@ -164,6 +168,14 @@ func encodeEnrolledOPNsenseMeshPreparation(facts domain.OPNsensePolicyPreparatio
 		return nil, "native-preflight-failed"
 	}
 	return raw, ""
+}
+
+func opnsensePolicyPreparationFailure(err error) string {
+	var missing domain.ResolverForwardingFailure
+	if errors.As(err, &missing) {
+		return missing.Code()
+	}
+	return "native-preflight-failed"
 }
 
 func pollEnrolledPolicyInstallation(ctx context.Context, client v1.RoutedReceiptServiceClient, scope domain.NodeRecoveryScope,
@@ -281,6 +293,9 @@ func readEnrolledOPNsensePolicyAssignment(wire []byte, resource, operation strin
 func localOPNsensePreparationModel(local, requested domain.OPNsensePolicyModel) bool {
 	if local.TenantID != requested.TenantID || local.NodeID != requested.NodeID || local.NamespaceID != requested.NamespaceID ||
 		local.SystemVersion != requested.SystemVersion || local.Lease != requested.Lease || !reflect.DeepEqual(local.Scope, requested.Scope) {
+		return false
+	}
+	if requested.DNSResolver != nil && !reflect.DeepEqual(local.DNSResolver, requested.DNSResolver) {
 		return false
 	}
 	for _, source := range requested.Sources {

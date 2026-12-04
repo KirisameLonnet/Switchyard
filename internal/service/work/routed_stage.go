@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
+	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -67,22 +70,35 @@ func routeStageAdmissionError(err error) error {
 	}
 }
 
-func (s *RoutedReceiptService) ClaimRouteStage(ctx context.Context, request *v1.ClaimRouteStageRequest) (*v1.ClaimRouteStageResponse, error) {
+func (s *RoutedReceiptService) ClaimRouteStage(ctx context.Context, request *v1.ClaimRouteStageRequest) (response *v1.ClaimRouteStageResponse, resultErr error) {
+	start := time.Now()
+	branch := "node-admission"
+	defer func() {
+		if resultErr != nil {
+			slog.WarnContext(ctx, "route stage authorization rejected", "branch", branch,
+				"error_type", fmt.Sprintf("%T", resultErr), "grpc_code", status.Code(resultErr).String(),
+				"duration_ms", time.Since(start).Milliseconds())
+		}
+	}()
 	scope, writer, err := s.routeStageContext(ctx)
 	if err != nil {
 		return nil, err
 	}
+	branch = "permit-validation"
 	var permit domain.RouteStagePermit
 	if !decodeCanonicalNodeMessage(request.GetPermit(), &permit, routeStageMessageLimit) || !permit.Valid() {
 		return nil, status.Error(codes.InvalidArgument, "invalid route stage permit")
 	}
+	branch = "authenticated-scope"
 	if permit.Target.Scope != scope {
 		return nil, status.Error(codes.PermissionDenied, "route stage scope is not authorized")
 	}
+	branch = "authority-availability"
 	authority, ok := writer.(routeStageAuthority)
 	if !ok {
 		return nil, status.Error(codes.Unavailable, "route stage authority is unavailable")
 	}
+	branch = "authority-claim"
 	artifact, err := authority.ClaimRouteStage(ctx, permit)
 	if err != nil {
 		return nil, routeStageFailure(err)
@@ -107,6 +123,9 @@ func (s *RoutedReceiptService) RecordRouteStageReceipt(ctx context.Context, requ
 		return nil, status.Error(codes.Unavailable, "route stage authority is unavailable")
 	}
 	if err := authority.RecordRouteStageReceipt(ctx, receipt); err != nil {
+		permit := receipt.Receipt.Permit
+		slog.WarnContext(ctx, "route stage receipt was rejected", "node", scope.NodeID, "stage", permit.Target.Stage,
+			"operation", permit.OperationID, "error", err)
 		return nil, routeStageFailure(err)
 	}
 	return &v1.RecordRouteStageReceiptResponse{}, nil

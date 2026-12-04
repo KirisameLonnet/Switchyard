@@ -168,10 +168,20 @@ func openWrtRouteStageFollowConfig(scope domain.NodeRecoveryScope,
 			authorize func(context.Context) ([]byte, error),
 		) (domain.SignedRouteStageReceipt, error) {
 			management, err := managementPath(ctx)
-			if err != nil {
+			if err == nil {
+				var proof domain.SignedRouteStageReceipt
+				proof, err = agent.ActivateOpenWrtRouteIngress(ctx, management, permit, key, authorize)
+				if err == nil {
+					return proof, nil
+				}
+			} else {
+				err = errors.Join(openwrt.ErrManagementPath, err)
+			}
+			if errors.Is(ctx.Err(), context.Canceled) {
 				return domain.SignedRouteStageReceipt{}, err
 			}
-			return agent.ActivateOpenWrtRouteIngress(ctx, management, permit, key, authorize)
+			failure, signErr := agent.SignOpenWrtActivationFailure(permit, key, err)
+			return failure, errors.Join(err, signErr)
 		},
 		observe: func(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,
 			authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
@@ -183,8 +193,9 @@ func openWrtRouteStageFollowConfig(scope domain.NodeRecoveryScope,
 			return agent.RefreshOpenWrtRouteActivation(ctx, management, permit, key, authorize)
 		},
 	})
+	var readiness agent.OpenWrtReadinessSample
 	for _, stage := range []domain.NativeStage{domain.PrepareEgress, domain.PrepareReturn, domain.ProtectIngress} {
-		result.handlers = append(result.handlers, nodeStageHandler{stage, agent.PrepareOpenWrtRouteStage, agent.RefreshOpenWrtRouteStage})
+		result.handlers = append(result.handlers, nodeStageHandler{stage, agent.PrepareOpenWrtRouteStage, readiness.Refresh})
 	}
 	return result
 }

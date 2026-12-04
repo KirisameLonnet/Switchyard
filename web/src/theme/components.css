@@ -328,6 +328,7 @@ tr:hover .sy-ribbon__link[data-state='solid'] .sy-ribbon__line { stroke: var(--s
 
 /* 绑定配置和确认分屏；协议信息只在折叠详情内展示。 */
 .sy-binding-flow { display: grid; gap: 24px; }
+.sy-native-source-form > .ant-form-item:last-child { margin-bottom: 0; }
 .sy-device-policy-flow { grid-template-columns: minmax(0, 1fr); }
 .sy-binding-identity { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .sy-binding-identity > div { display: grid; gap: 4px; min-width: 0; }
@@ -383,6 +384,7 @@ tr:hover .sy-ribbon__link[data-state='solid'] .sy-ribbon__line { stroke: var(--s
   .sy-binding-interface-tools { padding-top: 0; margin-bottom: 16px; }
   .sy-binding-compare { grid-template-columns: 1fr; }
   .sy-binding-compare-arrow { display: none; }
+  .sy-binding-footer { flex-wrap: wrap; row-gap: 8px; }
   .sy-binding-footer-state { max-width: 100px; }
   .sy-binding-scope { align-items: flex-start; }
 }
@@ -390,6 +392,7 @@ tr:hover .sy-ribbon__link[data-state='solid'] .sy-ribbon__line { stroke: var(--s
 .sy-resource-select { min-width: 340px; max-width: 100%; }
 .sy-install-message { padding: 16px 20px; }
 .sy-install-empty { padding: 36px 20px; }
+.sy-object-empty { text-align: center; color: var(--sy-text-3); font-size: 13px; }
 .sy-install-detail { margin-top: 20px; padding: 24px; }
 .sy-install-detail h2 { margin: 0 0 20px; font-size: 17px; font-weight: 600; }
 .sy-install-detail .sy-binding-details { margin-top: 20px; }
@@ -457,9 +460,13 @@ tr:hover .sy-ribbon__link[data-state='solid'] .sy-ribbon__line { stroke: var(--s
   font-size: 14px;
 }
 
+.sy-work-stage-time { font-variant-numeric: tabular-nums; }
+
 .sy-dns-query {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   align-items: end;
   gap: 0 12px;
 }
+
+.sy-dns-query .ant-input-number { width: 100%; }

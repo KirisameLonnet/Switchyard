@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net/netip"
 	"reflect"
 	"strings"
 	"testing"
@@ -247,6 +248,23 @@ func testEnrolledDevicePolicyExecution(t *testing.T, platform domain.NodeEnrollm
 	if err != nil {
 		t.Fatalf("verified enrolled policy could not be committed: %v", err)
 	}
+	if platform == domain.NodeEnrollmentOPNsense {
+		for _, check := range []struct {
+			address string
+			code    string
+		}{
+			{address: deviceAddress, code: "ownership-conflict"},
+			{address: "192.0.2.4/32", code: "native-preparation-required"},
+		} {
+			source := domain.OPNsensePolicySource{SubjectID: "requested-other-role", InterfaceKey: "lan",
+				Device: nativeName, Source: netip.MustParsePrefix(check.address)}
+			_, err := f.store.pinMeshNativeTarget(f.ctx, request, scope, source)
+			diagnostic, ok := controller.CompilationRejectionDiagnostic(err)
+			if !ok || diagnostic.Code != check.code {
+				t.Fatalf("source %s: got %v (%+v), want %s", check.address, err, diagnostic, check.code)
+			}
+		}
+	}
 	if _, err := f.store.PollEnrolledDevicePolicyInstall(f.ctx, scope, cert, resource, ""); !errors.Is(err, domain.ErrNodeEnrollmentDenied) {
 		t.Fatalf("old certificate read a native policy assignment: %v", err)
 	}
@@ -258,7 +276,7 @@ func testEnrolledDevicePolicyExecution(t *testing.T, platform domain.NodeEnrollm
 		if err != nil {
 			t.Fatal(err)
 		}
-		confirmEnrolledOpenWrtFixture(t, f, scope, actor, resource, newCert, work.WorkID, auth, private, raw)
+		confirmEnrolledOpenWrtFixture(t, f, scope, submit, newCert, work.WorkID, auth, private, raw)
 		return
 	}
 	var assignment EnrolledOPNsensePolicyAssignment
@@ -281,6 +299,13 @@ func testEnrolledDevicePolicyExecution(t *testing.T, platform domain.NodeEnrollm
 	}
 	if err := f.store.RecordEnrolledOPNsenseInstallation(f.ctx, scope, newCert, install); err != nil {
 		t.Fatal(err)
+	}
+	separate := domain.OPNsensePolicySource{SubjectID: "separate-device", InterfaceKey: "lan",
+		Device: nativeName, Source: netip.MustParsePrefix("192.0.2.4/32")}
+	checks, baseline, err := f.store.pinMeshNativeTargetBasis(f.ctx, request, scope, []domain.OPNsensePolicySource{separate}, nil)
+	if err != nil || len(checks) == 0 || baseline == nil ||
+		!reflect.DeepEqual(baseline.receipt, install) || !reflect.DeepEqual(baseline.preparation, *assignment.Artifact.Plan.Policy) {
+		t.Fatalf("the disjoint source did not pin the exact signed native predecessor: %v", err)
 	}
 	raw, err = f.store.PollEnrolledDevicePolicyInstall(f.ctx, scope, newCert, resource, assignment.Permit.OperationID)
 	if err != nil {
@@ -366,9 +391,10 @@ func enrolledPreflightFixture(t *testing.T, job domain.PolicyPreparationJob, neu
 }
 
 func confirmEnrolledOpenWrtFixture(t *testing.T, f inventoryAuthorityFixture, scope domain.NodeRecoveryScope,
-	actor, resource, certificate, workID string, auth *authorizer.Authorizer, signer ed25519.PrivateKey, raw []byte,
+	request controller.AtomicCommit, certificate, workID string, auth *authorizer.Authorizer, signer ed25519.PrivateKey, raw []byte,
 ) {
 	t.Helper()
+	actor, resource := request.ActorID, request.ResourceID
 	var assignment EnrolledOpenWrtPolicyAssignment
 	if json.Unmarshal(raw, &assignment) != nil || assignment.Permit.ReleaseWorkID != workID ||
 		len(assignment.Artifact) == 0 || assignment.Receipt != nil {
@@ -396,8 +422,16 @@ func confirmEnrolledOpenWrtFixture(t *testing.T, f inventoryAuthorityFixture, sc
 	if err := f.store.RecordOpenWrtRoutedInstallation(f.ctx, proof); !errors.Is(err, domain.ErrOpenWrtRoutedReceipt) {
 		t.Fatalf("the standard receipt writer admitted an enrollment signer: %v", err)
 	}
+	if _, _, err := f.store.pinOpenWrtLocalCheckpoint(f.ctx, request, scope); !errors.Is(err, ErrDevicePolicyTargetOccupied) {
+		t.Fatalf("the mesh adopted an unconfirmed local OpenWrt deployment: %v", err)
+	}
 	if err := f.store.RecordEnrolledOpenWrtRoutedInstallation(f.ctx, scope, certificate, proof); err != nil {
 		t.Fatal(err)
+	}
+	pins, checkpoint, err := f.store.pinOpenWrtLocalCheckpoint(f.ctx, request, scope)
+	if err != nil || len(pins) == 0 || checkpoint.proof == nil || *checkpoint.proof != proof ||
+		checkpoint.active == nil || !reflect.DeepEqual(*checkpoint.active, prepared.Candidate) {
+		t.Fatalf("the mesh did not pin the exact signed active OpenWrt deployment: %v", err)
 	}
 	signed, err := json.Marshal(proof)
 	if err != nil {

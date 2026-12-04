@@ -198,20 +198,29 @@ func ParseLinuxClientARP(raw []byte) ([]ClientEvidence, error) {
 }
 
 // ParseLinuxClientNDP projects observed unicast peers from ip -6 -j neigh.
+// scopedDevice supplies the interface only when an interface-filtered query
+// omits dev. A full neighbor dump must provide dev on every accepted row.
 // Link-local, proxy and static entries do not establish an observed client.
-func ParseLinuxClientNDP(raw []byte) ([]ClientEvidence, error) {
+func ParseLinuxClientNDP(raw []byte, scopedDevice string) ([]ClientEvidence, error) {
 	var neighbors []struct {
-		Destination string   `json:"dst"`
-		Interface   string   `json:"dev"`
-		MAC         string   `json:"lladdr"`
-		State       []string `json:"state"`
-		Proxy       bool     `json:"proxy"`
+		Destination string          `json:"dst"`
+		Interface   json.RawMessage `json:"dev"`
+		MAC         string          `json:"lladdr"`
+		State       []string        `json:"state"`
+		Proxy       bool            `json:"proxy"`
 	}
 	if json.Unmarshal(raw, &neighbors) != nil || neighbors == nil {
 		return nil, ErrClientEvidence
 	}
 	var rows []ClientEvidence
 	for _, neighbor := range neighbors {
+		device := scopedDevice
+		if neighbor.Interface != nil {
+			device = ""
+			if json.Unmarshal(neighbor.Interface, &device) != nil {
+				return nil, ErrClientEvidence
+			}
+		}
 		if neighbor.Proxy || len(neighbor.State) != 1 {
 			continue
 		}
@@ -225,10 +234,10 @@ func ParseLinuxClientNDP(raw []byte) ([]ClientEvidence, error) {
 			continue
 		}
 		mac, err := net.ParseMAC(neighbor.MAC)
-		if err != nil || len(mac) != 6 || mac[0]&1 != 0 || mac.String() == "00:00:00:00:00:00" || neighbor.Interface == "" {
+		if err != nil || len(mac) != 6 || mac[0]&1 != 0 || mac.String() == "00:00:00:00:00:00" || device == "" {
 			continue
 		}
-		rows = append(rows, ClientEvidence{Interface: neighbor.Interface, Address: addr.String(), MAC: mac.String(), Source: "neighbor-v6"})
+		rows = append(rows, ClientEvidence{Interface: device, Address: addr.String(), MAC: mac.String(), Source: "neighbor-v6"})
 	}
 	return rows, nil
 }

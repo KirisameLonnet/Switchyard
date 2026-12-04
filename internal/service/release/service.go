@@ -98,10 +98,12 @@ func (s *Service) submit(ctx context.Context, in *v1.SubmitIntentRequest) (*v1.S
 		case onlyCause(err, controller.ErrAuthorizationChanged), onlyCause(err, controller.ErrAuthorizationUnknown):
 			return nil, unavailable("AUTHORIZATION_UNAVAILABLE")
 		default:
+			controller.LogPublicationOutcomeUnknown(ctx, err)
 			return nil, unavailable("OUTCOME_UNKNOWN")
 		}
 	}
 	if result.Revision == 0 || len(result.WorkID) > controller.MaxCommitIDBytes || !utf8.ValidString(result.WorkID) || strings.TrimSpace(result.WorkID) == "" {
+		controller.LogPublicationOutcomeUnknown(ctx, controller.PublicationOutcomeUnknown("authority-result", "the release service could not verify the committed Work reference"))
 		return nil, unavailable("OUTCOME_UNKNOWN")
 	}
 	return &v1.SubmitIntentResponse{Revision: result.Revision, WorkId: result.WorkID}, nil

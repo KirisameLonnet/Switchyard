@@ -35,12 +35,13 @@ func (c DevicePolicyTargetChallenge) LiveAt(now time.Time) bool {
 }
 
 type DevicePolicyTargetResult struct {
-	Challenge   DevicePolicyTargetChallenge `json:"challenge"`
-	ObservedAt  time.Time                   `json:"observedAt"`
-	OPNsense    *OPNsensePolicyPreparation  `json:"opnsense,omitempty"`
-	OpenWrt     json.RawMessage             `json:"openWrt,omitempty"`
-	FailureCode string                      `json:"failureCode,omitempty"`
-	Linux       json.RawMessage             `json:"linux,omitempty"`
+	Challenge      DevicePolicyTargetChallenge `json:"challenge"`
+	ObservedAt     time.Time                   `json:"observedAt"`
+	OPNsense       *OPNsensePolicyPreparation  `json:"opnsense,omitempty"`
+	OpenWrt        json.RawMessage             `json:"openWrt,omitempty"`
+	FailureCode    string                      `json:"failureCode,omitempty"`
+	Linux          json.RawMessage             `json:"linux,omitempty"`
+	FailureSummary string                      `json:"failureSummary,omitempty"`
 }
 
 type SignedDevicePolicyTargetResult struct {
@@ -61,7 +62,7 @@ func (r DevicePolicyTargetResult) signable() ([]byte, error) {
 		platform, count = NodeEnrollmentLinux, count+1
 	}
 	if !r.Challenge.LiveAt(r.ObservedAt) || count > 1 || (count == 1) != (r.FailureCode == "") ||
-		r.FailureCode != "" && r.FailureCode != "occupied" && r.FailureCode != "unsupported" ||
+		!r.validFailure() ||
 		count == 1 && r.Challenge.Admission != nil && r.Challenge.Admission.Platform != platform {
 		return nil, ErrDevicePolicyTargetProof
 	}
@@ -70,6 +71,17 @@ func (r DevicePolicyTargetResult) signable() ([]byte, error) {
 		return nil, ErrDevicePolicyTargetProof
 	}
 	return append([]byte("switchyard.device-policy-target.v1\x00"), raw...), nil
+}
+
+func (r DevicePolicyTargetResult) validFailure() bool {
+	switch r.FailureCode {
+	case "", "occupied", "unsupported":
+		return r.FailureSummary == ""
+	default:
+		expected := OpenWrtTargetFailureSummary(r.FailureCode)
+		return expected != "" && r.FailureSummary == expected &&
+			(r.Challenge.Admission == nil || r.Challenge.Admission.Platform == NodeEnrollmentOpenWrt)
+	}
 }
 
 func SignDevicePolicyTargetResult(result DevicePolicyTargetResult, key ed25519.PrivateKey) (SignedDevicePolicyTargetResult, error) {

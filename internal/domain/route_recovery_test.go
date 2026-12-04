@@ -22,8 +22,8 @@ func TestRouteRecoveryBindsHistoricalActivationAndExactSealedRound(t *testing.T)
 				Release: RouteStageRelease{"policy", "work-" + digest, 1, 1, digest, digest}, ProjectedArtifactDigest: digest},
 				Target: RouteStageIdentity{scope, platform, digest, ActivateIngress, digest}, AttemptFence: 2, OperationID: "activation",
 				IssuedAt: at.Format(time.RFC3339Nano), ExpiresAt: at.Add(time.Minute).Format(time.RFC3339Nano)}
-			activation, err := SignRouteStageReceipt(RouteStageReceipt{RouteStageReceiptVersion, permit,
-				at.Add(time.Second).Format(time.RFC3339Nano), digest, digest}, key)
+			activation, err := SignRouteStageReceipt(RouteStageReceipt{SchemaVersion: RouteStageReceiptVersion, Permit: permit,
+				ObservedAt: at.Add(time.Second).Format(time.RFC3339Nano), ObservationDigest: digest, JournalDigest: digest}, key)
 			if err != nil {
 				t.Fatal(err)
 			}

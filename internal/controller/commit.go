@@ -270,8 +270,10 @@ func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind 
 			authorize = authorizer.AuthorizeCommitAudit
 		}
 		defer func() {
-			if outcome != nil && recordAuditAttempt(ctx, s.audit, transaction, kind.auditMutation(), hex.EncodeToString(contentHash[:]), outcome) != nil {
-				outcome = ErrOutcomeUnknown
+			if outcome != nil {
+				if err := recordAuditAttempt(ctx, s.audit, transaction, kind.auditMutation(), hex.EncodeToString(contentHash[:]), outcome); err != nil {
+					outcome = unknownPublicationCause("could not record the publication audit attempt", err)
+				}
 			}
 		}()
 	}
@@ -311,7 +313,7 @@ func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind 
 		prior, found, err := s.store.LookupReplay(ctx, transaction)
 		if err != nil {
 			if found || prior != (CommitResult{}) {
-				return CommitResult{}, ErrOutcomeUnknown
+				return CommitResult{}, unknownPublicationCause("replay lookup returned a result together with an error", err)
 			}
 			if onlyErrorCause(err, ErrAuthorizationChanged) {
 				continue
@@ -319,19 +321,19 @@ func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind 
 			if onlyErrorCause(err, ErrIdempotencyConflict) {
 				return CommitResult{}, ErrIdempotencyConflict
 			}
-			return CommitResult{}, ErrOutcomeUnknown
+			return CommitResult{}, unknownPublicationCause("replay lookup could not verify the prior result", err)
 		}
 		if canceled := ctx.Err(); canceled != nil {
 			return CommitResult{}, canceled
 		}
 		if found {
 			if !validCommitResult(request, prior) {
-				return CommitResult{}, fmt.Errorf("%w: invalid authority replay", ErrOutcomeUnknown)
+				return CommitResult{}, unknownPublicationCause("the authority returned an invalid replay result", nil)
 			}
 			return prior, nil
 		}
 		if prior != (CommitResult{}) {
-			return CommitResult{}, fmt.Errorf("%w: inconsistent authority replay", ErrOutcomeUnknown)
+			return CommitResult{}, unknownPublicationCause("replay lookup returned a result without a matching record", nil)
 		}
 		if !validated {
 			// Reserved resources require their exact typed transaction;
@@ -427,10 +429,10 @@ func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind 
 		}
 		if err != nil {
 			if result != (CommitResult{}) {
-				return CommitResult{}, ErrOutcomeUnknown
+				return CommitResult{}, unknownPublicationCause("the storage write returned a result together with an error", err)
 			}
 			if errors.Is(err, ErrOutcomeUnknown) {
-				return CommitResult{}, ErrOutcomeUnknown
+				return CommitResult{}, unknownPublicationCause("storage did not establish a committed result", err)
 			}
 			if diagnostic, ok := CompilationRejectionDiagnostic(err); ok {
 				return CommitResult{}, planRejection{diagnostic}
@@ -444,7 +446,7 @@ func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind 
 				if onlyErrorCause(err, ErrInvalidRequest) {
 					return CommitResult{}, ErrInvalidRequest
 				}
-				return CommitResult{}, ErrOutcomeUnknown
+				return CommitResult{}, unknownPublicationCause("invalid request also returned an unrelated storage failure", err)
 			}
 			changed := errors.Is(err, ErrAuthorizationChanged)
 			revisionConflict := errors.Is(err, ErrRevisionConflict)
@@ -453,24 +455,24 @@ func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind 
 				if onlyErrorCause(err, ErrAuthorizationChanged) {
 					continue
 				}
-				return CommitResult{}, ErrOutcomeUnknown
+				return CommitResult{}, unknownPublicationCause("authorization changed together with an unrelated storage failure", err)
 			}
 			if revisionConflict {
 				if onlyErrorCause(err, ErrRevisionConflict) {
 					return CommitResult{}, err
 				}
-				return CommitResult{}, ErrOutcomeUnknown
+				return CommitResult{}, unknownPublicationCause("revision conflict also returned an unrelated storage failure", err)
 			}
 			if keyConflict {
 				if onlyErrorCause(err, ErrIdempotencyConflict) {
 					return CommitResult{}, err
 				}
-				return CommitResult{}, ErrOutcomeUnknown
+				return CommitResult{}, unknownPublicationCause("idempotency conflict also returned an unrelated storage failure", err)
 			}
-			return CommitResult{}, fmt.Errorf("%w: storage did not establish a committed result", ErrOutcomeUnknown)
+			return CommitResult{}, unknownPublicationCause("storage did not establish a committed result", err)
 		}
 		if !validCommitResult(request, result) {
-			return CommitResult{}, fmt.Errorf("%w: invalid authority result", ErrOutcomeUnknown)
+			return CommitResult{}, unknownPublicationCause("the authority returned an invalid commit result", nil)
 		}
 		return result, nil
 	}

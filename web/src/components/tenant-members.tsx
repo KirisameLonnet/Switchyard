@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Checkbox, Collapse, Drawer, Form, Input, Popconfirm, Space, Steps, Table } from 'antd';
+import { Button, Checkbox, Collapse, Drawer, Form, Input, Popconfirm, Space, Steps, Table, Tooltip } from 'antd';
 import createClient from 'openapi-fetch';
 import type { ConsoleResource } from '../api/console-directory';
 import { controlMessage, ControlError } from '../api/control';
@@ -15,7 +15,7 @@ type Preview = Schema['switchyard.v1.PreviewTenantMemberChangeResponse'];
 type MemberList = { revision: string; members: Member[] };
 type Draft = { member?: Member; username: string; grants: string[] };
 type Submission = { change: Change; planDigest: string; operationId: string; preview: Preview };
-type PermissionResource = { id: string; kind: string; name: string; operations: string[] };
+type PermissionResource = { id: string; kind: string; name: string; nameTooltip?: string; operations: string[] };
 
 const client = createClient<paths>({ fetch: request => fetch(request, {
   cache: 'no-store', credentials: 'same-origin', redirect: 'error',
@@ -86,9 +86,11 @@ function permissionResources(tenantId: string, resources: ConsoleResource[], ret
     const kind = resource.resourceId === tenantId ? 'scope' : resource.kind || 'other';
     const group = modules.find(module => module.kind === kind) ?? modules[modules.length - 1];
     const operations = [...new Set([...resource.operations, ...(operationsByKind[kind] ?? [])])].filter(operation => labels[operation]);
-    const name = kind === 'scope' ? '当前租户' : kind === 'node' ? resource.alias || resource.resourceId :
+    const shortenedNode = kind === 'node' && !resource.alias && /^node-[0-9a-f]{32,}$/i.test(resource.resourceId);
+    const nodeName = shortenedNode ? `节点 · …${resource.resourceId.slice(-8)}` : resource.alias || resource.resourceId;
+    const name = kind === 'scope' ? '当前租户' : kind === 'node' ? nodeName :
       kind === 'other' ? resource.alias || group.fallback : resourceLabel(resource);
-    rows.set(resource.resourceId, { id: resource.resourceId, kind: group.kind, name, operations });
+    rows.set(resource.resourceId, { id: resource.resourceId, kind: group.kind, name, nameTooltip: shortenedNode ? resource.resourceId : undefined, operations });
   }
   for (const { resourceId, operation } of retained) {
     const row = rows.get(resourceId) ?? { id: resourceId, kind: 'other', name: '目录外资源', operations: [] };
@@ -120,15 +122,17 @@ function ResourcePermissions({ rows, selected, onChange }: { rows: PermissionRes
     if (!group.length) return [];
     const count = group.filter(row => row.operations.some(operation => granted.has(permissionKey(row.id, operation)))).length;
     return [{ key: module.kind, label: module.title, extra: count ? <span className="sy-permission-count">已选 {count} 个资源</span> : null,
-      children: <Table<PermissionResource> className="sy-table sy-permission-table" rowKey="id" dataSource={group} size="small" pagination={false}
+      children: <Table<PermissionResource> className="sy-table sy-permission-table" rowKey="id" dataSource={group} size="small" pagination={false} tableLayout="fixed"
         columns={[
-          { title: '资源', dataIndex: 'name' },
-          { title: '查看', key: 'read', align: 'center', width: 66, render: (_, row) => groupToggle(row, basicRead, '查看') },
-          { title: '变更', key: 'write', align: 'center', width: 66, render: (_, row) => groupToggle(row, basicWrite, '变更') },
+          { title: '资源', key: 'name', render: (_, row) => <Tooltip title={row.nameTooltip} trigger={['hover', 'focus']}>
+            <span className="sy-permission-resource-name" tabIndex={row.nameTooltip ? 0 : undefined}>{row.name}</span>
+          </Tooltip> },
+          { title: '查看', key: 'read', align: 'center', width: 72, render: (_, row) => groupToggle(row, basicRead, '查看') },
+          { title: '变更', key: 'write', align: 'center', width: 72, render: (_, row) => groupToggle(row, basicWrite, '变更') },
         ]}
         expandable={{
           expandIconColumnIndex: 3,
-          columnWidth: 88,
+          columnWidth: 92,
           expandIcon: ({ expanded, onExpand, record }) => <Button type="link" aria-expanded={expanded}
             aria-label={`${expanded ? '收起' : '查看'}${record.name}的详细权限`} onClick={event => onExpand(record, event)}>{expanded ? '收起' : '详细权限'}</Button>,
           expandedRowRender: row => <div className="sy-permission-detail">

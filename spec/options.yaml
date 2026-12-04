@@ -723,3 +723,57 @@ options:
     catalog: https://ant.design/
     related:
       - icsm-1187
+  - id: icsm-1211
+    title: 复用 etcd 事务与既有阶段协调器
+    status: open
+    description: 复用 etcd Compare 事务及现有节点执行链支持按源归属与单节点序列。同一 PF/fw4 挂接继续由厂商工具执行。
+    kind: cots
+    catalog: etcd v3.6 事务与仓库现有平台适配器
+    cost: 沿用既有依赖与部署，无额外运行服务
+    related:
+      - icsm-1202
+  - id: icsm-1212
+    title: 复用既有 WireGuard 原生路径和 PF/fw4 签名准备
+    status: open
+    description: 直连使用现有 WireGuard 与两个平台原生准备，复用已验证的阶段协议。
+    kind: cots
+    catalog: 仓库既有 WireGuard 拓扑、OPNsense PF 与 OpenWrt fw4
+    cost: 无新增依赖或平台
+    related:
+      - icsm-1203
+  - id: icsm-1213
+    title: 复用 Dnsmasq Firewall Alias IPset 与 PF
+    status: open
+    description: 沿用既有 OPNsense 原生解析器适配器、规则与进程回读恢复，组合到阶段制品。
+    kind: cots
+    catalog: https://docs.opnsense.org/manual/dnsmasq.html#firewall-alias-ipset
+    cost: 沿用现有 Dnsmasq/PF，递归链仍由当前 Unbound 配置承担
+    related:
+      - icsm-1204
+  - id: icsm-1277
+    title: 复用隔离 etcd 的授权读取和 Txn 诊断
+    status: open
+    description: 沿用现有 etcd 事务读取和授权 fence 核对，使用脱敏结构化错误区分 DeadlineExceeded 与其他存储失败。空白控制面浏览器入口的签名和实际流量见 verification/personal-network-1188-12522d3-round-14a.json。
+    kind: cots
+    catalog: etcd v3.6.17 和现有 Go 客户端
+    cost: 沿用现有依赖和隔离测试，无额外运行服务。
+    related:
+      - icsm-1217
+  - id: icsm-1278
+    title: 复用原生 OPNsense Dnsmasq、PF External Alias 和 Unbound
+    status: open
+    description: 以已授权入口的原生解析器身份和代次签名，使用 PF 原生动态别名及厂商空闲清理，由已有 Unbound 为托管后缀转发。见 verification/personal-network-1188-12522d3-round-14a.json。
+    kind: cots
+    catalog: OPNsense 26.1.11_10 的 Dnsmasq Firewall Alias IPset、PF、Cron 和 Unbound
+    cost: 沿用厂商原生服务，无额外递归解析器。
+    related:
+      - icsm-1218
+  - id: icsm-1279
+    title: 复用 OpenWrt netifd、fw4 和 Linux IPv6 RPDB
+    status: open
+    description: 复用现有 WireGuard、netifd 接口及 fw4 原生租约，以 Linux IPv6 RPDB 核对同族的出口、回程和已签名来源。验收取得 tun2 22006 与真实家宽 IPv6 流量，见 verification/personal-network-1188-12522d3-round-14a.json。
+    kind: cots
+    catalog: 本项目固定的 ImmortalWrt OpenWrt 兼容镜像中的 netifd、fw4 和 Linux IPv6 FIB/RPDB
+    cost: 继续使用原生镜像组件，无新增路由守护进程。
+    related:
+      - icsm-1219

@@ -56,18 +56,24 @@ export default function ObjectsPage() {
   const sourceLibraries = directory.resources.filter(r => r.kind === 'object-library' && available(r));
   const sourceLibrary = sourceLibraries.find(r => r.libraryId === sourceLibraryId) ?? sourceLibraries[0];
   const canCreate = directory.resources.some(resource => resource.resourceId === directory.tenantId && resource.operations.includes('manage-tenant'));
+  const showLibraryList = tab === 'libraries' || tab === 'services';
+  const emptyDirectory = !sourceLibrary?.libraryId && !directory.loading && problem === undefined &&
+    (!showLibraryList || (!entries.length && !search));
   return <ConsoleLayout page="objects" directory={directory} context={[directory.tenantId]} busy={locked} onLogout={() => void logout().then(() => location.assign('/login')).catch(setProblem)}>
     <h1>对象库</h1>
     <Tabs activeKey={tab} onChange={key => { setSelected(undefined); setTab(key); }} items={[
       { key: 'libraries', label: '地址组' }, { key: 'domains', label: '域名组' }, { key: 'services', label: '服务组' }, { key: 'sources', label: '外部规则源' },
     ]} />
     {problem !== undefined && <InlineStateBanner status={problem instanceof ControlError && problem.status === 403 ? 'forbidden' : 'unknown'} title={controlMessage(problem)} />}
-    {['libraries', 'services'].includes(tab) ? <div className="sy-surface">
-      <div className="sy-toolbar sy-role-filters"><Input aria-label="搜索对象库" placeholder="搜索对象库…" prefix={<SearchOutlined />} value={search} disabled={locked} onChange={event => { setSearch(event.target.value); setSelected(undefined); }} style={{ width: 260 }} />
+    {showLibraryList || emptyDirectory ? <div className="sy-surface">
+      <div className="sy-toolbar sy-role-filters">
+        {showLibraryList && <Input aria-label="搜索对象库" placeholder="搜索对象库…" prefix={<SearchOutlined />} value={search} disabled={locked}
+          onChange={event => { setSearch(event.target.value); setSelected(undefined); }} style={{ width: 260 }} />}
         <Button disabled={locked} onClick={() => void refresh()}>刷新</Button>
         {canCreate && <Button type="primary" disabled={locked || !!selected} onClick={() => setNaming({})}>新建对象库</Button>}
       </div>
-      <Table className="sy-table" size="small" rowKey="resourceId" pagination={false} dataSource={entries} loading={directory.loading}
+      {emptyDirectory ? <div className="sy-install-empty sy-object-empty">当前租户暂无可访问的对象库</div> :
+        <Table className="sy-table" size="small" rowKey="resourceId" pagination={false} dataSource={entries} loading={directory.loading}
         locale={{ emptyText: search ? '没有匹配的对象库' : '当前租户暂无可访问的对象库' }}
         onRow={record => ({ onClick: () => { if (available(record)) setSelected(record); }, onKeyDown: event => { if (event.target === event.currentTarget && event.key === 'Enter' && available(record)) setSelected(record); }, tabIndex: available(record) ? 0 : undefined, className: available(record) ? 'sy-role-row' : '' })}
         columns={[
@@ -92,7 +98,7 @@ export default function ObjectsPage() {
               },
             }}><Button type="text" onClick={event => event.stopPropagation()}>更多</Button></Dropdown>}
           </Space> },
-        ]} />
+        ]} />}
     </div> : sourceLibrary?.libraryId ? <>
       {sourceLibraries.length > 1 && <Select aria-label="对象库" value={sourceLibrary.libraryId} onChange={setSourceLibraryId}
         options={sourceLibraries.map(r => ({ value: r.libraryId!, label: name(r) }))} />}
@@ -100,7 +106,7 @@ export default function ObjectsPage() {
         editable={sourceLibrary.operations.includes('commit-intent')} onSessionExpired={() => location.replace('/login')} /> :
         <DNSRuleSources key={sourceLibrary.resourceId} tenantId={directory.tenantId} libraryId={sourceLibrary.libraryId}
           editable={sourceLibrary.operations.includes('commit-intent')} onAccessLost={accessLost} />}
-    </> : !directory.loading && problem === undefined && <div className="sy-surface sy-install-detail">当前租户暂无可访问的对象库</div>}
+    </> : null}
     {selected?.libraryId && <ObjectWorkbench key={selected.resourceId} scope={{ tenantId: directory.tenantId, libraryId: selected.libraryId, resourceId: selected.resourceId }} title={name(selected)} section={tab === 'services' ? 'service' : 'address'}
       resources={directory.resources} published={selected.revision !== '0'} editable={selected.operations.includes('commit-intent')} onLocked={setLocked} onAccessLost={accessLost}
       onClose={() => { setSelected(undefined); setLocked(false); void refresh(); }} />}

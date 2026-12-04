@@ -1726,7 +1726,16 @@ func startServeTestReplica(t *testing.T, ctx context.Context, dir string, config
 	}()
 	t.Cleanup(func() { _ = cmd.Process.Signal(syscall.SIGTERM) })
 	waitServeTest(t, ctx, exited, func() bool {
-		conn, err := net.DialTimeout("tcp", address, 200*time.Millisecond)
+		var conn net.Conn
+		var err error
+		if personalEmptyNetworkFixture() {
+			// Test-only listener with a disposable certificate. The
+			// browser and API checks still verify the fixture's CA.
+			conn, err = tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", address,
+				&tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true})
+		} else {
+			conn, err = net.DialTimeout("tcp", address, 200*time.Millisecond)
+		}
 		if err == nil {
 			_ = conn.Close()
 		}
@@ -1760,7 +1769,7 @@ func startServeTestEtcdAs(t *testing.T, ctx context.Context, dir, label, snapsho
 		listeners += "," + secondRouterEndpoint(endpoint)
 	}
 	dataDir := filepath.Join(dir, label+"-data")
-	if meshConsoleFixture() {
+	if meshConsoleFixture() || personalEmptyNetworkFixture() {
 		// Two isolated etcd instances need consistent transaction latency for
 		// short-lived stage evidence. Their test data has no restart contract.
 		var err error
@@ -1813,6 +1822,19 @@ func startServeTestEtcdAs(t *testing.T, ctx context.Context, dir, label, snapsho
 		_, err := client.Get(check, "/fixture")
 		return err == nil
 	})
+	if personalEmptyNetworkFixture() {
+		check, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		status, err := client.Status(check, endpoint)
+		if err != nil {
+			t.Fatalf("personal network etcd %s status: %v", label, err)
+		}
+		if _, err := client.Txn(check).Then(clientv3.OpGet("/fixture")).Commit(); err != nil {
+			t.Fatalf("personal network etcd %s transaction: %v", label, err)
+		}
+		t.Logf("personal network etcd %s healthy: version=%s leader=%x databaseBytes=%d storage=%s",
+			label, status.Version, status.Leader, status.DbSize, dataDir)
+	}
 	return config, client, peerDigest, cmd.Process
 }
 

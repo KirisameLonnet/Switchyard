@@ -83,7 +83,7 @@ func (s *Store) meshNamedEgressGuards(ctx context.Context, path compiler.MeshRou
 	archive := key + "-archived"
 	result, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(archive)).Commit()
 	if err != nil {
-		return nil, controller.ErrOutcomeUnknown
+		return nil, publicationStorageFailure("read publication egress registration", err)
 	}
 	rows, err := transactionReads(result.Responses, 2)
 	if err != nil || rows[0] == nil || rows[1] != nil {
@@ -385,9 +385,13 @@ func matchesMeshRoutingOwner(row *mvccpb.KeyValue, request controller.AtomicComm
 // releaseTargetReservations prepares all native ownership checks and writes
 // for the staged Work. Preview uses the checks without the writes.
 func (s *Store) releaseTargetReservations(ctx context.Context, request controller.AtomicCommit, inputs domain.CompilationInputs, artifact []byte, hash string) ([]clientv3.Cmp, []clientv3.Op, error) {
-	pools, native, err := compiler.MeshReservationScopes(artifact, request.TenantID, hash)
+	pools, reservations, err := compiler.MeshReservationScopes(artifact, request.TenantID, hash)
 	if err != nil {
 		return nil, nil, controller.ErrPlanConflict
+	}
+	native := make([]domain.NodeRecoveryScope, 0, len(reservations))
+	for _, reservation := range reservations {
+		native = append(native, reservation.Scope)
 	}
 	checks, err := s.guardDevicePolicyTargetsInRelease(ctx, request, inputs, artifact, native)
 	if err != nil {
@@ -413,7 +417,7 @@ func (s *Store) releaseTargetReservations(ctx context.Context, request controlle
 	}
 	response, err := s.txn(ctx).Then(reads...).Commit()
 	if err != nil {
-		return nil, nil, controller.ErrOutcomeUnknown
+		return nil, nil, publicationStorageFailure("read publication routing ownership", err)
 	}
 	rows, err := transactionReads(response.Responses, len(keys))
 	if err != nil {
@@ -429,8 +433,20 @@ func (s *Store) releaseTargetReservations(ctx context.Context, request controlle
 				Details: "the native routing scope belongs to a different staged policy",
 			})
 		}
-		if slices.Contains(native, scope) {
-			pins, err := s.pinMeshNativeTarget(ctx, request, scope)
+		if i := slices.Index(native, scope); i >= 0 {
+			reservation := reservations[i]
+			var pins []clientv3.Cmp
+			var err error
+			if reservation.Platform == compiler.RoutePlatformOpenWrt && reservation.OpenWrtLocal != nil {
+				var local openWrtLocalCheckpoint
+				pins, local, err = s.pinOpenWrtLocalCheckpoint(ctx, request, scope)
+				if err == nil && (!reflect.DeepEqual(local.proof, reservation.OpenWrtLocal) ||
+					!reflect.DeepEqual(local.active, reservation.OpenWrtLocalActive)) {
+					err = controller.ErrPlanConflict
+				}
+			} else {
+				pins, _, err = s.pinMeshNativeTargetBasis(ctx, request, scope, nil, reservation.PFLocal)
+			}
 			if err != nil {
 				return nil, nil, err
 			}
@@ -449,7 +465,7 @@ func (s *Store) meshRoleGuards(ctx context.Context, path compiler.MeshRouteInput
 	key, reservation := ingressSubjectKeys(s.root, request.TenantID, request.SubjectID)
 	result, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(reservation)).Commit()
 	if err != nil {
-		return nil, controller.ErrOutcomeUnknown
+		return nil, publicationStorageFailure("read publication ingress registration", err)
 	}
 	rows, err := transactionReads(result.Responses, 2)
 	if err != nil {

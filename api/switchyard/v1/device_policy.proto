@@ -137,6 +137,7 @@ message DevicePolicyTargetRegistration {
   string state = 2;
   string failure_code = 3;
   string expires_at = 4;
+  string failure_summary = 5;
 }
 
 

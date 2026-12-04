@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
 
 	"switchyard/internal/compiler"
@@ -15,6 +16,16 @@ func supportsRearmingPFProtection(artifact compiler.StagedRouteNodeArtifact) boo
 	return artifact.Inputs.CompilerVersion == compiler.MixedRouteReleaseCompilerV3 &&
 		artifact.OPNsense != nil && artifact.OPNsense.Native.Policy != nil &&
 		(len(artifact.OPNsense.PreparedPaths) > 0 || artifact.OPNsense.Native.Policy.Removal != nil)
+}
+
+func canRearmPFProtection(artifact compiler.StagedRouteNodeArtifact, assignment domain.RouteStageAssignment) bool {
+	if !supportsRearmingPFProtection(artifact) {
+		return false
+	}
+	policy := artifact.OPNsense.Native.Policy
+	// A first routed release can renew its prepared path, but cannot
+	// renew a withdrawal without a confirmed predecessor.
+	return assignment.PredecessorDigest != "" || policy.WithdrawFrom == nil && policy.Removal == nil
 }
 
 // Wait for the downstream preparations before starting a bounded native hold.
@@ -94,8 +105,8 @@ func (s *Store) pinWithdrawalProtection(ctx context.Context, raw []byte, assignm
 	return checks, err
 }
 
-// Keep the old protection receipt immutable. It may be replaced as the
-// active prerequisite only while no dependent step can still use it.
+// A live consumer can still use the old hold. A completed downstream
+// consumer can keep its immutable receipt when the same PF release rearms.
 func (s *Store) pinUnconsumedProtection(ctx context.Context, protect domain.RouteStagePermit, raw []byte, now time.Time, withdrawal bool) (routedDependencyChecks, error) {
 	var empty routedDependencyChecks
 	consumers, downstream, err := s.pinProtectionConsumers(ctx, protect, raw, withdrawal)
@@ -165,11 +176,7 @@ func (s *Store) pinUnconsumedProtection(ctx context.Context, protect domain.Rout
 	for i, permit := range attempts {
 		ready, receipt := rows[2*i], rows[2*i+1]
 		if ready != nil || receipt != nil {
-			proof, valid := readSignedRouteStage(receipt, s.writer.head)
-			// A withdrawal can renew the root hold after a downstream
-			// node has durably completed the exact same assignment.
-			if !withdrawal || permit.Target.Scope == protect.Target.Scope ||
-				!valid || !immutableKV(receipt) || !proof.Receipt.Permit.Equal(permit) || !sameDurableAssignment(ready, receipt) {
+			if !s.completedProtectionConsumer(protect, permit, ready, receipt, withdrawal) {
 				return empty, ErrRoutedDependency
 			}
 		}
@@ -179,11 +186,25 @@ func (s *Store) pinUnconsumedProtection(ctx context.Context, protect domain.Rout
 	return downstream, nil
 }
 
+func (s *Store) completedProtectionConsumer(protect, consumer domain.RouteStagePermit, ready, receipt *mvccpb.KeyValue, withdrawal bool) bool {
+	proof, valid := readSignedRouteStage(receipt, s.writer.head)
+	if consumer.Target.Stage != domain.ActivateIngress || consumer.Target.Scope == protect.Target.Scope ||
+		consumer.Assignment.Release != protect.Assignment.Release ||
+		!valid || !immutableKV(receipt) || !proof.Receipt.Permit.Equal(consumer) || !sameDurableAssignment(ready, receipt) {
+		return false
+	}
+	if withdrawal {
+		return true
+	}
+	return slices.ContainsFunc(consumer.Prerequisites, func(pin domain.RouteStagePin) bool {
+		return pin.Identity == protect.Target && pin.AssignmentFence == protect.Assignment.Fence && pin.AttemptFence <= protect.AttemptFence
+	})
+}
+
 // A completed downstream stage may still name the earlier ingress hold.
-// The caller has pinned the current live hold of the same withdrawal. Keep
-// the older signed receipt immutable and verify that it covered that exact
-// protection step before counting the downstream installation.
-func (s *Store) pinEarlierWithdrawalHold(ctx context.Context, current, earlier domain.RouteStagePin, checks *routedDependencyChecks) error {
+// Verify that the immutable receipt covered the same protection step and
+// assignment. The caller still verifies the current hold.
+func (s *Store) pinEarlierPFHold(ctx context.Context, current, earlier domain.RouteStagePin, checks *routedDependencyChecks) error {
 	target := current.Identity
 	if target.Platform != string(compiler.RoutePlatformOPNsense) || target.Stage != domain.ProtectIngress ||
 		target != earlier.Identity || current.AssignmentFence != earlier.AssignmentFence || earlier.AttemptFence >= current.AttemptFence {
@@ -205,8 +226,7 @@ func (s *Store) pinEarlierWithdrawalHold(ctx context.Context, current, earlier d
 	}
 	artifact, _, err := compiler.VerifyStagedRouteNodeArtifact(assigned.Projection, target.Scope.TenantID,
 		stageProjectionScope(target.Scope, target.Platform), target.Stage, a.Release.PlanHash)
-	if err != nil || artifact.OPNsense == nil || artifact.OPNsense.Native.Policy == nil ||
-		artifact.OPNsense.Native.Policy.WithdrawFrom == nil && artifact.OPNsense.Native.Policy.Removal == nil {
+	if err != nil || !canRearmPFProtection(artifact, a) {
 		return ErrRoutedDependency
 	}
 	operation := scheduledRouteStageID(a, target, earlier.AttemptFence)

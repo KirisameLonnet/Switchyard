@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"time"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
 
+	"switchyard/internal/auth/authorizer"
 	"switchyard/internal/compiler"
 	"switchyard/internal/controller"
 	"switchyard/internal/domain"
@@ -26,13 +28,18 @@ func (s *Store) StartOpenWrtMeshPreparation(ctx context.Context, policy controll
 	scope := path.Request.Exit.Scope
 	target := policy
 	target.ResourceID, target.ExpectedRevision = domain.EnrolledPolicyTargetResourceID(scope), 0
-	guards, err := s.meshPreparationGuards(ctx, policy, scope)
+	guards, local, err := s.pinOpenWrtLocalCheckpoint(ctx, policy, scope)
+	if err != nil {
+		return empty, err
+	}
+	guards, err = s.pinMeshPolicyForPreparation(ctx, policy, scope, guards)
 	if err != nil {
 		return empty, err
 	}
 	terminal := *path.PendingOpenWrt
 	terminal.PolicyResourceID, terminal.PolicyRevision = policy.ResourceID, policy.ExpectedRevision
 	terminal.WithdrawSources = path.WithdrawOpenWrt
+	target.ExpectedRevision = local.bind(&terminal)
 	if policy.ExpectedRevision != 0 {
 		projected, proof, pins, err := s.pinMeshInstalledPreparation(ctx, policy, scope, compiler.RoutePlatformOpenWrt, guards)
 		if err != nil {
@@ -40,6 +47,9 @@ func (s *Store) StartOpenWrtMeshPreparation(ctx context.Context, policy controll
 		}
 		guards = pins
 		if projected.OpenWrt != nil {
+			if !reflect.DeepEqual(projected.OpenWrt.MeshLocalNeutral, local.proof) || !reflect.DeepEqual(projected.OpenWrt.MeshLocalActive, local.active) {
+				return empty, preparationRequired()
+			}
 			terminal.Predecessor, terminal.Prior = &proof, &projected.OpenWrt.Preparation
 			terminal.PreservePriorRoutes = true
 		}
@@ -51,11 +61,128 @@ func (s *Store) StartOpenWrtMeshPreparation(ctx context.Context, policy controll
 	return s.startPolicyPreparation(ctx, target, operation, policyPreparationSpec{openWrt: &terminal, pins: guards})
 }
 
-func (s *Store) meshPreparationGuards(ctx context.Context, policy controller.AtomicCommit, scope domain.NodeRecoveryScope) ([]clientv3.Cmp, error) {
-	ownerPins, err := s.pinMeshNativeTarget(ctx, policy, scope)
-	if err != nil {
-		return nil, err
+type openWrtLocalCheckpoint struct {
+	proof    *domain.SignedOpenWrtRoutedInstallation
+	template []byte
+	active   *domain.OpenWrtPolicyCandidate
+}
+
+func (c openWrtLocalCheckpoint) bind(p *domain.OpenWrtMeshPreparation) uint64 {
+	if c.proof == nil {
+		return 0
 	}
+	p.LocalNeutral, p.SealedTemplate = c.proof, c.template
+	if c.active != nil {
+		p.LocalSources = uint32(len(c.active.Program.Routing.ManagedSources))
+		p.LocalRoutes = uint32(len(c.active.Paths))
+	}
+	return c.proof.Installation.Permit.TargetRevision
+}
+
+func (s *Store) pinOpenWrtLocalCheckpoint(ctx context.Context, policy controller.AtomicCommit, scope domain.NodeRecoveryScope) ([]clientv3.Cmp, openWrtLocalCheckpoint, error) {
+	var empty openWrtLocalCheckpoint
+	target := policy
+	target.ResourceID, target.ExpectedRevision = domain.EnrolledPolicyTargetResourceID(scope), 0
+	auth, err := authorizer.New(s)
+	if err != nil {
+		return nil, empty, controller.ErrAuthorizationUnknown
+	}
+	if err := useDevicePolicyGrant(ctx, auth.AuthorizeCommit, target, target.ResourceID, controller.CommitIntentOperation); err != nil {
+		return nil, empty, err
+	}
+	if err := useDevicePolicyGrant(ctx, auth.AuthorizeIntentRead, target, target.ResourceID, domain.AuthOperationIntentRead); err != nil {
+		return nil, empty, err
+	}
+	keys := keysFor(s.root, target, 0, "")
+	state, err := s.readAuthorityScope(ctx, target, keys, nil, false)
+	if err != nil {
+		return nil, empty, err
+	}
+	if state.current.Revision == 0 {
+		pins, err := s.pinMeshNativeTarget(ctx, policy, scope)
+		return pins, empty, err
+	}
+	pins, owned, err := s.pinSealedDevicePolicyTarget(ctx, target, scope, false)
+	if err != nil || !owned {
+		return nil, empty, errors.Join(ErrDevicePolicyTargetOccupied, err)
+	}
+	if !state.currentPublished {
+		return nil, empty, ErrDevicePolicyTargetOccupied
+	}
+	inputs, basis, err := s.readCompilationScope(ctx, target, keys, state.current.Revision)
+	if err != nil {
+		return nil, empty, err
+	}
+	var current compiler.OpenWrtPolicyCapabilities
+	if !s.devicePolicyMatchesActivePublication(ctx, target, state, inputs) ||
+		json.Unmarshal(inputs.Capabilities.Content, &current) != nil || !compiler.ValidOpenWrtPolicyPreparation(current.Preparation) ||
+		current.MeshLocalNeutral != nil || current.MeshLocalActive != nil || current.MeshRetirementOf != "" ||
+		current.Preparation.Candidate.Program.RemovalOf != current.Model.RemovalOf {
+		return nil, empty, ErrDevicePolicyTargetOccupied
+	}
+	candidate := current.Preparation.Candidate
+	if current.Model.RemovalOf == "" && (len(candidate.Program.Routing.ManagedSources) == 0 ||
+		candidate.Program.DNS != nil || candidate.PreviousDNS != nil || current.Preparation.DNS != nil) {
+		return nil, empty, ErrDevicePolicyTargetOccupied
+	}
+	scoped, err := s.enrolledNativePolicyStore(ctx, scope, target.ResourceID, "", domain.NodeEnrollmentOpenWrt, false)
+	if err != nil {
+		return nil, empty, err
+	}
+	_, watermark := openWrtRoutedReceiptKeys(s.root, scope, "")
+	template := inputGenerationKey(inputsKey(keys), 1)
+	pins = append(pins, basis...)
+	pins = append(pins, recordCondition(keys.current, state.currentKV))
+	view, err := scoped.txn(ctx).If(uniqueDevicePolicyGuards(pins)...).Then(clientv3.OpGet(watermark), clientv3.OpGet(template)).Commit()
+	if err != nil || !view.Succeeded {
+		return nil, empty, controller.ErrRevisionConflict
+	}
+	rows, err := transactionReads(view.Responses, 2)
+	if err != nil {
+		return nil, empty, err
+	}
+	var proof domain.SignedOpenWrtRoutedInstallation
+	if !durableAuthRecord(rows[0], maxRoutedReceipt) || decode(rows[0].Value, &proof) != nil || !validOpenWrtRoutedReceipt(proof, scoped.writer.head, scope) {
+		return nil, empty, ErrDevicePolicyTargetOccupied
+	}
+	p := proof.Installation.Permit
+	if p.ReleaseResourceID != target.ResourceID || p.ReleaseWorkID != state.current.WorkID || p.TargetRevision != state.current.Revision ||
+		p.InputGeneration != inputs.Generation || proof.Installation.DefinitionsDigest != current.Preparation.CandidateDefinitionsDigest {
+		return nil, empty, ErrDevicePolicyTargetOccupied
+	}
+	history, _ := openWrtRoutedReceiptKeys(s.root, scope, p.OperationID)
+	receipt, err := scoped.txn(ctx).If(recordCondition(watermark, rows[0])).Then(clientv3.OpGet(history)).Commit()
+	if err != nil || !receipt.Succeeded {
+		return nil, empty, ErrDevicePolicyTargetOccupied
+	}
+	old, err := transactionReads(receipt.Responses, 1)
+	if err != nil || !immutableKV(old[0]) || !sameDurableAssignment(rows[0], old[0]) {
+		return nil, empty, ErrDevicePolicyTargetOccupied
+	}
+	released, err := scoped.pinRoutedRelease(ctx, publishedBlockKeys(s.root, p), p.TargetRevision, p.InputGeneration,
+		scope.TenantID, target.ResourceID, p.ReleaseWorkID, p.PlanHash, p.ArtifactDigest)
+	if err != nil {
+		return nil, empty, ErrDevicePolicyTargetOccupied
+	}
+	native, err := compiler.ProjectOpenWrtPolicyArtifact(released.raw, scope, p.PlanHash)
+	if err != nil || !reflect.DeepEqual(native.Plan, current) {
+		return nil, empty, ErrDevicePolicyTargetOccupied
+	}
+	baseline, err := decodeCompilationInputs(rows[1], scope.TenantID, target.ResourceID)
+	if err != nil {
+		return nil, empty, err
+	}
+	pins = append(pins, recordCondition(watermark, rows[0]), recordCondition(template, rows[1]), recordCondition(history, old[0]))
+	pins = append(pins, scoped.enrollment.guards...)
+	pins = append(pins, released.conditions...)
+	local := openWrtLocalCheckpoint{proof: &proof, template: baseline.Capabilities.Content}
+	if current.Model.RemovalOf == "" {
+		local.active = &candidate
+	}
+	return uniqueDevicePolicyGuards(pins), local, nil
+}
+
+func (s *Store) pinMeshPolicyForPreparation(ctx context.Context, policy controller.AtomicCommit, scope domain.NodeRecoveryScope, ownerPins []clientv3.Cmp) ([]clientv3.Cmp, error) {
 	ownerKey := meshRoutingOwnerKey(s.root, scope.NodeID, scope.NamespaceID)
 	reply, err := s.txn(ctx).Then(clientv3.OpGet(ownerKey)).Commit()
 	if err != nil {
@@ -113,8 +240,11 @@ func (s *Store) loadMeshOpenWrtPreparation(ctx context.Context, req controller.A
 	}
 	var policy compiler.OpenWrtPolicyCapabilities
 	if json.Unmarshal(capabilities, &policy) != nil || !policy.EnrolledExecutionVerified ||
-		policy.Model.NodeID != scope.NodeID || policy.Model.NamespaceID != scope.NamespaceID || policy.Model.OwnerTenant != scope.TenantID ||
-		len(policy.Preparation.Candidate.Paths) == 0 || slices.ContainsFunc(policy.Preparation.Candidate.Paths, func(path domain.OpenWrtPolicyRouteLease) bool {
+		policy.Model.NodeID != scope.NodeID || policy.Model.NamespaceID != scope.NamespaceID || policy.Model.OwnerTenant != scope.TenantID {
+		return empty, nil, preparationRequired()
+	}
+	start := policy.OpenWrtMeshFirstRoute()
+	if len(policy.Preparation.Candidate.Paths) <= start || slices.ContainsFunc(policy.Preparation.Candidate.Paths[start:], func(path domain.OpenWrtPolicyRouteLease) bool {
 		return !path.VerifyFW4Forwarding
 	}) {
 		return empty, nil, preparationRequired()

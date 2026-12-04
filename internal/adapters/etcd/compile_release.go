@@ -282,7 +282,7 @@ func (s *Store) readCompilationScope(ctx context.Context, r controller.AtomicCom
 			clientv3.OpGet(keys.current), clientv3.OpGet(keys.identity), clientv3.OpGet(keys.history, clientv3.WithPrefix(), clientv3.WithLimit(1), clientv3.WithKeysOnly()),
 			firstInputGeneration(key)).Commit()
 	if err != nil {
-		return empty, nil, controller.ErrOutcomeUnknown
+		return empty, nil, publicationStorageFailure("read publication compilation inputs", err)
 	}
 	if !reply.Succeeded {
 		return empty, nil, controller.ErrAuthorizationChanged

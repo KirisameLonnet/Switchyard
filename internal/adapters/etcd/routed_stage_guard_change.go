@@ -76,7 +76,7 @@ func (s *Store) pinGuardDependencyConflict(ctx context.Context, local domain.Rou
 ) (string, error) {
 	if previous, exists := seen[pin.Identity.StepID]; exists {
 		if previous != pin {
-			return "", s.pinEarlierWithdrawalHold(ctx, previous, pin, checks)
+			return "", s.pinEarlierPFHold(ctx, previous, pin, checks)
 		}
 		return "", nil
 	}
@@ -102,7 +102,7 @@ func (s *Store) pinGuardDependencyConflict(ctx context.Context, local domain.Rou
 	current := domain.RouteStagePin{Identity: p.Target, AssignmentFence: p.Assignment.Fence, AttemptFence: p.AttemptFence,
 		ReadyRevision: rows[0].ModRevision, ReceiptDigest: digestBytes(rows[0].Value)}
 	if current != pin {
-		if err := s.pinEarlierWithdrawalHold(ctx, current, pin, checks); err != nil {
+		if err := s.pinEarlierPFHold(ctx, current, pin, checks); err != nil {
 			return "", err
 		}
 	}

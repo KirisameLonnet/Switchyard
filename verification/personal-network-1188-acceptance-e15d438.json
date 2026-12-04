@@ -1,0 +1,255 @@
+{
+  "task": "icsm-1188",
+  "requirement": {
+    "id": "icsm-1178",
+    "path": "spec/modules/console/full-delivery.yaml:84"
+  },
+  "candidateCommit": "e15d4389264d3c8e6b1bd2a172bd5fad03ad63e3",
+  "recordedAt": "2026-12-04T00:54:49.254886+00:00",
+  "policy": "按 Lonnet 授权，在同一冻结候选上合并多个空白 etcd 与隔离 GNS3 轮次；每轮核对安装摘要与真实浏览器和流量证据。",
+  "rounds": [
+    {
+      "round": 8,
+      "attempt": 1,
+      "file": "verification/personal-network-1188-full-2026-12-04-night-08-preflight.json",
+      "status": "preflight-failed",
+      "countsAsAcceptance": false
+    },
+    {
+      "round": 8,
+      "attempt": 2,
+      "file": "verification/personal-network-1188-full-2026-12-04-night-08.json",
+      "status": "partial",
+      "countsAsAcceptance": true,
+      "latestCrossBuildSha256": {
+        "switchyard-freebsd-amd64": "40f2369fb98410f3b4f4e1b72ecc87cff8afffe1347fded90f832874bdec6a1b",
+        "switchyard-linux-amd64": "2e8cb12a8e88681b2411504237829ad3cb775ae8834aa325808a1aaeb6fff848"
+      }
+    },
+    {
+      "round": 9,
+      "file": "verification/personal-network-1188-full-2026-12-04-night-09.json",
+      "status": "reference-only",
+      "countsAsAcceptance": false,
+      "latestCrossBuildSha256": {
+        "switchyard-freebsd-amd64": "d665afcdfec2517a39b90fe0aea69c8f80f2665aec2b4a38e75147d547806249",
+        "switchyard-linux-amd64": "7d3667de20b63c1c6108f4a9a431097c0c966593d6c47b896ecd6572680d8ba5"
+      }
+    }
+  ],
+  "checks": {
+    "make check": {
+      "exitCode": 0,
+      "log": "/var/tmp/swy1188-r8-make-check.log"
+    }
+  },
+  "scenarios": [
+    {
+      "id": "enroll",
+      "clause": "三平台从接入向导开始",
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 8,
+          "attempt": 2,
+          "file": "verification/personal-network-1188-full-2026-12-04-night-08.json",
+          "entry": "scenarios.onboarding",
+          "completedAt": "2026-12-04T00:16:53.873Z",
+          "screenshots": []
+        }
+      ]
+    },
+    {
+      "id": "devices",
+      "clause": "管理 10 个 LAN 与 5 个 WireGuard 客户端",
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 8,
+          "attempt": 2,
+          "file": "verification/personal-network-1188-full-2026-12-04-night-08.json",
+          "entry": "scenarios.devices",
+          "completedAt": "2026-12-04T00:17:22.760Z",
+          "screenshots": []
+        }
+      ]
+    },
+    {
+      "id": "local-policy",
+      "clause": "本地设备策略下发、连续修改和解绑，并保留其他设备的行为",
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 8,
+          "attempt": 2,
+          "file": "verification/personal-network-1188-full-2026-12-04-night-08.json",
+          "entry": "scenarios.localPolicy",
+          "completedAt": "2026-12-04T00:22:47.003Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.qFXQip/screenshots/company-router-10-64-20-12-bind-preview.png",
+            "/var/tmp/swy1188-night-run.qFXQip/screenshots/company-router-10-64-20-12-bind-confirmed.png",
+            "/var/tmp/swy1188-night-run.qFXQip/screenshots/company-router-10-64-20-12-unbind-preview.png",
+            "/var/tmp/swy1188-night-run.qFXQip/screenshots/company-router-10-64-20-12-unbind-confirmed.png",
+            "/var/tmp/swy1188-night-run.qFXQip/screenshots/company-router-10-64-20-11-bind-preview.png",
+            "/var/tmp/swy1188-night-run.qFXQip/screenshots/company-router-10-64-20-11-bind-confirmed.png"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "residential-lan",
+      "clause": "公司 LAN 使用宿舍家宽",
+      "result": "failed",
+      "evidence": [],
+      "needed": "同候选两端签名与 LAN HTTP / 出口地址。",
+      "lastFailure": {
+        "round": 9,
+        "file": "verification/personal-network-1188-full-2026-12-04-night-09.json",
+        "entry": "scenarios.residentialCrossSite.failure"
+      }
+    },
+    {
+      "id": "residential-wireguard",
+      "clause": "公司 WireGuard 使用宿舍家宽",
+      "result": "pending",
+      "evidence": [],
+      "needed": "同候选两端签名与 WireGuard HTTP / 出口地址。",
+      "blockedBy": "首版 PF 入口未签名确认；未发布后继版本。"
+    },
+    {
+      "id": "residential-successor-withdrawal",
+      "clause": "同一跨站策略连续变更和解绑",
+      "result": "pending",
+      "evidence": [],
+      "needed": "两版签名与流量，解绑一个设备后另一个继续走家宽。",
+      "blockedBy": "首版 PF 入口未签名确认；未发布后继版本。"
+    },
+    {
+      "id": "multihop",
+      "clause": "两组设备分别使用 B 与 C 的出口",
+      "result": "pending",
+      "evidence": [],
+      "needed": "B 物理出口与经 B 到 C 的 TUN 实包、路径、签名。"
+    },
+    {
+      "id": "link-recovery",
+      "clause": "断链保护",
+      "result": "pending",
+      "evidence": [],
+      "needed": "中间断链实包阻断、另一条路径可用，以及恢复后转发。"
+    },
+    {
+      "id": "dns",
+      "clause": "双栈 DNS 分流",
+      "result": "pending",
+      "evidence": [],
+      "needed": "与 PF 跨站入口联合下发。默认网关 53 上的 A/AAAA、PF 别名变化、缺原生 Unbound 转发后的拒绝。",
+      "blockedBy": "首版 PF 入口未签名确认；未发布后继版本。"
+    },
+    {
+      "id": "import-uci",
+      "clause": "UCI 复制导入的修改改变实际流量，原始声明不变",
+      "result": "reference-only",
+      "evidence": [
+        {
+          "round": 9,
+          "file": "verification/personal-network-1188-full-2026-12-04-night-09.json",
+          "entry": "scenarios.nativeImportAndRestart.works",
+          "selector": {
+            "format": "uci-network.v1"
+          },
+          "completedAt": "2026-12-04T00:53:15.582Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.ZpNbhB/screenshots/import-preview-uci-network.v1.png",
+            "/var/tmp/swy1188-night-run.ZpNbhB/screenshots/import-binding-confirmation-uci-network.v1.png"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "import-pf",
+      "clause": "PF 复制导入的修改改变实际流量，原始声明不变",
+      "result": "reference-only",
+      "evidence": [
+        {
+          "round": 9,
+          "file": "verification/personal-network-1188-full-2026-12-04-night-09.json",
+          "entry": "scenarios.nativeImportAndRestart.works",
+          "selector": {
+            "format": "opnsense-filter.v1"
+          },
+          "completedAt": "2026-12-04T00:53:15.582Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.ZpNbhB/screenshots/import-preview-opnsense-filter.v1.png",
+            "/var/tmp/swy1188-night-run.ZpNbhB/screenshots/import-binding-confirmation-opnsense-filter.v1.png"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "import-bird",
+      "clause": "BIRD 复制导入的修改改变实际流量，原始声明不变",
+      "result": "reference-only",
+      "evidence": [
+        {
+          "round": 9,
+          "file": "verification/personal-network-1188-full-2026-12-04-night-09.json",
+          "entry": "scenarios.nativeImportAndRestart.works",
+          "selector": {
+            "format": "bird-static.v1"
+          },
+          "completedAt": "2026-12-04T00:53:15.582Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.ZpNbhB/screenshots/import-preview-bird-static.v1.png",
+            "/var/tmp/swy1188-night-run.ZpNbhB/screenshots/import-binding-confirmation-bird-static.v1.png"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lifecycle",
+      "clause": "资源生命周期",
+      "result": "pending",
+      "evidence": [],
+      "needed": "浏览器执行资源归档、节点退出等并核对读回。"
+    },
+    {
+      "id": "account-revocation",
+      "clause": "账户与撤权",
+      "result": "pending",
+      "evidence": [],
+      "needed": "同候选的创建、权限变更、本人与管理员改密、撤权和会话结果。"
+    },
+    {
+      "id": "failures",
+      "clause": "异常",
+      "result": "pending",
+      "evidence": [],
+      "needed": "保留本候选的丢失响应、并发修改、部分失败、外部冲突和可核对的恢复证据。"
+    },
+    {
+      "id": "restart",
+      "clause": "重启续跑",
+      "result": "pending",
+      "evidence": [],
+      "needed": "原有安装通过重启恢复，记录新 boot、签名、实际流量和原始声明摘要。"
+    },
+    {
+      "id": "screenshots",
+      "clause": "同一最新构建的真实全站截图",
+      "result": "pending",
+      "evidence": [],
+      "needed": "同一候选、同一前端入口包的登录页与八页。"
+    },
+    {
+      "id": "review",
+      "clause": "agy 集中评审",
+      "result": "pending",
+      "evidence": [],
+      "needed": "齐备后发同构建截图及证据，附构建和入口包摘要。"
+    }
+  ],
+  "status": "superseded",
+  "supersededAt": "2026-12-04T01:28:51.004754+00:00",
+  "supersededBy": "b811046822f38c855fbf440bc59338c5f6eaef3a"
+}

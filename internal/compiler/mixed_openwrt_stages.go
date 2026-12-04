@@ -36,9 +36,35 @@ func separateStagedOpenWrtNodes(release mixedRouteCompilationV2) bool {
 }
 
 func validStagedOpenWrtPolicy(tenant string, plan OpenWrtPolicyCapabilities) bool {
-	return plan.Bootstrap == nil && plan.Model.NamespaceID == "root" &&
-		(len(plan.Preparation.Candidate.Program.Routing.Routes) != 0 || plan.Model.RemovalOf != "") &&
-		validOpenWrtPolicyCapabilities(tenant, plan)
+	if plan.Bootstrap != nil || plan.Model.NamespaceID != "root" || !validOpenWrtPolicyCapabilities(tenant, plan) {
+		return false
+	}
+	candidate := plan.Preparation.Candidate
+	local := plan.MeshLocalActive
+	if local == nil {
+		return plan.MeshRetirementOf == "" && (len(candidate.Paths) != 0 || plan.Model.RemovalOf != "")
+	}
+	if plan.MeshLocalNeutral == nil || len(local.Program.Routing.ManagedSources) == 0 ||
+		!retainsOpenWrtLocalCandidate(candidate, *local) {
+		return false
+	}
+	i := plan.MeshLocalNeutral.Installation
+	scope := domain.NodeRecoveryScope{TenantID: tenant, NodeID: plan.Model.NodeID, NamespaceID: plan.Model.NamespaceID}
+	fragment, err := RenderOpenWrtPolicy(local.Program)
+	if err != nil || policyDigest(fragment) != i.DefinitionsDigest || i.Scope() != scope ||
+		i.SchemaVersion != domain.OpenWrtPolicyReceiptVersion || i.Permit.Platform != domain.InitialBlockOpenWrtPolicy ||
+		i.Permit.ReleaseResourceID != domain.EnrolledPolicyTargetResourceID(scope) || plan.MeshLocalNeutral.Signature == "" {
+		return false
+	}
+	if plan.MeshRetirementOf != "" {
+		return validPathDigest(plan.MeshRetirementOf) && len(candidate.Paths) == len(local.Paths) &&
+			len(candidate.Program.Routing.ManagedSources) == len(local.Program.Routing.ManagedSources)
+	}
+	return len(candidate.Paths) > len(local.Paths)
+}
+
+func OpenWrtPolicyWithdrawsMesh(plan OpenWrtPolicyCapabilities) bool {
+	return plan.Model.RemovalOf != "" || plan.MeshRetirementOf != ""
 }
 
 func validStagedOpenWrtPolicies(tenant string, policy domain.Policy, pins []MeshPathPin, plans []OpenWrtPolicyCapabilities) bool {
@@ -49,7 +75,7 @@ func validStagedOpenWrtPolicies(tenant string, policy domain.Policy, pins []Mesh
 		}
 		seen[plan.Model.NodeID] = true
 		scope := plan.scope()
-		if plan.Model.RemovalOf != "" {
+		if OpenWrtPolicyWithdrawsMesh(plan) {
 			if slices.ContainsFunc(pins, func(pin MeshPathPin) bool {
 				return slices.Contains(pin.Forward, scope) || slices.Contains(pin.Return, scope)
 			}) {
@@ -57,11 +83,15 @@ func validStagedOpenWrtPolicies(tenant string, policy domain.Policy, pins []Mesh
 			}
 			continue
 		}
-		program, err := CompileOpenWrtPolicyProgram(tenant, policy, plan.Model)
+		program, err := CompileOpenWrtMeshPolicyProgram(tenant, policy, plan.Model, plan.MeshLocalActive)
 		if err != nil || !matchesOpenWrtMeshProgram(program, plan.Preparation.Candidate.Program) {
 			return false
 		}
 		hits := make([]bool, len(program.Routing.Routes))
+		start := plan.OpenWrtMeshFirstRoute()
+		for i := range start {
+			hits[i] = true
+		}
 		for _, pin := range pins {
 			forward := slices.Index(pin.Forward, scope)
 			reply := slices.Index(pin.Return, scope)
@@ -69,7 +99,7 @@ func validStagedOpenWrtPolicies(tenant string, policy domain.Policy, pins []Mesh
 				continue
 			}
 			matched := false
-			for i := range program.Routing.Routes {
+			for i := start; i < len(program.Routing.Routes); i++ {
 				if matchesStagedOpenWrtRoute(plan.Preparation, i, pin, forward, reply) {
 					hits[i], matched = true, true
 				}

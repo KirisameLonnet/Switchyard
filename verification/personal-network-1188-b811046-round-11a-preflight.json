@@ -1,0 +1,62 @@
+{
+  "task": "icsm-1188",
+  "round": 11,
+  "batch": "A",
+  "attempt": 1,
+  "status": "fixture-preflight-failed",
+  "recordedAt": "2026-12-04T02:51:02.385170+00:00",
+  "countsAsAcceptance": false,
+  "build": {
+    "candidateCommit": "b811046822f38c855fbf440bc59338c5f6eaef3a",
+    "latestCrossBuildSha256": {
+      "switchyard-linux-amd64": "f89b078c4ee04b17d017f4ff409fb20a645bf67b9ae329ec5abd82a17c83bb64",
+      "switchyard-freebsd-amd64": "df55c230d46746c60d53c3c757d3c06b377a5079d2ca767ce1991b38ec231c78"
+    },
+    "webManifestSha256": "a4acc527cf2f05dc5534fc0249c53bb3e1c2086a777562818985bf1831a17ab9",
+    "entry": {
+      "file": "umi.a97cc145.js",
+      "sha256": "b34da783b329c61b8cc415af7ccfa2a35d1d492d7837b8aea1a6f17a888520e5"
+    }
+  },
+  "environment": {
+    "directory": "/var/tmp/swy1188-night-run.ClbrDN",
+    "blankControlPlane": {
+      "authorityRevision": 3,
+      "initialAuthorizationKeys": 4,
+      "mode": "empty-personal-network",
+      "tenantDataKeys": 0,
+      "tenantId": "tenant-a"
+    },
+    "gns3Configuration": "/var/tmp/swy1188-gns3.ETAtCD/gns3.conf",
+    "gns3Version": "2.2.61",
+    "projectListAtServiceStart": [],
+    "qemuAtServiceStart": 0,
+    "standingConsoleListening": false,
+    "abandonedTemporaryProject": "/dev/shm/swy1188-night-run.ClbrDN.abandoned",
+    "logs": [
+      "/var/tmp/swy1188-gns3.ETAtCD/listeners-at-start.txt",
+      "/var/tmp/swy1188-gns3.ETAtCD/formal-night-round-11-batch-a.log",
+      "/var/tmp/swy1188-gns3.ETAtCD/gns3-preflight-11a.log",
+      "/var/tmp/swy1188-night-run.ClbrDN/gns3.log",
+      "/var/tmp/swy1188-night-run.ClbrDN/served-package-sha256.txt"
+    ]
+  },
+  "repairs": {
+    "budget": 2,
+    "used": 0,
+    "items": [
+      {
+        "category": "fixture-repair",
+        "countsAgainstRepairBudget": false,
+        "failure": "空控制面和安装包校验已通过。创建临时 OPNsense 节点时，GNS3 读取无本地缓存的 2.64 GB 镜像以计算校验值，API 客户端超时。临时拓扑未启动，未下发业务配置。",
+        "recovery": "为独立 GNS3 目录复用同一真实文件的已有镜像校验缓存，为较新内核和 initramfs 重算缓存。重启临时 GNS3 服务，确认项目列表为空后重开本批。",
+        "logs": [
+          "/var/tmp/swy1188-gns3.ETAtCD/image-cache-evidence/pending-checksum-read.txt",
+          "/var/tmp/swy1188-gns3.ETAtCD/image-cache-evidence/reused-cache-sha256.txt",
+          "/var/tmp/swy1188-gns3.ETAtCD/image-cache-evidence/recomputed-cache-sha256.txt",
+          "/var/tmp/swy1188-gns3.ETAtCD/projects-after-cache-repair.json"
+        ]
+      }
+    ]
+  }
+}

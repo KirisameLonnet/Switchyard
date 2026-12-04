@@ -1,0 +1,724 @@
+{
+  "task": "icsm-1188",
+  "requirement": {
+    "id": "icsm-1178",
+    "path": "spec/modules/console/full-delivery.yaml:84"
+  },
+  "candidateCommit": "12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1",
+  "status": "passed",
+  "frozenAt": "2026-12-04T04:56:07.436982+00:00",
+  "supersedes": "5bac7a8cf4741f7c75e15ec1b8818a1127822a10",
+  "policy": "按 Lonnet 授权，在同一冻结候选上合并多个空白 etcd 与隔离 GNS3 轮次；每轮核对安装摘要与真实浏览器和流量证据。",
+  "build": {
+    "latestCrossBuildSha256": {
+      "switchyard-linux-amd64": "c123d0a2137bfcabade2ac8b61918cf9b817ce4726afc9bf0639c8c821499aad",
+      "switchyard-freebsd-amd64": "44521b4cf205b0397093f5b829a083b220c8977d70fd179381634fa1656c3d06"
+    },
+    "webManifestSha256": "a4acc527cf2f05dc5534fc0249c53bb3e1c2086a777562818985bf1831a17ab9",
+    "entry": {
+      "file": "umi.a97cc145.js",
+      "sha256": "b34da783b329c61b8cc415af7ccfa2a35d1d492d7837b8aea1a6f17a888520e5"
+    },
+    "bundle": "/var/tmp/swy1188-frozen.12522d3.DkNI6Z"
+  },
+  "checks": {
+    "make check": {
+      "exitCode": 0,
+      "log": "/var/tmp/swy1188-gns3.ETAtCD/pf-dual-egress-make-check.log"
+    },
+    "targetedTests": {
+      "exitCode": 0,
+      "names": [
+        "TestPreparedPFPolicyKeepsEgressesScopedToSignedSource/single_IPv4_source",
+        "TestPreparedPFPolicyKeepsEgressesScopedToSignedSource/one_role_and_egress_with_two_address_families",
+        "TestPreparedPFPolicyKeepsEgressesScopedToSignedSource/same_source_and_egress_with_conflicting_gateways",
+        "TestPreparedPFPolicyKeepsEgressesScopedToSignedSource/IPv4_source_with_an_IPv6_gateway",
+        "TestPreparedPFPolicyKeepsEgressesScopedToSignedSource/IPv6_source_with_an_IPv4_gateway",
+        "TestMixedV3BindsPFResolverToPreparedIngress/direct_PF_DNS_preview_references_its_prepared_group",
+        "TestMixedV3BindsPFResolverToPreparedIngress/group_revision_differs_from_the_PF_preparation",
+        "TestMixedV3BindsPFResolverToPreparedIngress/group_digest_differs_from_the_PF_preparation",
+        "TestMeshAllocationNeedsNoPerHostPreparation/Linux_mesh_requires_its_resolver"
+      ],
+      "log": "/var/tmp/swy1188-gns3.ETAtCD/pf-dual-egress-targeted-tests.log",
+      "failureBeforeFix": "/var/tmp/swy1188-gns3.ETAtCD/pf-dual-egress-before-regression.log"
+    },
+    "exactOfflineReplay": {
+      "exitCode": 0,
+      "generation": 5,
+      "inputSha256": "07fd631a93280f25cabfd8737e79b6e050d98ec55a6386e87417f17b1bbdc844",
+      "intentSha256": "9bc670e2e7c0191253d7e99953a7d093284881bd5b474999c2d10fb118f88183",
+      "nativeArtifactSha256": "b07222b8fd20c15268123683146eae6dd13e685678f757c24879edfaf194ff88",
+      "planHash": "5c5fe129031c2d291d95aa22f21fdea18f3929f5845cb52e7c730748e9684601",
+      "log": "/var/tmp/swy1188-night-run.1REn4E/dns-v6-fixed-compiler-replay.json"
+    },
+    "postClosure": {
+      "validate": {
+        "exitCode": 0,
+        "path": "/var/tmp/swy1188-gns3.ETAtCD/final-post-closure-validate.json",
+        "sha256": "faa838859e2f2eed642caba3212251f7ef8a325bfe1a14b1cd4799b88c6f54c1",
+        "warnings": [
+          "ICSM-R119",
+          "ICSM-R119"
+        ]
+      },
+      "make check": {
+        "exitCode": 0,
+        "path": "/var/tmp/swy1188-gns3.ETAtCD/final-12522d3-make-check.log",
+        "sha256": "5db0cbe7070507e6ef215d5f64179c4e4b18ab7a21df4b3fa9a44f82d1a45a0e"
+      },
+      "closureConditions": {
+        "path": "/var/tmp/swy1188-gns3.ETAtCD/final-task-conditions-tests.log",
+        "sha256": "14586dabe63f8e9397c45f6f70be829414fc78a5edc683d7f928fad7aad09966"
+      }
+    }
+  },
+  "dnsFix": "仅当直连 PF/OpenWrt 的 DNS 条件由已核实的 PF 准备完整覆盖时移出 Linux 专用冻结路径。预览和提交仍用 authorizedDNSDomainGroup 对每个 PF 引用核对读权限、精确修订和摘要，并固定授权读条件。保留 Unbound 转发前置和发证窗口。",
+  "dualStackPFFix": "按精确签名 PF 来源（角色、原生接口和来源前缀）与逻辑出口绑定原生网关；同来源冲突和来源与网关地址族不一致均拒绝。只读重放旧候选第 5 代精确输入与草稿通过，浏览器及实际双栈流量在本候选重新取证。",
+  "dnsNativePruningFollowup": {
+    "task": "icsm-1276",
+    "evidenceRound": "verification/personal-network-1188-5bac7a8-round-12a.json"
+  },
+  "batches": {
+    "A": [
+      "enroll",
+      "devices",
+      "local-policy",
+      "residential-lan",
+      "residential-wireguard",
+      "residential-successor-withdrawal",
+      "dns"
+    ],
+    "B": [
+      "import-uci",
+      "import-pf",
+      "import-bird",
+      "multihop",
+      "link-recovery",
+      "account-revocation"
+    ],
+    "C": [
+      "lifecycle",
+      "failures",
+      "restart",
+      "screenshots",
+      "review"
+    ]
+  },
+  "rounds": [
+    {
+      "round": 14,
+      "batch": "A",
+      "attempt": 1,
+      "file": "verification/personal-network-1188-12522d3-round-14a.json",
+      "status": "passed",
+      "countsAsAcceptance": true,
+      "latestCrossBuildSha256": {
+        "switchyard-linux-amd64": "c123d0a2137bfcabade2ac8b61918cf9b817ce4726afc9bf0639c8c821499aad",
+        "switchyard-freebsd-amd64": "44521b4cf205b0397093f5b829a083b220c8977d70fd179381634fa1656c3d06"
+      },
+      "candidateCommit": "12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1"
+    },
+    {
+      "round": 15,
+      "batch": "B",
+      "attempt": 1,
+      "file": "verification/personal-network-1188-12522d3-round-15b.json",
+      "status": "passed",
+      "countsAsAcceptance": true,
+      "latestCrossBuildSha256": {
+        "switchyard-linux-amd64": "c123d0a2137bfcabade2ac8b61918cf9b817ce4726afc9bf0639c8c821499aad",
+        "switchyard-freebsd-amd64": "44521b4cf205b0397093f5b829a083b220c8977d70fd179381634fa1656c3d06"
+      },
+      "candidateCommit": "12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1"
+    },
+    {
+      "round": 16,
+      "batch": "C",
+      "attempt": 1,
+      "file": "verification/personal-network-1188-12522d3-round-16c.json",
+      "status": "passed",
+      "countsAsAcceptance": true,
+      "latestCrossBuildSha256": {
+        "switchyard-linux-amd64": "c123d0a2137bfcabade2ac8b61918cf9b817ce4726afc9bf0639c8c821499aad",
+        "switchyard-freebsd-amd64": "44521b4cf205b0397093f5b829a083b220c8977d70fd179381634fa1656c3d06"
+      },
+      "candidateCommit": "12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "enroll",
+      "clause": "三平台从接入向导开始",
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 14,
+          "batch": "A",
+          "file": "verification/personal-network-1188-12522d3-round-14a.json",
+          "entry": "scenarios.onboarding",
+          "completedAt": "2026-12-04T05:01:53.527Z",
+          "screenshots": []
+        }
+      ]
+    },
+    {
+      "id": "devices",
+      "clause": "管理 10 个 LAN 与 5 个 WireGuard 客户端",
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 14,
+          "batch": "A",
+          "file": "verification/personal-network-1188-12522d3-round-14a.json",
+          "entry": "scenarios.devices",
+          "completedAt": "2026-12-04T05:02:03.509Z",
+          "screenshots": []
+        }
+      ]
+    },
+    {
+      "id": "local-policy",
+      "clause": "本地设备策略下发、连续修改和解绑，并保留其他设备的行为",
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 14,
+          "batch": "A",
+          "file": "verification/personal-network-1188-12522d3-round-14a.json",
+          "entry": "scenarios.localPolicy",
+          "completedAt": "2026-12-04T05:03:25.084Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.OSSLcG/screenshots/company-router-10-64-20-12-bind-preview.png",
+            "/var/tmp/swy1188-night-run.OSSLcG/screenshots/company-router-10-64-20-12-bind-confirmed.png",
+            "/var/tmp/swy1188-night-run.OSSLcG/screenshots/company-router-10-64-20-12-unbind-preview.png",
+            "/var/tmp/swy1188-night-run.OSSLcG/screenshots/company-router-10-64-20-12-unbind-confirmed.png",
+            "/var/tmp/swy1188-night-run.OSSLcG/screenshots/company-router-10-64-20-11-bind-preview.png",
+            "/var/tmp/swy1188-night-run.OSSLcG/screenshots/company-router-10-64-20-11-bind-confirmed.png"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "residential-lan",
+      "clause": "公司 LAN 使用宿舍家宽",
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 14,
+          "batch": "A",
+          "file": "verification/personal-network-1188-12522d3-round-14a.json",
+          "entry": "scenarios.residentialCrossSite",
+          "completedAt": "2026-12-04T05:05:26.639184254Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.OSSLcG/screenshots/cross-site-path-candidate.png"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "residential-wireguard",
+      "clause": "公司 WireGuard 使用宿舍家宽",
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 14,
+          "batch": "A",
+          "file": "verification/personal-network-1188-12522d3-round-14a.json",
+          "entry": "scenarios.residentialCrossSite",
+          "completedAt": "2026-12-04T05:07:31.544039144Z",
+          "screenshots": []
+        }
+      ]
+    },
+    {
+      "id": "residential-successor-withdrawal",
+      "clause": "同一跨站策略连续变更和解绑",
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 14,
+          "batch": "A",
+          "file": "verification/personal-network-1188-12522d3-round-14a.json",
+          "entry": "scenarios.residentialCrossSite",
+          "completedAt": "2026-12-04T05:09:26.113921684Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.OSSLcG/screenshots/subjects-device-policy.png"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "multihop",
+      "clause": "两组设备分别使用 B 与 C 的出口",
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 15,
+          "batch": "B",
+          "file": "verification/personal-network-1188-12522d3-round-15b.json",
+          "entry": "scenarios.multihopAndLinkRecovery",
+          "completedAt": "2026-12-04T05:31:41.875462+00:00",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.EaGM70/screenshots/mesh-installation.png"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "link-recovery",
+      "clause": "断链保护",
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 15,
+          "batch": "B",
+          "file": "verification/personal-network-1188-12522d3-round-15b.json",
+          "entry": "scenarios.multihopAndLinkRecovery",
+          "completedAt": "2026-12-04T05:31:41.875462+00:00",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.EaGM70/screenshots/mesh-installation.png"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dns",
+      "clause": "双栈 DNS 分流",
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 14,
+          "batch": "A",
+          "file": "verification/personal-network-1188-12522d3-round-14a.json",
+          "entry": "scenarios.dnsPort53",
+          "completedAt": "2026-12-04T05:14:28.974Z",
+          "screenshots": []
+        }
+      ]
+    },
+    {
+      "id": "import-uci",
+      "clause": "UCI 复制导入的修改改变实际流量，原始声明不变",
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 15,
+          "batch": "B",
+          "file": "verification/personal-network-1188-12522d3-round-15b.json",
+          "entry": "scenarios.nativeImportAndRestart.works",
+          "completedAt": "2026-12-04T05:25:24.378Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.EaGM70/screenshots/import-preview-uci-network.v1.png",
+            "/var/tmp/swy1188-night-run.EaGM70/screenshots/import-binding-confirmation-uci-network.v1.png"
+          ]
+        },
+        {
+          "round": 16,
+          "batch": "C",
+          "file": "verification/personal-network-1188-12522d3-round-16c.json",
+          "entry": "scenarios.nativeImportAndRestart.works",
+          "completedAt": "2026-12-04T05:41:34.018Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/import-preview-uci-network.v1.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/import-binding-confirmation-uci-network.v1.png"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "import-pf",
+      "clause": "PF 复制导入的修改改变实际流量，原始声明不变",
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 15,
+          "batch": "B",
+          "file": "verification/personal-network-1188-12522d3-round-15b.json",
+          "entry": "scenarios.nativeImportAndRestart.works",
+          "completedAt": "2026-12-04T05:25:24.378Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.EaGM70/screenshots/import-preview-opnsense-filter.v1.png",
+            "/var/tmp/swy1188-night-run.EaGM70/screenshots/import-binding-confirmation-opnsense-filter.v1.png"
+          ]
+        },
+        {
+          "round": 16,
+          "batch": "C",
+          "file": "verification/personal-network-1188-12522d3-round-16c.json",
+          "entry": "scenarios.nativeImportAndRestart.works",
+          "completedAt": "2026-12-04T05:41:34.018Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/import-preview-opnsense-filter.v1.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/import-binding-confirmation-opnsense-filter.v1.png"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "import-bird",
+      "clause": "BIRD 复制导入的修改改变实际流量，原始声明不变",
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 15,
+          "batch": "B",
+          "file": "verification/personal-network-1188-12522d3-round-15b.json",
+          "entry": "scenarios.nativeImportAndRestart.works",
+          "completedAt": "2026-12-04T05:25:24.378Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.EaGM70/screenshots/import-preview-bird-static.v1.png",
+            "/var/tmp/swy1188-night-run.EaGM70/screenshots/import-binding-confirmation-bird-static.v1.png"
+          ]
+        },
+        {
+          "round": 16,
+          "batch": "C",
+          "file": "verification/personal-network-1188-12522d3-round-16c.json",
+          "entry": "scenarios.nativeImportAndRestart.works",
+          "completedAt": "2026-12-04T05:41:34.018Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/import-preview-bird-static.v1.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/import-binding-confirmation-bird-static.v1.png"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lifecycle",
+      "clause": "资源生命周期",
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 16,
+          "batch": "C",
+          "file": "verification/personal-network-1188-12522d3-round-16c.json",
+          "entry": "scenarios.lifecycleAndFailures",
+          "completedAt": "2026-12-04T05:44:40.013Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/policy-in-use-archive-refused.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/policy-archive-history.png"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "account-revocation",
+      "clause": "账户与撤权",
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 15,
+          "batch": "B",
+          "file": "verification/personal-network-1188-12522d3-round-15b.json",
+          "entry": "scenarios.accountAndRevocation",
+          "completedAt": "2026-12-04T05:31:41.875462+00:00",
+          "screenshots": []
+        }
+      ]
+    },
+    {
+      "id": "failures",
+      "clause": "异常",
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 14,
+          "batch": "A",
+          "file": "verification/personal-network-1188-12522d3-round-14a.json",
+          "entry": "scenarios.dnsPort53.evidence.forwardingProofByFamily.ipv4.check",
+          "check": "IPV4 缺 Unbound 转发",
+          "observed": {
+            "endpoint": "/v1/topology-path:prepare",
+            "method": "POST",
+            "http": 412,
+            "reason": "PLAN_REJECTED",
+            "compileCode": "resolver-forwarding-missing",
+            "missingSuffixes": "route.example.net"
+          },
+          "screenshots": []
+        },
+        {
+          "round": 14,
+          "batch": "A",
+          "file": "verification/personal-network-1188-12522d3-round-14a.json",
+          "entry": "scenarios.dnsPort53.evidence.forwardingProofByFamily.ipv6.check",
+          "check": "IPV6 缺 Unbound 转发",
+          "observed": {
+            "endpoint": "/v1/topology-path:prepare",
+            "method": "POST",
+            "http": 412,
+            "reason": "PLAN_REJECTED",
+            "compileCode": "resolver-forwarding-missing",
+            "missingSuffixes": "route.example.net"
+          },
+          "screenshots": []
+        },
+        {
+          "round": 15,
+          "batch": "B",
+          "file": "verification/personal-network-1188-12522d3-round-15b.json",
+          "entry": "scenarios.multihopAndLinkRecovery.traffic.observations[stage=y-fault-closed]",
+          "check": "断链时 Y 安全阻断",
+          "observed": {
+            "stage": "y-fault-closed",
+            "client": "y",
+            "destination": "203.0.113.172",
+            "expect": "blocked",
+            "exit": 1,
+            "body": ""
+          },
+          "screenshots": []
+        },
+        {
+          "round": 15,
+          "batch": "B",
+          "file": "verification/personal-network-1188-12522d3-round-15b.json",
+          "entry": "scenarios.multihopAndLinkRecovery.traffic.observations[stage=x-cross-denied]",
+          "check": "X 使用 C 出口被拒绝",
+          "observed": {
+            "stage": "x-cross-denied",
+            "client": "x",
+            "destination": "203.0.113.172",
+            "expect": "blocked",
+            "exit": 1,
+            "body": ""
+          },
+          "screenshots": []
+        },
+        {
+          "round": 15,
+          "batch": "B",
+          "file": "verification/personal-network-1188-12522d3-round-15b.json",
+          "entry": "scenarios.multihopAndLinkRecovery.traffic.observations[stage=y-cross-denied]",
+          "check": "Y 使用 B 出口被拒绝",
+          "observed": {
+            "stage": "y-cross-denied",
+            "client": "y",
+            "destination": "203.0.113.171",
+            "expect": "blocked",
+            "exit": 1,
+            "body": ""
+          },
+          "screenshots": []
+        },
+        {
+          "round": 15,
+          "batch": "B",
+          "file": "verification/personal-network-1188-12522d3-round-15b.json",
+          "entry": "scenarios.accountAndRevocation.accessChecks[step=renewed-session-after-revocation]",
+          "check": "撤权后租户目录拒绝",
+          "observed": {
+            "step": "renewed-session-after-revocation",
+            "http": 403,
+            "reason": "PERMISSION_DENIED"
+          },
+          "screenshots": []
+        },
+        {
+          "round": 15,
+          "batch": "B",
+          "file": "verification/personal-network-1188-12522d3-round-15b.json",
+          "entry": "scenarios.accountAndRevocation.accessChecks[step=company-after-revocation]",
+          "check": "撤权后公司节点资源拒绝",
+          "observed": {
+            "step": "company-after-revocation",
+            "node": "company-router",
+            "http": 403,
+            "reason": "PERMISSION_DENIED"
+          },
+          "screenshots": []
+        },
+        {
+          "round": 15,
+          "batch": "B",
+          "file": "verification/personal-network-1188-12522d3-round-15b.json",
+          "entry": "scenarios.accountAndRevocation.accessChecks[step=session-after-account-disabled]",
+          "check": "停用后原会话拒绝",
+          "observed": {
+            "step": "session-after-account-disabled",
+            "node": "company-router",
+            "http": 401,
+            "reason": "UNAUTHENTICATED"
+          },
+          "screenshots": []
+        },
+        {
+          "round": 16,
+          "batch": "C",
+          "file": "verification/personal-network-1188-12522d3-round-16c.json",
+          "entry": "scenarios.lifecycleAndFailures.steps[reason=POLICY_PACKAGE_IN_USE]",
+          "check": "在用策略拒绝归档",
+          "observed": {
+            "stage": "reject archive while a native import is bound",
+            "endpoint": "/v1/policy-package:update",
+            "http": 409,
+            "reason": "POLICY_PACKAGE_IN_USE"
+          },
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/policy-in-use-archive-refused.png"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "restart",
+      "clause": "重启续跑",
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 16,
+          "batch": "C",
+          "file": "verification/personal-network-1188-12522d3-round-16c.json",
+          "entry": "scenarios.nativeImportAndRestart.recovery",
+          "completedAt": "2026-12-04T05:43:07.127Z",
+          "screenshots": []
+        }
+      ]
+    },
+    {
+      "id": "screenshots",
+      "clause": "同一最新构建的真实全站截图",
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 16,
+          "batch": "C",
+          "file": "verification/personal-network-1188-12522d3-round-16c.json",
+          "entry": "screenshots.pages",
+          "completedAt": "2026-12-04T05:48:30.107521+00:00",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/login-post.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/subjects.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/policies.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/installations.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/nodes.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/objects.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/egresses.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/audit.png",
+            "/var/tmp/swy1188-night-run.cHRUdO/screenshots/settings.png"
+          ]
+        }
+      ],
+      "review": {
+        "reviewer": "agy",
+        "decision": "PASS",
+        "p0": [],
+        "p1": [],
+        "icsm1162": "PASS"
+      }
+    },
+    {
+      "id": "review",
+      "clause": "agy 集中评审",
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 16,
+          "batch": "C",
+          "file": "verification/personal-network-1188-12522d3-round-16c.json",
+          "entry": "review",
+          "completedAt": "2026-12-04T05:54:16.615615+00:00",
+          "reviewPackage": "/var/tmp/swy1188-night-run.cHRUdO/agy-ui-review-package-12522d3.json"
+        }
+      ],
+      "decision": "PASS",
+      "p0": [],
+      "p1": [],
+      "icsm1162": "PASS"
+    }
+  ],
+  "recordedAt": "2026-12-04T05:59:45.244364+00:00",
+  "taskClosureEvidence": {
+    "icsm-1217": {
+      "file": "verification/personal-network-1188-12522d3-round-14a.json",
+      "entry": "closureEvidence.icsm-1217",
+      "state": "ready-for-final-closure"
+    }
+  },
+  "reviewPackage": {
+    "reviewer": "agy",
+    "candidateCommit": "12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1",
+    "file": "verification/personal-network-1188-12522d3-round-16c.json",
+    "entry": "screenshots.reviewComparison",
+    "path": "/var/tmp/swy1188-night-run.cHRUdO/agy-ui-review-package-12522d3.json",
+    "primaryManifest": "/var/tmp/swy1188-night-run.cHRUdO/official-screenshots-final.json"
+  },
+  "closure": {
+    "closedTasks": [
+      "icsm-1202",
+      "icsm-1203",
+      "icsm-1204",
+      "icsm-1217",
+      "icsm-1218",
+      "icsm-1219",
+      "icsm-1188"
+    ],
+    "requestedTasksRemaining": [],
+    "icsmStatus": {
+      "path": "/var/tmp/swy1188-gns3.ETAtCD/final-icsm-status.json",
+      "sha256": "269ad7ec78a04f8c78eef05edc0440aeefba81fc8c2a2a709b21460ca2c1030f",
+      "files": 51,
+      "objects": 1286,
+      "frontier": {
+        "ready": 22,
+        "blocked": 13,
+        "indeterminate": 0,
+        "submitted": 0,
+        "done": 372,
+        "cancelled": 48,
+        "withdrawn": 213,
+        "consider": 38
+      }
+    },
+    "followUps": [
+      {
+        "id": "icsm-1264",
+        "title": "修复改密后旧会话返回 503",
+        "status": "blocked",
+        "reason": "独立处理管理员重置后旧会话返回 503。"
+      },
+      {
+        "id": "icsm-1275",
+        "title": "负载下激活许可发证余量过小",
+        "status": "ready",
+        "reason": "独立评估负载下激活许可的发证余量。"
+      },
+      {
+        "id": "icsm-1276",
+        "title": "OPNsense DNS 别名亚小时清理预检与原生 Cron 不一致",
+        "status": "ready",
+        "reason": "独立评估 OPNsense DNS 别名亚小时清理预检与厂商 Cron。"
+      }
+    ],
+    "automaticResearchTasks": [
+      {
+        "id": "icsm-1280",
+        "title": "Research mature COTS for icsm-1211"
+      },
+      {
+        "id": "icsm-1281",
+        "title": "Research mature COTS for icsm-1212"
+      },
+      {
+        "id": "icsm-1282",
+        "title": "Research mature COTS for icsm-1213"
+      },
+      {
+        "id": "icsm-1283",
+        "title": "Research mature COTS for icsm-1277"
+      },
+      {
+        "id": "icsm-1284",
+        "title": "Research mature COTS for icsm-1278"
+      },
+      {
+        "id": "icsm-1285",
+        "title": "Research mature COTS for icsm-1279"
+      }
+    ],
+    "temporaryCleanup": {
+      "file": "verification/personal-network-1188-12522d3-round-16c.json",
+      "entry": "environment.temporaryEnvironmentCleanup"
+    }
+  }
+}

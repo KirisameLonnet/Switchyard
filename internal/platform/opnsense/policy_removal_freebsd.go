@@ -42,6 +42,14 @@ func verifyPolicyRemovalRules(ctx context.Context, p domain.OPNsensePolicyPrepar
 	if hasActivePolicyLabel(active, p.Program.Model.Lease.AnchorUUID) {
 		return ErrPolicy
 	}
+	if p.DNS != nil {
+		expected := p.Program
+		if protecting {
+			expected = protected
+		}
+		_, err := policyActiveRules(ctx, expected, p.Removal.Predecessor, protected)
+		return err
+	}
 	return nil
 }
 

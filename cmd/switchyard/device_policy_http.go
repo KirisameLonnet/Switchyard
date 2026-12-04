@@ -289,12 +289,12 @@ func (s devicePolicyBrowser) deviceMeshContext(ctx context.Context, actor string
 		}
 	}
 	mesh.Paths = projectPublishedDevicePaths(read.release.Paths, scope, subject)
-	if len(mesh.Paths.GetPaths()) == 0 {
+	if mesh.Paths == nil {
 		return true, mesh, nil, nil
 	}
-	if mesh.CanPrepare {
-		withdrawal, available := describeMeshDeviceWithdrawal(read.release.Paths, scope, subject)
-		mesh.CanWithdraw, mesh.OtherDevices = available, withdrawal.remaining
+	withdrawing := len(mesh.Paths.Paths) == 0
+	if withdrawing && !pendingMeshDeviceWithdrawal(read.release, scope, subject, nil) {
+		return false, nil, nil, nil
 	}
 	if !read.workResolved {
 		read.workResolved = true
@@ -308,12 +308,37 @@ func (s devicePolicyBrowser) deviceMeshContext(ctx context.Context, actor string
 			}
 		}
 	}
+	if withdrawing {
+		if !pendingMeshDeviceWithdrawal(read.release, scope, subject, read.work) {
+			return false, nil, nil, nil
+		}
+		mesh.CanPrepare = false
+	} else if mesh.CanPrepare {
+		withdrawal, available := describeMeshDeviceWithdrawal(read.release.Paths, scope, subject)
+		mesh.CanWithdraw, mesh.OtherDevices = available, withdrawal.remaining
+	}
 	if read.work == nil {
 		for _, path := range mesh.Paths.Paths {
 			path.ForwardNodeIds, path.ReturnNodeIds = nil, nil
 		}
 	}
 	return true, mesh, read.work, nil
+}
+
+func pendingMeshDeviceWithdrawal(release etcd.DeviceMeshRelease, scope domain.NodeRecoveryScope, subject domain.RoleBindingSubject, work *v1.GetCommitWorkResponse) bool {
+	origin := compiler.RouteScope{NodeID: scope.NodeID, NamespaceID: scope.NamespaceID}
+	withdrawn := release.WithdrawnRoles[origin]
+	// roleScope has already checked this ingress against the immutable,
+	// tenant-wide reservation for the subject ID used by older PF releases.
+	legacy := !domain.IsRoleBindingResourceID(subject.SubjectID) && slices.Contains(withdrawn, subject.SubjectID)
+	if scope.TenantID != subject.TenantID || scope.NodeID != subject.NodeID ||
+		!legacy && !slices.Contains(withdrawn, domain.RoleBindingResourceID(subject)) {
+		return false
+	}
+	status := work.GetRoutedInstallation()
+	return status.GetPhase() != v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFIRMED ||
+		work.GetWorkId() != release.WorkID || work.GetPlanHash() != release.PlanHash ||
+		status.GetDesiredRevision() != work.GetRevision()
 }
 
 func projectPublishedDevicePaths(pins []compiler.MeshPathPin, scope domain.NodeRecoveryScope, subject domain.RoleBindingSubject) *v1.PublishedDevicePaths {
@@ -401,10 +426,13 @@ func (s devicePolicyBrowser) newDeviceSummaryReader() binding.DeviceSummaryReade
 			summary := &v1.RegisteredDevicePolicySummary{MeshManaged: true}
 			if mesh != nil {
 				summary.MeshPaths = mesh.Paths
-				if len(mesh.Paths.GetPaths()) != 0 {
+				if mesh.Paths != nil {
 					summary.Managed, summary.PolicyResourceId, summary.PolicyRevision = true, mesh.ResourceId, mesh.Revision
 					installation := entry.GetRoutedInstallation()
 					summary.InstallationPhase = installation.GetPhase()
+					if len(mesh.Paths.GetPaths()) == 0 && summary.InstallationPhase == v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_UNSPECIFIED {
+						summary.InstallationPhase = v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION
+					}
 					summary.MeshNativeHealth = publishedDeviceNativeHealth(mesh.Paths, installation)
 				}
 			}

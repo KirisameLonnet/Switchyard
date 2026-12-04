@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"go.etcd.io/etcd/api/v3/mvccpb"
@@ -66,7 +67,7 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 			return empty, ErrRoutedDependency
 		}
 		if want != nil && *want != previous {
-			if err := s.pinEarlierWithdrawalHold(ctx, previous, *want, checks); err != nil {
+			if err := s.pinEarlierPFHold(ctx, previous, *want, checks); err != nil {
 				return empty, err
 			}
 			return *want, nil
@@ -177,6 +178,9 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 		return empty, ErrRoutedDependency
 	}
 	fence := routedDependencyChecks{expiresAt: horizon}
+	if target.Scope == assignment.Scope {
+		fence.localExpiresAt = horizon
+	}
 	fence.conditions = append(fence.conditions, recordCondition(key, ready), recordCondition(observationKey, observation))
 	if len(inputs) >= 3 {
 		fence.conditions = append(fence.conditions, recordCondition(inputs[2], nil))
@@ -198,7 +202,7 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 	}
 	seen[target.StepID] = pin
 	if want != nil && *want != pin {
-		if err := s.pinEarlierWithdrawalHold(ctx, pin, *want, checks); err != nil {
+		if err := s.pinEarlierPFHold(ctx, pin, *want, checks); err != nil {
 			return empty, err
 		}
 		return *want, nil
@@ -212,16 +216,27 @@ func (s *Store) RecordRouteStageReceipt(ctx context.Context, signed domain.Signe
 	if s == nil || s.writer == nil || ctx == nil {
 		return domain.ErrRouteStageReceipt
 	}
+	if signed.Receipt.FailureCode != "" {
+		return s.recordRouteStageFailure(ctx, signed)
+	}
 	p := signed.Receipt.Permit
 	head := s.writer.head
 	signer, found := head.routedSigner(p.Target.Scope)
 	if !found || !activeRouteStageAssignment(head, p.Assignment) || signed.Verify(p, signer) != nil {
-		return domain.ErrRouteStageReceipt
+		return fmt.Errorf("%w: inactive signer, assignment or signature", domain.ErrRouteStageReceipt)
 	}
 	raw, err := json.Marshal(signed)
 	if err != nil || len(raw) > routeStageRecordLimit {
 		return domain.ErrRouteStageReceipt
 	}
+	return s.writeRouteStageReceipt(ctx, func() ([]clientv3.Cmp, []clientv3.Op, error) {
+		return s.prepareRouteStageReceipt(ctx, signed, raw)
+	})
+}
+
+func (s *Store) prepareRouteStageReceipt(ctx context.Context, signed domain.SignedRouteStageReceipt, raw []byte) ([]clientv3.Cmp, []clientv3.Op, error) {
+	p := signed.Receipt.Permit
+	head := s.writer.head
 	scope := p.Target.Scope
 	names := []string{routeStageOperationKey(s.root, scope, p.OperationID), routeStageReceiptKey(s.root, scope, p.OperationID),
 		routeStagePermitKey(s.root, p.Target), routeStageReadyKey(s.root, p.Target, p.Assignment.Fence)}
@@ -230,33 +245,39 @@ func (s *Store) RecordRouteStageReceipt(ctx context.Context, signed domain.Signe
 	}
 	view, err := s.txn(ctx).Then(routedDependencyReads(names)...).Commit()
 	if err != nil {
-		return domain.ErrRouteStageReceipt
+		return nil, nil, fmt.Errorf("%w: read stage admission state: %v", domain.ErrRouteStageReceipt, err)
 	}
 	rows, err := transactionReads(view.Responses, len(names))
 	if err != nil || !immutableKV(rows[0]) {
-		return domain.ErrRouteStageReceipt
+		return nil, nil, domain.ErrRouteStageReceipt
 	}
 	issued, valid := readRouteStageRecord(rows[0], head)
 	if !valid || !issued.Permit.Equal(p) {
-		return domain.ErrRouteStageReceipt
+		return nil, nil, fmt.Errorf("%w: signed permit differs from issued operation", domain.ErrRouteStageReceipt)
 	}
 	if rows[1] != nil {
 		if !durableAuthRecord(rows[1], routeStageRecordLimit) || !immutableKV(rows[1]) ||
 			rows[1].ModRevision <= rows[0].ModRevision || !bytes.Equal(rows[1].Value, raw) {
-			return domain.ErrRouteStageReceipt
+			return nil, nil, domain.ErrRouteStageReceipt
 		}
-		return nil
+		return nil, nil, nil
 	}
 	now := time.Now()
-	if !sameDurableAssignment(rows[2], rows[0]) || !p.ValidAt(now) || rows[3] != nil || len(rows) == 5 && !s.stagePredecessorMatches(ctx, p.Assignment, rows[4]) {
-		return domain.ErrRouteStageReceipt
+	if !sameDurableAssignment(rows[2], rows[0]) || rows[3] != nil {
+		return nil, nil, fmt.Errorf("%w: active attempt or readiness changed", domain.ErrRouteStageReceipt)
+	}
+	if !p.ValidAt(now) {
+		return nil, nil, fmt.Errorf("%w: the execution permit is no longer valid", domain.ErrRouteStageReceipt)
+	}
+	if len(rows) == 5 && !s.stagePredecessorMatches(ctx, p.Assignment, rows[4]) {
+		return nil, nil, fmt.Errorf("%w: the installed predecessor changed", domain.ErrRouteStageReceipt)
 	}
 	base, deps, err := s.pinRouteStageWrite(ctx, issued, now)
 	if err != nil {
-		return err
+		return nil, nil, fmt.Errorf("recheck stage execution inputs: %w", err)
 	}
 	if len(rows) == 5 && rows[4] != nil && rows[4].ModRevision != base.PredecessorRevision {
-		return domain.ErrRouteStageReceipt
+		return nil, nil, domain.ErrRouteStageReceipt
 	}
 	conditions := deps.conditions
 	for i, name := range names {
@@ -264,7 +285,7 @@ func (s *Store) RecordRouteStageReceipt(ctx context.Context, signed domain.Signe
 	}
 	now = time.Now()
 	if _, fresh := routeStageFreshness(signed.Receipt.ObservedAt, now); !fresh || !deps.fresh() || !p.ValidAt(now) {
-		return domain.ErrRouteStageReceipt
+		return nil, nil, fmt.Errorf("%w: execution, observation or dependency window is no longer valid", domain.ErrRouteStageReceipt)
 	}
 	writes := []clientv3.Op{clientv3.OpPut(names[1], string(raw)), clientv3.OpPut(names[3], string(raw))}
 	if len(names) == 5 {
@@ -272,11 +293,26 @@ func (s *Store) RecordRouteStageReceipt(ctx context.Context, signed domain.Signe
 	}
 	conditions, err = compactGuardComparisons(conditions)
 	if err != nil {
-		return domain.ErrRouteStageReceipt
+		return nil, nil, domain.ErrRouteStageReceipt
 	}
-	written, err := s.txn(ctx).If(conditions...).Then(writes...).Commit()
-	if err != nil || !written.Succeeded {
-		return domain.ErrRouteStageReceipt
+	return conditions, writes, nil
+}
+
+func (s *Store) writeRouteStageReceipt(ctx context.Context, prepare func() ([]clientv3.Cmp, []clientv3.Op, error)) error {
+	for range routeStageCompareAttempts {
+		conditions, writes, err := prepare()
+		if err != nil || len(writes) == 0 {
+			return err
+		}
+		written, err := s.txn(ctx).If(conditions...).Then(writes...).Commit()
+		if err != nil {
+			return fmt.Errorf("%w: write receipt and readiness: %v", domain.ErrRouteStageReceipt, err)
+		}
+		if written.Succeeded {
+			return nil
+		}
+		// A concurrent observation can renew the same prerequisite between
+		// the read and commit. Recheck the original permit and every fence.
 	}
-	return nil
+	return fmt.Errorf("%w: stage state changed during each admission transaction", domain.ErrRouteStageReceipt)
 }

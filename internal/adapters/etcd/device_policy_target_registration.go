@@ -32,8 +32,8 @@ type devicePolicyTargetJob struct {
 }
 
 type DevicePolicyTargetRegistrationView struct {
-	ID, State, FailureCode string
-	ExpiresAt              time.Time
+	ID, State, FailureCode, FailureSummary string
+	ExpiresAt                              time.Time
 }
 
 func devicePolicyTargetJobPrefix(keys commitKeys) string {
@@ -186,7 +186,7 @@ func (s *Store) GetDevicePolicyTargetRegistration(ctx context.Context, r control
 		return DevicePolicyTargetRegistrationView{}, controller.ErrOutcomeUnknown
 	}
 	if proof.Result.FailureCode != "" {
-		view.State, view.FailureCode = "rejected", proof.Result.FailureCode
+		view.State, view.FailureCode, view.FailureSummary = "rejected", proof.Result.FailureCode, proof.Result.FailureSummary
 		_, err := s.readAuthorizedWorkRanges(ctx, r, keys, pins, nil)
 		return view, err
 	}
