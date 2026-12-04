@@ -14522,7 +14522,7 @@ tasks:
       epoch: 3
   - id: icsm-1176
     title: Research mature COTS for icsm-1174
-    status: ready
+    status: done
     source:
       - icsm-1174
     priority: high
@@ -14538,6 +14538,16 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1174
     originKey: issue:icsm-7:icsm-1174
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-1276-dns-subhour#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1276-dns-subhour
+      since: 2026-12-04T06:11:59.708Z
+      until: 2026-12-04T18:11:59.708Z
+      epoch: 1
   - id: icsm-1179
     title: Elicit six-part quality scenario for icsm-1178
     status: ready
@@ -14740,7 +14750,7 @@ tasks:
       epoch: 3
   - id: icsm-1192
     title: Research mature COTS for icsm-1189
-    status: ready
+    status: done
     source:
       - icsm-1189
     priority: high
@@ -14756,9 +14766,19 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1189
     originKey: issue:icsm-7:icsm-1189
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-1276-dns-subhour#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1276-dns-subhour
+      since: 2026-12-04T06:12:07.191Z
+      until: 2026-12-04T18:12:07.191Z
+      epoch: 1
   - id: icsm-1193
     title: Research mature COTS for icsm-1190
-    status: ready
+    status: done
     source:
       - icsm-1190
     priority: high
@@ -14774,9 +14794,19 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1190
     originKey: issue:icsm-7:icsm-1190
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-1276-dns-subhour#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1276-dns-subhour
+      since: 2026-12-04T06:12:14.642Z
+      until: 2026-12-04T18:12:14.642Z
+      epoch: 1
   - id: icsm-1194
     title: Research mature COTS for icsm-1191
-    status: ready
+    status: done
     source:
       - icsm-1191
     priority: high
@@ -14792,6 +14822,16 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1191
     originKey: issue:icsm-7:icsm-1191
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-1276-dns-subhour#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1276-dns-subhour
+      since: 2026-12-04T06:12:22.184Z
+      until: 2026-12-04T18:12:22.184Z
+      epoch: 1
   - id: icsm-1196
     title: Close coverage gap for icsm-1178
     status: ready
@@ -16221,7 +16261,7 @@ tasks:
     originKey: reuse:task:icsm-1263:survey
   - id: icsm-1271
     title: Survey mature/COTS alternatives before building 修复改密后旧会话返回 503
-    status: ready
+    status: done
     source:
       - icsm-1264
     priority: high
@@ -16241,6 +16281,16 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-1264
     originKey: reuse:task:icsm-1264:survey
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-1276-dns-subhour#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1276-dns-subhour
+      since: 2026-12-04T06:13:15.732Z
+      until: 2026-12-04T18:13:15.732Z
+      epoch: 1
   - id: icsm-1272
     title: Research mature COTS for icsm-1211
     status: cancelled
@@ -16325,7 +16375,7 @@ tasks:
       - icsm-1218
   - id: icsm-1280
     title: Research mature COTS for icsm-1211
-    status: ready
+    status: done
     source:
       - icsm-1211
     priority: high
@@ -16341,9 +16391,19 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1211
     originKey: issue:icsm-7:icsm-1211~9
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-1276-dns-subhour#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1276-dns-subhour
+      since: 2026-12-04T06:12:29.911Z
+      until: 2026-12-04T18:12:29.911Z
+      epoch: 1
   - id: icsm-1281
     title: Research mature COTS for icsm-1212
-    status: ready
+    status: done
     source:
       - icsm-1212
     priority: high
@@ -16359,9 +16419,19 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1212
     originKey: issue:icsm-7:icsm-1212~9
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-1276-dns-subhour#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1276-dns-subhour
+      since: 2026-12-04T06:12:37.808Z
+      until: 2026-12-04T18:12:37.808Z
+      epoch: 1
   - id: icsm-1282
     title: Research mature COTS for icsm-1213
-    status: ready
+    status: done
     source:
       - icsm-1213
     priority: high
@@ -16377,9 +16447,19 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1213
     originKey: issue:icsm-7:icsm-1213~9
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-1276-dns-subhour#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1276-dns-subhour
+      since: 2026-12-04T06:12:45.278Z
+      until: 2026-12-04T18:12:45.278Z
+      epoch: 1
   - id: icsm-1283
     title: Research mature COTS for icsm-1277
-    status: ready
+    status: done
     source:
       - icsm-1277
     priority: high
@@ -16395,9 +16475,19 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1277
     originKey: issue:icsm-7:icsm-1277
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-1276-dns-subhour#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1276-dns-subhour
+      since: 2026-12-04T06:12:52.823Z
+      until: 2026-12-04T18:12:52.823Z
+      epoch: 1
   - id: icsm-1284
     title: Research mature COTS for icsm-1278
-    status: ready
+    status: done
     source:
       - icsm-1278
     priority: high
@@ -16413,9 +16503,19 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1278
     originKey: issue:icsm-7:icsm-1278
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-1276-dns-subhour#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1276-dns-subhour
+      since: 2026-12-04T06:13:00.226Z
+      until: 2026-12-04T18:13:00.226Z
+      epoch: 1
   - id: icsm-1285
     title: Research mature COTS for icsm-1279
-    status: ready
+    status: done
     source:
       - icsm-1279
     priority: high
@@ -16431,3 +16531,13 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1279
     originKey: issue:icsm-7:icsm-1279
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-1276-dns-subhour#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1276-dns-subhour
+      since: 2026-12-04T06:13:07.713Z
+      until: 2026-12-04T18:13:07.713Z
+      epoch: 1
