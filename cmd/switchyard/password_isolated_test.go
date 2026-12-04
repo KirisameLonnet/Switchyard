@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -15,6 +14,9 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/encoding/protojson"
+
+	v1 "switchyard/api/switchyard/v1"
 )
 
 func serveTestPasswordChange(t *testing.T, ctx context.Context, dir string, config serveConfig, pem, original []byte,
@@ -83,8 +85,8 @@ func serveTestPasswordChange(t *testing.T, ctx context.Context, dir string, conf
 		t.Helper()
 		for _, fresh := range []*http.Client{browser, peer} {
 			status, body := serveTestRequest(t, ctx, fresh, http.MethodGet, readPath, nil, false)
-			var result struct{ Content []byte }
-			if status != http.StatusOK || json.Unmarshal(body, &result) != nil || len(result.Content) == 0 {
+			var result v1.GetCurrentIntentResponse
+			if status != http.StatusOK || protojson.Unmarshal(body, &result) != nil || len(result.IntentJson) == 0 {
 				t.Fatalf("new session could not read the protected intent: HTTP %d", status)
 			}
 		}
