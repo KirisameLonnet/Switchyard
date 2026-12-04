@@ -4,6 +4,7 @@ import { useConsoleDirectory, type ConsoleResource } from '../api/console-direct
 import { controlMessage, logout } from '../api/control';
 import { ConsoleLayout } from '../components/console-layout';
 import { InlineStateBanner } from '../components/clear-track';
+import { SyDrawerPresence } from '../components/motion-primitives';
 import { PasswordChange } from '../components/password-change';
 import { TenantMembers } from '../components/tenant-members';
 import { LocalAccounts } from '../components/local-accounts';
@@ -71,6 +72,6 @@ export default function SettingsPage() {
     {directory.tenantId && <div className="sy-settings-details">
       <Collapse className="sy-binding-details" size="small" items={[{ key: 'technical', label: '技术详情', children: <Typography.Paragraph copyable={{ text: technical }}><pre className="sy-request-json">{technical}</pre></Typography.Paragraph> }]} />
     </div>}
-    {passwordOpen && <PasswordChange onClose={() => setPasswordOpen(false)} />}
+    <SyDrawerPresence>{passwordOpen && <PasswordChange onClose={() => setPasswordOpen(false)} />}</SyDrawerPresence>
   </ConsoleLayout>;
 }

@@ -1,5 +1,6 @@
+import { SyDrawer, SySegmented, SyStepSlide } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Drawer, Form, Segmented, Select, Steps, Table } from 'antd';
+import { Button, Form, Select, Steps, Table } from 'antd';
 import { ControlError, controlMessage, getIntent, requireSuccess } from '../api/control';
 import type { ConsoleResource } from '../api/console-directory';
 import { attachedDeviceInterface, deviceBindingConfig, devicePolicy, deviceSubject, openDevicePolicy,
@@ -139,7 +140,7 @@ export function DevicePolicyBatch({ items, resources, preferredPolicy, onClose, 
 
   const locked = !!busy || phase === 'ack_unknown';
   const nodeName = resources.find(resource => resource.resourceId === nodeId)?.alias || nodeId;
-  return <Drawer rootClassName="sy-drawer" open width={760} title="批量设置上网策略" onClose={locked ? undefined : onClose}
+  return <SyDrawer rootClassName="sy-drawer" open width={760} title="批量设置上网策略" onClose={locked ? undefined : onClose}
     closable={!locked} keyboard={!locked} maskClosable={!locked}
     footer={installation ? <div className="sy-binding-footer"><Button type="primary" onClick={onClose}>完成</Button></div> :
       <PlanHashFooter state={phase} stage={review ? 'confirm' : 'configure'} previewDisabled={!canPreview}
@@ -153,16 +154,17 @@ export function DevicePolicyBatch({ items, resources, preferredPolicy, onClose, 
         actions={phase === 'conflict409' && !busy ? <Button onClick={() => { reset(); if (request.current) void load(request.current.signal); }}>刷新设备策略</Button> : undefined} />}
       {!sameNodeRevision && <InlineStateBanner status="stale" title="节点配置已更新"
         actions={<Button disabled={!!busy} onClick={() => { if (request.current) void load(request.current.signal); }}>重新读取</Button>} />}
+      <SyStepSlide step={installation ? "result" : review ? "review" : "config"} index={installation ? 2 : Number(!!review)}>
       {installation ? <InlineStateBanner status="pending" title={`已提交 ${review?.changed.size ?? 0} 台设备的变更`} actions={
         <Button type="link" href={`/installations?${new URLSearchParams({ tenantId, resourceId: installation.resourceId,
           workId: installation.workId, revision: installation.revision, planHash: installation.planHash })}`}>查看安装进度</Button>} /> :
         review ? <div className="sy-binding-impact">{mode === 'unbind' ? '解绑策略' : `应用 ${policyName(wanted)} · 版本 ${wanted?.revision}`} · {review.changed.size} 台设备</div> :
         <Form layout="vertical" requiredMark={false} disabled={!!busy}>
-          {!preferredPolicy && <Form.Item label="操作"><Segmented<'bind' | 'unbind'> value={mode} options={[{ value: 'bind', label: '绑定策略' }, { value: 'unbind', label: '解绑策略' }]}
+          {!preferredPolicy && <Form.Item label="操作"><SySegmented<'bind' | 'unbind'> value={mode} options={[{ value: 'bind', label: '绑定策略' }, { value: 'unbind', label: '解绑策略' }]}
             onChange={value => { setMode(value); reset(); }} /></Form.Item>}
           {preferredPolicy ? <div className="sy-binding-impact">应用 {policyName(preferredPolicy)} · 版本 {preferredPolicy.revision}</div> : mode === 'bind' && <Form.Item label="策略包"><Select value={policyId} onChange={value => { setPolicyId(value); reset(); }}
             options={policies.map(policy => ({ value: policy.resourceId, label: policyName(policy) }))} placeholder="选择已发布的策略" /></Form.Item>}
-        </Form>}
+        </Form>}</SyStepSlide>
       <Table<Row> className="sy-table" size="small" loading={busy === 'load'} rowKey={row => row.device.subjectId!}
         pagination={false} dataSource={rows} columns={[
           { title: '设备', render: (_, row) => name(row.device) },
@@ -171,5 +173,5 @@ export function DevicePolicyBatch({ items, resources, preferredPolicy, onClose, 
             changes.includes(row) ? mode === 'bind' && !row.attached ? '接口待确认' : '将更新' : '保持当前策略' },
         ]} />
     </div>
-  </Drawer>;
+  </SyDrawer>;
 }

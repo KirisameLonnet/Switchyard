@@ -1,5 +1,6 @@
+import { SyDrawer } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Collapse, Drawer, Input, Select, Table } from 'antd';
+import { Button, Collapse, Input, Select, Table } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { ControlError } from '../api/control';
@@ -108,7 +109,7 @@ export function DiscoveredClients({ tenantId, nodes }: Props) {
         setRegistration(undefined); setPage(undefined); setChecked([]); setProblem(error);
         if (error.status === 401) location.assign('/login');
       }} />}
-    <Drawer rootClassName="sy-drawer" title="设备详情" width={560} open={!!selected} onClose={() => setSelected(undefined)}>
+    <SyDrawer rootClassName="sy-drawer" title="设备详情" width={560} open={!!selected} onClose={() => setSelected(undefined)}>
       {selected && <div className="sy-binding-flow"><strong>{deviceName(selected)}</strong>
         <dl className="sy-detail-list">
           <div><dt>节点</dt><dd>{selected.observation?.nodeId}</dd></div>
@@ -128,6 +129,6 @@ export function DiscoveredClients({ tenantId, nodes }: Props) {
           <div><dt>接入点</dt><dd>{selected.observation?.ingressPointId}</dd></div>
         </dl> }]} />
       </div>}
-    </Drawer>
+    </SyDrawer>
   </>;
 }

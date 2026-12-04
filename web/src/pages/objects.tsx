@@ -1,5 +1,6 @@
+import { SyDrawer, SyDrawerPresence, SyEmptyDataSwap, SyStepSlide, SyTabs } from '../components/motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Drawer, Dropdown, Input, Select, Space, Table, Tabs, Typography } from 'antd';
+import { Button, Dropdown, Input, Select, Space, Table, Typography } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
 import { readConsoleDirectory, type ConsoleDirectory, type ConsoleResource } from '../api/console-directory';
 import { ControlError, controlMessage, logout } from '../api/control';
@@ -61,18 +62,18 @@ export default function ObjectsPage() {
     (!showLibraryList || (!entries.length && !search));
   return <ConsoleLayout page="objects" directory={directory} context={[directory.tenantId]} busy={locked} onLogout={() => void logout().then(() => location.assign('/login')).catch(setProblem)}>
     <h1>对象库</h1>
-    <Tabs activeKey={tab} onChange={key => { setSelected(undefined); setTab(key); }} items={[
+    <SyTabs activeKey={tab} onChange={key => { setSelected(undefined); setTab(key); }} items={[
       { key: 'libraries', label: '地址组' }, { key: 'domains', label: '域名组' }, { key: 'services', label: '服务组' }, { key: 'sources', label: '外部规则源' },
     ]} />
     {problem !== undefined && <InlineStateBanner status={problem instanceof ControlError && problem.status === 403 ? 'forbidden' : 'unknown'} title={controlMessage(problem)} />}
-    {showLibraryList || emptyDirectory ? <div className="sy-surface">
+    <SyStepSlide kind="tab" step={tab} index={['libraries', 'domains', 'services', 'sources'].indexOf(tab)}>{showLibraryList || emptyDirectory ? <div className="sy-surface">
       <div className="sy-toolbar sy-role-filters">
         {showLibraryList && <Input aria-label="搜索对象库" placeholder="搜索对象库…" prefix={<SearchOutlined />} value={search} disabled={locked}
           onChange={event => { setSearch(event.target.value); setSelected(undefined); }} style={{ width: 260 }} />}
         <Button disabled={locked} onClick={() => void refresh()}>刷新</Button>
         {canCreate && <Button type="primary" disabled={locked || !!selected} onClick={() => setNaming({})}>新建对象库</Button>}
       </div>
-      {emptyDirectory ? <div className="sy-install-empty sy-object-empty">当前租户暂无可访问的对象库</div> :
+      <SyEmptyDataSwap hasData={!emptyDirectory && entries.length > 0}>{emptyDirectory ? <div className="sy-install-empty sy-object-empty">当前租户暂无可访问的对象库</div> :
         <Table className="sy-table" size="small" rowKey="resourceId" pagination={false} dataSource={entries} loading={directory.loading}
         locale={{ emptyText: search ? '没有匹配的对象库' : '当前租户暂无可访问的对象库' }}
         onRow={record => ({ onClick: () => { if (available(record)) setSelected(record); }, onKeyDown: event => { if (event.target === event.currentTarget && event.key === 'Enter' && available(record)) setSelected(record); }, tabIndex: available(record) ? 0 : undefined, className: available(record) ? 'sy-role-row' : '' })}
@@ -98,7 +99,7 @@ export default function ObjectsPage() {
               },
             }}><Button type="text" onClick={event => event.stopPropagation()}>更多</Button></Dropdown>}
           </Space> },
-        ]} />}
+        ]} />}</SyEmptyDataSwap>
     </div> : sourceLibrary?.libraryId ? <>
       {sourceLibraries.length > 1 && <Select aria-label="对象库" value={sourceLibrary.libraryId} onChange={setSourceLibraryId}
         options={sourceLibraries.map(r => ({ value: r.libraryId!, label: name(r) }))} />}
@@ -106,17 +107,17 @@ export default function ObjectsPage() {
         editable={sourceLibrary.operations.includes('commit-intent')} onSessionExpired={() => location.replace('/login')} /> :
         <DNSRuleSources key={sourceLibrary.resourceId} tenantId={directory.tenantId} libraryId={sourceLibrary.libraryId}
           editable={sourceLibrary.operations.includes('commit-intent')} onAccessLost={accessLost} />}
-    </> : null}
-    {selected?.libraryId && <ObjectWorkbench key={selected.resourceId} scope={{ tenantId: directory.tenantId, libraryId: selected.libraryId, resourceId: selected.resourceId }} title={name(selected)} section={tab === 'services' ? 'service' : 'address'}
+    </> : null}</SyStepSlide>
+    <SyDrawerPresence>{selected?.libraryId && <ObjectWorkbench key={selected.resourceId} scope={{ tenantId: directory.tenantId, libraryId: selected.libraryId, resourceId: selected.resourceId }} title={name(selected)} section={tab === 'services' ? 'service' : 'address'}
       resources={directory.resources} published={selected.revision !== '0'} editable={selected.operations.includes('commit-intent')} onLocked={setLocked} onAccessLost={accessLost}
-      onClose={() => { setSelected(undefined); setLocked(false); void refresh(); }} />}
-    {referenced?.libraryId && <Drawer rootClassName="sy-drawer" width={540} title="对象库引用" open onClose={() => setReferenced(undefined)}
+      onClose={() => { setSelected(undefined); setLocked(false); void refresh(); }} />}</SyDrawerPresence>
+    {referenced?.libraryId && <SyDrawer rootClassName="sy-drawer" width={540} title="对象库引用" open onClose={() => setReferenced(undefined)}
       footer={<div className="sy-binding-footer"><Button onClick={() => setReferenced(undefined)}>关闭</Button></div>}>
       <div className="sy-binding-flow">
         <div className="sy-binding-identity"><strong>{name(referenced)}</strong></div>
         <ObjectLibraryReferenceList tenantId={directory.tenantId} libraryId={referenced.libraryId} resources={directory.resources} onAccessLost={accessLost} />
       </div>
-    </Drawer>}
+    </SyDrawer>}
     {naming && <ObjectLibraryName tenantId={directory.tenantId} libraryId={naming.libraryId} archive={naming.archive} resources={directory.resources} onAccessLost={accessLost} onClose={saved => {
       setNaming(undefined);
       if (saved) void refresh();

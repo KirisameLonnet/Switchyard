@@ -1,5 +1,6 @@
+import { SyDrawer, SyDrawerPresence, SySegmented, SyStepSlide } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Collapse, Drawer, Form, Segmented, Select, Space, Steps } from 'antd';
+import { Button, Collapse, Form, Select, Space, Steps } from 'antd';
 import { ArrowRightOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import { ControlError, controlMessage, getIntent, getWork, requireSuccess, submitIntent, type VerifiedWork } from '../api/control';
 import type { ConsoleResource } from '../api/console-directory';
@@ -260,7 +261,7 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
     <PlanHashFooter state={planState} stage={review ? 'confirm' : 'configure'} previewDisabled={locked || !canPreview}
       previewLoading={busy === 'preview'} submitLabel="确认并下发" onPreview={() => { setReview(undefined); void prepare(); }}
       onSubmit={() => void submit()} onBack={resetReview} onCancel={onClose} onRetrySameKey={() => void submit()} onAbandon={onClose} />;
-  return <Drawer rootClassName="sy-drawer" open width={720} title="设置上网策略" footer={footer}
+  return <SyDrawer rootClassName="sy-drawer" open width={720} title="设置上网策略" footer={footer}
     onClose={locked ? undefined : onClose} closable={!locked} maskClosable={!locked} keyboard={!locked}>
     <div className="sy-binding-flow sy-device-policy-flow">
       <div className="sy-binding-identity"><div><strong>{title}</strong><span>{nodeName} · {item.observedAddresses?.[0]?.split('/')[0] || subject.ingressPointId}</span></div></div>
@@ -271,7 +272,7 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
       {withdraw && planState === 'conflict409' && <InlineStateBanner status="stale" title="策略已更新，请重新预览" />}
       {problem !== undefined && <InlineStateBanner status={planState === 'conflict409' ? 'stale' : 'unknown'}
         title={planState === 'conflict409' ? '配置已更新，你的选择已保留。请重新预览。' : controlMessage(problem)} />}
-      {withdraw && released ? <InlineStateBanner status={work?.installation?.phase === 'confirmed' ? 'confirmed' : 'pending'}
+      <SyStepSlide step={withdraw ? (withdrawalReview ? 'withdraw-review' : 'withdraw-config') : review ? 'review' : 'config'} index={Number(!!(withdraw ? withdrawalReview : review))}>{withdraw && released ? <InlineStateBanner status={work?.installation?.phase === 'confirmed' ? 'confirmed' : 'pending'}
         title={work?.installation?.phase === 'confirmed' ? '设备已确认撤下' : '已提交撤下，等待设备确认'} /> : withdraw ? <>
         <Steps size="small" current={withdrawalReview ? 1 : 0} items={[{ title: '确认范围' }, { title: '确认变更' }]} />
         {withdrawalReview ? <div className="sy-binding-compare">
@@ -328,7 +329,7 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
             {targetFailure ? '重新核对' : '核对节点配置'}
           </Button> : undefined} />}
         {state.preparationAvailable && <Form layout="vertical" requiredMark={false}>
-          {state.binding?.managed && <Form.Item><Segmented value={managed ? 'bind' : 'unbind'} onChange={value => {
+          {state.binding?.managed && <Form.Item><SySegmented value={managed ? 'bind' : 'unbind'} onChange={value => {
             setManaged(value === 'bind'); resetReview();
           }} options={[{ value: 'bind', label: '绑定策略' }, { value: 'unbind', label: '解绑策略' }]} disabled={locked} /></Form.Item>}
           {managed && <>
@@ -340,7 +341,7 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
             </Form.Item>
           </>}
         </Form>}
-      </>}
+      </>}</SyStepSlide>
       {(!withdraw || released) && !!installation?.workId && !!installation.resourceId && !!installation.revision && <section>
         <h3>{released ? '安装进度' : '最近一次下发'}</h3>
         <WorkRecord work={work ?? { workId: installation.workId, revision: installation.revision, planHash: installation.planHash }}
@@ -350,9 +351,9 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
         {!released && (state?.binding?.managed || publishedPaths.length > 0) && state?.namespaceId && work && <Button type="link" onClick={() => setInspectTraffic(true)}>排查去向</Button>}
       </section>}
     </div>
-    {inspectTraffic && state?.namespaceId && installation?.resourceId && work && <TrafficDiagnosticDrawer context={{
+    <SyDrawerPresence>{inspectTraffic && state?.namespaceId && installation?.resourceId && work && <TrafficDiagnosticDrawer context={{
       tenantId: subject.tenantId, nodeId: subject.nodeId, namespaceId: state.namespaceId, roleId: subject.subjectId, ingressPointId: subject.ingressPointId,
       resourceId: installation.resourceId, workId: work.workId, revision: work.revision, deviceName: title, nodeName,
-    }} resources={resources} onClose={() => setInspectTraffic(false)} onAccessLost={onAccessLost} />}
-  </Drawer>;
+    }} resources={resources} onClose={() => setInspectTraffic(false)} onAccessLost={onAccessLost} />}</SyDrawerPresence>
+  </SyDrawer>;
 }

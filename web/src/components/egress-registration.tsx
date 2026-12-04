@@ -1,5 +1,6 @@
+import { SyDrawer, SyStepSlide } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Drawer, Form, Input, Popconfirm, Select, Space, Steps } from 'antd';
+import { Button, Form, Input, Popconfirm, Select, Space, Steps } from 'antd';
 import createClient from 'openapi-fetch';
 import { ControlError, controlMessage } from '../api/control';
 import type { ConsoleResource } from '../api/console-directory';
@@ -185,7 +186,7 @@ export function EgressRegistrationDrawer({ tenantId, selected, resources, editab
   }
 
   const nodeName = nodes.find(resource => resource.resourceId === nodeId)?.alias || nodeId;
-  return <Drawer rootClassName="sy-drawer" open width={580} title={selected ? '稳定出口详情' : '登记稳定出口'}
+  return <SyDrawer rootClassName="sy-drawer" open width={580} title={selected ? '稳定出口详情' : '登记稳定出口'}
     onClose={busy || unconfirmed ? undefined : () => onClose(false)} closable={!busy && !unconfirmed} maskClosable={!busy && !unconfirmed} keyboard={!busy && !unconfirmed}
     footer={<div className="sy-binding-footer"><Space>
       {unconfirmed ? <Popconfirm title="关闭后无法继续重试本次提交，出口可能已经更新。" onConfirm={() => onClose(true)} okText="关闭" cancelText="继续查看">
@@ -202,7 +203,7 @@ export function EgressRegistrationDrawer({ tenantId, selected, resources, editab
       {problem !== undefined && <InlineStateBanner status={unconfirmed ? 'ack_unknown' : 'unknown'} title={unconfirmed ? '未收到服务器确认' :
         problem instanceof EgressInUse ? '出口已有引用，请查看下方的策略和设备。' :
         problem instanceof ControlError && problem.status === 409 ? '出口或接口已更新，请重新打开后再试。' : controlMessage(problem)} />}
-      {review ? <>
+      <SyStepSlide step={review ? 'review' : 'config'} index={Number(!!review)}>{review ? <>
         <dl className="sy-detail-list">
           <div><dt>出口</dt><dd>{review.name || existing?.name}</dd></div>
           {review.selection && <div><dt>来源</dt><dd>{nodeName} · {current?.interface?.nativeName}</dd></div>}
@@ -244,7 +245,7 @@ export function EgressRegistrationDrawer({ tenantId, selected, resources, editab
       </Form>}
       {selected && existing && !review && !selectSource && <EgressReferenceList tenantId={tenantId} resources={resources}
         references={references} loading={referenceStatus === 'loading'} failed={referenceStatus === 'failed'}
-        onRefresh={() => setReferenceRefresh(value => value + 1)} />}
+        onRefresh={() => setReferenceRefresh(value => value + 1)} />}</SyStepSlide>
     </div>
-  </Drawer>;
+  </SyDrawer>;
 }

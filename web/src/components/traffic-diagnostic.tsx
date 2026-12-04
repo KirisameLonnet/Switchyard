@@ -1,5 +1,6 @@
+import { SyDrawer } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Collapse, Descriptions, Drawer, Form, Input, InputNumber, Select } from 'antd';
+import { Button, Collapse, Descriptions, Form, Input, InputNumber, Select } from 'antd';
 import createClient from 'openapi-fetch';
 import { ControlError, controlMessage, requireSuccess } from '../api/control';
 import type { ConsoleResource } from '../api/console-directory';
@@ -115,7 +116,7 @@ export function TrafficDiagnosticDrawer({ context, resources, onClose, onAccessL
     result?.evidence === 'published' && outcome ? `按已发布策略推算 · ${outcome}` :
       reason === 'native-conflict' ? '设备存在外部修改，无法确定实际去向' : '当前无法确定实际去向';
 
-  return <Drawer title="排查去向" rootClassName="sy-drawer" open width={620} onClose={onClose}
+  return <SyDrawer title="排查去向" rootClassName="sy-drawer" open width={620} onClose={onClose}
     footer={<div className="sy-binding-footer"><Button type="primary" form="traffic-query" htmlType="submit" loading={busy}
       disabled={loadingSources || !source || !destinationIP || !!destinationProblem || family(sourceIP) !== sourceFamily || needsPort && port === null}>查询去向</Button></div>}>
     <div className="sy-binding-flow">
@@ -160,5 +161,5 @@ export function TrafficDiagnosticDrawer({ context, resources, onClose, onAccessL
           ]} /> }]} />}
       </>}
     </div>
-  </Drawer>;
+  </SyDrawer>;
 }

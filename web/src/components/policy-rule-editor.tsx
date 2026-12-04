@@ -1,5 +1,6 @@
+import { SyDrawer, SySegmented, SyStepPanels } from './motion-primitives';
 import { useEffect, useState } from 'react';
-import { Button, Checkbox, Collapse, Drawer, Form, Input, Segmented, Select, Space, Steps } from 'antd';
+import { Button, Checkbox, Collapse, Form, Input, Select, Space, Steps } from 'antd';
 import { ControlError, controlMessage, type Rule } from '../api/control';
 import { domainGroupKey, type DomainGroupReference } from '../api/domain-groups';
 import { serviceGroupKey, serviceProtocolText, type ServiceGroupReference } from '../api/service-group';
@@ -166,9 +167,9 @@ export function PolicyRuleEditor({ rule, defaultAction, tenantId, groups, domain
     else delete result.action.egressGroup;
     setCandidate(result);
   }
-  return <Drawer rootClassName="sy-drawer" title={defaultAction ? '编辑默认动作' : rule ? '编辑规则' : '添加规则'} width={680} open onClose={onClose} footer={<div className="sy-binding-footer"><span /><Space><Button onClick={candidate ? () => setCandidate(undefined) : onClose}>{candidate ? '← 返回修改' : '取消'}</Button><Button type="primary" onClick={candidate ? () => onSave(candidate) : () => void next()}>{candidate ? '保存到草稿' : '下一步'}</Button></Space></div>}>
+  return <SyDrawer rootClassName="sy-drawer" title={defaultAction ? '编辑默认动作' : rule ? '编辑规则' : '添加规则'} width={680} open onClose={onClose} footer={<div className="sy-binding-footer"><span /><Space><Button onClick={candidate ? () => setCandidate(undefined) : onClose}>{candidate ? '← 返回修改' : '取消'}</Button><Button type="primary" onClick={candidate ? () => onSave(candidate) : () => void next()}>{candidate ? '保存到草稿' : '下一步'}</Button></Space></div>}>
     <div className="sy-binding-flow"><Steps size="small" current={candidate ? 1 : 0} items={[{ title: '配置' }, { title: '确认变更' }]} />
-      <div hidden={!!candidate}><Form form={form} layout="vertical" requiredMark={false} initialValues={{
+      <SyStepPanels reviewing={!!candidate} configuration={<div><Form form={form} layout="vertical" requiredMark={false} initialValues={{
         sources: rule?.match.sources?.join('\n'), destinations: rule?.match.destinations?.join('\n'),
         sourceGroups: rule?.match.sourceGroups?.map(g => g.groupId) ?? [], destinationGroups: rule?.match.destinationGroups?.map(g => g.groupId) ?? [],
         domainGroups: rule?.match.destinationDomainGroups?.map(domainGroupKey),
@@ -195,7 +196,7 @@ export function PolicyRuleEditor({ rule, defaultAction, tenantId, groups, domain
           <Form.Item name="serviceGroup" label="服务组"><Select allowClear showSearch optionFilterProp="label" options={serviceChoices}
             placeholder="选择对象库中的服务组" notFoundContent="暂无可选服务组" /></Form.Item>
         </>}
-        <Form.Item name="action" label="处理方式"><Segmented options={[{ value: 'block', label: '阻断' }, { value: 'route', label: '指定出口', disabled: !choices.length && !nodes.length && !groupChoices.length }]} /></Form.Item>
+        <Form.Item name="action" label="处理方式"><SySegmented options={[{ value: 'block', label: '阻断' }, { value: 'route', label: '指定出口', disabled: !choices.length && !nodes.length && !groupChoices.length }]} /></Form.Item>
         {action === 'route' && <>
           {groupChoices.length > 0 && <Form.Item name="egressGroup" label="从出口分组填入">
             <Select allowClear showSearch optionFilterProp="label" placeholder="按名称选择出口分组"
@@ -235,8 +236,8 @@ export function PolicyRuleEditor({ rule, defaultAction, tenantId, groups, domain
           </Form.Item>
           <Form.Item name="negateDestinationPorts" valuePropName="checked"><Checkbox disabled={!!selectedService}>排除以上端口</Checkbox></Form.Item>
         </> }]} />}
-      </Form></div>
-      {candidate && <div className="sy-binding-confirm-main"><dl className="sy-detail-list">
+      </Form></div>}
+        confirmation={candidate && <div className="sy-binding-confirm-main"><dl className="sy-detail-list">
         {!defaultAction && <>
           <div><dt>来源</dt><dd>{candidate.match.negateSources ? '排除 ' : ''}{[...(candidate.match.sources ?? []), ...(candidate.match.sourceGroups ?? []).map(g => g.groupId)].join('、') || '不限'}</dd></div>
           <div><dt>目的</dt><dd>{candidate.match.negateDestinations ? '排除 ' : ''}{[...(candidate.match.destinations ?? []), ...(candidate.match.destinationGroups ?? []).map(g => g.groupId)].join('、') || '不限'}</dd></div>
@@ -255,9 +256,9 @@ export function PolicyRuleEditor({ rule, defaultAction, tenantId, groups, domain
           groupChoices.find(row => row.value === egressGroupKey(candidate.action.egressGroup!))?.label :
           choices.find(c => c.value === candidate.action.egress)?.label || candidate.action.egress}</dd></div>
         {!!candidate.action.alternatives?.length && <div><dt>备选出口</dt><dd>{candidate.action.alternatives.map(id => choices.find(c => c.value === id)?.label ?? id).join(' → ')}</dd></div>}
-      </dl></div>}
+      </dl></div>} />
       {(candidate || rule) && <Collapse className="sy-binding-details" size="small" items={[{ key: 'technical', label: '技术详情', children: <>
         {rule && <HashChip label="Rule ID" value={rule.id} />}<pre className="sy-request-json">{JSON.stringify(candidate || rule, null, 2)}</pre></> }]} />}
     </div>
-  </Drawer>;
+  </SyDrawer>;
 }

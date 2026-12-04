@@ -100,7 +100,7 @@ export const switchyardTheme: ThemeConfig = {
     motionDurationMid: '0.18s',
     motionDurationSlow: '0.26s',
     motionEaseInOut: 'cubic-bezier(0.2, 0, 0, 1)',
-    motionEaseOut: 'cubic-bezier(0.16, 1, 0.3, 1)',
+    motionEaseOut: 'cubic-bezier(0.32, 0.72, 0, 1)',
     motionEaseOutBack: 'cubic-bezier(0.34, 1.36, 0.64, 1)',
     wireframe: false,
   },

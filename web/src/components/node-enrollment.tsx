@@ -1,5 +1,6 @@
+import { SyDrawer, SySegmented, SyStepSlide } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Collapse, Drawer, Form, Input, Popconfirm, Segmented, Space, Steps } from 'antd';
+import { Button, Collapse, Form, Input, Popconfirm, Space, Steps } from 'antd';
 import createClient from 'openapi-fetch';
 import type { components, paths } from '../api/schema.gen';
 import { ControlError, controlMessage } from '../api/control';
@@ -187,7 +188,7 @@ export function NodeEnrollment({ tenantId, onClose, onAccessLost }: {
   const step = !record ? 0 : record.state === 'ready' ? 3 : record.state === 'connected' ? 2 : 1;
   const canReset = !!record && ['expired', 'cancelled', 'disabled'].includes(record.state ?? '');
   const args = record && controllerURL ? `node-enroll --controller ${quote(controllerURL)} --tenant ${quote(tenantId)} --enrollment ${quote(record.enrollmentId!)} --platform ${platform} --supervise` : '';
-  return <Drawer rootClassName="sy-drawer" title="接入节点" width={720} open onClose={() => onClose(step >= 2)}
+  return <SyDrawer rootClassName="sy-drawer" title="接入节点" width={720} open onClose={() => onClose(step >= 2)}
     footer={<div className="sy-binding-footer"><Space>
       <Button onClick={() => onClose(step >= 2)}>{step === 3 ? '返回节点列表' : '关闭'}</Button>
       {step === 0 && <Button type="primary" loading={busy} disabled={!alias.trim()} onClick={() => void create()}>{request ? '重新获取接入信息' : '生成接入命令'}</Button>}
@@ -200,9 +201,9 @@ export function NodeEnrollment({ tenantId, onClose, onAccessLost }: {
     <div className="sy-binding-flow">
       <Steps size="small" current={step} items={['节点信息', '安装', '设备核对', '完成'].map(title => ({ title }))} />
       {problem !== undefined && <InlineStateBanner status="unknown" title={controlMessage(problem)} />}
-      {step === 0 && <Form layout="vertical" requiredMark={false}>
+      <SyStepSlide step={String(step)} index={step}>{step === 0 && <Form layout="vertical" requiredMark={false}>
         <Form.Item label="节点名称"><Input value={alias} placeholder="例如：宿舍路由器" disabled={!!request} maxLength={100} onChange={event => setAlias(event.target.value)} /></Form.Item>
-        <Form.Item label="系统"><Segmented value={platform} disabled={!!request} options={[
+        <Form.Item label="系统"><SySegmented value={platform} disabled={!!request} options={[
           { label: 'OpenWrt', value: 'openwrt' }, { label: 'OPNsense', value: 'opnsense' }, { label: 'Linux', value: 'linux' },
         ]} onChange={setPlatform} /></Form.Item>
       </Form>}
@@ -226,7 +227,7 @@ export function NodeEnrollment({ tenantId, onClose, onAccessLost }: {
       {record && <Collapse className="sy-technical" items={[{ key: 'details', label: '技术详情', children: <dl className="sy-detail-list">
         <div><dt>节点标识</dt><dd>{record.nodeId}</dd></div>
         <div><dt>接入编号</dt><dd>{record.enrollmentId}</dd></div>
-      </dl> }]} />}
+      </dl> }]} />}</SyStepSlide>
     </div>
-  </Drawer>;
+  </SyDrawer>;
 }

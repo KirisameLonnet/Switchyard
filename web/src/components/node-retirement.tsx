@@ -1,5 +1,6 @@
+import { SyDrawer } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Collapse, Drawer, Popconfirm, Space, Steps } from 'antd';
+import { Button, Collapse, Popconfirm, Space, Steps } from 'antd';
 import createClient from 'openapi-fetch';
 import { ControlError, controlMessage } from '../api/control';
 import type { CatalogItem } from '../api/inventory';
@@ -91,7 +92,7 @@ export function NodeRetirement({ node, fresh, onClose, onSessionExpired }: {
   const step = preview?.canRetire || done ? 2 : cleanup && !references.length && !system.length ? 1 : 0;
   const allowRecheck = !system.some(item => item.reason === 'operator-managed' || item.reason === 'already-disabled' || item.reason === 'not-enrolled');
   const installation = '/installations?' + new URLSearchParams({ tenantId: scope.tenantId });
-  return <Drawer rootClassName="sy-drawer" open width={620} title="退出节点管理" onClose={() => onClose(done)}
+  return <SyDrawer rootClassName="sy-drawer" open width={620} title="退出节点管理" onClose={() => onClose(done)}
     closable={!busy && !retry} keyboard={!busy && !retry} maskClosable={!busy && !retry}
     footer={<div className="sy-binding-footer"><Space>
       {retry ? <Popconfirm title="节点可能已经停用，关闭后请刷新核对。" onConfirm={() => onClose(true)} okText="关闭" cancelText="继续查看">
@@ -130,5 +131,5 @@ export function NodeRetirement({ node, fresh, onClose, onSessionExpired }: {
       <Collapse className="sy-binding-details" size="small" items={[{ key: 'details', label: '技术详情',
         children: <HashChip label="节点标识" value={scope.nodeId} /> }]} />
     </div>
-  </Drawer>;
+  </SyDrawer>;
 }

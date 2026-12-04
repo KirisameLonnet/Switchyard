@@ -1,5 +1,6 @@
+import { SySegmented } from './motion-primitives';
 import { useEffect, useState } from 'react';
-import { Button, Drawer, Form, Segmented, Select, Space, Table } from 'antd';
+import { Button, Drawer, Form, Select, Space, Table } from 'antd';
 import { ControlError, controlMessage } from '../api/control';
 import type { ConsoleResource } from '../api/console-directory';
 import { readInventoryRows, type CatalogItem } from '../api/inventory';
@@ -116,7 +117,7 @@ export function PolicyApplyDevice({ tenantId, policy, resources, roleGroups, onC
     <div className="sy-binding-flow">
       <div className="sy-binding-identity"><div><strong>{policy.alias || '策略包'}</strong><span>版本 {policy.revision}</span></div></div>
       {problem !== undefined && <InlineStateBanner status="unknown" title={controlMessage(problem)} />}
-      <Segmented<'single' | 'group'> value={mode} onChange={setMode} options={[{ value: 'single', label: '单选设备' }, { value: 'group', label: '按角色分组' }]} />
+      <SySegmented<'single' | 'group'> value={mode} onChange={setMode} options={[{ value: 'single', label: '单选设备' }, { value: 'group', label: '按角色分组' }]} />
       {mode === 'group' ? <>
         <Form layout="vertical"><Form.Item label="角色分组" htmlFor="apply-role-group">
           <Select id="apply-role-group" showSearch optionFilterProp="label" value={groupId} onChange={setGroupId}

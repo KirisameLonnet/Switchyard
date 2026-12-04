@@ -1,3 +1,4 @@
+import { syMotionTable } from './motion-primitives';
 import { Button, Collapse, Descriptions, Table, Typography } from 'antd';
 import { InfoCircleOutlined } from '@ant-design/icons';
 import type { ConsoleResource } from '../api/console-directory';
@@ -69,7 +70,7 @@ export function WorkRecord({ work, verified, stale, resourceId = '', configurati
       ]} />}
     {stages.length > 0 && <section className="sy-work-stages">
       <h3>分阶段安装</h3>
-      <Table<InstallationStage> className="sy-table" size="small" pagination={false} scroll={{ x: compact ? 480 : 600 }} tableLayout={compact ? 'fixed' : undefined}
+      <Table<InstallationStage> components={syMotionTable} className="sy-table" size="small" pagination={false} scroll={{ x: compact ? 480 : 600 }} tableLayout={compact ? 'fixed' : undefined}
         rowKey={row => JSON.stringify([row.nodeId, row.namespaceId, row.stage])} dataSource={stages}
         columns={[
           { title: '步骤', render: (_, row) => stageLabel[row.stage] },
