@@ -301,6 +301,7 @@ if [ "$serve_mode" = 1 ]; then
   docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/007_retired_password_operations.sql
   docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/008_audit_projection.sql
   docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/009_local_account_access.sql
+  docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/010_session_cookie_proofs.sql
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - etcd | docker cp - "$ory:/tmp"
 fi
 if [ "$mode" = serve-large-release ] || [ "$large_node" = 1 ]; then
@@ -873,7 +874,7 @@ docker exec --user 1000 -e SWITCHYARD_ORY_ISOLATED=1 -e SWITCHYARD_ORY_MARKER="$
 fi
 # Verify the expected password credentials without returning any hash.
 expected_credentials=1
-if [ "$mode" = serve-recovery-password ]; then expected_credentials=2; fi
+case "$mode" in serve-local-accounts|serve-recovery-password) expected_credentials=2 ;; esac
 hashcheck=$(docker exec --user postgres "$pg" psql -U localtest -d localtest -Atq -c 'SELECT count(*) FROM identity_credentials WHERE config::text LIKE $tag$%$argon2id$%$tag$' 2>/dev/null)
 if [ "$hashcheck" != "$expected_credentials" ]; then
   echo 'isolated Argon2 verification failed' >&2

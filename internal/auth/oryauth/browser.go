@@ -318,7 +318,7 @@ func (b *Browser) activateLogin(ctx context.Context, response *http.Response, da
 	if err != nil || session.ID != result.Session.ID || session.IdentityID != result.Session.Identity.ID || session.Account != login.account {
 		return ErrUnavailable
 	}
-	return b.auth.sessions.Register(ctx, session, login.version)
+	return b.auth.sessions.Register(ctx, session, login.version, b.auth.cookieProof(value))
 }
 
 func validBrowserCookies(response *http.Response) bool {

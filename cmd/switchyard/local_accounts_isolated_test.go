@@ -51,7 +51,9 @@ func configureServeTestAccountAdmin(t *testing.T, ctx context.Context, dir strin
 	})
 }
 
-func serveTestBrowserAccounts(t *testing.T, ctx context.Context, pem []byte, owner, peer *http.Client, firstAddress, secondAddress, nativeAddress string) {
+func serveTestBrowserAccounts(t *testing.T, ctx context.Context, pem []byte, owner, peer *http.Client, firstAddress, secondAddress, nativeAddress string,
+	relay *serveTestRelay, grantTenantRead func(string),
+) {
 	t.Helper()
 	const accounts, directory = "/v1/local-accounts", "/v1/console/tenants"
 	if status, _ := serveTestRequest(t, ctx, owner, http.MethodGet, "/self-service/recovery/browser", nil, false); status != http.StatusNotFound {
@@ -169,6 +171,18 @@ func serveTestBrowserAccounts(t *testing.T, ctx context.Context, pem []byte, own
 		t.Fatalf("the provider did not recognize the reviewer session before reset: HTTP %d", status)
 	}
 	t.Log("created, disabled and re-enabled the unprivileged account across both same-origin replicas")
+	grantTenantRead(account.ActorId)
+	assertTenantRead := func(clients ...*http.Client) {
+		t.Helper()
+		for _, client := range clients {
+			status, body := serveTestRequest(t, ctx, client, http.MethodGet, directory, nil, false)
+			var result v1.ListConsoleTenantsResponse
+			if status != http.StatusOK || protojson.Unmarshal(body, &result) != nil || len(result.Tenants) != 1 || result.Tenants[0].TenantId != "tenant-a" {
+				t.Fatalf("an admitted reviewer could not read the assigned tenant: HTTP %d", status)
+			}
+		}
+	}
+	assertTenantRead(reviewer, reviewerPeer)
 	reset := map[string]any{"username": username, "operationId": uuid.NewString(), "password": string(after)}
 	finished := mutate(owner, ":resetPassword", reset, http.StatusOK, true)
 	resetReplay := mutate(peer, ":resetPassword", reset, http.StatusOK, true)
@@ -181,13 +195,18 @@ func serveTestBrowserAccounts(t *testing.T, ctx context.Context, pem []byte, own
 		t.Fatalf("the old session was not revoked at the native provider: HTTP %d", status)
 	}
 	for _, revokedBrowser := range []*http.Client{reviewer, reviewerPeer} {
-		status, _ := serveTestRequest(t, ctx, revokedBrowser, http.MethodGet, directory, nil, false)
-		if status != http.StatusUnauthorized && status != http.StatusServiceUnavailable {
-			t.Fatalf("a revoked native session reached the console: HTTP %d", status)
-		}
+		serveTestDeniedSessionRead(t, ctx, revokedBrowser, directory, http.StatusUnauthorized, "UNAUTHENTICATED")
 	}
 	login(before, http.StatusBadRequest)
-	renewed, _ := login(after, http.StatusOK)
-	assertAccess(renewed, http.StatusOK)
-	t.Log("real same-origin account routes created a non-admin, denied it account administration, disabled existing sessions across both replicas, re-enabled it, and accepted only the reset password at the next login")
+	renewed, renewedPeer := login(after, http.StatusOK)
+	assertTenantRead(renewed, renewedPeer)
+	func() {
+		relay.setBlocked(true)
+		defer relay.setBlocked(false)
+		for _, client := range []*http.Client{reviewer, reviewerPeer, renewed, renewedPeer} {
+			serveTestDeniedSessionRead(t, ctx, client, directory, http.StatusServiceUnavailable, "DIRECTORY_UNAVAILABLE")
+		}
+	}()
+	assertTenantRead(renewed, renewedPeer)
+	t.Log("both replicas returned 401 without tenant data for the administrator-reset Cookie, 200 with the assigned tenant for the fresh Cookie, and 503 without data for both during the provider fault")
 }

@@ -19,6 +19,8 @@ type boundedTransport struct {
 	expectedHost string
 }
 
+var errWhoamiUnauthorized = errors.New("Kratos whoami returned unauthorized")
+
 func (t *boundedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req == nil || req.URL == nil || req.Method != http.MethodGet || req.URL.Scheme != "https" || req.URL.Host != t.expectedHost || req.URL.User != nil || req.URL.Path != "/sessions/whoami" || req.URL.RawQuery != "" || req.URL.Fragment != "" || req.Header.Get("Authorization") != "" || req.Header.Get("X-Session-Token") != "" || len(req.Header.Values("Cookie")) != 1 {
 		return nil, ErrUnavailable
@@ -28,10 +30,8 @@ func (t *boundedTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 		return nil, ErrUnavailable
 	}
 	defer response.Body.Close()
-	// Even a remote 401 may hide an Ory backend failure. It is unavailable,
-	// which means an expired login cannot currently receive a dedicated 401 or
-	// reauthentication prompt; this restriction avoids claiming a false cause.
-	if response.StatusCode != http.StatusOK || len(response.Header.Values("Content-Type")) != 1 || len(response.Header.Values("Content-Encoding")) != 0 {
+	if (response.StatusCode != http.StatusOK && response.StatusCode != http.StatusUnauthorized) ||
+		len(response.Header.Values("Content-Type")) != 1 || len(response.Header.Values("Content-Encoding")) != 0 {
 		return nil, ErrUnavailable
 	}
 	contentType, _, err := mime.ParseMediaType(response.Header.Get("Content-Type"))
@@ -39,11 +39,35 @@ func (t *boundedTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 		return nil, ErrUnavailable
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBytes+1))
-	if err != nil || len(body) > maxResponseBytes || !strictJSON(body) || !validSecurityShape(body) {
+	if err != nil || len(body) > maxResponseBytes || !strictJSON(body) {
+		return nil, ErrUnavailable
+	}
+	if response.StatusCode == http.StatusUnauthorized {
+		// A Kratos 401 can also hide a backend failure. Callers need local
+		// evidence before treating it as a definitive session rejection.
+		if validUnauthorizedShape(body) {
+			return nil, errWhoamiUnauthorized
+		}
+		return nil, ErrUnavailable
+	}
+	if !validSecurityShape(body) {
 		return nil, ErrUnavailable
 	}
 	response.Body = io.NopCloser(bytes.NewReader(body))
 	return response, nil
+}
+
+func validUnauthorizedShape(body []byte) bool {
+	var root map[string]json.RawMessage
+	if json.Unmarshal(body, &root) != nil || hasAlias(root, []string{"error"}) {
+		return false
+	}
+	var details map[string]json.RawMessage
+	if json.Unmarshal(root["error"], &details) != nil || hasAlias(details, []string{"code"}) {
+		return false
+	}
+	var code int
+	return json.Unmarshal(details["code"], &code) == nil && code == http.StatusUnauthorized
 }
 
 func validSecurityShape(body []byte) bool {

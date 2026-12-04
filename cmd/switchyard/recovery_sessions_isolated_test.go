@@ -153,6 +153,20 @@ func serveTestIdentitySessionEpochs(t *testing.T, ctx context.Context, dir strin
 	successor := newLedger(recovery.NextEpoch, 2)
 	hold(legacy, original, true)
 	hold(successor, original, false)
+	var archived []byte
+	if err := target.QueryRow(ctx, `SELECT cookie_proof FROM switchyard_identity.local_session_admissions WHERE session_id = $1`, original.ID).
+		Scan(&archived); err != nil || len(archived) != len(oryauth.CookieProof{}) {
+		t.Fatal("restored PostgreSQL did not contain the original login proof")
+	}
+	oldProof := oryauth.CookieProof(archived)
+	clear(archived)
+	verifyProof := func(ledger *postgres.LocalSessions, proof oryauth.CookieProof, want bool) {
+		t.Helper()
+		if inactive, err := ledger.CookieInactive(ctx, proof); err != nil || inactive != want {
+			t.Fatalf("retirement proof lookup returned %t (%v), want %t", inactive, err, want)
+		}
+	}
+	verifyProof(legacy, oldProof, false)
 
 	jar, err := cookiejar.New(nil)
 	if err != nil {
@@ -176,7 +190,7 @@ func serveTestIdentitySessionEpochs(t *testing.T, ctx context.Context, dir strin
 		t.Fatalf("fresh native login in the paired identity clone returned %d", code)
 	}
 	fresh := sessionInfo(freshNative)
-	if fresh.ID == original.ID || fresh.IdentityID != original.IdentityID || successor.Register(ctx, fresh, version) != nil {
+	if fresh.ID == original.ID || fresh.IdentityID != original.IdentityID || successor.Register(ctx, fresh, version, oryauth.CookieProof{1}) != nil {
 		t.Fatal("the real native login could not obtain a fresh successor admission")
 	}
 	hold(newLedger(recovery.NextEpoch, 2), fresh, true)
@@ -191,8 +205,25 @@ func serveTestIdentitySessionEpochs(t *testing.T, ctx context.Context, dir strin
 		t.Fatal(err)
 	}
 	hold(successor, fresh, false)
+	verifyProof(successor, oryauth.CookieProof{1}, true)
 	t.Log("restored native Kratos accepted the old cookie and a fresh password login; the actual product ledger admitted only the fresh successor registration")
 	serveTestRetiredPasswordFlow(t, ctx, oldNative, original, legacy, successor)
+	verifyProof(legacy, oldProof, true)
+	verifyProof(successor, oldProof, false)
+	verifyProof(newLedger(recovery.Recovery.Epoch, 2), oldProof, false)
+	otherAuthority, err := postgres.NewLocalSessions(target, recovery.PrincipalBinding, domain.IdentityAuthority{
+		ID: "unrelated-authority", Epoch: recovery.Recovery.Epoch, Generation: 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	verifyProof(otherAuthority, oldProof, false)
+	if _, err := target.Exec(ctx, `UPDATE switchyard_identity.local_session_admissions SET expires_at = clock_timestamp()
+		WHERE session_id = $1`, original.ID); err != nil {
+		t.Fatal(err)
+	}
+	verifyProof(legacy, oldProof, false)
+	t.Log("a restored Cookie proof confirmed retirement in its original scope only and became unusable at admission expiry")
 }
 
 func serveTestRetiredPasswordFlow(t *testing.T, ctx context.Context, native *http.Client, session oryauth.SessionRef,

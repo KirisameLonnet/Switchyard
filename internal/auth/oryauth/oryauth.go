@@ -3,6 +3,7 @@ package oryauth
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -40,6 +41,7 @@ type Authenticator struct {
 	cookieName, namespace string
 	slots                 chan struct{}
 	sessions              SessionLedger
+	cookieProofKey        [sha256.Size]byte
 	verifyPeer            func(tls.ConnectionState) error
 }
 
@@ -49,8 +51,8 @@ var _ inventory.Authenticator = (*Authenticator)(nil)
 // trusted deployment identity, using an HTTPS literal loopback endpoint
 // with caller-pinned certificates and a shared local admission ledger.
 func NewProduction(endpoint, cookieName, namespace string, roots *x509.CertPool, sessions SessionLedger,
-	verifyPeer func(tls.ConnectionState) error) (*Authenticator, error) {
-	if sessions == nil {
+	identityKey []byte, verifyPeer func(tls.ConnectionState) error) (*Authenticator, error) {
+	if sessions == nil || len(identityKey) != sha256.Size {
 		return nil, ErrUnavailable
 	}
 	auth, err := newLoopbackWithPeer(endpoint, cookieName, namespace, roots, verifyPeer)
@@ -58,7 +60,17 @@ func NewProduction(endpoint, cookieName, namespace string, roots *x509.CertPool,
 		return nil, err
 	}
 	auth.sessions = sessions
+	key := hmac.New(sha256.New, identityKey)
+	_, _ = key.Write([]byte("switchyard/session-cookie-proof/v1\x00" + namespace + "\x00" + cookieName))
+	key.Sum(auth.cookieProofKey[:0])
 	return auth, nil
+}
+
+func (a *Authenticator) cookieProof(value string) (proof CookieProof) {
+	digest := hmac.New(sha256.New, a.cookieProofKey[:])
+	_, _ = digest.Write([]byte(value))
+	digest.Sum(proof[:0])
+	return proof
 }
 
 // newLoopback is the production constructor of this adapter. It accepts
@@ -195,8 +207,12 @@ func (a *Authenticator) lookupSession(ctx context.Context, value string) (Sessio
 	if bounded.Err() != nil {
 		return SessionRef{}, bounded.Err()
 	}
-	// A remote 401 may mask a backend problem; it is never proof of durable
-	// revocation. All remote errors are classified as unavailable here.
+	if errors.Is(err, errWhoamiUnauthorized) && a.sessions != nil {
+		inactive, proofErr := a.sessions.CookieInactive(bounded, a.cookieProof(value))
+		if proofErr == nil && bounded.Err() == nil && inactive {
+			return SessionRef{}, inventory.ErrUnauthenticated
+		}
+	}
 	if err != nil || response == nil || response.StatusCode != http.StatusOK {
 		return SessionRef{}, ErrUnavailable
 	}
