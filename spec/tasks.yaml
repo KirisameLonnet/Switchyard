@@ -16364,7 +16364,7 @@ tasks:
       - icsm-1178
   - id: icsm-1276
     title: OPNsense DNS 别名亚小时清理预检与原生 Cron 不一致
-    status: ready
+    status: done
     priority: medium
     intent: explore
     parent: icsm-1126
@@ -16373,7 +16373,7 @@ tasks:
     source:
       - icsm-1178
       - icsm-1218
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-1276-dns-subhour#finicky-vampirebat
@@ -16381,8 +16381,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: swy-1276-dns-subhour
       since: 2026-12-04T06:15:59.241Z
-      until: 2026-12-04T18:15:59.241Z
-      epoch: 1
+      until: 2026-12-04T18:26:13.516Z
+      epoch: 2
   - id: icsm-1280
     title: Research mature COTS for icsm-1211
     status: done

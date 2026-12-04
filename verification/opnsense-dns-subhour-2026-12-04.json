@@ -1,0 +1,69 @@
+{
+  "task": "icsm-1276",
+  "date": "2026-12-04",
+  "candidate": "6f0a22328aedaa90670c214a2dfcdc1f77470cdd",
+  "environment": {
+    "virtualization": "独立 GNS3 2.2.61 / QEMU 11.1.3，单台 OPNsense 26.1.11_10 的私有写层，探测端使用隔离网络命名空间。",
+    "services": "两份真实 serve 副本，独立 etcd v3.6.17、真实 Ory 浏览器会话及 Chromium 148.0.7778.96。",
+    "topology": "GNS3 监听 127.0.0.1:3080，只有一台测试 OPNsense。历史取证使用 tenant-a/company-policy 的独立业务作用域。",
+    "liveControllerSHA256": "e4bfb456dbf61498c95282856d3582e746873179b003bd9ea1eb0c21a2242fff",
+    "nativeBinarySHA256": "e747378d118b2dba7fdda628a3942cc3225155f251ef3f783e526f0afa841d10"
+  },
+  "negative": {
+    "idleTimeoutSeconds": 60,
+    "endpoint": "/v1/intent:prepare",
+    "status": 412,
+    "reason": "PLAN_REJECTED",
+    "compileCode": "opnsense-dns-alias-expiry-unsupported",
+    "compileField": "capabilities.opnsenseDns.idleTimeoutSeconds",
+    "workHistoryBefore": 0,
+    "workHistoryAfter": 0,
+    "submitRequests": 0,
+    "browserDisplayedExpiryDiagnostic": true,
+    "evidenceSHA256": "50ef94cb8969d7f00ba70c877acc986a88fc47f231dbd0d8f6974640883370fe",
+    "browserScreenshotSHA256": "12086539facfa6f14c5822c0bbedbef1f0a16f514c8e2007f806b6083c04f111"
+  },
+  "positive": {
+    "idleTimeoutSeconds": 3600,
+    "preparation": {
+      "status": 200,
+      "finalState": "ready"
+    },
+    "previewStatus": 200,
+    "submitStatus": 200,
+    "workReadStatus": 200,
+    "workId": "work-48610b43fb2a2116b35e0d35f65a2c358b0dec937509dd0b033869007528f188",
+    "revision": "1",
+    "planHash": "196a72cf339f5ba7ab17ccd6314a2c4d7c6108517f73c7a2ff42820b7ad9840e",
+    "artifactDigest": "6b320dff1defc50057516a12d5bd069cc9945f32c24e74b8a9e1b745957d6075",
+    "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+    "receipt": {
+      "nodeId": "company-router",
+      "namespaceId": "root",
+      "confirmedRevision": "1",
+      "observedDigest": "13eae2e46310f86a39389b3bbaa465f29733d99d692a0bc59c268252557c21c3"
+    },
+    "nativeCron": {
+      "minutes": "0,15,30,45",
+      "expirySeconds": 3600,
+      "matchingAliases": 2
+    },
+    "fixtureForwarding": "first.test 与 second.test 经 OPNsense 原生 Unbound 转发到接入接口 Dnsmasq，已核对生效配置与活动 zone。",
+    "confirmedWorkReadSHA256": "c72784dc25017f45e399d393dd41c4a02def119c176d41a7d31e1609880d1184",
+    "nativeCronReadSHA256": "c7a7de3e0f18216a5dd999d41525ee98d496d422d75d5d06c1d0a77f8e96aca9",
+    "browserScreenshotSHA256": "1dc1de272e3b1d2a293bca8b9c164511ecfb8989d1a7f18763b0fa2045fac5e9"
+  },
+  "checks": {
+    "command": "make check",
+    "exitCode": 0,
+    "logSHA256": "83e62cebf66e6e2b30ffe52f7c337670c4d6fc9001f0f4fdaa52b2f019b254b5",
+    "coverage": "直接与 mesh 预检覆盖 60s、3599s 和 3600s，保留既有准备的重建；原生断言核对 3600 秒清理与 0,15,30,45 周期。"
+  },
+  "scope": {
+    "priorTrafficEvidence": "verification/personal-network-1188-12522d3-round-14a.json",
+    "priorTrafficEvidenceEntry": "scenarios.dnsPort53",
+    "reuseReason": "本次修改限于新预检、新发布编译及诊断映射，共用的节点安装、恢复和 DNS 数据面路径未改。引用既有双栈实流量。",
+    "firstAttempt": "第一个候选已拒绝 60 秒声明，但控制器公开诊断名单丢弃了原因码。补名单后在同一台 GNS3 来宾上换用新控制面复测通过。3600 秒场景先观察到夹具缺 Unbound 转发，补齐原生转发后原产品候选通过。",
+    "cleanup": "测试专用 GNS3 项目、单台 QEMU、控制面容器及转发监听已关闭。"
+  }
+}
