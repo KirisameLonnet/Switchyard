@@ -1,0 +1,356 @@
+{
+  "task": "icsm-1313",
+  "result": "passed",
+  "date": "2026-12-05",
+  "testedCandidate": "37d7bfe49665694bb8322efff11541d869ad5c3f",
+  "scope": "GNS3 复刻环境使用隔离双副本控制器、OPNsense/OpenWrt 节点和实际 HTTP 客户端，验证 PF-only 本地策略续代。",
+  "platformVersions": {
+    "opnsense": "26.1",
+    "openwrt": "ImmortalWrt 24.10.4 r33602-e717d133ed6d",
+    "etcd": "3.6.17"
+  },
+  "artifacts": {
+    "sha256": {
+      "switchyard-freebsd-amd64": "264c2f02c0a18a4982ed52f348b931bfd941dca14c2ef10862e17895242fa5f3",
+      "switchyard-linux-amd64": "a591dc0a09ee263be778ccd59849ee1766d73319428ea26f1bd0fad00f412e3c"
+    },
+    "controllerServedAndGuestInstalledMatch": true
+  },
+  "gns3": {
+    "version": "2.2.61",
+    "projectId": "e68a5b15-3897-419f-b3bd-cffea29e451d",
+    "controllerLinkId": "0b61f195-974c-4086-b974-ad5c6dcc24b4",
+    "method": "通过 GNS3 API 在 PF 已进入原生 activating 时挂起专用控制面链路，等保护与激活截止均过后恢复。",
+    "suspendedAt": "2026-12-04T18:34:41.218093+00:00",
+    "resumedAt": "2026-12-04T18:35:17.622951+00:00",
+    "isolatedSeconds": 36.405,
+    "guestContinuedRunning": true,
+    "tcpProbeWhilePartitioned": "unreachable",
+    "nativePhaseAtPartition": "activating",
+    "protectExpiresAt": "2026-12-04T18:35:03.043874223Z",
+    "activateExpiresAt": "2026-12-04T18:35:02.384982872Z"
+  },
+  "failedActivation": {
+    "workId": "work-5dff6a4cc74ac5c8ac887b915719c496ce2e070f83665ba6f9de64d96b51bc68",
+    "operationId": "stage-auto-ba62349638a8ad6b077b649377dfede810b3cb1b08dcb568ad467f43a10773d6",
+    "failureCode": "opnsense-activation-deadline",
+    "signedAt": "2026-12-04T18:35:15.603943828Z",
+    "journalVerifiedAtDuringPartition": "2026-12-04T18:35:17.511109+00:00",
+    "journalMode": "-rw-------",
+    "journalAndEtcdRecordSHA256": "259e3351be783005e6e25533acba479c65b47a8709b5db0e6ee89529d24b2568",
+    "signatureVerified": true,
+    "failedAttemptHadNoSignedSuccess": true,
+    "firstDeliveryFailedAt": "2026-12-04T18:35:18+00:00",
+    "firstDeliveryCode": "DeadlineExceeded",
+    "replayedAt": "2026-12-04T18:35:19+00:00",
+    "receiptCASFinishedAt": "2026-12-04T18:35:19.699Z",
+    "pendingJournalRemovedAfterACK": true,
+    "confirmedWatermarkUnchanged": "d4dede6b13fcb200c6b071c68671d0440be03de5f5037755275ac1fba859d84e",
+    "nativeRulesRestoredSHA256": "90b638492a38a894538dec6e2358e39035a195c88357c92454d3982d375e0fe0",
+    "nativeRestoredObservedAt": "2026-12-04T18:35:18.438407+00:00",
+    "first412": {
+      "at": "2026-12-04T18:34:41.723Z",
+      "sinceResumeSeconds": 0.505,
+      "status": 412,
+      "reason": "pf-continuation-predecessor-inactive",
+      "nativeRestored": null
+    },
+    "first200AfterRollback": {
+      "at": "2026-12-04T18:35:21.730Z",
+      "sinceResumeSeconds": 40.512,
+      "status": 200,
+      "reason": null,
+      "nativeRestored": "2026-12-04T18:35:18.438407+00:00"
+    },
+    "queries": [
+      {
+        "at": "2026-12-04T18:34:41.723Z",
+        "sinceResumeSeconds": 0.505,
+        "status": 412,
+        "reason": "pf-continuation-predecessor-inactive",
+        "nativeRestored": null
+      },
+      {
+        "at": "2026-12-04T18:34:43.730Z",
+        "sinceResumeSeconds": 2.512,
+        "status": 412,
+        "reason": "pf-continuation-predecessor-inactive",
+        "nativeRestored": null
+      },
+      {
+        "at": "2026-12-04T18:34:45.723Z",
+        "sinceResumeSeconds": 4.505,
+        "status": 412,
+        "reason": "pf-continuation-predecessor-inactive",
+        "nativeRestored": null
+      },
+      {
+        "at": "2026-12-04T18:34:47.730Z",
+        "sinceResumeSeconds": 6.512,
+        "status": 412,
+        "reason": "pf-continuation-predecessor-inactive",
+        "nativeRestored": null
+      },
+      {
+        "at": "2026-12-04T18:34:49.730Z",
+        "sinceResumeSeconds": 8.512,
+        "status": 412,
+        "reason": "pf-continuation-predecessor-inactive",
+        "nativeRestored": null
+      },
+      {
+        "at": "2026-12-04T18:34:51.730Z",
+        "sinceResumeSeconds": 10.512,
+        "status": 412,
+        "reason": "pf-continuation-predecessor-inactive",
+        "nativeRestored": null
+      },
+      {
+        "at": "2026-12-04T18:34:53.730Z",
+        "sinceResumeSeconds": 12.512,
+        "status": 412,
+        "reason": "pf-continuation-predecessor-inactive",
+        "nativeRestored": null
+      },
+      {
+        "at": "2026-12-04T18:34:55.729Z",
+        "sinceResumeSeconds": 14.511,
+        "status": 412,
+        "reason": "pf-continuation-predecessor-inactive",
+        "nativeRestored": null
+      },
+      {
+        "at": "2026-12-04T18:34:57.731Z",
+        "sinceResumeSeconds": 16.513,
+        "status": 412,
+        "reason": "pf-continuation-predecessor-inactive",
+        "nativeRestored": null
+      },
+      {
+        "at": "2026-12-04T18:34:59.728Z",
+        "sinceResumeSeconds": 18.51,
+        "status": 412,
+        "reason": "pf-continuation-predecessor-inactive",
+        "nativeRestored": null
+      },
+      {
+        "at": "2026-12-04T18:35:01.727Z",
+        "sinceResumeSeconds": 20.509,
+        "status": 412,
+        "reason": "pf-continuation-predecessor-inactive",
+        "nativeRestored": null
+      },
+      {
+        "at": "2026-12-04T18:35:03.730Z",
+        "sinceResumeSeconds": 22.512,
+        "status": 412,
+        "reason": "pf-continuation-predecessor-inactive",
+        "nativeRestored": null
+      },
+      {
+        "at": "2026-12-04T18:35:05.725Z",
+        "sinceResumeSeconds": 24.507,
+        "status": 412,
+        "reason": "pf-continuation-predecessor-inactive",
+        "nativeRestored": null
+      },
+      {
+        "at": "2026-12-04T18:35:07.730Z",
+        "sinceResumeSeconds": 26.512,
+        "status": 412,
+        "reason": "pf-continuation-predecessor-inactive",
+        "nativeRestored": null
+      },
+      {
+        "at": "2026-12-04T18:35:09.731Z",
+        "sinceResumeSeconds": 28.513,
+        "status": 412,
+        "reason": "pf-continuation-predecessor-inactive",
+        "nativeRestored": null
+      },
+      {
+        "at": "2026-12-04T18:35:11.730Z",
+        "sinceResumeSeconds": 30.512,
+        "status": 412,
+        "reason": "pf-continuation-predecessor-inactive",
+        "nativeRestored": null
+      },
+      {
+        "at": "2026-12-04T18:35:13.730Z",
+        "sinceResumeSeconds": 32.512,
+        "status": 412,
+        "reason": "pf-continuation-predecessor-inactive",
+        "nativeRestored": null
+      },
+      {
+        "at": "2026-12-04T18:35:15.729Z",
+        "sinceResumeSeconds": 34.511,
+        "status": 412,
+        "reason": "pf-continuation-predecessor-inactive",
+        "nativeRestored": null
+      },
+      {
+        "at": "2026-12-04T18:35:17.730Z",
+        "sinceResumeSeconds": 36.512,
+        "status": 412,
+        "reason": "pf-continuation-predecessor-inactive",
+        "nativeRestored": null
+      },
+      {
+        "at": "2026-12-04T18:35:19.730Z",
+        "sinceResumeSeconds": 38.512,
+        "status": 412,
+        "reason": "pf-continuation-predecessor-inactive",
+        "nativeRestored": "2026-12-04T18:35:18.438407+00:00"
+      },
+      {
+        "at": "2026-12-04T18:35:21.730Z",
+        "sinceResumeSeconds": 40.512,
+        "status": 200,
+        "reason": null,
+        "nativeRestored": "2026-12-04T18:35:18.438407+00:00"
+      }
+    ],
+    "412ClearedWithinSecondsAfterReconnect": 4.107
+  },
+  "republish": {
+    "workId": "work-0f71c8afa0cf0427dc8f2cdc1ac1275ed8b415e0ac026b3606624d00c811ff3f",
+    "localRevision": "3",
+    "policyRevision": "2",
+    "signedProtect": {
+      "operationId": "stage-auto-9060f78ab3f72f22c16fa7e5b45e50dc2990f3979dd416a0f3d5b4e133a735a5",
+      "sha256": "bca19f4caa585600293bfda6398efc9861d0da3fe63406f0ca6111f9cb4366f8"
+    },
+    "signedActivate": {
+      "operationId": "stage-auto-d29b04ca55d968aa4b87c2c1a8dfeb8fb9203656b8ad2b96b80c5a81d91d5e77",
+      "sha256": "9c740b0a87250998fa68abcfe6a879ec2588a9bb83ba9d4239c979a6aeffdf68"
+    },
+    "meshReleaseRevision": 1,
+    "openWrtPermitsUnchanged": true,
+    "http": {
+      "expectation": "v1 对本地源执行阻断。v2 允许本地源经 WAN 到 203.0.113.10，保留跨站与越界阻断行为。",
+      "before": [
+        {
+          "node": "lan-pf-2",
+          "destination": "203.0.113.10",
+          "ok": false,
+          "egress": null,
+          "code": "1"
+        },
+        {
+          "node": "lan-pf-3",
+          "destination": "203.0.113.90",
+          "ok": true,
+          "egress": "198.18.1.30",
+          "code": "0"
+        },
+        {
+          "node": "lan-wrt-1",
+          "destination": "203.0.113.90",
+          "ok": true,
+          "egress": "198.18.1.30",
+          "code": "0"
+        },
+        {
+          "node": "lan-pf-2",
+          "destination": "203.0.113.90",
+          "ok": false,
+          "egress": null,
+          "code": "1"
+        }
+      ],
+      "restored": [
+        {
+          "node": "lan-pf-2",
+          "destination": "203.0.113.10",
+          "ok": false,
+          "egress": null,
+          "code": "1"
+        },
+        {
+          "node": "lan-pf-3",
+          "destination": "203.0.113.90",
+          "ok": true,
+          "egress": "198.18.1.30",
+          "code": "0"
+        },
+        {
+          "node": "lan-wrt-1",
+          "destination": "203.0.113.90",
+          "ok": true,
+          "egress": "198.18.1.30",
+          "code": "0"
+        },
+        {
+          "node": "lan-pf-2",
+          "destination": "203.0.113.90",
+          "ok": false,
+          "egress": null,
+          "code": "1"
+        }
+      ],
+      "afterV2": [
+        {
+          "node": "lan-pf-2",
+          "destination": "203.0.113.10",
+          "ok": true,
+          "egress": "198.51.100.2",
+          "code": "0"
+        },
+        {
+          "node": "lan-pf-3",
+          "destination": "203.0.113.90",
+          "ok": true,
+          "egress": "198.18.1.30",
+          "code": "0"
+        },
+        {
+          "node": "lan-wrt-1",
+          "destination": "203.0.113.90",
+          "ok": true,
+          "egress": "198.18.1.30",
+          "code": "0"
+        },
+        {
+          "node": "lan-pf-2",
+          "destination": "203.0.113.90",
+          "ok": false,
+          "egress": null,
+          "code": "1"
+        }
+      ]
+    }
+  },
+  "verification": {
+    "unit": {
+      "pass": 2,
+      "skip": 0,
+      "fail": 0
+    },
+    "isolatedEtcd": {
+      "pass": 7,
+      "skip": 0,
+      "fail": 0
+    },
+    "makeCheck": "passed",
+    "rawEvidenceSHA256": {
+      "gns3-native-cutoff.json": "01cf47abbce3515543d009e7348c56fe867b3097e929b69d21474383a4bca0a0",
+      "controller-link-before.json": "46a3bb4ce479923510de47b259b2bfb2d46d91cbeece4ce0429f0cfed6c1a95e",
+      "replay-delivery-attestation.json": "068ca6edab14200be585a9de137fd2d1192b6d486fcd42ff502f76ad06db8333",
+      "acceptance-rollback-poll.json": "64895713b47650ba1a816b4c007da09422f89f4e9dac3da8511f7ac65c705443",
+      "proof-before-failed.json": "e8aee5c786eabc3890134e8eb7046dbdcfc3d17018835d089b24db7e206b641b",
+      "proof-after-failed.json": "aacb0a0d4270a08e6a8d0741e93b11232626d74644358c51bec319a5d80a8868",
+      "proof-after-v2.json": "c321a2eefa0df6c0674adcd8353a07de81995096aaa6ec2428fbca2acaa4a70e",
+      "acceptance-after-failed.json": "21ef3b0e0aba0b4a578ebcda2680a50b2155f0d065e3ba28a1df88a29043b778",
+      "acceptance-after-v2.json": "402134b2e7c2a156a1cec0584a3cb292b8a44e5ca5d778f6cd2057d3e9fa9133",
+      "cleanup.json": "b1ce20a5823126b1d590ddd145fcc24937303a4ab7488501a4dd984d4db78fba"
+    }
+  },
+  "cleanup": {
+    "isolatedProjectHTTPAfterDelete": 404,
+    "controllerRemoved": true,
+    "projectVMsRemaining": 0,
+    "temporaryTAPRemoved": true,
+    "persistentEnvironmentUnchanged": true
+  }
+}
