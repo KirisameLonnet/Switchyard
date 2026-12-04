@@ -15394,7 +15394,7 @@ tasks:
     notes: 复用现有 etcd/WireGuard/PF/fw4/Dnsmasq 组件，不引入新 COTS
   - id: icsm-1226
     title: 跨站发布后复用同一原生部署代次写入独立设备策略
-    status: ready
+    status: done
     priority: medium
     intent: build
     description: 独立后续设计，不纳入 icsm-1188 的依赖或验收。复现：公司接入的 10.64.20.13/32 先发布跨站策略，OPNsense 与 OpenWrt 已签名，家宽 HTTP 200。随后同 OPNsense 的 10.64.20.12/32 复核返回 registered，但 /v1/device-policy:open 仍返回 preparationAvailable=false，未创建独立 Work。登记层已按源区分，重叠返回 409 且只显示请求人的源。原生独立 PF 与 mesh 使用不同的许可、前序和回执，需在同一个经签名的节点部署续代中合成，保留独立策略和跨站策略的公开修订、现有链路及已授权源的行为。定位：internal/adapters/etcd/node_opnsense_permit.go:222、internal/adapters/etcd/routed_stage_assignment.go:155、internal/domain/routed_stage_predecessor.go:22。证据：verification/personal-network-1188-full-2026-12-03.json 的 crossSiteThenLocalSourceOwnershipFix。
@@ -15402,6 +15402,8 @@ tasks:
       - icsm-1202
     dependsOn:
       - icsm-1309
+    lifecycle: accepted
+    readiness: ready
   - id: icsm-1227
     title: Survey mature/COTS alternatives before building 定位空白环境 OPNsense 设备策略入口 503
     status: cancelled
@@ -16731,7 +16733,7 @@ tasks:
       epoch: 1
   - id: icsm-1309
     title: PF 阶段许可就绪唤醒与原生复核去重
-    status: ready
+    status: done
     priority: high
     intent: build
     description: |-
@@ -16739,6 +16741,8 @@ tasks:
       按顺序独立提交两部分。第一部分用 Protobuf 扩展 RoutedReceiptService，许可就绪等待只允许经授权的本节点 NodeRecoveryScope。服务端复用 routed_stage_wake 的精确键 watch 和键上限，同节点至多一个等待者，合并唤醒且有等待超时。领取由现有节点执行器完成，5s 轮询保留为兜底，连接断开或旧控制器不支持时明确记录回退原因。单测覆盖越权拒绝、合并唤醒、超时、断线及旧控制器回退。
       第二部分仅合并同一锁内、两次读取之间无写入的重复 PF 规则或模型读取。保留写前授权、写后读回与原生漂移检测，测试中间有写入或锁释放时必须重新读取。
       两部分完成并通过 make check 后统一隔离 GNS3 验收。仅启动 PF、OpenWrt 和必需节点，每秒记录宿主 load1 与 IO PSI，普通发布 Protect 和 Activate 各至少 10 次，普通路径无回归，PF-only 续代至少 3 轮均越过 native-protection-window 并完成 Protect 到 Activate。报告发证至节点开始、复核、总耗时的 N、p50、p95 和最大值并对照 1308。每部分最多 2 轮修正。若实测续代仍无法激活，停止并上报剩余时间缺口。验收通过后再更新 1226 分支并补验 v2 与解绑、跨站撤回后保留本地、激活失败回退、正向回归及连续性探测。验收后清理隔离环境。
+    lifecycle: accepted
+    readiness: ready
   - id: icsm-1313
     title: PF 续代激活失败签报在网络分区恢复后持久补报
     status: ready
