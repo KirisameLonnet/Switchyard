@@ -283,5 +283,12 @@
       "evidence": []
     }
   ],
-  "recordedAt": "2026-12-04T05:15:32.581052+00:00"
+  "recordedAt": "2026-12-04T05:15:32.581052+00:00",
+  "taskClosureEvidence": {
+    "icsm-1217": {
+      "file": "verification/personal-network-1188-12522d3-round-14a.json",
+      "entry": "closureEvidence.icsm-1217",
+      "state": "ready-for-final-closure"
+    }
+  }
 }

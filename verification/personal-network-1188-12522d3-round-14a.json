@@ -3329,5 +3329,29 @@
   "round": 14,
   "batch": "A",
   "attempt": 1,
-  "countsAsAcceptance": true
+  "countsAsAcceptance": true,
+  "closureEvidence": {
+    "icsm-1217": {
+      "adjudication": "按原交付条件随 1188 收口，历史具体读取点无需额外关闭条件。",
+      "failureCondition": "宿主过载时，隔离 etcd 的 Txn 超时可使读取结果为 commit outcome unknown，设备策略入口返回 503。",
+      "historicalRequest": {
+        "endpoint": "/v1/device-policy:open",
+        "http": 503,
+        "reason": "DEVICE_POLICY_UNAVAILABLE",
+        "log": "/var/tmp/swy1188-ebj5OZ/controller.log",
+        "line": 18,
+        "summary": "2026/12/03 10:26:32 WARN device policy operation unavailable error=\"commit outcome unknown\"",
+        "logSha256": "6c0e805df6a7f58a2b113d693f39d501f2c090e6129daa7501b8808a1b24a4c0"
+      },
+      "corroboratingSeparateRun": {
+        "record": "verification/personal-network-1188-b811046-round-10a.json",
+        "log": "/var/tmp/swy1188-night-run.0e0zsr/openwrt-onboarding-etcd-503.json",
+        "readOnlyTxnMilliseconds": 6161.940093,
+        "detail": "独立批 A 同期的只读 Txn 采样与多条 DeadlineExceeded。"
+      },
+      "limitation": "旧临时容器已删除，历史具体失败读取点无法复原。",
+      "structuredDiagnosticsSince": "02b2dc966632ec506dbdfa40ab354301719be492",
+      "sameEntryRegression": "scenarios.localPolicy"
+    }
+  }
 }
