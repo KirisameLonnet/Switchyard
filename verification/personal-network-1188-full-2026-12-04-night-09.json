@@ -1,6 +1,6 @@
 {
   "task": "icsm-1188",
-  "recordedAt": "2026-12-04T00:54:49.254886+00:00",
+  "recordedAt": "2026-12-04T01:25:26.647631+00:00",
   "build": {
     "candidateCommit": "e15d4389264d3c8e6b1bd2a172bd5fad03ad63e3",
     "latestCrossBuildSha256": {
@@ -42,12 +42,19 @@
       "tenantDataKeys": 0,
       "tenantId": "tenant-a"
     },
-    "temporaryEnvironmentCleanup": null,
+    "temporaryEnvironmentCleanup": {
+      "projectId": "4a358634-f257-4a95-86f9-2741b66e05f0",
+      "projectRemoved": true,
+      "qemuAfter": 22,
+      "standingConsoleHTTP": "200"
+    },
     "logs": [
       "/var/tmp/swy1188-night-run.ZpNbhB/controller-resources.txt",
       "/var/tmp/swy1188-night-run.ZpNbhB/controller.log",
       "/var/tmp/swy1188-night-run.ZpNbhB/etcd-health-start.txt",
       "/var/tmp/swy1188-night-run.ZpNbhB/etcd-shm-start.txt",
+      "/var/tmp/swy1188-night-run.ZpNbhB/etcd-shm-after-mesh.txt",
+      "/var/tmp/swy1188-night-run.ZpNbhB/etcd-shm-end.txt",
       "/var/tmp/swy1188-night-run.ZpNbhB/tunnel-preflight.json",
       "/var/tmp/swy1188-night-run.ZpNbhB/controller-scheduler.txt",
       "/var/tmp/swy1188-night-run.ZpNbhB/qemu-scheduler.json",
@@ -132,7 +139,8 @@
         }
       ],
       "logs": [
-        "/var/tmp/swy1188-night-run.ZpNbhB/browser-onboarding.log"
+        "/var/tmp/swy1188-night-run.ZpNbhB/browser-onboarding.log",
+        "/var/tmp/swy1188-night-run.ZpNbhB/browser-progress-before-mesh.json"
       ]
     },
     "devices": {
@@ -428,16 +436,25 @@
       ]
     },
     "multihopAndLinkRecovery": {
-      "result": "not-run",
+      "result": "failed",
       "work": [],
       "traffic": {},
       "logs": [
+        "/var/tmp/swy1188-night-run.ZpNbhB/mesh.log",
         "/var/tmp/swy1188-night-run.ZpNbhB/controller.log"
-      ]
+      ],
+      "controllerRejections": [
+        "2026/12/04 01:01:09 WARN route stage receipt was rejected node=node-be8eedb167bc0ed39dd378b0fbcf2a6f40d8b9dc57f61a9601e6d2bf4c2098f1 stage=activate-ingress operation=stage-auto-b89a4556b7443b9e53d61913ad659bbd192f1a23fe71c01bdc2873fa5321f62c error=\"native route stage receipt is invalid: execution, observation or dependency window is no longer valid\""
+      ],
+      "failure": "多跳节点接入 HTTP 503，未取得安装或实际转发。"
     },
     "nativeImportAndRestart": {
-      "result": "partial",
-      "failure": null,
+      "result": "failed",
+      "failure": {
+        "stage": "observe new boot and restored traffic uci-network.v1",
+        "reason": "openwrt: timeout /\\r?\\nLAB_6e248d38f2fa403b92e8eefce05ec5e9=(\\d+)\\r?\\n/; tail=^C\r",
+        "callLog": ": > /tmp/lab-command; printf '\\nLAB_6e248d38f2fa403b92e8eefce05ec5e9=%s\\n' \"$?\"\r\nPlease press Enter to activate this console.\r\n\r\n\r\nBusyBox v1.36.1 (2025-10-27 14:10:17 UTC) built-in shell (ash)\r\n\r\n.___                               __         .__\r\n|   | _____   _____   ____________/  |______  |  |\r\n|   |/     \\ /     \\ /  _ \\_  __ \\   __\\__  \\ |  |\r"
+      },
       "response": null,
       "works": [
         {
@@ -976,17 +993,27 @@
           "dialog": "设置上网策略\nlan-wrt-3\ndorm-router · 10.64.10.13\n配置\n2确认变更\n变更前\n设备原有规则\n变更后\n复制导入 bird-static.v1 · 版本 1\n此次下发只更新这台设备的策略。\n技术详情\n← 返回修改\n确认并下发"
         }
       ],
-      "recovery": {},
+      "recovery": {
+        "bootBefore": {
+          "dorm-router": "70e4b571-6fa2-4b65-ac66-b39dd629de22",
+          "company-router": "965c0e8f-2be8-0a40-3901-ef6b4e4ebb2a"
+        },
+        "bootAfter": {
+          "dorm-router": "43278c9a-0c89-4c95-b414-5e6e72bae201"
+        },
+        "confirmed": {}
+      },
       "governance": {},
       "logs": [
         "/var/tmp/swy1188-night-run.ZpNbhB/browser-import.json",
+        "/var/tmp/swy1188-night-run.ZpNbhB/import.log",
         "/var/tmp/swy1188-night-run.ZpNbhB/browser-import-first-attempt.json",
         "/var/tmp/swy1188-night-run.ZpNbhB/import-install.log",
         "/var/tmp/swy1188-night-run.ZpNbhB/import-install-first-attempt.log",
         "/var/tmp/swy1188-night-run.ZpNbhB/bird-preparation-live.log"
       ],
       "importResult": "passed",
-      "restartResult": "not-run",
+      "restartResult": "failed",
       "importedAt": "2026-12-04T00:53:15.582Z",
       "previewRecovery": {
         "at": "2026-12-04T00:51:58.826Z",
@@ -1003,7 +1030,8 @@
           "draftSha256": "262594b41329d97aa8d39e8f1108d1ed662c99775dfac474a7b60e2fda825b47"
         },
         "result": "passed"
-      }
+      },
+      "restartFailureDiagnosis": "OpenWrt 的新 boot 已被控制面读到。随后测试串口回连在真正的命令标记出现前超时，重启后的流量及安装未验证。"
     },
     "residentialCrossSite": {
       "result": "failed",
@@ -1210,21 +1238,291 @@
       "blockedBy": "PF 首版无激活许可，联合 DNS 未开始。"
     },
     "accountAndRevocation": {
-      "result": "not-run",
-      "failure": null,
-      "operations": [],
+      "result": "failed",
+      "failure": {
+        "stage": "grant only the company node",
+        "reason": "locator.check: Timeout 28000ms exceeded."
+      },
+      "operations": [
+        {
+          "step": "create a temporary account",
+          "endpoint": "/v1/local-accounts:create",
+          "postSent": true,
+          "outcome": "response",
+          "http": 200
+        }
+      ],
       "membershipReadbacks": [],
       "accessChecks": [],
-      "logs": []
+      "logs": [
+        "/var/tmp/swy1188-night-run.ZpNbhB/browser-account-cycle.json",
+        "/var/tmp/swy1188-night-run.ZpNbhB/accounts.log"
+      ],
+      "failureCategory": "在授权复选框等待超时。未完成权限读取、撤权或会话核对。"
     }
   },
   "screenshots": {
-    "result": "not-run",
-    "manifest": [],
-    "pages": [],
+    "result": "passed",
+    "manifest": [
+      "/var/tmp/swy1188-night-run.ZpNbhB/official-screenshots-final.json"
+    ],
+    "pages": [
+      {
+        "route": "login",
+        "trackedRequests": [
+          {
+            "path": "/self-service/login/browser",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/login-post.png",
+        "sha256": "fc79f1a6a970cd37addea754cc03e87b339b576e18e00e76da95c6798ac6550f"
+      },
+      {
+        "route": "subjects",
+        "heading": "接入角色",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "18",
+        "entry": "/umi.a97cc145.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/inventory",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/subjects.png",
+        "sha256": "5aee27e31dc7e3639d13941bac71d7eefc39ef63aa114fc2d151d7ba55066962"
+      },
+      {
+        "route": "policies",
+        "heading": "策略包",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "18",
+        "entry": "/umi.a97cc145.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/policy-package",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/current-intent",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/policies.png",
+        "sha256": "aa2bfbc5d17a5a815d56f86340d32289cf5478ea379970246e364b6649d97a2c"
+      },
+      {
+        "route": "installations",
+        "heading": "安装记录",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "18",
+        "entry": "/umi.a97cc145.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/commit-works",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/commit-work",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/installations.png",
+        "sha256": "8fc4074a32959c41551bb84ee72b34a4e7e6cc9a3472d08cb843c339828f64e9"
+      },
+      {
+        "route": "nodes",
+        "heading": "节点与接口",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "18",
+        "entry": "/umi.a97cc145.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/inventory",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/inventory",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/inventory",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/inventory",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/nodes.png",
+        "sha256": "131e69c88eb024722e8cad10d75551d4e20eac510a0b8c799c3372f02c4d4ef9"
+      },
+      {
+        "route": "objects",
+        "heading": "对象库",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "18",
+        "entry": "/umi.a97cc145.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/objects-populated.png",
+        "sha256": "737e9fca3d189d604e93afe085f7e6df2fca1af95807b0a556f64e76079e6d90"
+      },
+      {
+        "route": "egresses",
+        "heading": "稳定出口",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "18",
+        "entry": "/umi.a97cc145.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/egresses.png",
+        "sha256": "df0a659a6df9cb15a7ce9e8ce994d8b4bebc980384c423105eab4828975ddfde"
+      },
+      {
+        "route": "audit",
+        "heading": "审计",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "18",
+        "entry": "/umi.a97cc145.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/audit/events",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/audit.png",
+        "sha256": "b47fad871d8bc68809fe67d79c4ae0e9f4fc76c1df70afe7c2f3cdfd26f60662"
+      },
+      {
+        "route": "settings",
+        "heading": "租户设置",
+        "documentHTTP": 200,
+        "directoryHTTP": 200,
+        "authorizationRevision": "18",
+        "entry": "/umi.a97cc145.js",
+        "trackedRequests": [
+          {
+            "path": "/v1/console/tenants",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/console/resources",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/local-accounts",
+            "http": 200,
+            "method": "GET"
+          },
+          {
+            "path": "/v1/tenant-members",
+            "http": 200,
+            "method": "GET"
+          }
+        ],
+        "file": "screenshots/settings.png",
+        "sha256": "c03157130948912aff959c971e3ffe43ae9b590b53c637fe35bd63734ff47af4"
+      }
+    ],
     "directory": "/var/tmp/swy1188-night-run.ZpNbhB/screenshots"
   },
   "browserStepRetries": [],
-  "status": "running",
-  "round": 9
+  "status": "reference-only",
+  "round": 9,
+  "countsAsAcceptance": false,
+  "notes": [
+    "总监批准首发续设修复，旧候选本轮所有结果仅作定位参考。未重复发布原跨站 Work。九张参考截图保留在原目录，未发给 agy。"
+  ]
 }

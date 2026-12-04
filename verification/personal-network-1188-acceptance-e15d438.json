@@ -29,8 +29,8 @@
     {
       "round": 9,
       "file": "verification/personal-network-1188-full-2026-12-04-night-09.json",
-      "status": "running",
-      "countsAsAcceptance": true,
+      "status": "reference-only",
+      "countsAsAcceptance": false,
       "latestCrossBuildSha256": {
         "switchyard-freebsd-amd64": "d665afcdfec2517a39b90fe0aea69c8f80f2665aec2b4a38e75147d547806249",
         "switchyard-linux-amd64": "7d3667de20b63c1c6108f4a9a431097c0c966593d6c47b896ecd6572680d8ba5"
@@ -149,7 +149,7 @@
     {
       "id": "import-uci",
       "clause": "UCI 复制导入的修改改变实际流量，原始声明不变",
-      "result": "passed",
+      "result": "reference-only",
       "evidence": [
         {
           "round": 9,
@@ -169,7 +169,7 @@
     {
       "id": "import-pf",
       "clause": "PF 复制导入的修改改变实际流量，原始声明不变",
-      "result": "passed",
+      "result": "reference-only",
       "evidence": [
         {
           "round": 9,
@@ -189,7 +189,7 @@
     {
       "id": "import-bird",
       "clause": "BIRD 复制导入的修改改变实际流量，原始声明不变",
-      "result": "passed",
+      "result": "reference-only",
       "evidence": [
         {
           "round": 9,
