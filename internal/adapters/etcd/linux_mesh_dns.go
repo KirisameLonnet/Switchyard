@@ -10,12 +10,19 @@ import (
 	"switchyard/internal/domain"
 )
 
-func (s *Store) useLinuxMeshDNSGroups(ctx context.Context, keys commitKeys, request controller.AtomicCommit, baseline domain.CompilationInputs,
+func (s *Store) useMeshDNSGroups(ctx context.Context, keys commitKeys, request controller.AtomicCommit, baseline domain.CompilationInputs,
 	guards []clientv3.Cmp,
 ) (domain.CompilationInputs, []clientv3.Cmp, []clientv3.Op, error) {
-	refs, err := compiler.LinuxMeshDNSReferences(baseline, request.Content, request.ExpectedRevision)
+	refs, preparedPF, err := compiler.MeshDNSPublicationReferences(baseline, request.Content, request.ExpectedRevision)
 	if err != nil {
 		return baseline, nil, nil, controller.RejectCompilation(err)
+	}
+	for _, ref := range preparedPF {
+		_, guard, err := s.authorizedDNSDomainGroup(ctx, request, ref)
+		if err != nil {
+			return baseline, nil, nil, err
+		}
+		guards = append(guards, guard)
 	}
 	if len(refs) == 0 && !compiler.CompilationInputsContainPinnedLinuxMeshDNS(baseline) {
 		return baseline, guards, nil, nil

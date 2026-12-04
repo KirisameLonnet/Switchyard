@@ -295,6 +295,37 @@ func checkDirectAppliancePublication(t *testing.T, mesh MeshRouteInput, intent d
 	if err := ValidateMixedMeshPreparation(inputs); err != nil {
 		t.Fatal(err)
 	}
+	if dns {
+		t.Run("direct PF DNS preview references its prepared group", func(t *testing.T) {
+			groups := mesh.PreparedPF.Preparation.Program.DNS.Groups
+			refs, pf, err := MeshDNSPublicationReferences(inputs, intent.Content, mesh.BaseRevision)
+			if err != nil || len(refs) != 0 || len(pf) != 1 || pf[0] != groups[0].Version {
+				t.Fatalf("direct PF DNS must use its prepared group without a Linux resolver: %v %v %v", refs, pf, err)
+			}
+		})
+		for _, mismatch := range []struct {
+			name   string
+			change func(*domain.DNSGroupVersion)
+		}{
+			{"group revision differs from the PF preparation", func(ref *domain.DNSGroupVersion) { ref.Revision++ }},
+			{"group digest differs from the PF preparation", func(ref *domain.DNSGroupVersion) { ref.Digest = strings.Repeat("f", 64) }},
+		} {
+			t.Run(mismatch.name, func(t *testing.T) {
+				var candidate intentDocument
+				if err := json.Unmarshal(intent.Content, &candidate); err != nil {
+					t.Fatal(err)
+				}
+				mismatch.change(&candidate.Rules[0].Match.DestinationDomainGroups[0])
+				raw, err := json.Marshal(candidate)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, _, err := MeshDNSPublicationReferences(inputs, raw, mesh.BaseRevision); err == nil {
+					t.Fatal("a DNS group different from the prepared group reached preview")
+				}
+			})
+		}
+	}
 	raw, hash, err := CompileArtifact("tenant", MixedRouteReleaseCompilerV3,
 		[]domain.Snapshot{intent, inputs.Inventory, inputs.Capabilities, inputs.Sources})
 	if err != nil {

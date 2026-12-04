@@ -40,31 +40,80 @@ func validateLinuxMeshDNSCapabilities(tenant string, data mixedMeshCapabilities)
 	return nil
 }
 
-// LinuxMeshDNSReferences identifies the exact library revisions required by a
-// candidate. Only the controller can supply their contents after authorization.
-func LinuxMeshDNSReferences(inputs domain.CompilationInputs, candidate []byte, revision uint64) ([]domain.DNSGroupVersion, error) {
+// MeshDNSPublicationReferences separates DNS groups to freeze for Linux from
+// groups already frozen in the prepared PF program. Both require authorization.
+func MeshDNSPublicationReferences(inputs domain.CompilationInputs, candidate []byte, revision uint64) (linux, preparedPF []domain.DNSGroupVersion, err error) {
 	version, _ := ReleaseCompilerVersion(inputs.Capabilities)
 	if version != MixedRouteReleaseCompilerV3 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	data, err := decodeMixedMeshCapabilities(inputs.Capabilities)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	analysis, err := preparationDraftAnalysis(inputs, candidate, revision)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if revision != 0 && len(data.LinuxDNS) != 0 {
-		return nil, linuxMeshDNSUnsupported("operator-provisioned DNS attachments cannot be replaced by a mesh policy")
+		return nil, nil, linuxMeshDNSUnsupported("operator-provisioned DNS attachments cannot be replaced by a mesh policy")
 	}
 	if len(analysis.DNSConditions) == 0 {
-		return nil, nil
+		return nil, nil, nil
+	}
+	if len(data.MeshPools) == 0 && len(data.PreparedPF) != 0 && len(data.Mesh) != 0 {
+		pins, err := meshPathPins(inputs.TenantID, data.Mesh)
+		if err != nil {
+			return nil, nil, err
+		}
+		if directPreparedAppliancePaths(pins) {
+			refs, err := directPFMeshDNSReferences(inputs.TenantID, data.PreparedPF, pins, analysis)
+			return nil, refs, err
+		}
 	}
 	if len(data.LinuxDNSResolvers) == 0 {
-		return nil, linuxMeshDNSUnsupported("no Linux mesh resolver is registered")
+		return nil, nil, linuxMeshDNSUnsupported("no Linux mesh resolver is registered")
 	}
-	return linuxMeshDNSRuleReferences(analysis)
+	refs, err := linuxMeshDNSRuleReferences(analysis)
+	return refs, nil, err
+}
+
+func directPFMeshDNSReferences(tenant string, preparations []OPNsensePolicyCapabilities, pins []MeshPathPin, analysis domain.IntentAnalysis) ([]domain.DNSGroupVersion, error) {
+	plans, err := stagedPFPreparations(tenant, preparations, pins)
+	if err != nil {
+		return nil, err
+	}
+	var covered []domain.DNSRuleCondition
+	for _, plan := range plans {
+		if !validStagedPreparedPFPolicy(tenant, analysis.Resolved.Policy, analysis.DNSConditions, pins, plan) {
+			return nil, mixedPathDiagnostic(plan.Native.scope(), "the prepared PF program does not match the candidate policy and DNS groups")
+		}
+		preparation := plan.Native.Policy
+		program := OPNsenseMeshAffectedProgram(preparation.Program, preparation.MeshLocal)
+		if program.DNS == nil {
+			continue
+		}
+		for _, condition := range program.DNS.Conditions {
+			if slices.ContainsFunc(program.Rules, func(rule domain.OPNsensePolicyRule) bool {
+				return rule.Action == domain.ActionRoute && rule.RuleID == condition.RuleID && rule.DNSAlias != ""
+			}) {
+				covered = append(covered, condition)
+			}
+		}
+	}
+	var refs []domain.DNSGroupVersion
+	for _, condition := range analysis.DNSConditions {
+		if len(condition.Groups) != 1 || !slices.ContainsFunc(covered, func(prepared domain.DNSRuleCondition) bool {
+			return reflect.DeepEqual(condition, prepared)
+		}) {
+			return nil, CompileDiagnostic{Code: "native-preparation-required", Field: dnsPolicyTargetField,
+				Details: "the DNS predicate does not match the exact group version in a prepared PF route"}
+		}
+		if ref := condition.Groups[0]; !slices.Contains(refs, ref) {
+			refs = append(refs, ref)
+		}
+	}
+	return refs, nil
 }
 
 func linuxMeshDNSRuleReferences(analysis domain.IntentAnalysis) ([]domain.DNSGroupVersion, error) {
