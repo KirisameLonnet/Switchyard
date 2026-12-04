@@ -1,0 +1,424 @@
+{
+  "task": "icsm-1188",
+  "recordedAt": "2026-12-04T04:06:26.086778+00:00",
+  "build": {
+    "candidateCommit": "5bac7a8cf4741f7c75e15ec1b8818a1127822a10",
+    "latestCrossBuildSha256": {
+      "switchyard-linux-amd64": "ddd6f6b73942254932c5cd7542dddf7de65d397b86b276b912694851fa5025b2",
+      "switchyard-freebsd-amd64": "bfbbe325a49ee9d88667290282cd2383841a0b0f1db98b5958b00d5cdb01632c"
+    },
+    "webManifestSha256": "a4acc527cf2f05dc5534fc0249c53bb3e1c2086a777562818985bf1831a17ab9",
+    "entry": {
+      "file": "umi.a97cc145.js",
+      "sha256": "b34da783b329c61b8cc415af7ccfa2a35d1d492d7837b8aea1a6f17a888520e5"
+    },
+    "installedDigests": {
+      "opnsense": {
+        "expected": "bfbbe325a49ee9d88667290282cd2383841a0b0f1db98b5958b00d5cdb01632c",
+        "matches": true
+      },
+      "openwrt": {
+        "expected": "ddd6f6b73942254932c5cd7542dddf7de65d397b86b276b912694851fa5025b2",
+        "matches": true
+      },
+      "relay-a": {
+        "expected": "ddd6f6b73942254932c5cd7542dddf7de65d397b86b276b912694851fa5025b2",
+        "matches": true
+      }
+    }
+  },
+  "checks": {
+    "make check": {
+      "exitCode": 0,
+      "log": "/var/tmp/swy1188-gns3.ETAtCD/pf-dns-make-check.log"
+    },
+    "targetedTests": {
+      "exitCode": 0,
+      "names": [
+        "TestMixedV3BindsPFResolverToPreparedIngress/direct_PF_DNS_preview_references_its_prepared_group",
+        "TestMixedV3BindsPFResolverToPreparedIngress/group_revision_differs_from_the_PF_preparation",
+        "TestMixedV3BindsPFResolverToPreparedIngress/group_digest_differs_from_the_PF_preparation",
+        "TestMeshAllocationNeedsNoPerHostPreparation/Linux_mesh_requires_its_resolver"
+      ],
+      "log": "/var/tmp/swy1188-gns3.ETAtCD/pf-dns-targeted-tests.log"
+    }
+  },
+  "environment": {
+    "directory": "/var/tmp/swy1188-night-run.JV7puh",
+    "blankControlPlane": {
+      "authorityRevision": 3,
+      "initialAuthorizationKeys": 4,
+      "mode": "empty-personal-network",
+      "tenantDataKeys": 0,
+      "tenantId": "tenant-a"
+    },
+    "temporaryEnvironmentCleanup": null,
+    "logs": [
+      "/var/tmp/swy1188-night-run.JV7puh/controller-resources.txt",
+      "/var/tmp/swy1188-night-run.JV7puh/controller.log",
+      "/var/tmp/swy1188-night-run.JV7puh/etcd-health-start.txt",
+      "/var/tmp/swy1188-night-run.JV7puh/etcd-shm-start.txt",
+      "/var/tmp/swy1188-night-run.JV7puh/tunnel-preflight.json",
+      "/var/tmp/swy1188-night-run.JV7puh/controller-scheduler.txt",
+      "/var/tmp/swy1188-night-run.JV7puh/qemu-scheduler.json",
+      "/var/tmp/swy1188-night-run.JV7puh/etcd-8443-samples.ndjson",
+      "/var/tmp/swy1188-night-run.JV7puh/etcd-8444-samples.ndjson",
+      "/var/tmp/swy1188-night-run.JV7puh/host-load-samples.ndjson"
+    ],
+    "batchAClientSchedule": {
+      "projectID": "adb515e8-e497-458b-97cb-bff259db6e7c",
+      "rosterCount": 15,
+      "activeClients": [
+        "lan-pf-1",
+        "lan-pf-2",
+        "lan-pf-3",
+        "wg-pf-1"
+      ],
+      "stopped": [
+        "lan-wrt-1",
+        "lan-wrt-2",
+        "lan-wrt-3",
+        "lan-wrt-4",
+        "lan-wrt-5",
+        "wg-wrt-1",
+        "wg-wrt-2",
+        "wg-wrt-3",
+        "lan-pf-4",
+        "lan-pf-5",
+        "wg-pf-2"
+      ],
+      "at": "2026-12-04T04:05:33.106Z"
+    },
+    "preflightLogs": [
+      "/var/tmp/swy1188-night-run.JV7puh/tunnel-preflight.json",
+      "/var/tmp/swy1188-night-run.JV7puh/batch-a-client-schedule.json"
+    ],
+    "gns3": {
+      "listener": "127.0.0.1:3080",
+      "configuration": "/var/tmp/swy1188-gns3.ETAtCD/gns3.conf",
+      "version": "2.2.61"
+    }
+  },
+  "repairs": {
+    "budget": 2,
+    "used": 0,
+    "items": [
+      {
+        "kind": "fixture",
+        "scenario": "空白环境启动与正式 DNS 预览取证",
+        "countsAgainstProductBudget": false,
+        "description": "临时环境启动保持同一进程等待冷启动，FreeBSD 单用户串口等待 300 秒。浏览器取证保存正式预览 HTTP 响应摘要，并独立等待有签名的阶段。继续使用冻结制品现有许可时长。"
+      }
+    ]
+  },
+  "acceptanceScripts": {
+    "browser-bind.cjs": {
+      "path": "/var/tmp/swy1188-night-run.JV7puh/browser-bind.cjs",
+      "sha256": "59a0407a0816cf53ef9fba9da54af9c50bf28472d621a093e92ad596b095f230"
+    },
+    "browser-import.cjs": {
+      "path": "/var/tmp/swy1188-night-run.JV7puh/browser-import.cjs",
+      "sha256": "a5aa385e608b43fae94233f72789e15071f9fa4c382609967fcd84fe8a3f155c"
+    },
+    "browser-home.cjs": {
+      "path": "/var/tmp/swy1188-night-run.JV7puh/browser-home.cjs",
+      "sha256": "1576ea0322c0c9b30c1bd55ecde407d11a29c30bfb753f46ca25d6576615289d"
+    },
+    "swy1188-final-accounts.cjs": {
+      "path": "/var/tmp/swy1188-night-run.JV7puh/swy1188-final-accounts.cjs",
+      "sha256": "6ac0dd547b52531c967216f02ecfe99ba37c01dc158af22b8ec47fb49d37dc8a"
+    },
+    "swy1188-final-mesh.cjs": {
+      "path": "/var/tmp/swy1188-night-run.JV7puh/swy1188-final-mesh.cjs",
+      "sha256": "2966c0bb0be222fbdd311b3df2cb34db49e11ebf9c693b127264d0e2e82ff4d8"
+    },
+    "tunnel-preflight.cjs": {
+      "path": "/var/tmp/swy1188-night-run.JV7puh/tunnel-preflight.cjs",
+      "sha256": "525974a0f84ae1cb543723b42e6205ef5869555f78ec327afa82b9377942ea24"
+    }
+  },
+  "signedNativePreparationReports": [],
+  "scenarios": {
+    "onboarding": {
+      "result": "passed",
+      "nodes": [
+        {
+          "alias": "company-router",
+          "platform": "OPNsense",
+          "enrollmentId": "e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+          "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+          "status": 200,
+          "state": "ready"
+        },
+        {
+          "alias": "dorm-router",
+          "platform": "OpenWrt",
+          "enrollmentId": "9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+          "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+          "status": 200,
+          "state": "ready"
+        },
+        {
+          "alias": "relay-a",
+          "platform": "Linux",
+          "enrollmentId": "a773b7515e3331a93169a112c12debd9faee166f7497aaaee42bc73efecd32ba",
+          "nodeId": "node-a773b7515e3331a93169a112c12debd9faee166f7497aaaee42bc73efecd32ba",
+          "status": 200,
+          "state": "ready"
+        }
+      ],
+      "logs": [
+        "/var/tmp/swy1188-night-run.JV7puh/browser-onboarding.log"
+      ]
+    },
+    "devices": {
+      "result": "passed",
+      "counts": {
+        "lan": 10,
+        "wg": 5
+      },
+      "roster": [
+        {
+          "alias": "company-router",
+          "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+          "devices": [
+            {
+              "alias": "lan-pf-4",
+              "subjectId": "role-d3731ac0a65060886c46c8d79dcf22d0844b2ab0123e8208ffbbd7ed23e82453",
+              "observedAddresses": [
+                "10.64.20.14/32"
+              ]
+            },
+            {
+              "alias": "wg-pf-2",
+              "subjectId": "role-13950cfcf13a767c5a2b51df4a275dfe97145155891caf882e1540c3cff1a484",
+              "observedAddresses": [
+                "10.66.20.12/32"
+              ]
+            },
+            {
+              "alias": "lan-pf-2",
+              "subjectId": "role-e30438d3477b608303b4571c2fdff9fecc407e74975cf2fdc3568e8fa7dad451",
+              "observedAddresses": [
+                "10.64.20.12/32"
+              ]
+            },
+            {
+              "alias": "lan-pf-1",
+              "subjectId": "role-5d2c405235088f9fb4a336941b84648580424e584788cb14994f5f9807adeaa6",
+              "observedAddresses": [
+                "10.64.20.11/32"
+              ]
+            },
+            {
+              "alias": "lan-pf-3",
+              "subjectId": "role-c17abb98bfc9fb4bc7ff71d6cd3cfa838e8df84062612675231afe6a4027bdcf",
+              "observedAddresses": [
+                "10.64.20.13/32"
+              ]
+            },
+            {
+              "alias": "lan-pf-5",
+              "subjectId": "role-4dd03db5bc4a431f52cb9913afc01b1bc25714bec0f52f9d7d9edb44dd3e64d5",
+              "observedAddresses": [
+                "10.64.20.15/32"
+              ]
+            },
+            {
+              "alias": "wg-pf-1",
+              "subjectId": "role-ed21bf6680a24d7d89298aed883b06ee548aa47705742ca9e98c7e9c81b61dad",
+              "observedAddresses": [
+                "10.66.20.11/32",
+                "fd00:66:20::11/128"
+              ]
+            }
+          ]
+        },
+        {
+          "alias": "dorm-router",
+          "nodeId": "node-9f74a37b526807e956778468b9ec67c82d30464f1a1f2d16ef2b0504a8d86f1f",
+          "devices": [
+            {
+              "alias": "lan-wrt-2",
+              "subjectId": "role-3352af860ddf639be4e4efa387b4ba45ff36f6e28395d8da561f3603fa30fd6e",
+              "observedAddresses": [
+                "10.64.10.12/32"
+              ]
+            },
+            {
+              "alias": "wg-wrt-2",
+              "subjectId": "role-9d0f23ca55d0ab945a9bb72ca2df77cfa6cad4dafcb77d24c1c9881b793e0cb1",
+              "observedAddresses": [
+                "10.66.10.12/32"
+              ]
+            },
+            {
+              "alias": "lan-wrt-5",
+              "subjectId": "role-d389714555264c55f1679d4e8976a327d9acf49ecc961e3ec931148b747497d0",
+              "observedAddresses": [
+                "10.64.10.15/32"
+              ]
+            },
+            {
+              "alias": "wg-wrt-3",
+              "subjectId": "role-621b7f63713c27d71ad195ed66ffc417a6be67829a67449e2c411fc1bbfa0898",
+              "observedAddresses": [
+                "10.66.10.13/32"
+              ]
+            },
+            {
+              "alias": "lan-wrt-1",
+              "subjectId": "role-8bfb50bfabafb9705394711fc5523d07cdbe610ca90ede897a615757ad30f025",
+              "observedAddresses": [
+                "10.64.10.11/32"
+              ]
+            },
+            {
+              "alias": "lan-wrt-3",
+              "subjectId": "role-1ffd4c27f94d6b937d3fc542bdd5fc36804a8cbc6980d3faf4e65d554f66819d",
+              "observedAddresses": [
+                "10.64.10.13/32"
+              ]
+            },
+            {
+              "alias": "lan-wrt-4",
+              "subjectId": "role-410eb2b39649e4a792b5f54853a1a945a187b8e3607c264d6382de07d92a892e",
+              "observedAddresses": [
+                "10.64.10.14/32"
+              ]
+            },
+            {
+              "alias": "wg-wrt-1",
+              "subjectId": "role-61166eacc11c4590de50942ea5e2048ab58b2f795010f30d7a206c20627bba44",
+              "observedAddresses": [
+                "10.66.10.11/32"
+              ]
+            }
+          ]
+        }
+      ],
+      "logs": [
+        "/var/tmp/swy1188-night-run.JV7puh/browser-devices.json",
+        "/var/tmp/swy1188-night-run.JV7puh/browser-devices.log"
+      ]
+    },
+    "localPolicy": {
+      "result": "not-run",
+      "works": [
+        {
+          "workId": "work-e4f58996f8dda72bf0ab716973ee35176e43fb20757e6676522e822850498674",
+          "revision": "1",
+          "resourceId": "device-deployment-4ee6c5ab98890f298db640145f2d548a0aca4cd73cee93dbbd3db91bfadb1e05",
+          "routedInstallation": {
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "desiredRevision": "1",
+            "nodes": [
+              {
+                "nodeId": "node-e2121d53a873f98a514ab91e6716c8bed93a51c2349c14785fd21c3c0a3c82f1",
+                "namespaceId": "root",
+                "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+                "confirmedRevision": "1",
+                "observedDigest": "251637c7d78de6d3f9600ef1977698557883af134e6593e3c588fc5da2f5e29f",
+                "conflictReason": "",
+                "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+                "nativeObservedAt": ""
+              }
+            ],
+            "stages": []
+          },
+          "action": "bind",
+          "address": "10.64.20.12",
+          "confirmed": true
+        }
+      ],
+      "traffic": [
+        {
+          "alias": "company-router",
+          "address": "10.64.20.12",
+          "action": "bind",
+          "before": {
+            "code": 0,
+            "http200": true,
+            "output": [
+              "HTTP/1.1 200 OK",
+              {
+                "alerts": 0,
+                "allowed": true,
+                "at": "2026-12-04T04:05:40.383899288Z",
+                "request": "/local-before-1796357141212",
+                "service": "domestic",
+                "source": "198.51.100.2"
+              }
+            ]
+          },
+          "after": {
+            "code": 1,
+            "http200": false,
+            "output": []
+          }
+        }
+      ],
+      "logs": [
+        "/var/tmp/swy1188-night-run.JV7puh/browser-local-policies.json",
+        "/var/tmp/swy1188-night-run.JV7puh/binding.log"
+      ]
+    },
+    "multihopAndLinkRecovery": {
+      "result": "not-run",
+      "work": [],
+      "traffic": {},
+      "logs": [
+        "/var/tmp/swy1188-night-run.JV7puh/controller.log"
+      ]
+    },
+    "nativeImportAndRestart": {
+      "result": "not-run",
+      "failure": null,
+      "response": null,
+      "works": [],
+      "traffic": {},
+      "browserBindingPreparation": [],
+      "recovery": {},
+      "governance": {},
+      "logs": []
+    },
+    "residentialCrossSite": {
+      "result": "not-run",
+      "failure": null,
+      "response": null,
+      "works": [],
+      "traffic": {},
+      "preparationStarts": [],
+      "retries": [],
+      "submissionAttempts": [],
+      "logs": []
+    },
+    "dnsPort53": {
+      "result": "not-run",
+      "evidence": {},
+      "logs": [
+        "/var/tmp/swy1188-night-run.JV7puh/dual-underlay.json"
+      ]
+    },
+    "accountAndRevocation": {
+      "result": "not-run",
+      "failure": null,
+      "operations": [],
+      "membershipReadbacks": [],
+      "accessChecks": [],
+      "logs": []
+    }
+  },
+  "screenshots": {
+    "result": "not-run",
+    "manifest": [],
+    "pages": [],
+    "directory": "/var/tmp/swy1188-night-run.JV7puh/screenshots"
+  },
+  "browserStepRetries": [],
+  "status": "running",
+  "round": 12,
+  "batch": "A",
+  "attempt": 1,
+  "countsAsAcceptance": true
+}

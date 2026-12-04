@@ -64,19 +64,51 @@
       "review"
     ]
   },
-  "rounds": [],
+  "rounds": [
+    {
+      "round": 12,
+      "batch": "A",
+      "attempt": 1,
+      "file": "verification/personal-network-1188-5bac7a8-round-12a.json",
+      "status": "running",
+      "countsAsAcceptance": true,
+      "latestCrossBuildSha256": {
+        "switchyard-linux-amd64": "ddd6f6b73942254932c5cd7542dddf7de65d397b86b276b912694851fa5025b2",
+        "switchyard-freebsd-amd64": "bfbbe325a49ee9d88667290282cd2383841a0b0f1db98b5958b00d5cdb01632c"
+      },
+      "candidateCommit": "5bac7a8cf4741f7c75e15ec1b8818a1127822a10"
+    }
+  ],
   "scenarios": [
     {
       "id": "enroll",
       "clause": "三平台从接入向导开始",
-      "result": "pending",
-      "evidence": []
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 12,
+          "batch": "A",
+          "file": "verification/personal-network-1188-5bac7a8-round-12a.json",
+          "entry": "scenarios.onboarding",
+          "completedAt": "2026-12-04T04:05:16.576Z",
+          "screenshots": []
+        }
+      ]
     },
     {
       "id": "devices",
       "clause": "管理 10 个 LAN 与 5 个 WireGuard 客户端",
-      "result": "pending",
-      "evidence": []
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 12,
+          "batch": "A",
+          "file": "verification/personal-network-1188-5bac7a8-round-12a.json",
+          "entry": "scenarios.devices",
+          "completedAt": "2026-12-04T04:05:28.463Z",
+          "screenshots": []
+        }
+      ]
     },
     {
       "id": "local-policy",
@@ -175,5 +207,5 @@
       "evidence": []
     }
   ],
-  "recordedAt": "2026-12-04T03:59:27.172047+00:00"
+  "recordedAt": "2026-12-04T04:06:26.086778+00:00"
 }
