@@ -445,6 +445,7 @@ func protectPreparedPF(ctx context.Context, journal *nodeJournal, management *op
 	if management == nil || !validStagedPFPolicyPermit(permit, domain.ProtectIngress) || !permit.ValidAt(time.Now()) {
 		return domain.ErrRouteStagePermit
 	}
+	ctx = opnsense.WithLockedPolicyReadback(ctx, journal.lock)
 	plan := artifact.OPNsense
 	p := *plan.Native.Policy
 	verify := func() error {
@@ -626,6 +627,7 @@ func activatePreparedPF(ctx context.Context, journal *nodeJournal, management op
 		record.Stage.Protection.Assignment != permit.Assignment || !reflect.DeepEqual(record.Preparation, *artifact.OPNsense.Native.Policy) {
 		return empty, errors.Join(ErrOPNsenseNode, err)
 	}
+	ctx = opnsense.WithLockedPolicyReadback(ctx, journal.lock)
 	p := record.Preparation
 	devices := opnsenseStagedPolicyDevices(p)
 	readback := func(ctx context.Context) (string, error) {

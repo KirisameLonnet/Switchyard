@@ -274,6 +274,7 @@ const (
 	RoutedReceiptService_RecordRouteStageReceipt_FullMethodName          = "/switchyard.v1.RoutedReceiptService/RecordRouteStageReceipt"
 	RoutedReceiptService_PrepareRouteStageReceiptRecovery_FullMethodName = "/switchyard.v1.RoutedReceiptService/PrepareRouteStageReceiptRecovery"
 	RoutedReceiptService_CurrentRouteStage_FullMethodName                = "/switchyard.v1.RoutedReceiptService/CurrentRouteStage"
+	RoutedReceiptService_WaitRouteStagePermit_FullMethodName             = "/switchyard.v1.RoutedReceiptService/WaitRouteStagePermit"
 	RoutedReceiptService_ClaimRouteStageObservation_FullMethodName       = "/switchyard.v1.RoutedReceiptService/ClaimRouteStageObservation"
 	RoutedReceiptService_RecordRouteStageObservation_FullMethodName      = "/switchyard.v1.RoutedReceiptService/RecordRouteStageObservation"
 	RoutedReceiptService_RecordRouteStageConflict_FullMethodName         = "/switchyard.v1.RoutedReceiptService/RecordRouteStageConflict"
@@ -311,6 +312,7 @@ type RoutedReceiptServiceClient interface {
 	RecordRouteStageReceipt(ctx context.Context, in *RecordRouteStageReceiptRequest, opts ...grpc.CallOption) (*RecordRouteStageReceiptResponse, error)
 	PrepareRouteStageReceiptRecovery(ctx context.Context, in *PrepareRouteStageReceiptRecoveryRequest, opts ...grpc.CallOption) (*PrepareRouteStageReceiptRecoveryResponse, error)
 	CurrentRouteStage(ctx context.Context, in *CurrentRouteStageRequest, opts ...grpc.CallOption) (*CurrentRouteStageResponse, error)
+	WaitRouteStagePermit(ctx context.Context, in *WaitRouteStagePermitRequest, opts ...grpc.CallOption) (*WaitRouteStagePermitResponse, error)
 	ClaimRouteStageObservation(ctx context.Context, in *ClaimRouteStageObservationRequest, opts ...grpc.CallOption) (*ClaimRouteStageObservationResponse, error)
 	RecordRouteStageObservation(ctx context.Context, in *RecordRouteStageObservationRequest, opts ...grpc.CallOption) (*RecordRouteStageObservationResponse, error)
 	RecordRouteStageConflict(ctx context.Context, in *RecordRouteStageConflictRequest, opts ...grpc.CallOption) (*RecordRouteStageConflictResponse, error)
@@ -538,6 +540,16 @@ func (c *routedReceiptServiceClient) CurrentRouteStage(ctx context.Context, in *
 	return out, nil
 }
 
+func (c *routedReceiptServiceClient) WaitRouteStagePermit(ctx context.Context, in *WaitRouteStagePermitRequest, opts ...grpc.CallOption) (*WaitRouteStagePermitResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(WaitRouteStagePermitResponse)
+	err := c.cc.Invoke(ctx, RoutedReceiptService_WaitRouteStagePermit_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *routedReceiptServiceClient) ClaimRouteStageObservation(ctx context.Context, in *ClaimRouteStageObservationRequest, opts ...grpc.CallOption) (*ClaimRouteStageObservationResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ClaimRouteStageObservationResponse)
@@ -636,6 +648,7 @@ type RoutedReceiptServiceServer interface {
 	RecordRouteStageReceipt(context.Context, *RecordRouteStageReceiptRequest) (*RecordRouteStageReceiptResponse, error)
 	PrepareRouteStageReceiptRecovery(context.Context, *PrepareRouteStageReceiptRecoveryRequest) (*PrepareRouteStageReceiptRecoveryResponse, error)
 	CurrentRouteStage(context.Context, *CurrentRouteStageRequest) (*CurrentRouteStageResponse, error)
+	WaitRouteStagePermit(context.Context, *WaitRouteStagePermitRequest) (*WaitRouteStagePermitResponse, error)
 	ClaimRouteStageObservation(context.Context, *ClaimRouteStageObservationRequest) (*ClaimRouteStageObservationResponse, error)
 	RecordRouteStageObservation(context.Context, *RecordRouteStageObservationRequest) (*RecordRouteStageObservationResponse, error)
 	RecordRouteStageConflict(context.Context, *RecordRouteStageConflictRequest) (*RecordRouteStageConflictResponse, error)
@@ -715,6 +728,9 @@ func (UnimplementedRoutedReceiptServiceServer) PrepareRouteStageReceiptRecovery(
 }
 func (UnimplementedRoutedReceiptServiceServer) CurrentRouteStage(context.Context, *CurrentRouteStageRequest) (*CurrentRouteStageResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CurrentRouteStage not implemented")
+}
+func (UnimplementedRoutedReceiptServiceServer) WaitRouteStagePermit(context.Context, *WaitRouteStagePermitRequest) (*WaitRouteStagePermitResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method WaitRouteStagePermit not implemented")
 }
 func (UnimplementedRoutedReceiptServiceServer) ClaimRouteStageObservation(context.Context, *ClaimRouteStageObservationRequest) (*ClaimRouteStageObservationResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ClaimRouteStageObservation not implemented")
@@ -1136,6 +1152,24 @@ func _RoutedReceiptService_CurrentRouteStage_Handler(srv interface{}, ctx contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RoutedReceiptService_WaitRouteStagePermit_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(WaitRouteStagePermitRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutedReceiptServiceServer).WaitRouteStagePermit(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutedReceiptService_WaitRouteStagePermit_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutedReceiptServiceServer).WaitRouteStagePermit(ctx, req.(*WaitRouteStagePermitRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RoutedReceiptService_ClaimRouteStageObservation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ClaimRouteStageObservationRequest)
 	if err := dec(in); err != nil {
@@ -1352,6 +1386,10 @@ var RoutedReceiptService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CurrentRouteStage",
 			Handler:    _RoutedReceiptService_CurrentRouteStage_Handler,
+		},
+		{
+			MethodName: "WaitRouteStagePermit",
+			Handler:    _RoutedReceiptService_WaitRouteStagePermit_Handler,
 		},
 		{
 			MethodName: "ClaimRouteStageObservation",

@@ -418,12 +418,16 @@ func expectedPolicyRules(ctx context.Context, program domain.OPNsensePolicyProgr
 }
 
 func policyActiveRules(ctx context.Context, program domain.OPNsensePolicyProgram, alternatives ...domain.OPNsensePolicyProgram) (string, error) {
+	return policyActiveRulesFrom(ctx, func() (activeRuleSet, error) { return observeActiveRuleSet(ctx) }, program, alternatives...)
+}
+
+func policyActiveRulesFrom(ctx context.Context, read func() (activeRuleSet, error), program domain.OPNsensePolicyProgram, alternatives ...domain.OPNsensePolicyProgram) (string, error) {
 	expected, err := expectedPolicyRules(ctx, program)
 	if err != nil {
 		return "", err
 	}
 	owned := policyRowIDs(program)
-	active, err := observeActiveRuleSet(ctx)
+	active, err := read()
 	if err != nil {
 		return "", err
 	}
@@ -443,11 +447,15 @@ func policyActiveRules(ctx context.Context, program domain.OPNsensePolicyProgram
 // ObservePolicy verifies current model ownership, ordered active rules and
 // direct native first hops/returns. It never changes an external modification.
 func ObservePolicy(ctx context.Context, p domain.OPNsensePolicyPreparation) (string, error) {
+	return observePolicy(ctx, p, nil)
+}
+
+func observePolicy(ctx context.Context, p domain.OPNsensePolicyPreparation, adjacent *policyModelState) (string, error) {
 	defer pfstage.Step(ctx, pfstage.Readback)()
 	if !compiler.ValidOPNsensePolicyPreparation(p) {
 		return "", ErrPolicy
 	}
-	current, err := policyModel(ctx, nil, policyModelRequest{Operation: "read", Program: p.Program})
+	current, err := adjacentPolicyModel(ctx, p.Program, adjacent)
 	if err != nil {
 		return "", errors.Join(ErrPolicy, err)
 	}
@@ -457,6 +465,9 @@ func ObservePolicy(ctx context.Context, p domain.OPNsensePolicyPreparation) (str
 	paths, err := observePolicyPaths(ctx, p.Program)
 	if err != nil || paths != p.PathDigest {
 		return "", errors.Join(ErrPolicy, err)
+	}
+	if p.DNS == nil && p.Removal == nil {
+		return observeOwnedAndUnmanagedPF(ctx, p, p.Program, true)
 	}
 	if err := verifyPolicyUnmanaged(ctx, p); err != nil {
 		return "", err
@@ -473,16 +484,46 @@ func ObservePolicy(ctx context.Context, p domain.OPNsensePolicyPreparation) (str
 	return observedPolicyRules(ctx, p, p.Program)
 }
 
+// adjacentPolicyModel is only given the result of the immediately preceding
+// model read for this program, with no mutation in between.
+func adjacentPolicyModel(ctx context.Context, program domain.OPNsensePolicyProgram, adjacent *policyModelState) (policyModelState, error) {
+	if adjacent != nil && policyReadbackLocked(ctx) {
+		return *adjacent, nil
+	}
+	return policyModel(ctx, nil, policyModelRequest{Operation: "read", Program: program})
+}
+
 func observedPolicyRules(ctx context.Context, p domain.OPNsensePolicyPreparation, active domain.OPNsensePolicyProgram) (string, error) {
+	return observedPolicyRulesFrom(ctx, p, active, func() (activeRuleSet, error) { return observeActiveRuleSet(ctx) })
+}
+
+func observedPolicyRulesFrom(ctx context.Context, p domain.OPNsensePolicyPreparation, active domain.OPNsensePolicyProgram,
+	read func() (activeRuleSet, error),
+) (string, error) {
 	defer pfstage.Step(ctx, pfstage.Readback)()
 	if p.WithdrawFrom == nil {
-		return policyActiveRules(ctx, active)
+		return policyActiveRulesFrom(ctx, read, active)
 	}
 	transition, err := compiler.OPNsensePolicyTransitionProtection(p)
 	if err != nil {
 		return "", err
 	}
-	return policyActiveRules(ctx, active, *p.WithdrawFrom, p.Program, transition)
+	return policyActiveRulesFrom(ctx, read, active, *p.WithdrawFrom, p.Program, transition)
+}
+
+func observeOwnedAndUnmanagedPF(ctx context.Context, p domain.OPNsensePolicyPreparation, active domain.OPNsensePolicyProgram, unmanagedFirst bool) (string, error) {
+	read := activePFCheckReader(ctx, func() (activeRuleSet, error) { return observeActiveRuleSet(ctx) })
+	if unmanagedFirst {
+		if err := verifyPolicyUnmanagedFrom(ctx, p, read); err != nil {
+			return "", err
+		}
+		return observedPolicyRulesFrom(ctx, p, active, read)
+	}
+	digest, err := observedPolicyRulesFrom(ctx, p, active, read)
+	if err != nil {
+		return "", err
+	}
+	return digest, verifyPolicyUnmanagedFrom(ctx, p, read)
 }
 
 func WritePolicy(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPreparation, protect bool, authorize func() error) error {
@@ -587,10 +628,7 @@ func writePolicyRows(ctx context.Context, lock *os.File, p domain.OPNsensePolicy
 	if err != nil {
 		return err
 	}
-	if _, err := observedPolicyRules(ctx, p, program); err != nil {
-		return err
-	}
-	if err := verifyPolicyUnmanaged(ctx, p); err != nil {
+	if _, err := observeOwnedAndUnmanagedPF(WithLockedPolicyReadback(ctx, lock), p, program, false); err != nil {
 		return err
 	}
 	return authorize()
@@ -740,12 +778,16 @@ func policyBaselineFingerprint(ctx context.Context, active activeRuleSet) (strin
 }
 
 func verifyPolicyUnmanaged(ctx context.Context, p domain.OPNsensePolicyPreparation) error {
+	return verifyPolicyUnmanagedFrom(ctx, p, func() (activeRuleSet, error) { return observeActiveRuleSet(ctx) })
+}
+
+func verifyPolicyUnmanagedFrom(ctx context.Context, p domain.OPNsensePolicyPreparation, read func() (activeRuleSet, error)) error {
 	defer pfstage.Step(ctx, pfstage.Recheck)()
 	protected, err := compiler.OPNsensePolicyTransitionProtection(p)
 	if err != nil {
 		return err
 	}
-	active, err := observeActiveRuleSet(ctx)
+	active, err := read()
 	if err != nil {
 		return err
 	}

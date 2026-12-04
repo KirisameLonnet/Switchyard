@@ -20,26 +20,44 @@ const maxRouteStageWakeKeys = 128
 func (s *Store) WaitRoutedStageProgress(ctx context.Context, configured *RoutedResourceScope,
 	observations ...RoutedScheduleObservation,
 ) error {
+	keys := []routeStageWakeKey{}
+	if configured != nil && len(observations) != 0 {
+		scope := keysFor(s.root, controller.AtomicCommit{TenantID: configured.TenantID, ResourceID: configured.ResourceID}, 0, "")
+		keys = append(keys, routeStageWakeKey{key: scope.current, after: observations[0].StoreRevision})
+	}
+	for _, observation := range observations {
+		for _, key := range observation.stageWakeKeys {
+			keys = append(keys, routeStageWakeKey{key: key, after: observation.StoreRevision, putOnly: true})
+		}
+	}
+	return s.waitRouteStageKeys(ctx, keys)
+}
+
+type routeStageWakeKey struct {
+	key     string
+	after   int64
+	putOnly bool
+}
+
+func (s *Store) waitRouteStageKeys(ctx context.Context, keys []routeStageWakeKey) error {
 	wait, cancel := context.WithCancel(clientv3.WithRequireLeader(ctx))
 	defer cancel()
 	cases := []reflect.SelectCase{{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(wait.Done())}}
 	seen := make(map[string]bool)
-	watch := func(key string, after int64, opts ...clientv3.OpOption) {
-		if len(seen) >= maxRouteStageWakeKeys || seen[key] || after <= 0 || after == math.MaxInt64 {
-			return
+	for _, watch := range keys {
+		if len(seen) >= maxRouteStageWakeKeys {
+			break
 		}
-		seen[key] = true
-		response := s.client.Watch(wait, key, append(opts, clientv3.WithRev(after+1))...)
+		if seen[watch.key] || watch.after <= 0 || watch.after == math.MaxInt64 {
+			continue
+		}
+		seen[watch.key] = true
+		options := []clientv3.OpOption{clientv3.WithRev(watch.after + 1)}
+		if watch.putOnly {
+			options = append(options, clientv3.WithFilterDelete())
+		}
+		response := s.client.Watch(wait, watch.key, options...)
 		cases = append(cases, reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(response)})
-	}
-	if configured != nil && len(observations) != 0 {
-		keys := keysFor(s.root, controller.AtomicCommit{TenantID: configured.TenantID, ResourceID: configured.ResourceID}, 0, "")
-		watch(keys.current, observations[0].StoreRevision)
-	}
-	for _, observation := range observations {
-		for _, key := range observation.stageWakeKeys {
-			watch(key, observation.StoreRevision, clientv3.WithFilterDelete())
-		}
 	}
 	for {
 		index, value, open := reflect.Select(cases)
