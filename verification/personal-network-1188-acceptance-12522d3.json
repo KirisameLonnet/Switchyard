@@ -155,14 +155,34 @@
     {
       "id": "residential-lan",
       "clause": "公司 LAN 使用宿舍家宽",
-      "result": "pending",
-      "evidence": []
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 14,
+          "batch": "A",
+          "file": "verification/personal-network-1188-12522d3-round-14a.json",
+          "entry": "scenarios.residentialCrossSite",
+          "completedAt": "2026-12-04T05:05:26.639184254Z",
+          "screenshots": [
+            "/var/tmp/swy1188-night-run.OSSLcG/screenshots/cross-site-path-candidate.png"
+          ]
+        }
+      ]
     },
     {
       "id": "residential-wireguard",
       "clause": "公司 WireGuard 使用宿舍家宽",
-      "result": "pending",
-      "evidence": []
+      "result": "passed",
+      "evidence": [
+        {
+          "round": 14,
+          "batch": "A",
+          "file": "verification/personal-network-1188-12522d3-round-14a.json",
+          "entry": "scenarios.residentialCrossSite",
+          "completedAt": "2026-12-04T05:07:31.544039144Z",
+          "screenshots": []
+        }
+      ]
     },
     {
       "id": "residential-successor-withdrawal",
@@ -243,5 +263,5 @@
       "evidence": []
     }
   ],
-  "recordedAt": "2026-12-04T05:03:57.596809+00:00"
+  "recordedAt": "2026-12-04T05:08:10.583613+00:00"
 }
