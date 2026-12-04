@@ -248,5 +248,8 @@
       "evidence": [],
       "needed": "齐备后发同构建截图及证据，附构建和入口包摘要。"
     }
-  ]
+  ],
+  "status": "superseded",
+  "supersededAt": "2026-12-04T01:28:51.004754+00:00",
+  "supersededBy": "b811046822f38c855fbf440bc59338c5f6eaef3a"
 }
