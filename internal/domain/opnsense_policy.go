@@ -99,24 +99,34 @@ func (b OPNsenseMeshLocalBaseline) ValidFor(scope NodeRecoveryScope) bool {
 		b.Program.SchemaVersion == OPNsensePolicyVersion
 }
 
+// PFContinuationProtection binds the scoped protection inputs and the hash
+// of the program and state selectors the node must derive from them.
+type PFContinuationProtection struct {
+	Mesh          OPNsensePolicyProgram  `json:"mesh"`
+	PreviousLocal *OPNsensePolicyProgram `json:"previousLocal,omitempty"`
+	NextLocal     *OPNsensePolicyProgram `json:"nextLocal,omitempty"`
+	ProgramDigest string                 `json:"programSha256"`
+}
+
 type OPNsensePolicyPreparation struct {
-	SchemaVersion         string                     `json:"schemaVersion"`
-	Program               OPNsensePolicyProgram      `json:"program"`
-	OriginalRows          []string                   `json:"originalRows"`
-	CandidateGroupDigest  string                     `json:"candidateGroupSha256"`
-	ProtectionGroupDigest string                     `json:"protectionGroupSha256"`
-	GroupBeforeDigest     string                     `json:"groupBeforeSha256"`
-	ExternalModelDigest   string                     `json:"externalModelSha256"`
-	NativeUnmanagedDigest string                     `json:"nativeUnmanagedSha256"`
-	NativeBeforeDigest    string                     `json:"nativeBeforeSha256"`
-	NativeBaselineDigest  string                     `json:"nativeBaselineSha256,omitempty"`
-	NativeCandidateDigest string                     `json:"nativeCandidateSha256"`
-	PathDigest            string                     `json:"pathSha256"`
-	Removal               *OPNsensePolicyRemoval     `json:"removal,omitempty"`
-	DNS                   *OPNsenseDNSChange         `json:"dns,omitempty"`
-	MeshLocal             *OPNsenseMeshLocalBaseline `json:"meshLocal,omitempty"`
-	WithdrawFrom          *OPNsensePolicyProgram     `json:"withdrawFrom,omitempty"`
-	TransitionGroupDigest string                     `json:"transitionGroupSha256,omitempty"`
+	SchemaVersion          string                     `json:"schemaVersion"`
+	Program                OPNsensePolicyProgram      `json:"program"`
+	OriginalRows           []string                   `json:"originalRows"`
+	CandidateGroupDigest   string                     `json:"candidateGroupSha256"`
+	ProtectionGroupDigest  string                     `json:"protectionGroupSha256"`
+	GroupBeforeDigest      string                     `json:"groupBeforeSha256"`
+	ExternalModelDigest    string                     `json:"externalModelSha256"`
+	NativeUnmanagedDigest  string                     `json:"nativeUnmanagedSha256"`
+	NativeBeforeDigest     string                     `json:"nativeBeforeSha256"`
+	NativeBaselineDigest   string                     `json:"nativeBaselineSha256,omitempty"`
+	NativeCandidateDigest  string                     `json:"nativeCandidateSha256"`
+	PathDigest             string                     `json:"pathSha256"`
+	Removal                *OPNsensePolicyRemoval     `json:"removal,omitempty"`
+	DNS                    *OPNsenseDNSChange         `json:"dns,omitempty"`
+	MeshLocal              *OPNsenseMeshLocalBaseline `json:"meshLocal,omitempty"`
+	WithdrawFrom           *OPNsensePolicyProgram     `json:"withdrawFrom,omitempty"`
+	TransitionGroupDigest  string                     `json:"transitionGroupSha256,omitempty"`
+	ContinuationProtection *PFContinuationProtection  `json:"pfContinuationProtection,omitempty"`
 }
 
 // IngressProtectionDigest denotes the group applied before the downstream

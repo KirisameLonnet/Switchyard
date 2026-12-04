@@ -53,6 +53,19 @@ func observeMeshPolicyProtection(ctx context.Context, p domain.OPNsensePolicyPre
 // ProtectMeshPolicyTransition holds both retained and retiring ingress
 // sources and drains their states before downstream rules can be changed.
 func ProtectMeshPolicyTransition(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPreparation, authorize func() error) error {
+	if p.ContinuationProtection != nil {
+		_, affected, err := compiler.PFContinuationProtectionPrograms(p)
+		if err != nil {
+			return err
+		}
+		if err := WritePolicy(ctx, lock, p, true, authorize); err != nil {
+			return err
+		}
+		if len(affected.Model.Sources) == 0 {
+			return nil
+		}
+		return KillPolicyStates(ctx, affected)
+	}
 	if p.WithdrawFrom == nil {
 		if err := WritePolicy(ctx, lock, p, true, authorize); err != nil {
 			return err

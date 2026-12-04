@@ -68,6 +68,7 @@ func CompilePFContinuation(public []byte, proposed PFContinuationProjection, nex
 	scope := RouteScope{NodeID: next.Scope.NodeID, NamespaceID: next.Scope.NamespaceID}
 	stagedScope := StagedRouteScope{RouteScope: scope, Platform: RoutePlatformOPNsense}
 	var installed *domain.OPNsensePolicyPreparation
+	var installedLocal *domain.OPNsensePolicyProgram
 	if previous.Assignment.PFContinuation == (domain.PFRouteContinuation{}) {
 		projection, err := ProjectStagedRouteNodeArtifact(public, next.Scope.TenantID, stagedScope, next.Release.PlanHash)
 		if err != nil || !slices.Equal(activeProjection, projection) {
@@ -78,12 +79,16 @@ func CompilePFContinuation(public []byte, proposed PFContinuationProjection, nex
 			return nil, domain.ErrPFContinuationInactive
 		}
 		installed = original.OPNsense.Native.Policy
+		if installed != nil && installed.MeshLocal != nil {
+			installedLocal = &installed.MeshLocal.Program
+		}
 	} else {
 		prior, _, err := VerifyPFContinuationStage(activeProjection, previous, observed)
 		if err != nil || verifyPFContinuationProjection(release, prior, previous.Assignment, activeProjection) != nil {
 			return nil, domain.ErrPFContinuationInactive
 		}
 		installed = prior.Plan.Native.Policy
+		installedLocal = prior.LocalProgram
 	}
 
 	raw, err := json.Marshal(proposed)
@@ -94,7 +99,8 @@ func CompilePFContinuation(public []byte, proposed PFContinuationProjection, nex
 		return nil, err
 	}
 	p := proposed.Plan.Native.Policy
-	if installed == nil || p.GroupBeforeDigest != installed.CandidateGroupDigest ||
+	if installed == nil || !reflect.DeepEqual(p.ContinuationProtection.PreviousLocal, installedLocal) ||
+		p.GroupBeforeDigest != installed.CandidateGroupDigest ||
 		p.DNS != nil && (installed.DNS == nil || !reflect.DeepEqual(p.DNS.Previous, installed.Program.DNS) ||
 			p.DNS.Native.CurrentIncludeSHA256 != installed.DNS.Native.CandidateIncludeSHA256) {
 		return nil, domain.ErrPFContinuationInactive
@@ -179,8 +185,8 @@ func sameRetainedPFMesh(original, candidate OPNsenseStagedPlan, local *domain.OP
 	if p.MeshLocal != nil {
 		baseMesh = pfProgramWithoutLocal(baseMesh, p.MeshLocal.Program)
 	}
-	composed, err := ComposePFLocalProgram(baseMesh, local)
-	return err == nil && reflect.DeepEqual(composed, next.Program)
+	protection := next.ContinuationProtection
+	return protection != nil && reflect.DeepEqual(protection.Mesh, baseMesh) && reflect.DeepEqual(protection.NextLocal, local)
 }
 
 // pfProgramWithoutLocal selects mesh rules from a verified legacy
@@ -254,7 +260,8 @@ func PFContinuationOperation(projection PFContinuationProjection, stage domain.N
 	native := projection.Plan.Native
 	scope := StagedRouteScope{RouteScope: native.scope(), Platform: RoutePlatformOPNsense}
 	if projection.SchemaVersion != PFContinuationProjectionVersion || native.Policy == nil ||
-		scope.NamespaceID != "root" || !stage.IsRouteStage() || !ValidOPNsensePolicyPreparation(*native.Policy) {
+		scope.NamespaceID != "root" || !stage.IsRouteStage() || native.Policy.ContinuationProtection == nil ||
+		!ValidOPNsensePolicyPreparation(*native.Policy) {
 		return StagedRouteOperation{}, domain.ErrRouteStagePermit
 	}
 	steps, err := (mixedStageGraph{}).steps(mixedRouteCompilationV2{OPNsense: []OPNsenseStagedPlan{projection.Plan}})
@@ -290,6 +297,12 @@ func VerifyPFContinuationStage(raw []byte, permit domain.RouteStagePermit, now t
 	if projection != assignment.ProjectedArtifactDigest || plan != c.PlanHash || retained != c.RetainedMeshDigest ||
 		p == nil || p.MeshLocal != nil || p.Program.Model.TenantID != assignment.Scope.TenantID {
 		return empty, missing, domain.ErrRouteStagePermit
+	}
+	if _, _, err := PFContinuationProtectionPrograms(*p); err != nil {
+		return empty, missing, err
+	}
+	if !reflect.DeepEqual(p.ContinuationProtection.NextLocal, candidate.LocalProgram) {
+		return empty, missing, domain.ErrPFRetainedMeshChanged
 	}
 	operation, err := PFContinuationOperation(candidate, permit.Target.Stage)
 	if err != nil || operation.Local.Identity(assignment.Scope.TenantID) != permit.Target ||

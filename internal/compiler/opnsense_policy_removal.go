@@ -82,6 +82,10 @@ func OPNsensePolicyRemovalMatches(target, predecessor domain.OPNsensePolicyProgr
 }
 
 func OPNsensePolicyProtectionProgram(p domain.OPNsensePolicyPreparation) (domain.OPNsensePolicyProgram, error) {
+	if p.ContinuationProtection != nil {
+		protection, _, err := PFContinuationProtectionPrograms(p)
+		return protection, err
+	}
 	program := p.Program
 	if program.Model.RemovalOf != "" {
 		if p.Removal == nil || !OPNsensePolicyRemovalMatches(program, p.Removal.Predecessor) {

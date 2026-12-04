@@ -9,7 +9,7 @@ import (
 func readOPNsensePolicyObservations(tenant string, byKind map[domain.SnapshotKind]domain.Snapshot) (domain.OPNsensePolicyPreparation, error) {
 	var c OPNsensePolicyCapabilities
 	var inventory compileInventory
-	if !decodeCanonicalArtifact(byKind[domain.SnapshotCapabilities].Content, &c) || c.SchemaVersion != OPNsensePolicyCapabilitiesSchema || !ValidOPNsensePolicyPreparation(c.Preparation) || c.Preparation.Program.Model.TenantID != tenant ||
+	if !decodeCanonicalArtifact(byKind[domain.SnapshotCapabilities].Content, &c) || c.SchemaVersion != OPNsensePolicyCapabilitiesSchema || c.Preparation.ContinuationProtection != nil || !ValidOPNsensePolicyPreparation(c.Preparation) || c.Preparation.Program.Model.TenantID != tenant ||
 		decodeBlockSnapshot(byKind[domain.SnapshotInventory], blockInventorySchema(), &inventory) != nil || !inventory.Complete || inventory.SchemaVersion != InventoryCompileSchema {
 		return c.Preparation, ErrCompile
 	}

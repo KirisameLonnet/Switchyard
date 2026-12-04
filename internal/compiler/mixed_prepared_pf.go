@@ -64,7 +64,7 @@ func stagedPFPreparations(tenant string, preparations []OPNsensePolicyCapabiliti
 }
 
 func validStagedPreparedPF(tenant string, plan OPNsenseStagedPlan) bool {
-	if !validOPNsensePolicyPlan(plan.Native, tenant) || len(plan.ReturnPaths)+len(plan.LinuxTransitReturns) != 0 {
+	if !validOPNsensePolicyPlan(plan.Native, tenant) || plan.Native.Policy.ContinuationProtection != nil || len(plan.ReturnPaths)+len(plan.LinuxTransitReturns) != 0 {
 		return false
 	}
 	prep := *plan.Native.Policy

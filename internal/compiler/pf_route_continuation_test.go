@@ -74,6 +74,10 @@ func TestPFContinuationProvesRetainedMesh(t *testing.T) {
 		Paths: base.IR.Mesh, PublicSteps: base.Steps, Plan: base.OPNsense[0], LocalProgram: &local}
 	prep := *candidate.Plan.Native.Policy
 	candidate.Plan.Native.Policy = &prep
+	prep.ContinuationProtection, err = BindPFContinuationProtection(mesh, nil, candidate.LocalProgram)
+	if err != nil {
+		t.Fatal(err)
+	}
 	prep.Program, err = ComposePFLocalProgram(mesh, candidate.LocalProgram)
 	if err != nil {
 		t.Fatal(err)
@@ -222,6 +226,10 @@ func TestPFContinuationProvesRetainedMesh(t *testing.T) {
 		after.Plan.Native.Policy.GroupBeforeDigest = candidate.Plan.Native.Policy.CandidateGroupDigest
 		after.Plan.Native.Policy.Program = mesh
 		after.LocalProgram = nil
+		after.Plan.Native.Policy.ContinuationProtection, err = BindPFContinuationProtection(mesh, candidate.LocalProgram, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
 		after.Plan.PreparedPaths = slices.Clone(after.Plan.PreparedPaths)
 		rebindPreparedPath(&after)
 		updated := evidence
