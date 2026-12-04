@@ -284,25 +284,15 @@ func PFContinuationOperation(projection PFContinuationProjection, stage domain.N
 // VerifyPFContinuationStage is the node-side artifact check for a scoped
 // permit. The controller separately rechecks capability and live mesh proof.
 func VerifyPFContinuationStage(raw []byte, permit domain.RouteStagePermit, now time.Time) (PFContinuationProjection, StagedRouteOperation, error) {
-	var candidate, empty PFContinuationProjection
+	var empty PFContinuationProjection
 	var missing StagedRouteOperation
+	if !permit.ValidAt(now) {
+		return empty, missing, domain.ErrRouteStagePermit
+	}
 	assignment := permit.Assignment
-	c := assignment.PFContinuation
-	if len(raw) == 0 || len(raw) > maxPlanIRBytes || c == (domain.PFRouteContinuation{}) ||
-		!permit.ValidAt(now) || !decodeCanonicalArtifact(raw, &candidate) {
-		return empty, missing, domain.ErrRouteStagePermit
-	}
-	projection, plan, retained := PFContinuationDigests(raw, assignment.Release, assignment.Scope)
-	p := candidate.Plan.Native.Policy
-	if projection != assignment.ProjectedArtifactDigest || plan != c.PlanHash || retained != c.RetainedMeshDigest ||
-		p == nil || p.MeshLocal != nil || p.Program.Model.TenantID != assignment.Scope.TenantID {
-		return empty, missing, domain.ErrRouteStagePermit
-	}
-	if _, _, err := PFContinuationProtectionPrograms(*p); err != nil {
+	candidate, err := verifyScopedPFStageProjection(raw, assignment)
+	if err != nil {
 		return empty, missing, err
-	}
-	if !reflect.DeepEqual(p.ContinuationProtection.NextLocal, candidate.LocalProgram) {
-		return empty, missing, domain.ErrPFRetainedMeshChanged
 	}
 	operation, err := PFContinuationOperation(candidate, permit.Target.Stage)
 	if err != nil || operation.Local.Identity(assignment.Scope.TenantID) != permit.Target ||
@@ -315,6 +305,29 @@ func VerifyPFContinuationStage(raw []byte, permit domain.RouteStagePermit, now t
 		}
 	}
 	return candidate, operation, nil
+}
+
+func verifyScopedPFStageProjection(raw []byte, assignment domain.RouteStageAssignment) (PFContinuationProjection, error) {
+	var candidate, empty PFContinuationProjection
+	c := assignment.PFContinuation
+	if len(raw) == 0 || len(raw) > maxPlanIRBytes || c == (domain.PFRouteContinuation{}) || !assignment.Valid() ||
+		!decodeCanonicalArtifact(raw, &candidate) {
+		return empty, domain.ErrRouteStagePermit
+	}
+	projection, plan, retained := PFContinuationDigests(raw, assignment.Release, assignment.Scope)
+	p := candidate.Plan.Native.Policy
+	if projection != assignment.ProjectedArtifactDigest || plan != c.PlanHash || retained != c.RetainedMeshDigest ||
+		p == nil || p.Program.Model.TenantID != assignment.Scope.TenantID ||
+		candidate.Plan.Native.scope() != (RouteScope{NodeID: assignment.Scope.NodeID, NamespaceID: assignment.Scope.NamespaceID}) {
+		return empty, domain.ErrRouteStagePermit
+	}
+	if _, _, err := PFContinuationProtectionPrograms(*p); err != nil {
+		return empty, err
+	}
+	if !reflect.DeepEqual(p.ContinuationProtection.NextLocal, candidate.LocalProgram) {
+		return empty, domain.ErrPFRetainedMeshChanged
+	}
+	return candidate, nil
 }
 
 func (a RetainedStageActivation) matches(expected domain.RouteStageIdentity, now time.Time) bool {

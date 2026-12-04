@@ -70,8 +70,7 @@ func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStag
 	if err != nil {
 		return empty, err
 	}
-	artifact, operation, err := compiler.VerifyStagedRouteNodeArtifact(base.record.Projection, scope.TenantID,
-		stageProjectionScope(scope, assignment.Platform), stage, release.PlanHash)
+	artifact, operation, err := compiler.VerifyAssignedStagedRouteOperation(base.record.Projection, assignment, stage)
 	if err != nil {
 		return empty, domain.ErrRouteStagePermit
 	}
@@ -233,7 +232,7 @@ func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStag
 	if !protectionReadiness.fresh() {
 		return empty, ErrRoutedDependency
 	}
-	if _, _, err := compiler.VerifyStagedRoutePermit(base.record.Projection, permit, time.Now()); err != nil || !deps.fresh() {
+	if _, _, err := compiler.VerifyAssignedStagedRoutePermit(base.record.Projection, permit, time.Now()); err != nil || !deps.fresh() {
 		return empty, domain.ErrRouteStagePermit
 	}
 	record := routeStageRecord{Permit: permit, ReleaseRevision: publication.releaseRevision, InputFence: publication.inputFence, RequestedTTL: requestedTTL}
@@ -465,7 +464,7 @@ func (s *Store) pinRouteStageContext(ctx context.Context, issued routeStageRecor
 	if err != nil || issued.ReleaseRevision != publication.releaseRevision || issued.InputFence != publication.inputFence {
 		return empty, step, checks, domain.ErrRouteStagePermit
 	}
-	_, operation, err := compiler.VerifyStagedRoutePermit(base.record.Projection, p, verifiedAt)
+	_, operation, err := compiler.VerifyAssignedStagedRoutePermit(base.record.Projection, p, verifiedAt)
 	if err != nil {
 		return empty, step, checks, err
 	}

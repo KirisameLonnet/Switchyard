@@ -246,7 +246,7 @@ func measureAuthorizedStageAt(ctx context.Context, permit domain.RouteStagePermi
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	artifact, _, err := compiler.VerifyStagedRoutePermit(claimed, permit, verifiedAt)
+	artifact, _, err := compiler.VerifyAssignedStagedRoutePermit(claimed, permit, verifiedAt)
 	if err != nil {
 		return "", time.Time{}, err
 	}

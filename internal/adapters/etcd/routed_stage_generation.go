@@ -35,9 +35,12 @@ func (s *Store) readRouteStageOperation(ctx context.Context, target domain.Route
 // assignments. Immutable operations and per-assignment readiness stay intact.
 func newerRouteStageAssignment(next domain.RouteStageAssignment, target domain.RouteStageIdentity, old domain.RouteStagePermit) bool {
 	prior := old.Assignment
+	forward := next.Release.Revision > prior.Release.Revision
+	continuation := next.PFContinuation != (domain.PFRouteContinuation{}) && next.Release == prior.Release &&
+		next.PFContinuation.InputGeneration > prior.DeploymentInputGeneration()
 	return next.Valid() && next.PredecessorDigest != "" && old.Valid() &&
 		next.Fence > prior.Fence && next.Scope == prior.Scope && next.Platform == prior.Platform &&
 		next.AuthorityID == prior.AuthorityID && next.Epoch == prior.Epoch && next.AuthorityGeneration == prior.AuthorityGeneration &&
-		next.Release.ResourceID == prior.Release.ResourceID && next.Release.Revision > prior.Release.Revision &&
+		next.Release.ResourceID == prior.Release.ResourceID && (forward || continuation) &&
 		target.Scope == old.Target.Scope && target.Platform == old.Target.Platform && target.Stage == old.Target.Stage && target.StepID == old.Target.StepID
 }

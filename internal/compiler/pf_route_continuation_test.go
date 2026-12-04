@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -114,6 +115,18 @@ func TestPFContinuationProvesRetainedMesh(t *testing.T) {
 		t.Fatal("the disjoint local program must retain the complete mesh slice", err)
 	}
 
+	t.Run("rebuild from signed native preparation", func(t *testing.T) {
+		preflight := PFContinuationPreflight{Predecessor: activation.Receipt, PriorArtifact: baseProjection}
+		planned, err := PFContinuationProjectionFor(public, next, preflight, &local, prep)
+		if err != nil || !reflect.DeepEqual(planned, candidate) {
+			t.Fatalf("the native preparation did not project to the canonical continuation: %v", err)
+		}
+		preflight.PriorArtifact = raw
+		if _, _, err := PFContinuationDraft(node, preflight, &local); !errors.Is(err, domain.ErrPFContinuationInactive) {
+			t.Fatalf("a different projection replaced the signed predecessor: %v", err)
+		}
+	})
+
 	for _, test := range []struct {
 		name   string
 		mutate func(*PFContinuationProjection)
@@ -197,6 +210,11 @@ func TestPFContinuationProvesRetainedMesh(t *testing.T) {
 		permit := proof.Receipt.Receipt.Permit
 		if _, _, err := VerifyPFContinuationStage(raw, permit, now); err != nil {
 			t.Fatal(err)
+		}
+		projected, observed, err := VerifyAssignedStagedRoutePermit(raw, permit, now)
+		if err != nil || projected.OPNsense == nil || !reflect.DeepEqual(*projected.OPNsense, candidate.Plan) ||
+			!reflect.DeepEqual(observed, operation) {
+			t.Fatalf("native stage did not receive the exact scoped plan: %v", err)
 		}
 		changed := permit
 		changed.Prerequisites = slices.Clone(permit.Prerequisites)

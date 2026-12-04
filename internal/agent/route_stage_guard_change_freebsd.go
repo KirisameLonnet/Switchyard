@@ -75,7 +75,7 @@ func opnsenseGuardAssignment(stage opnsenseStageActivation, native opnsenseJourn
 	if err != nil {
 		return OPNsenseAssignment{}, ErrJournal
 	}
-	artifact, _, err := compiler.VerifyStagedRoutePermit(projection, stage.Permit, at)
+	artifact, _, err := compiler.VerifyAssignedStagedRoutePermit(projection, stage.Permit, at)
 	if err != nil {
 		return OPNsenseAssignment{}, err
 	}

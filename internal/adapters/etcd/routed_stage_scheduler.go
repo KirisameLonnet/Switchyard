@@ -34,7 +34,7 @@ func (s *Store) reconcileRouteStages(ctx context.Context, target routedDeploymen
 	var wakeKeys []string
 	stages := [...]domain.NativeStage{domain.PrepareEgress, domain.PrepareReturn, domain.ProtectIngress, domain.ActivateIngress}
 	for _, phase := range stages {
-		artifact, step, err := compiler.VerifyStagedRouteNodeArtifact(projection.record.Projection, work.TenantID, activation.Scope, phase, work.PlanHash)
+		artifact, step, err := compiler.VerifyAssignedStagedRouteOperation(projection.record.Projection, assigned, phase)
 		if err != nil {
 			return false, nil, err
 		}

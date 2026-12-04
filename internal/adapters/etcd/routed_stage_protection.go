@@ -224,8 +224,7 @@ func (s *Store) pinEarlierPFHold(ctx context.Context, current, earlier domain.Ro
 	if err != nil || a.Fence != current.AssignmentFence {
 		return ErrRoutedDependency
 	}
-	artifact, _, err := compiler.VerifyStagedRouteNodeArtifact(assigned.Projection, target.Scope.TenantID,
-		stageProjectionScope(target.Scope, target.Platform), target.Stage, a.Release.PlanHash)
+	artifact, _, err := compiler.VerifyAssignedStagedRouteOperation(assigned.Projection, a, target.Stage)
 	if err != nil || !canRearmPFProtection(artifact, a) {
 		return ErrRoutedDependency
 	}
