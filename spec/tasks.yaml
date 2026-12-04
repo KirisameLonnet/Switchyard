@@ -16739,3 +16739,11 @@ tasks:
       按顺序独立提交两部分。第一部分用 Protobuf 扩展 RoutedReceiptService，许可就绪等待只允许经授权的本节点 NodeRecoveryScope。服务端复用 routed_stage_wake 的精确键 watch 和键上限，同节点至多一个等待者，合并唤醒且有等待超时。领取由现有节点执行器完成，5s 轮询保留为兜底，连接断开或旧控制器不支持时明确记录回退原因。单测覆盖越权拒绝、合并唤醒、超时、断线及旧控制器回退。
       第二部分仅合并同一锁内、两次读取之间无写入的重复 PF 规则或模型读取。保留写前授权、写后读回与原生漂移检测，测试中间有写入或锁释放时必须重新读取。
       两部分完成并通过 make check 后统一隔离 GNS3 验收。仅启动 PF、OpenWrt 和必需节点，每秒记录宿主 load1 与 IO PSI，普通发布 Protect 和 Activate 各至少 10 次，普通路径无回归，PF-only 续代至少 3 轮均越过 native-protection-window 并完成 Protect 到 Activate。报告发证至节点开始、复核、总耗时的 N、p50、p95 和最大值并对照 1308。每部分最多 2 轮修正。若实测续代仍无法激活，停止并上报剩余时间缺口。验收通过后再更新 1226 分支并补验 v2 与解绑、跨站撤回后保留本地、激活失败回退、正向回归及连续性探测。验收后清理隔离环境。
+  - id: icsm-1313
+    title: PF 续代激活失败签报在网络分区恢复后持久补报
+    status: ready
+    priority: high
+    intent: build
+    description: PF-only 续代 Activate 期间若节点与控制器分区，原生 watchdog 可回退到旧签名检查点，但已签名失败只在一次有界上报调用内存活。cmd/switchyard/node_opnsense_stage_freebsd.go:132–137 生成失败签报，cmd/switchyard/node_route_stage_unix.go:91–95 只做 3 秒 RecordRouteStageReceipt 调用，失败后没有持久队列。internal/agent/route_stage_pf_policy_freebsd.go:588–603 仅从 verified journal 读成功 Activate；internal/agent/opnsense_policy_freebsd.go:353–367 回退后保存原成功检查点。internal/adapters/etcd/pf_continuation_rollback.go:87–98 要求同一失败代次的精确签名失败，没有这份签报时旧检查点不可重新观测，设备策略查询可能持续返回 412 pf-continuation-predecessor-inactive。实现持久并幂等的失败签报补报。网络分区超过 Protect/Activate 截止并恢复后，验证原生读回、旧成功水位和签名边界，补报原失败并允许后继续代。保持时序与写许可边界。本任务独立于 icsm-1226 验收。
+    source:
+      - icsm-1226
