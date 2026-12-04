@@ -60,9 +60,12 @@ func discoverNodeRouteStage(ctx context.Context, receiver v1.RoutedReceiptServic
 	return domain.RouteStageCurrent{Permit: permit, Recorded: current.Recorded}, nil
 }
 
+const routeStageFailureReportTimeout = 3 * time.Second
+
 func reportNodeRouteStageReceipt(ctx context.Context, receiver v1.RoutedReceiptServiceClient,
 	permit domain.RouteStagePermit, out io.Writer,
 	prepare func(context.Context, func(context.Context) ([]byte, error)) (domain.SignedRouteStageReceipt, error),
+	reportFailure reportNodeStageFailure,
 ) (resultErr error) {
 	ctx, finish := pfstage.Begin(ctx, permit, "node")
 	defer func() { finish(resultErr) }()
@@ -89,7 +92,10 @@ func reportNodeRouteStageReceipt(ctx context.Context, receiver v1.RoutedReceiptS
 		return errors.Join(prepareErr, err)
 	}
 	if proof.Receipt.FailureCode != "" {
-		report, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		if reportFailure != nil && permit.Assignment.PFContinuation != (domain.PFRouteContinuation{}) {
+			return errors.Join(prepareErr, reportFailure(ctx, proof, raw))
+		}
+		report, cancel := context.WithTimeout(context.WithoutCancel(ctx), routeStageFailureReportTimeout)
 		defer cancel()
 		_, err := receiver.RecordRouteStageReceipt(report, &v1.RecordRouteStageReceiptRequest{SignedReceipt: raw})
 		return errors.Join(prepareErr, err)

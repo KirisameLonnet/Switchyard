@@ -66,6 +66,7 @@ func opnsenseRouteStageFollowConfig(scope domain.NodeRecoveryScope, management *
 		opnsenseProtectionStageHandler(management),
 	}}
 	if management != nil {
+		result.failureJournal = opnsense.GatewayJournalDirectory
 		// The coordinator checks readiness before issuing activation. Pick up
 		// an issued permit before running the next round of observations.
 		result.handlers = append([]nodeStageHandler{opnsenseActivationStageHandler(*management)}, result.handlers...)
@@ -130,7 +131,7 @@ func opnsenseActivationStageHandler(management opnsense.ManagementPath) nodeStag
 			authorize func(context.Context) ([]byte, error),
 		) (domain.SignedRouteStageReceipt, error) {
 			proof, err := agent.ActivateOPNsenseRouteIngress(ctx, management, permit, key, authorize)
-			if err == nil || errors.Is(ctx.Err(), context.Canceled) {
+			if err == nil || errors.Is(ctx.Err(), context.Canceled) || permit.Assignment.PFContinuation != (domain.PFRouteContinuation{}) {
 				return proof, err
 			}
 			failure, signErr := agent.SignOPNsenseActivationFailure(permit, key, err)
@@ -226,8 +227,13 @@ func runNodeOPNsensePrepareStage(command string, args []string, out io.Writer) e
 				return observe(ctx, permit, key, authorize)
 			})
 	}
+	var reportFailure reportNodeStageFailure
+	if activate {
+		replay := nodeStageFailureReplay{}
+		reportFailure = replay.reporter(receiver, opnsense.GatewayJournalDirectory, key)
+	}
 	return reportNodeRouteStageReceipt(ctx, receiver, permit, out,
 		func(ctx context.Context, authorize func(context.Context) ([]byte, error)) (domain.SignedRouteStageReceipt, error) {
 			return prepare(ctx, permit, key, authorize)
-		})
+		}, reportFailure)
 }

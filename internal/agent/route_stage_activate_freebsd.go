@@ -31,7 +31,7 @@ type opnsenseStageActivation struct {
 
 func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.ManagementPath, permit domain.RouteStagePermit,
 	key ed25519.PrivateKey, authorize func(context.Context) ([]byte, error),
-) (domain.SignedRouteStageReceipt, error) {
+) (proofResult domain.SignedRouteStageReceipt, resultErr error) {
 	started := time.Now()
 	var empty domain.SignedRouteStageReceipt
 	if ctx == nil || authorize == nil || !validOPNsenseStageActivation(permit) || len(key) != ed25519.PrivateKeySize {
@@ -45,6 +45,32 @@ func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.Manag
 		return empty, err
 	}
 	defer journal.close()
+	if permit.Assignment.PFContinuation != (domain.PFRouteContinuation{}) {
+		pending, found, err := readPendingPFActivationFailure(journal, permit.Target.Scope, key)
+		if err != nil {
+			return empty, err
+		}
+		if found {
+			if pending.Receipt.Permit.Equal(permit) {
+				return pending, errPendingPFActivationFailure
+			}
+			return empty, errPendingPFActivationFailure
+		}
+		defer func() {
+			if resultErr == nil || proofResult.Signature != "" || errors.Is(ctx.Err(), context.Canceled) {
+				return
+			}
+			failure, err := SignOPNsenseActivationFailure(permit, key, resultErr)
+			if err == nil {
+				err = journal.savePendingPFActivationFailure(failure, key)
+			}
+			if err != nil {
+				resultErr = errors.Join(resultErr, err)
+				return
+			}
+			proofResult = failure
+		}()
+	}
 	if !permit.ValidAt(time.Now()) {
 		record, err := readOPNsensePolicy(journal)
 		if err != nil {

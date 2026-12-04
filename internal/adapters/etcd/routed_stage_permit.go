@@ -213,6 +213,20 @@ func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStag
 			}
 		}
 		conditions = append(conditions, recordCondition(oldHistory, proof[0]), recordCondition(oldReceipt, proof[1]))
+		if scopedPF && stage == domain.ActivateIngress && !replacing {
+			claim, err := s.pinPFActivationClaim(ctx, old.Permit)
+			if err != nil {
+				return empty, err
+			}
+			conditions = append(conditions, claim.condition)
+			if claim.recorded {
+				failureGuard, err := s.pinPFActivationFailure(ctx, old.Permit)
+				if err != nil {
+					return empty, err
+				}
+				conditions = append(conditions, failureGuard)
+			}
+		}
 		permit.AttemptFence = old.Permit.AttemptFence + 1
 	} else if rows[2] != nil {
 		return empty, domain.ErrRouteStagePermit
@@ -461,13 +475,24 @@ func (s *Store) claimRouteStage(ctx context.Context, permit domain.RouteStagePer
 	if !checks.fresh() || !permit.ValidAt(time.Now()) {
 		return nil, domain.ErrRouteStagePermit
 	}
+	reads := []clientv3.Op{clientv3.OpGet(current)}
+	if permit.Target.Stage == domain.ActivateIngress && permit.Assignment.PFContinuation != (domain.PFRouteContinuation{}) {
+		claim, err := s.pinPFActivationClaim(ctx, permit)
+		if err != nil {
+			return nil, err
+		}
+		conditions = append(conditions, claim.condition)
+		if !claim.recorded {
+			reads = append(reads, claim.write)
+		}
+	}
 	branch = "compare-guards"
 	conditions, err = compactGuardComparisons(conditions)
 	if err != nil {
 		return nil, err
 	}
 	branch = "authorization-transaction"
-	checked, err := s.txn(ctx).If(conditions...).Then(clientv3.OpGet(current)).Commit()
+	checked, err := s.txn(ctx).If(conditions...).Then(reads...).Commit()
 	if err != nil || !checks.fresh() || !permit.ValidAt(time.Now()) {
 		return nil, domain.ErrRouteStagePermit
 	}

@@ -304,7 +304,8 @@ func (s *Store) pinPFContinuationExecution(ctx context.Context, a domain.RouteSt
 
 // Scoped PF protection has exactly one consuming stage. An expired old
 // activation can be retried, but an issued or recorded current attempt must
-// not be displaced while it can still publish its result.
+// not be displaced while it can still publish its result. A claimed
+// activation also keeps its original hold while a signed failure is in flight.
 func (s *Store) pinPFContinuationProtectionConsumer(ctx context.Context, permit domain.RouteStagePermit,
 	projection []byte, now time.Time,
 ) (routedDependencyChecks, error) {
@@ -344,6 +345,13 @@ func (s *Store) pinPFContinuationProtectionConsumer(ctx context.Context, permit 
 			p.Assignment != a && !newerRouteStageAssignment(a, target, p) {
 			return checks, ErrRoutedDependency
 		}
+		if p.Assignment == a {
+			claim, err := s.pinPFActivationClaim(ctx, p)
+			if err != nil || claim.recorded {
+				return checks, ErrRoutedDependency
+			}
+			checks.conditions = append(checks.conditions, claim.condition)
+		}
 		if p.Assignment == a && rows[2] != nil {
 			failure, signed := readRouteStageFailure(rows[2], s.writer.head)
 			if !signed || failure.Receipt.Permit.Equal(p) {
@@ -353,7 +361,7 @@ func (s *Store) pinPFContinuationProtectionConsumer(ctx context.Context, permit 
 			}
 		}
 	}
-	checks.conditions = []clientv3.Cmp{recordCondition(permitKey, rows[0]), recordCondition(readyKey, nil), recordCondition(failureKey, rows[2])}
+	checks.conditions = append(checks.conditions, recordCondition(permitKey, rows[0]), recordCondition(readyKey, nil), recordCondition(failureKey, rows[2]))
 	checks.add(prepared)
 	return checks, nil
 }

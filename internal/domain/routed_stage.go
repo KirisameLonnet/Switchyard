@@ -23,6 +23,9 @@ const (
 
 var ErrRouteStagePermit = errors.New("native route stage permit is invalid or stale")
 var ErrRouteStageReceipt = errors.New("native route stage receipt is invalid")
+var ErrPFActivationFailureSuperseded = errors.New("PF activation failure assignment or attempt was superseded")
+
+const PFActivationFailureSupersededReason = "PF_ACTIVATION_FAILURE_SUPERSEDED"
 
 type RouteStageRelease struct {
 	ResourceID      string `json:"resourceId"`

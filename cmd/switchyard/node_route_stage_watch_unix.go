@@ -43,6 +43,7 @@ type nodeStageFollowConfig struct {
 	scope          domain.NodeRecoveryScope
 	receiver       nodeReceiptEndpoint
 	platform       string
+	failureJournal string
 	handlers       []nodeStageHandler
 	guard          func(context.Context, v1.RoutedReceiptServiceClient, domain.RouteStagePermit, ed25519.PrivateKey) error
 	recover        func(context.Context, domain.NodeRecoveryScope, ed25519.PrivateKey) (bool, error)
@@ -101,11 +102,15 @@ func followNodeRouteStages(ctx context.Context, receiver v1.RoutedReceiptService
 	encoder := json.NewEncoder(out)
 	last := make(map[domain.NativeStage]nodeStageEvent, len(config.handlers))
 	var previousFallback codes.Code
+	var replay nodeStageFailureReplay
 	for ctx.Err() == nil {
-		if err := followNodeRouteStagePass(ctx, receiver, config, key, last, encoder); err != nil {
+		if err := followNodeRouteStagePass(ctx, receiver, config, key, last, encoder, &replay); err != nil {
 			return err
 		}
 		if config.platform == "opnsense" {
+			if replay.wait(ctx) {
+				continue
+			}
 			waitNodeRouteStage(ctx, receiver, config.scope, last, &previousFallback, routeStagePollInterval)
 			continue
 		}
@@ -119,8 +124,12 @@ func followNodeRouteStages(ctx context.Context, receiver v1.RoutedReceiptService
 }
 
 func followNodeRouteStagePass(ctx context.Context, receiver v1.RoutedReceiptServiceClient, config nodeStageFollowConfig,
-	key ed25519.PrivateKey, last map[domain.NativeStage]nodeStageEvent, encoder *json.Encoder,
+	key ed25519.PrivateKey, last map[domain.NativeStage]nodeStageEvent, encoder *json.Encoder, replay *nodeStageFailureReplay,
 ) error {
+	if replay.drain(ctx, receiver, config.failureJournal, config.scope, key) {
+		return nil
+	}
+	reportFailure := replay.reporter(receiver, config.failureJournal, key)
 	for _, handler := range config.handlers {
 		timeout := 7 * time.Second
 		switch {
@@ -138,7 +147,7 @@ func followNodeRouteStagePass(ctx context.Context, receiver v1.RoutedReceiptServ
 			timeout = 14 * time.Second
 		}
 		phase, cancel := context.WithTimeout(ctx, timeout)
-		event := followNodeRouteStage(phase, receiver, config, handler, key)
+		event := followNodeRouteStage(phase, receiver, config, handler, key, reportFailure)
 		cancel()
 		if ctx.Err() != nil {
 			return nil
@@ -152,12 +161,15 @@ func followNodeRouteStagePass(ctx context.Context, receiver v1.RoutedReceiptServ
 			}
 			last[handler.stage] = event
 		}
+		if !replay.retryAt.IsZero() {
+			break
+		}
 	}
 	return nil
 }
 
 func followNodeRouteStage(ctx context.Context, receiver v1.RoutedReceiptServiceClient, config nodeStageFollowConfig,
-	handler nodeStageHandler, key ed25519.PrivateKey,
+	handler nodeStageHandler, key ed25519.PrivateKey, reportFailure reportNodeStageFailure,
 ) nodeStageEvent {
 	event := nodeStageEvent{Stage: handler.stage, State: "unavailable"}
 	if handler.stage == domain.ActivateIngress && config.recover != nil {
@@ -209,7 +221,7 @@ func followNodeRouteStage(ctx context.Context, receiver v1.RoutedReceiptServiceC
 		err = reportNodeRouteStageReceipt(ctx, receiver, permit, io.Discard,
 			func(ctx context.Context, authorize func(context.Context) ([]byte, error)) (domain.SignedRouteStageReceipt, error) {
 				return handler.prepare(ctx, permit, key, authorize)
-			})
+			}, reportFailure)
 		if err == nil {
 			event.State = "confirmed"
 		}
