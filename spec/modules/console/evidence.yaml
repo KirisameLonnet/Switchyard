@@ -72,3 +72,54 @@ evidence:
       - 个人 GNS3 的空白控制面可用 `SWITCHYARD_PERSONAL_NETWORK=1` 与 `SWITCHYARD_PERSONAL_EMPTY_START=1` 启动。真实 etcd 在启动门槛核对租户只有初始授权；浏览器在真实 Ory 会话中看到零个已登记节点，并通过接入向导生成、下载和撤销三个通用平台的接入脚本。随后在同一控制面接入常驻 GNS3 的 Linux 中转节点，界面显示接入完成并读取七个已签名采集的接口。详情见 verification/personal-network-empty-start-2026-12-03.json。
       - 同一空白控制面与同一 Chromium 构建接入常驻 GNS3 的 Linux、OPNsense 和 OpenWrt，分别从签名采集读取 10、9 和 12 个接口。浏览器发现并登记公司 5 台 LAN、2 台 WireGuard，宿舍 5 台 LAN、3 台 WireGuard；同一轮从节点页读取 PF 6 条、UCI 9 条和 BIRD 4 条原有规则。账户操作覆盖创建、节点级授权隔离、本人改密、管理员重置、撤权和启停。重置前的会话请求返回 503，未读取到受保护数据；撤权返回 403，停用后旧会话返回 401。
       - 该轮保留了常驻路由器的现有策略、原生日志和恢复进程，接入测试使用单独的临时状态目录。新控制面从角色页发起只读原生配置核对，OpenWrt 返回已占用，OPNsense 读取原生预留时报告配置或运行状态不可用。尚未在本轮进行策略下发、原生规则复制后的流量验证或 DNS 安装。详情见 verification/personal-network-three-platform-onboarding-2026-12-03.json。
+  - id: icsm-1297
+    title: 冻结候选 12522d3 的两站浏览器管理验收 18 项
+    kind: test
+    result: supports
+    covers:
+      - icsm-1178
+    coverage: applicable
+    configuration: GNS3 2.2.61 公司与宿舍复刻，每轮使用独立项目和空白 etcd。Linux 为 Alpine 3.24.4（6.18.60-0-virt），OpenWrt 为 ImmortalWrt 24.10.4（6.6.110），OPNsense 为 26.1.11_10（FreeBSD 14.3-RELEASE-p16）。真实 Chromium 使用同一前端入口 umi.a97cc145.js。
+    scenario: |
+      A 批第 14 轮通过 7 项：三平台向导接入、10 个 LAN 与 5 个 WireGuard 客户端登记、本地下发连续修改和解绑、公司 LAN 使用宿舍家宽、公司 WireGuard 使用宿舍家宽、跨站后继及解绑、双栈 DNS 分流。
+      B 批第 15 轮通过 6 项：UCI、PF、BIRD 三类复制导入后的实流量变化及原声明不变、两组设备分别使用 B 与 C 出口、断链保护、账户与撤权。
+      C 批第 16 轮通过 5 项：资源生命周期、异常、重启续跑、同一构建真实全站截图、agy 集中评审。异常项汇合 A/B/C 的拒绝与阻断记录。逐项结果、时间及证据入口见 verification/personal-network-1188-acceptance-12522d3.json 的 scenarios。
+    version: 12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1，2026-12-04，三轮使用同一冻结候选。
+    strength: strong
+    activity: verification
+    method: 逐项复核三个空白隔离轮次的构建摘要、真实 Chromium 旅程、签名 Work 和原生回读，使用独立端点的双栈报文及来源核对流量，并核对全站截图和前端负责人评审。18 项均须在验收索引中标明通过和对应轮次记录。
+    provenance:
+      producedBy: icsm-1188 A/B/C 隔离 GNS3 联合验收
+      tool: Chromium、签名节点回执、独立报文端点
+      run: verification/personal-network-1188-acceptance-12522d3.json
+      commit: 12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1
+      at: "2026-12-04T05:59:45.244364+00:00"
+    uncertainty:
+      type: epistemic
+      sources:
+        - 复刻拓扑及已记录的来宾版本与生产环境可能不同
+      method: 按每轮空白控制面、相同构建摘要和验收索引限制证据适用范围。
+      quantified: false
+    limitations:
+      - 覆盖同一冻结候选在三个复刻轮次中分批完成的原交付合同。每轮有独立状态，适用范围为记录中的镜像、拓扑和构建。
+      - 截图集中评审涵盖原视觉及交互门槛。动效第 11、12 条留待后续验收。
+  - id: icsm-1298
+    title: agy 对真实控制台截图的晴轨原门槛评审
+    kind: review
+    result: supports
+    covers:
+      - icsm-1160
+    coverage: applicable
+    configuration: GNS3 复刻批 A/C 的正式 API 与真实 Chromium，候选 12522d3，前端入口 umi.a97cc145.js。
+    scenario: 真实主流程 A/B/C 与对象库、出口、审计、设置、登录及异常态。批 C 九页清单与评审包补充批 A 代表画面。
+    version: 12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1，2026-12-04。
+    strength: strong
+    activity: verification
+    method: 前端负责人按 icsm-1159 composition 的原 10 项自检闸门逐项检查真实浏览器截图和异常画面，核对人话、技术详情、表单与状态布局。通过判据为主路径违规计数为零。批 C 记录 agy 评审 PASS、icsm-1162 PASS，P0/P1 均为空。
+    provenance:
+      producedBy: agy
+      run: verification/personal-network-1188-12522d3-round-16c.json 的 review 和 screenshots
+      commit: 12522d3c27cf2bc5afac60cc6b0ffc24203ddbb1
+      at: "2026-12-04T05:54:16.615615+00:00"
+    limitations:
+      - 人工截图评审限于所录页面、状态与构建。评审记录给出总判定和修正摘要，未单列每项计数。动效门槛第 11、12 条不属于本次评审范围。

@@ -94,7 +94,10 @@ scenarios:
     artifact: 管理控制台与交互规范（组件 icsm-117）
     response: 主路径零协议黑话、零「预览有效」类机器状态戳、零裸正文贴折叠区、零裸露下拉分页与左轴错位，全部协议证明可在统一的「技术详情」折叠区核对复制
     qualityAttribute: interaction-capability
+    stakeholders:
+      - icsm-62
     likelihood: high
+    measure: 主路径违反晴轨原 10 项自检闸门的计数为零。
     measureSpec:
       value: "0"
       unit: ui-standard-violations-on-main-path

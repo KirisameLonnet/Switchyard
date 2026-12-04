@@ -345,3 +345,9 @@ gates:
     scope:
       - icsm-1264
     contract: reuse-survey
+  - id: icsm-1301
+    title: Quality scenario for icsm-1296 accepted as evaluable
+    kind: scenario
+    status: open
+    scope:
+      - icsm-1296

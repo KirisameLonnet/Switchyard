@@ -14352,7 +14352,7 @@ tasks:
       epoch: 2
   - id: icsm-1163
     title: Complete the six-part quality scenario for icsm-1161
-    status: ready
+    status: done
     source:
       - icsm-1161
     question: Complete the six-part quality scenario for icsm-1161
@@ -14363,6 +14363,16 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-1161:scenario
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-1196-1178-evidence#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1196-1178-evidence
+      since: 2026-12-04T08:12:18.870Z
+      until: 2026-12-04T20:12:18.870Z
+      epoch: 1
   - id: icsm-1164
     title: Assign stakeholder ownership and quality attribute for icsm-1161
     status: ready
@@ -14411,7 +14421,7 @@ tasks:
     originKey: qaw:icsm-1161:accept
   - id: icsm-1168
     title: Define verification method for requirement icsm-1160
-    status: ready
+    status: done
     source:
       - icsm-1160
     question: Define verification method for requirement icsm-1160
@@ -14425,6 +14435,16 @@ tasks:
       kind: verification-method
     resultSubject: icsm-1160
     originKey: vv:icsm-1160:method
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-1196-1178-evidence#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1196-1178-evidence
+      since: 2026-12-04T08:12:27.697Z
+      until: 2026-12-04T20:12:27.697Z
+      epoch: 1
   - id: icsm-1169
     title: Execute verification for requirement icsm-1160
     status: withdrawn
@@ -14570,7 +14590,7 @@ tasks:
       epoch: 1
   - id: icsm-1179
     title: Elicit six-part quality scenario for icsm-1178
-    status: ready
+    status: done
     source:
       - icsm-1178
     priority: high
@@ -14582,9 +14602,19 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-1178:scenario
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-1196-1178-evidence#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1196-1178-evidence
+      since: 2026-12-04T08:11:43.822Z
+      until: 2026-12-04T20:11:43.822Z
+      epoch: 1
   - id: icsm-1180
     title: Quantify response measure in quality scenario for icsm-1178
-    status: ready
+    status: done
     source:
       - icsm-1178
     question: Quantify response measure in quality scenario for icsm-1178
@@ -14602,9 +14632,19 @@ tasks:
     originKey: qaw:icsm-1178:measure
     dependsOn:
       - icsm-1179
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-1196-1178-evidence#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1196-1178-evidence
+      since: 2026-12-04T08:11:52.293Z
+      until: 2026-12-04T20:11:52.293Z
+      epoch: 1
   - id: icsm-1181
     title: Rank quality scenario for icsm-1178 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-1178
     priority: low
@@ -14619,9 +14659,12 @@ tasks:
     originKey: qaw:icsm-1178:priority
     dependsOn:
       - icsm-1180
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-1182
     title: Define verification method for requirement icsm-1178
-    status: ready
+    status: done
     source:
       - icsm-1178
     inputs:
@@ -14641,6 +14684,16 @@ tasks:
       kind: verification-method
     resultSubject: icsm-1178
     originKey: vv:icsm-1178:method
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-1196-1178-evidence#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1196-1178-evidence
+      since: 2026-12-04T08:12:01.066Z
+      until: 2026-12-04T20:12:01.066Z
+      epoch: 1
   - id: icsm-1183
     title: Execute verification for requirement icsm-1178
     status: withdrawn
@@ -14854,7 +14907,7 @@ tasks:
       epoch: 1
   - id: icsm-1196
     title: Close coverage gap for icsm-1178
-    status: ready
+    status: done
     source:
       - icsm-1178
     inputs:
@@ -14885,6 +14938,16 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-1178; narrowed to coverage
     originKey: vv:icsm-1178:gap
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-1196-1178-evidence#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1196-1178-evidence
+      since: 2026-12-04T08:12:09.835Z
+      until: 2026-12-04T20:12:09.835Z
+      epoch: 1
   - id: icsm-1197
     title: 验收 UCI、BIRD、PF 原有规则从浏览器导入并实际生效
     status: done
@@ -16591,3 +16654,49 @@ tasks:
       since: 2026-12-04T06:13:07.713Z
       until: 2026-12-04T18:13:07.713Z
       epoch: 1
+  - id: icsm-1299
+    title: Assign stakeholder ownership and quality attribute for icsm-1296
+    status: ready
+    source:
+      - icsm-1296
+    question: Assign stakeholder ownership and quality attribute for icsm-1296
+    subject: icsm-1296
+    scope:
+      - icsm-1296
+    expects:
+      - scn.stakeholders and scn.workshop.owner with workshop participants
+      - scn.qualityAttribute grouping the scenario in the utility tree
+    necessity: required
+    originKey: qaw:icsm-1296:workshop
+  - id: icsm-1300
+    title: Rank icsm-1296 and record its utility curve
+    status: ready
+    source:
+      - icsm-1296
+    question: Rank icsm-1296 and record its utility curve
+    subject: icsm-1296
+    scope:
+      - icsm-1296
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: required
+    originKey: qaw:icsm-1296:priority
+  - id: icsm-1302
+    title: Accept icsm-1296 as an evaluable quality scenario
+    status: ready
+    source:
+      - icsm-1296
+    question: Accept icsm-1296 as an evaluable quality scenario
+    subject: icsm-1296
+    scope:
+      - icsm-1296
+    expects:
+      - an evaluable scenario with owned priority, utility and structured measure
+    acceptance:
+      - icsm-1301
+    necessity: required
+    resultContract:
+      kind: quality-scenario
+    resultSubject: icsm-1296
+    originKey: qaw:icsm-1296:accept
