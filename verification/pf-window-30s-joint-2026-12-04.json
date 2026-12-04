@@ -12372,7 +12372,8 @@
     "remainingCasesGateMarker": false,
     "rollbackOn30SecondDeadlineVerified": false,
     "passed": false,
-    "stopDecision": "Run 1 exposed withdrawal and was followed by one product repair. Run 2 passed the ordinary, continuation, withdrawal and forward cases but its fault helper did not arm. Run 3 attempted the rollback-only fixture correction on the same code and ended before fault injection. Counted those as two correction rounds and stopped."
+    "stopDecision": "Run 1 exposed withdrawal and was followed by one product repair. Run 2 passed the ordinary, continuation, withdrawal and forward cases but its fault helper did not arm. Run 3 attempted the rollback-only fixture correction on the same code and ended before fault injection. Counted those as two correction rounds and stopped.",
+    "authorizedRollbackRetryOutcome": "stopped"
   },
   "scopeSnapshots": {
     "before-withdraw": {
@@ -18920,5 +18921,488 @@
     "isolatedEtcdWindowCases": "/var/tmp/swy1226-readonly.pMZyB4/test-pf-window-30s.log",
     "isolatedEtcdWithdrawalCases": "/var/tmp/swy1226-1309-joint.xDjL4R/test-pf-window-withdrawal-fix.log",
     "recordedDecision": "icsm-1312"
+  },
+  "authorizedRollbackRetry": {
+    "candidate": "0af4068f43a1e32c04b310a87e9ff33cbef9127f",
+    "priorEvidenceCommit": "8d7e745a74a251a8040f0f4b6c385c1e8d9c9c35",
+    "scope": "已生效的 PF-only 跨站部署续代上的本地解绑，故障前置为跨站已确认和 v1 本地绑定已确认",
+    "faultMethod": "隔离宿主 127.0.0.1:3080 GNS3 API 暂停 PF QEMU，跨过许可截止后恢复同一 VM。节点观察脚本只读原生 journal。",
+    "openwrtScope": "故障目标是 PF 作用域。OpenWrt 的已确认发布留在原水位，新的发布、许可和原生回退均不适用。原 OpenWrt 时序由同一冻结制品保留。",
+    "guestClockResolution": "原生回退截止使用整秒；偏差按 FreeBSD journal 观察时刻相对于签名 Protect.ExpiresAt 和原生整秒截止分别记录。guest journal 每 60ms 只读采样。",
+    "fixtures": {
+      "lab": "/var/tmp/swy1309-run.D1XVZS",
+      "runnerExit": "1",
+      "browserExit": "143",
+      "shellcheck": "0.11.0 PASS",
+      "bashSyntax": "PASS",
+      "dryRun": "PASS",
+      "dryRunSHA256": "5e3ee437be8ddb9ba6f66d67abf63830329b775fb8a1a2e6f0734d87927e1fa0",
+      "cleanup": {
+        "projectId": "1d5b26ce-7fe3-405b-92af-efbe38c7afca",
+        "projectHTTP": "404",
+        "controllerRemoved": true,
+        "projectVMsRemaining": 0
+      }
+    },
+    "artifactsSHA256": {
+      "freebsd": "9c222474b5ffe0379d709717de934a01334ad94ca18fbadf6077dad82318219e",
+      "linux": "54c8c9c8f0dd72b213ea02d9d4ed258308772cfeca3335ba4b70f655a91e86ab"
+    },
+    "installedDigestsMatched": {
+      "opnsense": true,
+      "openwrt": true
+    },
+    "setupWork": {
+      "workId": "work-c921cc98ef456f77cfa8844eb4d927a792d08116973221a185b569d7561c49ca",
+      "revision": "1"
+    },
+    "failureWork": {
+      "workId": "work-f30f86254ac8b760dd7bbe6bf3c73cea649165a821816ec704b6bf8abd6e13d2",
+      "revision": "2",
+      "phase": "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION",
+      "stages": [
+        {
+          "stage": "prepare-egress",
+          "state": "confirmed",
+          "observedAt": "2026-12-04T15:54:59.138470231Z"
+        },
+        {
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-04T15:54:59.66409441Z"
+        },
+        {
+          "stage": "protect-ingress",
+          "state": "running",
+          "observedAt": ""
+        },
+        {
+          "stage": "activate-ingress",
+          "state": "failed",
+          "failureCode": "opnsense-activation-checkpoint",
+          "observedAt": ""
+        }
+      ]
+    },
+    "fault": {
+      "workId": "work-f30f86254ac8b760dd7bbe6bf3c73cea649165a821816ec704b6bf8abd6e13d2",
+      "protect": {
+        "assignmentFence": 0,
+        "at": "2026-12-04T15:55:00.476855024Z",
+        "attemptFence": 3,
+        "event": "PUT",
+        "expiresAt": "2026-12-04T15:55:30.470418493Z",
+        "historicalReplay": false,
+        "issuedAt": "2026-12-04T15:55:00.470418493Z",
+        "localWork": "work-f30f86254ac8b760dd7bbe6bf3c73cea649165a821816ec704b6bf8abd6e13d2",
+        "operationId": "stage-auto-36a4b009fbdb27b7c5049888a85dbb326e456d0dddb066b22dda834cc4d26f05",
+        "publicWork": "work-c6531bbf63d98bbac326480505998790e5e8ef200b7733dc61de9072a37691c2",
+        "revision": 215,
+        "stage": "protect-ingress"
+      },
+      "activate": {
+        "assignmentFence": 0,
+        "at": "2026-12-04T15:55:06.469624224Z",
+        "attemptFence": 3,
+        "event": "PUT",
+        "expiresAt": "2026-12-04T15:55:30Z",
+        "historicalReplay": false,
+        "issuedAt": "2026-12-04T15:55:06.464823167Z",
+        "localWork": "work-f30f86254ac8b760dd7bbe6bf3c73cea649165a821816ec704b6bf8abd6e13d2",
+        "operationId": "stage-auto-33218013820da85f7857df1ea021a3f7e0230a2ca9ebf2a556c1f4a6090ca7f0",
+        "publicWork": "work-c6531bbf63d98bbac326480505998790e5e8ef200b7733dc61de9072a37691c2",
+        "revision": 225,
+        "stage": "activate-ingress"
+      },
+      "nativeAtFault": {
+        "epochSeconds": 1796399708.564901,
+        "phase": "activating",
+        "deadline": "2026-12-04T15:55:30Z",
+        "protectOperation": "stage-auto-36a4b009fbdb27b7c5049888a85dbb326e456d0dddb066b22dda834cc4d26f05",
+        "protectExpiresAt": "2026-12-04T15:55:30.470418493Z",
+        "localWork": "work-f30f86254ac8b760dd7bbe6bf3c73cea649165a821816ec704b6bf8abd6e13d2",
+        "activeOperation": null,
+        "activeRulesDigest": null,
+        "previousOperation": "stage-auto-1b5c92ba7eac787b5e7f37cf53628b9f237f3898cf51a465adeb545ccecf0d23"
+      },
+      "beforeSuspensionTrace": [
+        {
+          "epochSeconds": 1796399675.759372,
+          "phase": "verified",
+          "deadline": "2026-12-04T15:54:43Z",
+          "protectOperation": "stage-auto-e8eff3637be8f24d0a372e6688b8b80474e5c49f326aaca414d3ea5946d708bb",
+          "protectExpiresAt": "2026-12-04T15:54:43.286588605Z",
+          "localWork": "work-c921cc98ef456f77cfa8844eb4d927a792d08116973221a185b569d7561c49ca",
+          "activeOperation": "stage-auto-1b5c92ba7eac787b5e7f37cf53628b9f237f3898cf51a465adeb545ccecf0d23",
+          "activeRulesDigest": "71e16078acc434fb5565e8bb5846212b78ca5f7c5f1d3e1a286eb9a89569fba2",
+          "previousOperation": null
+        },
+        {
+          "epochSeconds": 1796399704.03597,
+          "phase": "protecting",
+          "deadline": "2026-12-04T15:55:30Z",
+          "protectOperation": "stage-auto-36a4b009fbdb27b7c5049888a85dbb326e456d0dddb066b22dda834cc4d26f05",
+          "protectExpiresAt": "2026-12-04T15:55:30.470418493Z",
+          "localWork": "work-f30f86254ac8b760dd7bbe6bf3c73cea649165a821816ec704b6bf8abd6e13d2",
+          "activeOperation": null,
+          "activeRulesDigest": null,
+          "previousOperation": "stage-auto-1b5c92ba7eac787b5e7f37cf53628b9f237f3898cf51a465adeb545ccecf0d23"
+        },
+        {
+          "epochSeconds": 1796399708.564901,
+          "phase": "activating",
+          "deadline": "2026-12-04T15:55:30Z",
+          "protectOperation": "stage-auto-36a4b009fbdb27b7c5049888a85dbb326e456d0dddb066b22dda834cc4d26f05",
+          "protectExpiresAt": "2026-12-04T15:55:30.470418493Z",
+          "localWork": "work-f30f86254ac8b760dd7bbe6bf3c73cea649165a821816ec704b6bf8abd6e13d2",
+          "activeOperation": null,
+          "activeRulesDigest": null,
+          "previousOperation": "stage-auto-1b5c92ba7eac787b5e7f37cf53628b9f237f3898cf51a465adeb545ccecf0d23"
+        }
+      ],
+      "suspendSentAt": "2026-12-04T15:55:09.106443+00:00",
+      "suspendedAt": "2026-12-04T15:55:09.245516+00:00",
+      "suspendedStatus": "suspended",
+      "resumeSentAt": "2026-12-04T15:55:30.100101+00:00",
+      "resumedAt": "2026-12-04T15:55:30.240272+00:00",
+      "resumedStatus": "started",
+      "afterSuspensionTrace": [
+        {
+          "epochSeconds": 1796399708.564901,
+          "phase": "activating",
+          "deadline": "2026-12-04T15:55:30Z",
+          "protectOperation": "stage-auto-36a4b009fbdb27b7c5049888a85dbb326e456d0dddb066b22dda834cc4d26f05",
+          "protectExpiresAt": "2026-12-04T15:55:30.470418493Z",
+          "localWork": "work-f30f86254ac8b760dd7bbe6bf3c73cea649165a821816ec704b6bf8abd6e13d2",
+          "activeOperation": null,
+          "activeRulesDigest": null,
+          "previousOperation": "stage-auto-1b5c92ba7eac787b5e7f37cf53628b9f237f3898cf51a465adeb545ccecf0d23"
+        },
+        {
+          "epochSeconds": 1796399712.191036,
+          "phase": "protecting",
+          "deadline": "2026-12-04T15:55:30Z",
+          "protectOperation": "stage-auto-36a4b009fbdb27b7c5049888a85dbb326e456d0dddb066b22dda834cc4d26f05",
+          "protectExpiresAt": "2026-12-04T15:55:30.470418493Z",
+          "localWork": "work-f30f86254ac8b760dd7bbe6bf3c73cea649165a821816ec704b6bf8abd6e13d2",
+          "activeOperation": null,
+          "activeRulesDigest": null,
+          "previousOperation": "stage-auto-1b5c92ba7eac787b5e7f37cf53628b9f237f3898cf51a465adeb545ccecf0d23"
+        },
+        {
+          "epochSeconds": 1796399730.587155,
+          "phase": "restoring",
+          "deadline": "2026-12-04T15:55:30Z",
+          "protectOperation": "stage-auto-36a4b009fbdb27b7c5049888a85dbb326e456d0dddb066b22dda834cc4d26f05",
+          "protectExpiresAt": "2026-12-04T15:55:30.470418493Z",
+          "localWork": "work-f30f86254ac8b760dd7bbe6bf3c73cea649165a821816ec704b6bf8abd6e13d2",
+          "activeOperation": null,
+          "activeRulesDigest": null,
+          "previousOperation": "stage-auto-1b5c92ba7eac787b5e7f37cf53628b9f237f3898cf51a465adeb545ccecf0d23"
+        }
+      ]
+    },
+    "rollbackStarted": {
+      "epochSeconds": 1796399730.587155,
+      "phase": "restoring",
+      "deadline": "2026-12-04T15:55:30Z",
+      "protectOperation": "stage-auto-36a4b009fbdb27b7c5049888a85dbb326e456d0dddb066b22dda834cc4d26f05",
+      "protectExpiresAt": "2026-12-04T15:55:30.470418493Z",
+      "localWork": "work-f30f86254ac8b760dd7bbe6bf3c73cea649165a821816ec704b6bf8abd6e13d2",
+      "activeOperation": null,
+      "activeRulesDigest": null,
+      "previousOperation": "stage-auto-1b5c92ba7eac787b5e7f37cf53628b9f237f3898cf51a465adeb545ccecf0d23",
+      "at": "2026-12-04T15:55:30.587155+00:00",
+      "secondsRelativeToProtectExpiry": 0.116737,
+      "secondsRelativeToNativeDeadline": 0.587155
+    },
+    "rollbackCompleted": null,
+    "cutoffObservationHostUpperBound": "2026-12-04T15:55:52.693346+00:00",
+    "hostAndGuestClock": "暂停期间 FreeBSD guest 的可观察时钟落后于宿主。回退开始偏差取 guest 时钟；宿主记录提供恢复节点的时刻及末次已持久化观察的上界。回退完成未采到，不推断其宿主侧时间。",
+    "afterReadAt": "2026-12-04T15:55:53.146042971Z",
+    "afterTrafficReadError": "/v1/device-policy:open {\"code\":412,\"reason\":\"PLAN_REJECTED\",\"message\":\"The candidate cannot compile with the current inputs\",\"metadata\":{\"compileCode\":\"pf-continuation-predecessor-inactive\"}}\n\n412 !== 200\n",
+    "signedActivationFailure": [
+      {
+        "operation": "stage-auto-33218013820da85f7857df1ea021a3f7e0230a2ca9ebf2a556c1f4a6090ca7f0",
+        "storedReceiptSha256": "403f7ee3810b1ccd35d1dbf36ef7df791c99236e9504d4f21a94994eaa010a74",
+        "verifiedWithAuthoritySigner": true,
+        "observedAt": "2026-12-04T15:55:12.152209438Z",
+        "failureCode": "opnsense-activation-checkpoint",
+        "stage": "activate-ingress",
+        "localWork": "work-f30f86254ac8b760dd7bbe6bf3c73cea649165a821816ec704b6bf8abd6e13d2"
+      }
+    ],
+    "watchdogReports": [],
+    "before": {
+      "capturedAt": "2026-12-04T15:54:34.658Z",
+      "mesh": {
+        "revision": "1",
+        "resourceId": "policy-package-8b5ea80dea3322af6760f0cb5e85d65b300f21e12600ba30e6223dde93d90db6"
+      },
+      "desiredBinding": {
+        "managed": true,
+        "policy": {
+          "resourceId": "policy-package-e69ec884c1833f689ebf52b605418fbc092b3df7c3e1ec3743f9c566f422e68a",
+          "revision": "1",
+          "digest": "b88ee4527779835d7c0dfb989d1fb1508eec8edf3410eb1ef4163f632cb2ea47"
+        }
+      },
+      "traffic": [
+        {
+          "node": "lan-pf-2",
+          "destination": "203.0.113.10",
+          "request": "/1226-before-failed-local-1796399666193",
+          "ok": false,
+          "code": "1"
+        },
+        {
+          "node": "lan-pf-3",
+          "destination": "203.0.113.90",
+          "request": "/1226-before-failed-mesh-1796399669822",
+          "ok": true,
+          "egress": "198.18.1.30",
+          "code": "0"
+        },
+        {
+          "node": "lan-wrt-1",
+          "destination": "203.0.113.90",
+          "request": "/1226-before-failed-wrt-1796399670427",
+          "ok": true,
+          "egress": "198.18.1.30",
+          "code": "0"
+        },
+        {
+          "node": "lan-pf-2",
+          "destination": "203.0.113.90",
+          "request": "/1226-before-failed-local-off-policy-1796399671035",
+          "ok": false,
+          "code": "1"
+        }
+      ],
+      "opnsense": {
+        "publicRelease": {
+          "resourceId": "policy-package-8b5ea80dea3322af6760f0cb5e85d65b300f21e12600ba30e6223dde93d90db6",
+          "revision": 1,
+          "workId": "work-c6531bbf63d98bbac326480505998790e5e8ef200b7733dc61de9072a37691c2",
+          "inputGeneration": 1
+        },
+        "assignmentFence": 2,
+        "permitOperations": [
+          "stage-auto-1a651417e2d1d8aec7b0be0418c7ec6ec3fe695afac49815ff98176096810579",
+          "stage-auto-1b5c92ba7eac787b5e7f37cf53628b9f237f3898cf51a465adeb545ccecf0d23",
+          "stage-auto-20ae8f23414289bfc3cf50fe6c7b7359fb6be01f6691eb28c2a45f785958d40d",
+          "stage-auto-29cbe1331da80e532bbcf83381c6c4ec57c02428a75bf025c7b690bc57504108",
+          "stage-auto-72459f02f504433c041991e6a16922c22cde3af5b4b721c5418c34ed9eaab028",
+          "stage-auto-addcd257e03b15feb198c814d34813a250a7d0a8254b5651f65e215cfc380fe6",
+          "stage-auto-dfe93639d746a25f78bfef05ff1e2c5777bc364620e93bbbbc0af1627a617016",
+          "stage-auto-e8eff3637be8f24d0a372e6688b8b80474e5c49f326aaca414d3ea5946d708bb"
+        ],
+        "watermark": {
+          "operation": "stage-auto-1b5c92ba7eac787b5e7f37cf53628b9f237f3898cf51a465adeb545ccecf0d23",
+          "storedReceiptSha256": "25ed01d8d01b1c576bdc573410636ec86cc1ccbf9f668ba9721740de0d88734d",
+          "verifiedWithAuthoritySigner": true,
+          "observedAt": "2026-12-04T15:54:23.141946779Z",
+          "journalSha256": "e4476578a51721efdb7851f8bcc83660287066333054a246db08954323d50960",
+          "observationSha256": "2880a907da3b18cbd123b65f422f83784b0e6b11e71a4788c627ffcfe1247976",
+          "stage": "activate-ingress",
+          "localWork": "work-c921cc98ef456f77cfa8844eb4d927a792d08116973221a185b569d7561c49ca"
+        }
+      },
+      "openwrt": {
+        "publicRelease": {
+          "resourceId": "policy-package-8b5ea80dea3322af6760f0cb5e85d65b300f21e12600ba30e6223dde93d90db6",
+          "revision": 1,
+          "workId": "work-c6531bbf63d98bbac326480505998790e5e8ef200b7733dc61de9072a37691c2",
+          "inputGeneration": 1
+        },
+        "assignmentFence": 1,
+        "permitOperations": [
+          "stage-auto-29601ad29a5692c4dc2d1c0b03714283965353a7d8e3fa4b9fff89084cf1c758",
+          "stage-auto-78ff197e2772d16ec4297a3886cdfa2acdeedb0748bb261a693b79a877d74a9c",
+          "stage-auto-7e977fa7bee63387a9fca429597b63da24d2455ece864fffe3323f2c5bfbf54c",
+          "stage-auto-fafc09f535ce9736877f715a5baf9f7ff3d8c76ff3a4830b7a5f99640acf841c"
+        ],
+        "watermark": {
+          "operation": "stage-auto-7e977fa7bee63387a9fca429597b63da24d2455ece864fffe3323f2c5bfbf54c",
+          "storedReceiptSha256": "693ea448dcf5219b6e41f564dbb4ecc54580167a78ce5c6b1c5bc01e3347585f",
+          "verifiedWithAuthoritySigner": true,
+          "observedAt": "2026-12-04T15:53:49.367189936Z",
+          "journalSha256": "1ef0536b0b57168613d04cc6b843539e8746901f833277a7679eaab344e8559e",
+          "observationSha256": "c41817b1b5d6b02484e19a0f773d7112569a2583a5c559743c1f7c11ae826894",
+          "stage": "activate-ingress",
+          "localWork": null
+        }
+      }
+    },
+    "after": {
+      "capturedAt": null,
+      "mesh": {
+        "revision": "1",
+        "resourceId": "policy-package-8b5ea80dea3322af6760f0cb5e85d65b300f21e12600ba30e6223dde93d90db6"
+      },
+      "desiredBinding": {},
+      "traffic": [],
+      "opnsense": {
+        "publicRelease": {
+          "resourceId": "policy-package-8b5ea80dea3322af6760f0cb5e85d65b300f21e12600ba30e6223dde93d90db6",
+          "revision": 1,
+          "workId": "work-c6531bbf63d98bbac326480505998790e5e8ef200b7733dc61de9072a37691c2",
+          "inputGeneration": 1
+        },
+        "assignmentFence": 3,
+        "permitOperations": [
+          "stage-auto-1a651417e2d1d8aec7b0be0418c7ec6ec3fe695afac49815ff98176096810579",
+          "stage-auto-1b5c92ba7eac787b5e7f37cf53628b9f237f3898cf51a465adeb545ccecf0d23",
+          "stage-auto-20ae8f23414289bfc3cf50fe6c7b7359fb6be01f6691eb28c2a45f785958d40d",
+          "stage-auto-29cbe1331da80e532bbcf83381c6c4ec57c02428a75bf025c7b690bc57504108",
+          "stage-auto-33218013820da85f7857df1ea021a3f7e0230a2ca9ebf2a556c1f4a6090ca7f0",
+          "stage-auto-36a4b009fbdb27b7c5049888a85dbb326e456d0dddb066b22dda834cc4d26f05",
+          "stage-auto-72459f02f504433c041991e6a16922c22cde3af5b4b721c5418c34ed9eaab028",
+          "stage-auto-9db73be381e63e149325a55d6760d55b2e41c90e79da671232d38b2872456a94",
+          "stage-auto-ac56e321fda4844190f130a00de0066e89a840c2b74f73a1ace7fba29f93a80c",
+          "stage-auto-addcd257e03b15feb198c814d34813a250a7d0a8254b5651f65e215cfc380fe6",
+          "stage-auto-dfe93639d746a25f78bfef05ff1e2c5777bc364620e93bbbbc0af1627a617016",
+          "stage-auto-e8eff3637be8f24d0a372e6688b8b80474e5c49f326aaca414d3ea5946d708bb"
+        ],
+        "watermark": {
+          "operation": "stage-auto-1b5c92ba7eac787b5e7f37cf53628b9f237f3898cf51a465adeb545ccecf0d23",
+          "storedReceiptSha256": "25ed01d8d01b1c576bdc573410636ec86cc1ccbf9f668ba9721740de0d88734d",
+          "verifiedWithAuthoritySigner": true,
+          "observedAt": "2026-12-04T15:54:23.141946779Z",
+          "journalSha256": "e4476578a51721efdb7851f8bcc83660287066333054a246db08954323d50960",
+          "observationSha256": "2880a907da3b18cbd123b65f422f83784b0e6b11e71a4788c627ffcfe1247976",
+          "stage": "activate-ingress",
+          "localWork": "work-c921cc98ef456f77cfa8844eb4d927a792d08116973221a185b569d7561c49ca"
+        }
+      },
+      "openwrt": {
+        "publicRelease": {
+          "resourceId": "policy-package-8b5ea80dea3322af6760f0cb5e85d65b300f21e12600ba30e6223dde93d90db6",
+          "revision": 1,
+          "workId": "work-c6531bbf63d98bbac326480505998790e5e8ef200b7733dc61de9072a37691c2",
+          "inputGeneration": 1
+        },
+        "assignmentFence": 1,
+        "permitOperations": [
+          "stage-auto-29601ad29a5692c4dc2d1c0b03714283965353a7d8e3fa4b9fff89084cf1c758",
+          "stage-auto-78ff197e2772d16ec4297a3886cdfa2acdeedb0748bb261a693b79a877d74a9c",
+          "stage-auto-7e977fa7bee63387a9fca429597b63da24d2455ece864fffe3323f2c5bfbf54c",
+          "stage-auto-fafc09f535ce9736877f715a5baf9f7ff3d8c76ff3a4830b7a5f99640acf841c"
+        ],
+        "watermark": {
+          "operation": "stage-auto-7e977fa7bee63387a9fca429597b63da24d2455ece864fffe3323f2c5bfbf54c",
+          "storedReceiptSha256": "693ea448dcf5219b6e41f564dbb4ecc54580167a78ce5c6b1c5bc01e3347585f",
+          "verifiedWithAuthoritySigner": true,
+          "observedAt": "2026-12-04T15:53:49.367189936Z",
+          "journalSha256": "1ef0536b0b57168613d04cc6b843539e8746901f833277a7679eaab344e8559e",
+          "observationSha256": "c41817b1b5d6b02484e19a0f773d7112569a2583a5c559743c1f7c11ae826894",
+          "stage": "activate-ingress",
+          "localWork": null
+        }
+      }
+    },
+    "failedWorkSignedReceipts": [
+      {
+        "operation": "stage-auto-33218013820da85f7857df1ea021a3f7e0230a2ca9ebf2a556c1f4a6090ca7f0",
+        "storedReceiptSha256": "403f7ee3810b1ccd35d1dbf36ef7df791c99236e9504d4f21a94994eaa010a74",
+        "verifiedWithAuthoritySigner": true,
+        "observedAt": "2026-12-04T15:55:12.152209438Z",
+        "failureCode": "opnsense-activation-checkpoint",
+        "stage": "activate-ingress",
+        "localWork": "work-f30f86254ac8b760dd7bbe6bf3c73cea649165a821816ec704b6bf8abd6e13d2"
+      },
+      {
+        "operation": "stage-auto-9db73be381e63e149325a55d6760d55b2e41c90e79da671232d38b2872456a94",
+        "storedReceiptSha256": "116c8d6c3e095f38b342c1bf66c07706741f5d165ce8e4493215d9639597b8d4",
+        "verifiedWithAuthoritySigner": true,
+        "observedAt": "2026-12-04T15:54:59.138470231Z",
+        "journalSha256": "27de3a5e77acd9816a6cc63c8a07fa77ee5a4684b7ea599b99e58830c729108b",
+        "observationSha256": "1bf7b696533a9e4e66e988a4499a184caded89bae66933deed22ca55d037e582",
+        "stage": "prepare-egress",
+        "localWork": "work-f30f86254ac8b760dd7bbe6bf3c73cea649165a821816ec704b6bf8abd6e13d2"
+      },
+      {
+        "operation": "stage-auto-36a4b009fbdb27b7c5049888a85dbb326e456d0dddb066b22dda834cc4d26f05",
+        "storedReceiptSha256": "191ad72f50ac6b069a8650425535a381662f4399e4f74bd474a6678269007272",
+        "verifiedWithAuthoritySigner": true,
+        "observedAt": "2026-12-04T15:55:06.008687129Z",
+        "journalSha256": "e9f7a2fd016a343c5944df37173aa89aec9880ec9400f4b0e6b54dfe4825cc47",
+        "observationSha256": "54cc07bbfa7a1f3ffeca895b5f933234f6f84c8161a9b0051b7d92852d7b2d98",
+        "stage": "protect-ingress",
+        "localWork": "work-f30f86254ac8b760dd7bbe6bf3c73cea649165a821816ec704b6bf8abd6e13d2"
+      },
+      {
+        "operation": "stage-auto-ac56e321fda4844190f130a00de0066e89a840c2b74f73a1ace7fba29f93a80c",
+        "storedReceiptSha256": "401af8941e1b61890648d72f415cc141191d632c46d59b2bd5051c9f41d54ffc",
+        "verifiedWithAuthoritySigner": true,
+        "observedAt": "2026-12-04T15:54:59.66409441Z",
+        "journalSha256": "982312f4e0b08a5c1f160c8ec57321b070d5f0f46995d6e65e130183e9fded42",
+        "observationSha256": "1bf7b696533a9e4e66e988a4499a184caded89bae66933deed22ca55d037e582",
+        "stage": "prepare-return",
+        "localWork": "work-f30f86254ac8b760dd7bbe6bf3c73cea649165a821816ec704b6bf8abd6e13d2"
+      }
+    ],
+    "criteria": {
+      "installedFrozenArtifactsMatched": true,
+      "suspendedLiveActivate": true,
+      "signedProtectWindow30s": true,
+      "restoredPreviousNativeOperationAtCutoff": false,
+      "signedActivateFailure": true,
+      "publicRevisionUnchanged": true,
+      "previousPFSignedWatermarkUnchanged": true,
+      "openwrtNoNewWorkOrPermitsAndSignedWatermarkUnchanged": true,
+      "trafficReturnedToPreviousBinding": false,
+      "noSuccessfulSignedActivateForFailedWork": true,
+      "cleaned": true
+    },
+    "pass": false,
+    "runnerTail": [
+      "switchyard-freebsd-amd64: OK",
+      "switchyard-linux-amd64: OK",
+      "/var/tmp/swy1309-run.D1XVZS"
+    ],
+    "faultDriverError": [
+      "Traceback (most recent call last):",
+      "  File \"/var/tmp/swy1226-1309-joint.xDjL4R/gns3-native-cutoff.py\", line 167, in <module>",
+      "    main()",
+      "    ~~~~^^",
+      "  File \"/var/tmp/swy1226-1309-joint.xDjL4R/gns3-native-cutoff.py\", line 164, in main",
+      "    raise RuntimeError(\"the previous verified native activation was not observed after resume\")",
+      "RuntimeError: the previous verified native activation was not observed after resume"
+    ],
+    "workDriverError": "page.evaluate: TypeError: Failed to fetch\n    at eval (eval at evaluate (:302:30), <anonymous>:2:32)\n    at UtilityScript.evaluate (<anonymous>:304:16)\n    at UtilityScript.<anonymous> (<anonymous>:1:44)",
+    "rawProofSHA256": {
+      "gns3-native-cutoff.json": "d18ae9b6153c07bbea91c1395ac6bf4f132737ec44f57cab0f68f53a54ebef42",
+      "native-observer-start.json": "926b9dee801e7e0aa4f81a1e2f59732fdb54af5770555cc9607565756acea063",
+      "proof-before-failed.json": "542befbd880ca7f7dd9313a5021a810d99b8073afed957b69b397cbcfa4df7b8",
+      "proof-after-failed.json": "c34d2316a559cc7285e1c3bbf8e81cb8764879e5b3ff73c5360edf9557da1918",
+      "acceptance-before-failed.json": "786dfc984cab829a681af33252918ea436504d00701f16744e12a4a590671dcd",
+      "acceptance-after-failed.json": "f38ff49ae3befa79ae451df079c7116debbc11c4a862d86ee93c2b4d91e39fd2",
+      "acceptance-failed-activation.json": "37bff072eaa550595f469615a2fb3a42d867c2017d31dec2e2a21780069d81d6",
+      "host-load-psi.ndjson": "c8fa7366267fe8472101597c221a5c6aaefb4d3e27bf902b76e9b2c17f0d5cb5",
+      "pf-stage-timing.json": "b1fbb554907ce787f1b1b2d2e9bda0384029a03354d19872485d8917b5de2d60"
+    },
+    "archivalChecks": {
+      "makeCheck": {
+        "result": "passed",
+        "path": "/var/tmp/swy1226-1309-joint.xDjL4R/make-check-joint-rollback-retry.log",
+        "sha256": "11102fb93c277bb4ebcbc22ea74dcf3911b0334abd0563b3fa876a6d7caf76ca"
+      },
+      "icsmValidate": {
+        "result": "passed",
+        "path": "/var/tmp/swy1226-1309-joint.xDjL4R/validate-joint-rollback-retry.json",
+        "sha256": "e5adc8416667533fd1cddae58eade5a640b3804b395dfd920316f61f2f0bf370"
+      }
+    }
+  },
+  "dependencyFreshnessReview": {
+    "source": "0af4068f43a1e32c04b310a87e9ff33cbef9127f",
+    "protectionIssue": "internal/adapters/etcd/routed_stage_permit.go:231–264",
+    "retainedPeerFreshnessAndGuards": "internal/adapters/etcd/pf_continuation_evidence.go:173–192",
+    "receiptPinsCurrentDependencies": "internal/adapters/etcd/routed_stage_receipt.go:316–339",
+    "admissionRepeatedPerCASAttempt": "internal/adapters/etcd/routed_stage_receipt.go:342–371",
+    "activationIssue": "internal/adapters/etcd/routed_stage_permit.go:82–99,278–289",
+    "activationClaim": "internal/adapters/etcd/routed_stage_permit.go:446–472",
+    "finding": "保护许可可存续到固定截止。签报每次写入前重新核验许可、签名观测及依赖新鲜度，CAS 固定读到的键版本。依赖已过期且没有新样本时拒绝，同一个已验证阶段的新鲜观测可用于重新判定。Activate 的发证与领取继续要求新鲜依赖。etcd CAS 比较键版本，时间检查由应用在提交前执行，提交后的 apply 没有第二个时钟谓词。"
   }
 }
