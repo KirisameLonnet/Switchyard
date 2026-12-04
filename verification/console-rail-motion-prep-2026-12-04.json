@@ -1,0 +1,208 @@
+{
+  "date": "2026-12-04",
+  "task": "icsm-1263",
+  "scope": "本轮验收前置 CSS 清理与导航长页背景、分隔线。未进行完整动效连续性验收。",
+  "baselineCheckout": "50f3d62cb34ce974b69f16947a8054cd4697277a",
+  "specCommit": "942f11f",
+  "source": {
+    "candidate": "12522d3",
+    "batch": "15B",
+    "record": "verification/personal-network-1188-12522d3-round-15b.json",
+    "workResponse": "/var/tmp/swy1188-night-run.EaGM70/mesh-final/work-progress.json",
+    "workResponseSha256": "1792618cf533ba65d30e5c4738ee5dad9b884b41ad989af299335e61713f20c9",
+    "method": "依次使用两套生产前端构建，固定 Chromium 视口、时钟及同一归档 Work 响应。只读回环回放，目录和历史由夹具提供。未连接常驻控制器或节点。"
+  },
+  "pixelPositions": {
+    "railTop": [
+      8,
+      960
+    ],
+    "railBelowFold": [
+      8,
+      1050
+    ],
+    "railBottom": [
+      8,
+      1543
+    ],
+    "borderTop": [
+      231,
+      960
+    ],
+    "borderBelowFold": [
+      231,
+      1050
+    ],
+    "borderBottom": [
+      231,
+      1543
+    ]
+  },
+  "captures": {
+    "before": {
+      "file": "web/design-review/implementation/installations-rail-height-before.png",
+      "sha256": "cc063788ff3ffa3cae407c222b640234988ee0467aa1cbf4ce6195ea22e981d2",
+      "rgb": {
+        "railTop": [
+          252,
+          252,
+          254
+        ],
+        "railBelowFold": [
+          244,
+          245,
+          249
+        ],
+        "railBottom": [
+          244,
+          245,
+          249
+        ],
+        "borderTop": [
+          234,
+          236,
+          241
+        ],
+        "borderBelowFold": [
+          244,
+          245,
+          249
+        ],
+        "borderBottom": [
+          244,
+          245,
+          249
+        ]
+      },
+      "chromium": "148.0.7778.96",
+      "baseline": {
+        "viewport": [
+          1440,
+          1024
+        ],
+        "documentHeight": 1544,
+        "expandedColumn": "232px",
+        "shellTransition": "grid-template-columns",
+        "railWidth": 232,
+        "stageRows": 12,
+        "labelTransition": "opacity, margin, color",
+        "labelDuration": "0.26s, 0.26s, 0.26s",
+        "brandTransition": null,
+        "selected": {
+          "height": "18px",
+          "transition": "height",
+          "scaleY": 1
+        },
+        "inactive": {
+          "height": "0px",
+          "transition": "height",
+          "scaleY": 1
+        }
+      },
+      "collapse": {
+        "collapsed": "true",
+        "firstFrameColumn": "232px"
+      },
+      "sticky": {
+        "scrollY": 520,
+        "railTop": 0,
+        "viewportHeight": 1024,
+        "railHeight": 1024
+      },
+      "api": [
+        "/v1/commit-work",
+        "/v1/commit-works",
+        "/v1/console/resources",
+        "/v1/console/tenants"
+      ],
+      "errors": [],
+      "external": []
+    },
+    "after": {
+      "file": "web/design-review/implementation/installations-rail-height-after.png",
+      "sha256": "f3c394f657235a0e74eb2e03ad44ccbea602e232a069c9925bed6bad4c484fee",
+      "rgb": {
+        "railTop": [
+          252,
+          252,
+          254
+        ],
+        "railBelowFold": [
+          252,
+          252,
+          254
+        ],
+        "railBottom": [
+          252,
+          252,
+          254
+        ],
+        "borderTop": [
+          234,
+          236,
+          241
+        ],
+        "borderBelowFold": [
+          234,
+          236,
+          241
+        ],
+        "borderBottom": [
+          234,
+          236,
+          241
+        ]
+      },
+      "chromium": "148.0.7778.96",
+      "baseline": {
+        "viewport": [
+          1440,
+          1024
+        ],
+        "documentHeight": 1544,
+        "expandedColumn": "232px",
+        "shellTransition": "all",
+        "railWidth": 232,
+        "stageRows": 12,
+        "labelTransition": "opacity",
+        "labelDuration": "0.12s",
+        "brandTransition": "opacity",
+        "selected": {
+          "height": "18px",
+          "transition": "transform",
+          "scaleY": 1
+        },
+        "inactive": {
+          "height": "18px",
+          "transition": "transform",
+          "scaleY": 0
+        }
+      },
+      "collapse": {
+        "collapsed": "true",
+        "firstFrameColumn": "64px"
+      },
+      "sticky": {
+        "scrollY": 520,
+        "railTop": 0,
+        "viewportHeight": 1024,
+        "railHeight": 1024
+      },
+      "api": [
+        "/v1/commit-work",
+        "/v1/commit-works",
+        "/v1/console/resources",
+        "/v1/console/tenants"
+      ],
+      "errors": [],
+      "external": []
+    }
+  },
+  "browserChecks": [
+    "两图均为 1440×1544 整页图，保留 12 条原分阶段记录。",
+    "修复后左列背景 RGB(252,252,254) 和分隔线 RGB(234,236,241) 在首屏内、首屏下及最后一行一致；首屏原色保持。",
+    "滚动 520px 到内容底时，导航控件保持粘滞，折叠首帧直接从 232px 切到 64px。",
+    "选中指示条固定 18px，仅使用 transform；导航标签仅使用 120ms opacity。第一轮浏览器发现 AntD 的默认 margin 过渡，覆盖范围已限定在桌面侧栏菜单。",
+    "390×844 视口无横向溢出，栏背景不占列，移动抽屉链接可用，Esc 正常关闭。"
+  ]
+}

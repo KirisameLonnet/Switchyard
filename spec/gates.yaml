@@ -334,7 +334,7 @@ gates:
   - id: icsm-1268
     title: Reuse and COTS survey for icsm-1263 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-1263
     contract: reuse-survey

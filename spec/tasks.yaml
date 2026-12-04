@@ -16332,7 +16332,7 @@ tasks:
     notes: 复用现有 etcd/WireGuard/PF/fw4/Dnsmasq/Unbound 组件，不引入新的 COTS。
   - id: icsm-1269
     title: Survey mature/COTS alternatives before building 补齐晴轨桌面与移动布局的动效连续性
-    status: ready
+    status: done
     source:
       - icsm-1263
     priority: high
@@ -16352,6 +16352,16 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-1263
     originKey: reuse:task:icsm-1263:survey
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 6e81666b-3cd2-4f42-8b2d-aa40c02d76e5@swy-1263-motion-p1#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1263-motion-p1
+      since: 2026-12-04T08:18:34.899Z
+      until: 2026-12-04T20:18:34.899Z
+      epoch: 1
   - id: icsm-1271
     title: Survey mature/COTS alternatives before building 修复改密后旧会话返回 503
     status: done

@@ -22,7 +22,7 @@ designDescriptions:
           - 折叠区全站统一：配置步、确认步及后续各流程折叠区统一命名为「技术详情」，统一采用轻描边 8px 圆角 Collapse，左轴与上方控件 0px 对齐；配置步与上方区块保持 16px 明确间距，确认步按影响提示的分层要求处理。
           - 克制去套娃与列表链接对齐：禁止四站版本进度轨道内每站叠加圆框胶囊（仅用顶部状态图标与单行轻量状态文），进入外层白卡或抽屉内部时去外阴影降级为轻背景区块；禁止在表格展开行内堆叠「卡片 > 折叠框 > 深色内嵌头 > 命令盒」多重嵌套（命令行采用单一容器配右上角「复制」）；全站 .sy-table 内链接与按钮统一清零左右内边距与行高并基线齐平。
           - 反 AntD 僵硬细节：ConfigProvider 全局设置 button={{ autoInsertSpace: false }} 消灭双字按钮自动空格；顶栏搜索 .sy-jump span 设置 text-align: left，消除图标与文字间空洞。
-          - 终端范围与无障碍豁免：仅覆盖 Web 网页端（桌面浏览器 + 移动端浏览器/PWA），不做 iOS/Android/Flutter/Electron/Tauri 专门 App；移动端按 PWA 规范支持 manifest display: standalone、100dvh 视口、env(safe-area-inset-*) 安全区与 overscroll-behavior-y: contain；明确不考虑无障碍（a11y），不将屏幕阅读器播报、焦点回退/陷阱、prefers-reduced-motion 降级或 forced-colors 列为设计与验收门槛。
+          - 终端范围：桌面浏览器与移动浏览器/PWA。移动端支持 standalone、100dvh 视口、env(safe-area-inset-*) 安全区及 overscroll-behavior-y: contain。动效验收包含 prefers-reduced-motion 降级。通用屏幕阅读器、焦点回退或陷阱、forced-colors 以及专门 App 不在该规范范围。
           - 成熟第三方动画库优先（严禁造轮子）：连续过渡、共享元素、列表重排与手势物理优先通过成熟第三方动画库实现（Web/React 端首选 motion / motion/react，配合原生 View Transitions API 处理同文档/跨文档共享过渡，不支持环境平滑降级）；严禁手写定时器驱动动画或自造 FLIP/物理插值轮子；新增依赖须按工程规范锁版本。
           - 渲染性能与时间参数铁律：仅动画 GPU 合成属性（transform、opacity、clip-path），严禁在触发页面重排的元素上对 width、height、top、margin、grid-template-columns 做逐帧动画；仅起点内容在前 25%–35% 淡出，仅终点内容在 45%–55% 后淡入（字号缩放复用同一元素直接缩放，禁复制节点交叉淡化）；展开面板保持不透明不透底字，运动元素临时提层级落位恢复，圆角与内嵌元素保持等距内边距与同心圆角。曲线采用 cubic-bezier(.32, .72, 0, 1) 或动画库弹簧参数；移动端 PWA 全屏展开 450–700ms、抽屉与菜单 350–500ms、选中胶囊 400–450ms，桌面端取移动端约 2/3（键盘/快捷键触发再缩短），同屏重排 180–260ms，列表交错间隔 20–30ms（长列表限前 6 项交错）。窗口 resize 与响应式断点切换严格静默，严禁播转场动画；桌面悬停禁引发布局位移且保持点击热区在位。
       - name: information
@@ -54,7 +54,7 @@ designDescriptions:
           - 可打断与 PWA 触控手势：动画中途触发新动作或返回须从当前帧无缝接管，严禁等待动画结束或锁定输入；移动端 PWA 侧滑返回/下拉关闭与点击按钮共用同一套动画，遵守安全区边界，拖拽 1:1 跟手（被拖拽卡片同步缩至 0.82），松手继承释放速度滑向更近端；多步抽屉前进后退按方向过渡并保留表单输入草稿。
       - name: composition
         description: |
-          【自检闸门（Review Gate）】GPT 提交任意流程真实截图前必须逐条通过的 10 条硬性自检闸门：
+          【自检闸门（Review Gate）】第 1–10 条适用于控制台真实截图评审。第 11–12 条适用于 icsm-1263 的动效验收。
           1) 主路径零协议与机翻黑话（无幂等键/PlanHash/输入代次/SHA-256/修订0/解除托管/查询清单/观察新鲜/已建模流量/配置参考）。
           2) 抽屉正常就绪态底栏左侧留白，无「预览有效」等机器状态戳；严禁四站轨道每站叠胶囊与多重框套框。
           3) 确认页影响说明置于独立轻容器内，严禁裸 <p> 文本直接贴在「技术详情」折叠框头顶；状态与异常提示卡（含 ack_unknown / unknown）严禁密集斜纹背景、整框虚线或粗左竖线堆砌，须采用干净纯色浅底、1px 实线细边框与独立白底图标块。
@@ -66,12 +66,51 @@ designDescriptions:
           9) 严格诚实边界：无假全绿、假恢复按钮、假全库搜索或未返回的原生对比臆测。
           10) 正常页面无常驻内部说明或自证正确的提示条。
           11) 连续性动画优先由成熟第三方库（如 motion）与原生 View Transitions API 实现，零手写 FLIP/定时器轮子、零重排属性动画（width/height/margin/grid-template-columns）、首尾帧无像素跳变、中途随时可打断且 resize/断点切换静默。
-          12) 动效与布局仅针对桌面 Web 与移动端 PWA（含 standalone 安全区与手势跟手）自检，明确不考虑无障碍检查项，不影响验收放行。
+          12) 桌面 Web 与移动端 PWA 分别核对时序、standalone 安全区、触控手势与 prefers-reduced-motion 降级。具体断言与录帧按 state 视图执行。
+      - name: state
+        description: |
+          【icsm-1263 动效连续性组件规格】由 UI/UX 总监 agy 定稿。现有 AntD 5.29.3（rc-motion 2.9.5）、CSS 合成属性及浏览器原生 View Transitions 优先复用。Motion 只承担坐标投影重排、共享 layoutId 胶囊、可打断速度继承弹簧与移动 PWA 拖拽跟手。引入时在 web/package.json 精确锁定无范围前缀的版本并更新锁文件。
+
+          前置清理（web/src/theme/components.css）。.sy-shell 列宽即时切换，导航内标签仅做 120ms opacity 过渡。.sy-rail .ant-menu-item::before 固定 18px，用 translateY(-50%) 与 scaleY(0→1) 合成，接入模式 g 后由唯一 layoutId 指示条接管。接入模式 g 后隐藏 .ant-tabs-ink-bar，屏蔽基于 left/width 或 height 的 Tabs 与折叠动画。
+
+          共用规则。仅动画 transform、opacity、clip-path。起点内容在前 25%–35% 淡出，终点在 45%–55% 后淡入。面板不透明。默认曲线 cubic-bezier(0.32, 0.72, 0, 1)，对齐 theme.ts 的 AntD motionEaseOut。桌面取移动时序约 2/3，键盘触发再缩短约 25%。输入中途可接管，遵守提交中和 ack_unknown 的业务锁。建议在 web/src/components/motion-primitives.tsx 集中提供 SyMotionRoot（LazyMotion 异步 domMax、MotionConfig 与断点静默）、SyStepSlide、SyEmptyDataSwap、SySharedPill、SyMobileSheetDrag 及 SyMotionTableRow。
+
+          (a) 页面与视图下钻。覆盖 AppShell 主导航及 .sy-scope 面包屑、inventory.tsx 的节点与角色互链、policies.tsx 到安装记录、installations.tsx 选中不同版本。维持 Umi 路由及锚点，把 h1 和内容表面分别命名为 sy-page-title、sy-page-surface，经 @view-transition { navigation: auto; } 承接。浏览器不支持时即刻切换。下滚超过 h1（48px）后，副标题以 opacity 和 translateY(-4px→0) 收入顶栏，滚回时反向。安装详情外卡常驻，用 startViewTransition 或 SyStepSlide 仅切标题和主体。移动 450ms、桌面 280ms、快捷键 200ms；吸顶 180ms，cubic-bezier(0.2, 0, 0, 1)。新点击或后退立即 skipTransition，由新视图接管。
+
+          (b) 抽屉、弹窗、差异预览与空态互换。写操作覆盖 DevicePolicyWorkbench（.sy-binding-compare、跨站撤下）、BindingWorkbench、policies.tsx 的 SemanticDiffCard 及新建/复制/改名/归档、PolicyRuleEditor、ObjectWorkbench、DomainGroups、DNSRuleSources、EgressWorkbench/EgressRegistrationDrawer、TenantMembers、PasswordChange、TopologyPathPreparation、NativePolicyImport。只读或诊断覆盖 AuditDetail、TrafficDiagnosticDrawer、PolicyHistory、NodeEnrollment、NodeRetirement、DiscoveredClients、inventory.tsx 接口详情与确认弹窗。空态互换覆盖 objects.tsx、policies.tsx、installations.tsx、egresses.tsx、inventory.tsx、TopologyPathCheck。
+          桌面保留 AntD Drawer 的 sy-drawer，右侧 translate3d 与遮罩 opacity，白底不透明；移动接入手势容器。两步用 AnimatePresence（mode=popLayout，custom=stepDir），前进时旧步左移 24px 并在前 25%–35% 淡出，新步从右 24px 于后半段淡入，返回严格反向且保留草稿。.sy-diff__move 与 .sy-flow 前 6 条通过 translateY(8px→0) 和 opacity 交错，其余同时显示。SyEmptyDataSwap 保持 .sy-surface，前 35% 淡出空态，约 50% 后以 translateY(6px→0) 淡入数据。抽屉移动 380ms（全屏 480ms）、桌面 260ms，可用弹簧 stiffness 420/damping 36/mass 0.9。两步移动 300ms、桌面 210ms，交错间隔 25ms/20ms。空态移动 260ms、桌面 180ms。Esc、遮罩和连续步进输入从当前帧及速度立即反转，业务锁期间仍锁定。
+
+          (c) 浮动批量岛与吸顶草稿条。FloatingBatchBar 通过 AnimatePresence 入退场，从 opacity=0、y=16、scale=0.96 到可见原位，原位数字缩放 1→1.08→1。替换仅支持入场的 sy-island-in。移动 PWA 从岛展开 DevicePolicyBatch 或 BindingWorkbench 全屏工作台时，底层 .sy-shell 缩至 0.94、圆角 16px、遮罩 rgba(17,19,42,0.30)；桌面底层静止。.sy-policy-draft 用 translateY(-8px→0) 与 opacity 入退场。批量岛移动 360ms、桌面 240ms，弹簧 stiffness 440/damping 32；全屏 480ms；草稿条移动 240ms、桌面 180ms。快速勾选或反选从当前帧折返，无重影。
+
+          (d) 搜索与命令面板。console-layout.tsx 的「按编号查找」承接 AppShell .sy-jump，从 translateY(-10px) scale(0.96) 与 opacity=0 下探至原位，关闭反向。将来如增加候选筛选，匹配项 layout=position，非匹配项淡出。移动 320ms、桌面点击 200ms、Ctrl+K 150ms，关闭 140ms。Esc 或遮罩立即反向并恢复底层交互。
+
+          (e) 数据摘要与分阶段进度。VersionTruthRail 保持站点 li 的 s.key，确认节点只微弹一次 scale 0.88→1.06→1，连线改变颜色或流动状态。WorkRecord 的 .sy-work-stages 使用 nodeId、namespaceId、stage 稳定组合键及 motion.tr layout=position，承接 DevicePolicyWorkbench 的 4 秒轮询和安装记录手动刷新中的 observedAt 排序。状态徽章换色并确认轻弹；冲突 Diagnostic 以 clip-path inset(0 0 100% 0)→inset(0 0 0% 0) 及 opacity 展开，主体不透明。站点 240ms，弹簧 stiffness 500/damping 28；行更新移动 240ms、桌面 200ms；冲突展开移动 320ms、桌面 220ms。新状态接管当前微弹且不叠加。
+
+          (f) 控件浮层。AppShell 的租户和用户菜单、各页「更多」、ResourceSelect、接口分页 Select、Popconfirm 与 Tooltip 使用 AntD rc-motion，从目标边角缩放及淡入。桌面悬停只换背景或边框，热区保持原地。自定义菜单交错限 6 项、间隔 20ms。移动 280ms、桌面 180ms、收起 120ms。点相邻菜单或 Esc 立即反向，交接新浮层。
+
+          (g) 标签栏、分段及侧栏。覆盖 AppShell .sy-rail、inventory.tsx 的角色/设备与节点/接口/链路/DNS、objects.tsx 的四页签、BindingWorkbench 批量角色，以及 DevicePolicyWorkbench、BindingWorkbench、DevicePolicyBatch、PolicyRuleEditor、PolicyApplyDevice、NodeEnrollment 的 Segmented。每个 LayoutGroup 只渲染一个 layoutId=sy-active-pill 胶囊或底条，用 transform 弹簧先伸展后落位，隐藏 AntD ink bar。内容按索引方向从右或左 16px 进入，前 30% 淡出、后约 50% 淡入。胶囊移动 400ms、桌面 260ms，弹簧 stiffness 460/damping 34/mass 0.85；内容移动 260ms、桌面 180ms。连续选择改飞最终目标，无排队回放。
+
+          (h) 列表和布局重排。主场景是 policies.tsx 规则表的拖拽 onDrop、上下移、增删；扩展至 WorkRecord 分阶段表、ObjectWorkbench/DomainGroups 成员、TenantMembers 权限手风琴。AntD Table 的 body.wrapper/row 接入 MotionTbody/MotionRuleRow，行使用 rule.id 和 layout=position。新增从 y=-8、opacity=0 入场并显示 .sy-rule-changed 的 3px 标记。删除由 AnimatePresence initial=false 驱动，前 35% 淡出并横移 -12px，下方同步补位。首次加载或换包只让前 6 行交错（桌面 20ms、移动 25ms）。重排移动 240ms、桌面 200ms，弹簧 stiffness 500/damping 38 或统一曲线。连点上下移或连续删除继承速度，随时重算目标，不重叠或禁用。
+
+          PWA。manifest.webmanifest 取 display=standalone，主题及背景 #F4F5F9；.umirc.ts 加 manifest link、viewport-fit=cover 与 theme-color。html/body 配置 overscroll-behavior-y: contain，壳体 100dvh，顶栏、移动抽屉、导航和浮岛使用安全区；抽屉底栏为 calc(12px + env(safe-area-inset-bottom))。仅 ≤767px 且 pointer: coarse 启用抽屉下拉与左边缘 24px 右滑、左导航向左拖拽。motion drag/useMotionValue/useTransform 实现 1:1，抽屉 scale 1→0.82、圆角 0→16px，壳体 0.94→1、遮罩 0.30→0。超过视口 35% 或沿关闭方向速度超过 500px/s，继承速度并沿按钮同一弹簧关闭；否则同弹簧回弹。closable=false、提交中或 ack_unknown 禁用手势。
+
+          静默与减弱动态。useViewportQuiet 监听 resize 和 1279/1023/767px 断点，给 html 设置 data-sy-resizing=true 并维持末次事件后 200ms。CSS 动画及过渡时长置 0，MotionConfig duration=0。沿用 tokens.css、SwitchyardProvider 的 useReducedMotion/withMotionPreference，再用 MotionConfig reducedMotion=user。平移、缩放、layout/layoutId、过冲即时落位或仅 opacity 淡入淡出 ≤120ms。停止状态呼吸、路径流线和登录光点循环。::view-transition-group/old/new(*) 时长置 0.001ms。移动仍支持点击及线性拖拽阈值关闭，去除 0.82/0.94 缩放与弹性回弹。
+
+          Chromium 自动断言。静态 CSS 加 document.getAnimations 审计，自定义及 Motion 关键帧不含 width、height、top、left、margin、padding、grid-template-columns。每个被测过渡采 T0、T50%、T100%、T100%+200ms，后两次边界框误差 ≤0.5px，元素无闪烁重挂载。于进度 30%–50% 触发 Esc、选第 3 个 Tab 或连续上移，新输入 <50ms 响应、末次输入生效且无残影。跨 1440×900→1024×900→768×900→390×844→1440×900 时布局动画计数为 0。模拟 prefers-reduced-motion 后，抽屉、Tab、规则重排无位移或循环且操作正常。
+
+          提交 Chromium WebM 或 ≥20fps 关键帧及断言 JSON，由 agy 复核以下六项。
+          1) 1440×900 策略规则上下移、中途连点、增删和补位，记录首、中、尾帧。
+          2) 1440×900 对象或节点 Tab 的共享胶囊中途改目标，并核对抽屉 Segmented。
+          3) 1440×900 策略 SemanticDiffCard 交错及设备配置→确认→返回，保留草稿。
+          4) 1440×900 桌面角色多选批量岛进退，390×844 模拟 standalone 安全区，记录移动下拉缩放/压暗、高速关闭及低速回弹。
+          5) 1440×900 安装版本详情、分阶段更新、确认轨道、行顺序和空态互换无闪跳。
+          6) 1440→1024→390→1440 的静默断点关键帧及 reduced-motion 记录。
     requiredViews:
       - patterns
       - information
       - interaction
       - composition
+      - state
 requirements:
   - id: icsm-1160
     title: 控制台主路径遵循人话文案与晴轨视觉排版硬约束
@@ -104,3 +143,54 @@ scenarios:
       kind: numeric
       direction: lower_is_better
       decisionRule: 真实浏览器截图评审中违反 icsm-1159 硬约束的计数为 0
+options:
+  - id: icsm-1303
+    title: 复用 AntD、CSS 合成及原生 View Transitions
+    kind: cots
+    status: selected
+    related:
+      - icsm-1263
+    catalog: https://ant.design/
+    description: 采用现有 AntD 5.29.3 和 rc-motion 2.9.5 处理 Dropdown、Select、Tooltip、Popconfirm 及按钮微反馈。页面下钻复用 https://developer.mozilla.org/en-US/docs/Web/API/View_Transition_API 的跨文档及同文档过渡。移除布局属性动画，保留不支持环境的即时回退。
+    expected: 浮层和路由无需新增依赖，沿用 SwitchyardProvider 主题；现有栈已覆盖的交互复用此方案。
+    cost: 零许可和包体积增量。现有栈没有共享 layoutId、自动 FLIP 或可续速跟手手势，这些能力交由 Motion 提供。
+  - id: icsm-1304
+    title: 引入 motion/react 提供布局投影与手势
+    kind: cots
+    status: selected
+    related:
+      - icsm-1263
+    catalog: https://www.npmjs.com/package/motion
+    description: 采用 MIT 的 Motion 主线包，适配 React 18.3.1 和现有 CSP。用 layout=position、layoutId、AnimatePresence、drag/useMotionValue/useTransform 提供列表重排、共享胶囊、可打断抽屉与跟手手势。MotionConfig reducedMotion=user 统一降级。
+    expected: 仅用于现有栈无法低成本覆盖的四类能力，满足 icsm-1159 闸门 11–12 及本视图的打断与降级要求。
+    cost: 随后续实现精确锁版本并更新锁文件。LazyMotion 异步加载 domMax，agy 估计约 25–30 kB gzip，实施时实测。无商业许可费用。
+  - id: icsm-1305
+    title: framer-motion 旧包名
+    kind: cots
+    status: rejected
+    related:
+      - icsm-1263
+    catalog: https://www.npmjs.com/package/framer-motion
+    description: 与 Motion 同源的历史 npm 入口，可提供同等功能。
+    expected: 布局、弹簧与手势能力与主线方案相当。
+    cost: 拒绝原因是新增历史包名会增加迁往 motion/react 的维护成本，直接采用主线包。
+  - id: icsm-1306
+    title: FormKit AutoAnimate
+    kind: cots
+    status: rejected
+    related:
+      - icsm-1263
+    catalog: https://www.npmjs.com/package/@formkit/auto-animate
+    description: MIT 的轻量列表动画库，自动处理容器子节点的增删和重排。
+    expected: 覆盖简单列表。
+    cost: 拒绝原因是缺共享 layoutId、可打断的方向性步骤、移动端 1:1 跟手和速度继承。
+  - id: icsm-1307
+    title: React Spring 与 Use Gesture 组合
+    kind: cots
+    status: rejected
+    related:
+      - icsm-1263
+    catalog: https://www.npmjs.com/package/@react-spring/web
+    description: 组合 @react-spring/web 和 https://www.npmjs.com/package/@use-gesture/react，两套 MIT 库分别处理插值和手势。
+    expected: 覆盖弹簧和拖拽。
+    cost: 拒绝原因是维护两套依赖仍缺声明式 layout/layoutId，规则重排和共享胶囊需要自写 DOM 投影算法，违背闸门 11。

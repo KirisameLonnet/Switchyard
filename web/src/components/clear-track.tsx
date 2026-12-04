@@ -310,7 +310,10 @@ export function AppShell({ tenant, tenants = [], onSwitchTenant, scope, user, on
   return (
     <div className="sy-shell" data-collapsed={compact && !mobile}>
       <aside className="sy-rail" aria-label="主导航">
-        <div className="sy-rail__brand"><span className="sy-brandmark" aria-hidden />{!compact && <span>Switchyard</span>}</div>
+        <div className="sy-rail__brand">
+          <span className="sy-brandmark" aria-hidden />
+          <span className="sy-rail__name" aria-hidden={compact}>Switchyard</span>
+        </div>
         <Menu mode="inline" inlineCollapsed={compact} items={menuItems} selectedKeys={[selected]} className="sy-rail__menu" />
         <Button type="text" className="sy-rail__toggle" aria-label={collapsed ? '展开导航' : '折叠导航'}
                 icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />} onClick={() => setCollapsed(v => !v)} />
