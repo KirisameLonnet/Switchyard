@@ -234,8 +234,7 @@ func (s *Store) routeStageGuardFreshness(ctx context.Context, hold domain.Signed
 		}
 		checks.conditions = []clientv3.Cmp{recordCondition(watermarkKey, rows[0])}
 		if target.Platform == string(compiler.RoutePlatformOPNsense) {
-			artifact, _, err := compiler.VerifyStagedRouteNodeArtifact(projection, target.Scope.TenantID,
-				stageProjectionScope(target.Scope, target.Platform), domain.ProtectIngress, assignment.Release.PlanHash)
+			artifact, _, err := compiler.VerifyAssignedStagedRouteOperation(projection, assignment, domain.ProtectIngress)
 			if err != nil {
 				return "", checks, err
 			}

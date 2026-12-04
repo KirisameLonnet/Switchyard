@@ -196,6 +196,10 @@ func (s *Store) devicePolicyMatchesActivePublication(ctx context.Context, reques
 	if !valid {
 		return false
 	}
+	if local, err := compiler.VerifyPFContinuationLocalRelease(artifact, request.TenantID, request.ResourceID, release.PlanHash); err == nil {
+		return local.Scope == scope && local.Revision == state.current.Revision && local.InputGeneration == current.Generation &&
+			local.CandidateDigest == state.current.Digest
+	}
 	var capability []byte
 	switch version, _ := compiler.ReleaseCompilerVersion(current.Capabilities); version {
 	case compiler.LinuxDevicePolicyReleaseCompiler:

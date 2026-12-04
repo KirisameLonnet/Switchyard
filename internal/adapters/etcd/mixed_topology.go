@@ -444,6 +444,8 @@ func (s *Store) releaseTargetReservations(ctx context.Context, request controlle
 					!reflect.DeepEqual(local.active, reservation.OpenWrtLocalActive)) {
 					err = controller.ErrPlanConflict
 				}
+			} else if reservation.PFStagedLocal != nil {
+				pins, err = s.pinMeshStagedLocal(ctx, request, scope, reservation.PFStagedLocal, nil)
 			} else {
 				pins, _, err = s.pinMeshNativeTargetBasis(ctx, request, scope, nil, reservation.PFLocal)
 			}

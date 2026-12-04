@@ -40,13 +40,13 @@ func TestMixedV3BindsPFResolverToPreparedIngress(t *testing.T) {
 }
 
 type mixedApplianceFixtureOptions struct {
-	pfOrigin, proposedPF, scopedSubject, direct, dns, local bool
+	pfOrigin, proposedPF, scopedSubject, direct, dns, local, enrolledPF bool
 }
 
-func testMixedV3BindsOpenWrtTerminal(t *testing.T, options mixedApplianceFixtureOptions) {
+func testMixedV3BindsOpenWrtTerminal(t *testing.T, options mixedApplianceFixtureOptions) ([]byte, string) {
 	t.Helper()
 	pfOrigin, proposedPF, scopedSubject, direct := options.pfOrigin, options.proposedPF, options.scopedSubject, options.direct
-	stamp, request, nodes, _ := observedThreeNodeFixture(t, true)
+	stamp, request, nodes, _ := observedThreeNodeFixture(t, true, options.enrolledPF)
 	request.Class.Protocols = []uint16{17}
 	request.Class.Ports = &domain.PortRange{First: 4443, Last: 4443}
 	var prepared OPNsensePolicyCapabilities
@@ -180,8 +180,7 @@ func testMixedV3BindsOpenWrtTerminal(t *testing.T, options mixedApplianceFixture
 		mesh.PreparedPF = &prepared
 	}
 	if direct {
-		checkDirectAppliancePublication(t, mesh, snapshots[0], options.dns)
-		return
+		return checkDirectAppliancePublication(t, mesh, snapshots[0], options.dns)
 	}
 	attached, err := PrepareMixedMeshInputs(inputs, mesh, stamp)
 	if err != nil || ValidateMixedMeshPreparation(attached) != nil {
@@ -262,13 +261,14 @@ func testMixedV3BindsOpenWrtTerminal(t *testing.T, options mixedApplianceFixture
 	if _, _, err := CompileArtifact("tenant", MixedRouteReleaseCompilerV3, snapshots); err == nil {
 		t.Fatal("a different OpenWrt native preparation reached publication")
 	}
+	return raw, hash
 }
 
 func observationTopologyKey(node WireGuardTopologyNode) string {
 	return node.Catalog.Observations[0].LastObservation.Observation.Snapshot.Interfaces[0].WireGuard.LocalKeyDigest
 }
 
-func checkDirectAppliancePublication(t *testing.T, mesh MeshRouteInput, intent domain.Snapshot, dns bool) {
+func checkDirectAppliancePublication(t *testing.T, mesh MeshRouteInput, intent domain.Snapshot, dns bool) ([]byte, string) {
 	t.Helper()
 	if !dns {
 		for _, name := range []string{"OPNsense", "OpenWrt"} {
@@ -381,6 +381,7 @@ func checkDirectAppliancePublication(t *testing.T, mesh MeshRouteInput, intent d
 	if !slices.Equal(activation, []RoutePlatform{RoutePlatformOpenWrt, RoutePlatformOPNsense}) {
 		t.Fatalf("activation order = %v", activation)
 	}
+	return raw, hash
 }
 
 func preparePFMeshWithLocalFixture(t *testing.T, caps OPNsensePolicyCapabilities, facts domain.InventoryOPNsensePreparedPath, scope domain.NodeRecoveryScope) (OPNsensePolicyCapabilities, domain.InventoryOPNsensePreparedPath) {
@@ -457,7 +458,7 @@ func preparedPFMeshFixture(t *testing.T, request ObservedTopologyRequest, gatewa
 	t.Helper()
 	model, _ := opnsensePolicyFixture()
 	src, dst := netip.PrefixFrom(request.Class.Source.First, 32), netip.PrefixFrom(request.Class.Destination.First, 32)
-	model.NodeID = "a"
+	model.NodeID = request.Origin.Scope.NodeID
 	model.Sources = []domain.OPNsensePolicySource{{SubjectID: request.SubjectID, InterfaceKey: "lan", Device: "lan", Source: src}}
 	model.Egresses = []domain.OPNsensePolicyEgress{{ID: "wireguard-next", Gateway: gateway, MinimumMTU: 1280}}
 	policy := domain.Policy{Default: &domain.Action{Kind: domain.ActionBlock}, Rules: []domain.Rule{{

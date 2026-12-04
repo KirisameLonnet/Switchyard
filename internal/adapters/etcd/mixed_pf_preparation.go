@@ -45,10 +45,19 @@ func (s *Store) StartOPNsenseMeshPreparation(ctx context.Context, policy control
 	target.ResourceID, target.ExpectedRevision = domain.EnrolledPolicyTargetResourceID(scope), 0
 	input := domain.OPNsenseMeshPreparation{PolicyResourceID: policy.ResourceID, PolicyRevision: policy.ExpectedRevision, Probe: path.PendingPF}
 	var expectedLocal *domain.OPNsenseMeshLocalBaseline
+	var stagedLocal *domain.OPNsenseStagedLocalBaseline
 	if projected.OPNsense != nil && projected.OPNsense.Native.Policy != nil {
 		expectedLocal = projected.OPNsense.Native.Policy.MeshLocal
+		stagedLocal = compiler.OPNsenseMeshStagedLocal(*projected.OPNsense.Native.Policy, proof)
 	}
-	ownerPins, local, err := s.pinMeshNativeTargetBasis(ctx, policy, scope, sources, expectedLocal)
+	var ownerPins []clientv3.Cmp
+	var local *independentPFBasis
+	if stagedLocal != nil {
+		ownerPins, err = s.pinMeshStagedLocal(ctx, policy, scope, stagedLocal, sources)
+		target.ExpectedRevision = stagedLocal.Proof.Activation.Receipt.Permit.Assignment.PFContinuation.LocalRelease.Revision
+	} else {
+		ownerPins, local, err = s.pinMeshNativeTargetBasis(ctx, policy, scope, sources, expectedLocal)
+	}
 	if err != nil {
 		return empty, err
 	}
@@ -242,8 +251,7 @@ func (s *Store) pinMeshInstalledPreparation(ctx context.Context, policy controll
 			return empty, noReceipt, nil, preparationRequired()
 		}
 	}
-	projected, _, err := compiler.VerifyStagedRouteNodeArtifact(record.Projection, policy.TenantID,
-		stagedScope, domain.ActivateIngress, permit.Assignment.Release.PlanHash)
+	projected, _, err := compiler.VerifyAssignedStagedRouteOperation(record.Projection, permit.Assignment, domain.ActivateIngress)
 	if err != nil || projected.Inputs.CompilerVersion != compiler.MixedRouteReleaseCompilerV3 {
 		return empty, noReceipt, nil, preparationRequired()
 	}

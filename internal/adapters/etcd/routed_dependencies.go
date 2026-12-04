@@ -22,16 +22,25 @@ type routedDependency struct {
 }
 
 type routedDependencyChecks struct {
-	conditions                []clientv3.Cmp
-	expiresAt                 time.Time
-	localExpiresAt            time.Time
-	protectionEnds            time.Time
-	latestStageReportRevision int64
+	conditions                    []clientv3.Cmp
+	expiresAt                     time.Time
+	localExpiresAt                time.Time
+	protectionEnds                time.Time
+	latestStageReportRevision     int64
+	localPreparationReadyAt       time.Time
+	localPreparationReadyRevision int64
+	peerActivationObservedAt      time.Time
+	peerActivationReportRevision  int64
+	requiresOpenWrtPeerRefresh    bool
 }
 
 func (checks *routedDependencyChecks) add(other routedDependencyChecks) {
 	checks.conditions = append(checks.conditions, other.conditions...)
 	checks.latestStageReportRevision = max(checks.latestStageReportRevision, other.latestStageReportRevision)
+	checks.localPreparationReadyRevision = max(checks.localPreparationReadyRevision, other.localPreparationReadyRevision)
+	if other.localPreparationReadyAt.After(checks.localPreparationReadyAt) {
+		checks.localPreparationReadyAt = other.localPreparationReadyAt
+	}
 	if !other.expiresAt.IsZero() && (checks.expiresAt.IsZero() || other.expiresAt.Before(checks.expiresAt)) {
 		checks.expiresAt = other.expiresAt
 	}

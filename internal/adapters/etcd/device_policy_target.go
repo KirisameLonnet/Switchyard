@@ -13,7 +13,7 @@ import (
 
 // DevicePolicyTarget checks if an independently authorized publication belongs to
 // the node and has verified v2 native inputs. Opening an editor creates no intent.
-func (s *Store) DevicePolicyTarget(ctx context.Context, request controller.AtomicCommit, scope domain.NodeRecoveryScope) (uint64, *domain.LinuxBlockScope, error) {
+func (s *Store) DevicePolicyTarget(ctx context.Context, request controller.AtomicCommit, scope domain.NodeRecoveryScope, subjects ...domain.RoleBindingSubject) (uint64, *domain.LinuxBlockScope, error) {
 	if !validPolicyPreparationScope(request) || request.TenantID != scope.TenantID {
 		return 0, nil, controller.ErrInvalidRequest
 	}
@@ -41,8 +41,25 @@ func (s *Store) DevicePolicyTarget(ctx context.Context, request controller.Atomi
 	if !supported || nativeScope != scope {
 		return 0, nil, nil
 	}
-	if _, matches, err := s.pinDevicePolicyTargetOwner(ctx, request, scope); err != nil || !matches {
+	_, matches, err := s.pinDevicePolicyTargetOwner(ctx, request, scope)
+	if err != nil {
 		return 0, nil, err
+	}
+	if !matches {
+		if policyPreparationPlatform(inputs) != domain.NodeEnrollmentOPNsense || request.ResourceID != domain.EnrolledPolicyTargetResourceID(scope) {
+			return 0, nil, nil
+		}
+		if len(subjects) != 0 && subjects[0].Valid() {
+			basis, pins, err := s.pinDevicePolicyContinuation(ctx, request, scope, subjects[0])
+			if err != nil || basis == nil {
+				return 0, nil, publicPFContinuationError(err)
+			}
+			if _, err := s.readAuthorizedWorkRanges(ctx, request, keys, pins, nil); err != nil {
+				return 0, nil, err
+			}
+		} else if _, matches, err := s.pinSealedDevicePolicyTarget(ctx, request, scope, false); err != nil || !matches {
+			return 0, nil, err
+		}
 	}
 	current, err := readCurrent(oneWorkListRow(reads[0]))
 	if err != nil {

@@ -97,8 +97,13 @@ func TestDiscoverWireGuardTopologyLinksRequiresSignedConfirmedReciprocity(t *tes
 
 func signedWireGuardTopologyNode(t *testing.T, now time.Time, name string, source domain.InventorySourceKind, wgKey string, peers ...domain.InventoryWireGuardPeer) WireGuardTopologyNode {
 	t.Helper()
+	return signedWireGuardTopologyNodeForScope(t, now, name, name, source, wgKey, peers...)
+}
+
+func signedWireGuardTopologyNodeForScope(t *testing.T, now time.Time, name, nodeID string, source domain.InventorySourceKind, wgKey string, peers ...domain.InventoryWireGuardPeer) WireGuardTopologyNode {
+	t.Helper()
 	private := ed25519.NewKeyFromSeed([]byte(strings.Repeat(name, ed25519.SeedSize)))
-	scope := domain.NodeRecoveryScope{TenantID: "tenant", NodeID: name, NamespaceID: "root"}
+	scope := domain.NodeRecoveryScope{TenantID: "tenant", NodeID: nodeID, NamespaceID: "root"}
 	ref := domain.InventoryInterfaceReference{
 		Scope:  domain.InventoryObservationScope{NodeRecoveryScope: scope, IngressPointID: "inside"},
 		Source: domain.InventorySource{Kind: source, NativeKey: "native"}, InterfaceID: "interface-" + name,

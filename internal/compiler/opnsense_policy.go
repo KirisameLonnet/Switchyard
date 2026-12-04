@@ -327,6 +327,11 @@ func ValidOPNsensePolicyPreparation(p domain.OPNsensePolicyPreparation) bool {
 	if p.SchemaVersion != domain.OPNsensePolicyPreparationVersion || p.Program.SchemaVersion != domain.OPNsensePolicyVersion || len(p.Program.Rules) > MaxOPNsensePolicyRules || len(p.OriginalRows) == 0 {
 		return false
 	}
+	if p.ContinuationProtection != nil {
+		if _, _, err := PFContinuationProtectionPrograms(p); err != nil {
+			return false
+		}
+	}
 	if !validOPNsenseWithdrawalPreparation(p) || !validOPNsenseDNSChange(p) || !validOPNsensePreparedDNSResolver(p) || !validOPNsenseMeshLocal(p) {
 		return false
 	}

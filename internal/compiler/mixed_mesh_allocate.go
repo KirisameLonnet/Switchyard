@@ -210,6 +210,7 @@ type MeshNativeReservation struct {
 	Scope              domain.NodeRecoveryScope
 	Platform           RoutePlatform
 	PFLocal            *domain.OPNsenseMeshLocalBaseline
+	PFStagedLocal      *domain.OPNsenseStagedLocalBaseline
 	OpenWrtLocal       *domain.SignedOpenWrtRoutedInstallation
 	OpenWrtLocalActive *domain.OpenWrtPolicyCandidate
 }
@@ -238,7 +239,7 @@ func MeshReservationScopes(raw []byte, tenant, hash string) ([]MeshEgressScope, 
 		if p := plan.Native.Policy; p != nil && (len(plan.PreparedPaths) != 0 || OPNsensePolicyWithdrawsMesh(*p)) {
 			scope := domain.NodeRecoveryScope{TenantID: tenant, NodeID: plan.Native.NodeID, NamespaceID: plan.Native.NamespaceID}
 			if domain.EnrolledPolicyTargetResourceID(scope) != "" {
-				native = append(native, MeshNativeReservation{Scope: scope, Platform: RoutePlatformOPNsense, PFLocal: p.MeshLocal})
+				native = append(native, MeshNativeReservation{Scope: scope, Platform: RoutePlatformOPNsense, PFLocal: p.MeshLocal, PFStagedLocal: p.StagedLocal})
 			}
 		}
 	}

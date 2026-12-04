@@ -173,7 +173,9 @@ func TestInitialOPNsenseProbeUsesObservedTransitAndRequiresReply(t *testing.T) {
 	}
 }
 
-func observedThreeNodeFixture(t *testing.T, twoTransitInterfaces bool) (time.Time, ObservedTopologyRequest, []WireGuardTopologyNode, []WireGuardTopologyNode) {
+const enrolledPFFixtureNode = "node-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+func observedThreeNodeFixture(t *testing.T, twoTransitInterfaces bool, enrolledPF ...bool) (time.Time, ObservedTopologyRequest, []WireGuardTopologyNode, []WireGuardTopologyNode) {
 	t.Helper()
 	stamp := time.Unix(1800000000, 0).UTC()
 	src, dst := netip.MustParseAddr("192.0.2.42"), netip.MustParseAddr("203.0.113.80")
@@ -182,7 +184,11 @@ func observedThreeNodeFixture(t *testing.T, twoTransitInterfaces bool) (time.Tim
 	peer := func(key string, addr netip.Addr) domain.InventoryWireGuardPeer {
 		return domain.InventoryWireGuardPeer{PublicKeyDigest: key, AllowedIPs: []netip.Prefix{netip.PrefixFrom(addr, 32)}, LastHandshakeUnix: stamp.Unix()}
 	}
-	a := signedWireGuardTopologyNode(t, stamp, "a", domain.InventoryLinuxNetlink, keyA, peer(keyB, dst))
+	origin := "a"
+	if len(enrolledPF) != 0 && enrolledPF[0] {
+		origin = enrolledPFFixtureNode
+	}
+	a := signedWireGuardTopologyNodeForScope(t, stamp, "a", origin, domain.InventoryLinuxNetlink, keyA, peer(keyB, dst))
 	b := signedWireGuardTopologyNode(t, stamp, "b", domain.InventoryLinuxNetlink, keyB, peer(keyA, src), peer(keyC, dst))
 	c := signedWireGuardTopologyNode(t, stamp, "c", domain.InventoryLinuxNetlink, keyC, peer(keyB, src))
 	secondTransit := "interface-b"
@@ -240,7 +246,11 @@ func confirmTopologyFixture(t *testing.T, stamp time.Time, base WireGuardTopolog
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := ed25519.NewKeyFromSeed([]byte(strings.Repeat(base.Signer.Scope.NodeID, ed25519.SeedSize)))
+	name := base.Signer.Scope.NodeID
+	if name == enrolledPFFixtureNode {
+		name = "a"
+	}
+	key := ed25519.NewKeyFromSeed([]byte(strings.Repeat(name, ed25519.SeedSize)))
 	proof, err := domain.SignInventoryObservation(o, key)
 	if err != nil {
 		t.Fatal(err)

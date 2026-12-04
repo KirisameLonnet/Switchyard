@@ -105,6 +105,9 @@ func (s *Store) pinActiveMeshDeviceSource(ctx context.Context, r controller.Atom
 	}
 	active := projection.OPNsense.Native.Policy
 	meshProgram := compiler.OPNsenseMeshAffectedProgram(active.Program, active.MeshLocal)
+	if active.ContinuationProtection != nil {
+		meshProgram = active.ContinuationProtection.Mesh
+	}
 	if err := devicePolicySourceConflict(requested, meshProgram.Model.Sources); err != nil {
 		return nil, true, err
 	}

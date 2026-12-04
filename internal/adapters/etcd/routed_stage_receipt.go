@@ -16,7 +16,7 @@ import (
 	"switchyard/internal/telemetry/pfstage"
 )
 
-const routeStageReadinessLifetime = 30 * time.Second
+const routeStageReadinessLifetime = domain.RouteStageReadinessLifetime
 
 func routeStageReceiptKey(root string, scope domain.NodeRecoveryScope, operationID string) string {
 	return routeStageScopeKey(root, scope) + "/receipts/" + component(operationID)
@@ -72,7 +72,24 @@ func (s *Store) pinRouteStagePrerequisitesForDecision(ctx context.Context, assig
 func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.RouteStageAssignment, target domain.RouteStageIdentity,
 	want *domain.RouteStagePin, seen map[string]domain.RouteStagePin, checks *routedDependencyChecks, allowExpiredLocal bool,
 ) (domain.RouteStagePin, error) {
+	return s.pinRouteStageDependencyForObservation(ctx, assignment, target, want, seen, checks, allowExpiredLocal, nil)
+}
+
+type retainedPeerDependency func(domain.RouteStagePin) (routedDependencyChecks, bool)
+
+func (s *Store) pinRouteStageDependencyForObservation(ctx context.Context, assignment domain.RouteStageAssignment, target domain.RouteStageIdentity,
+	want *domain.RouteStagePin, seen map[string]domain.RouteStagePin, checks *routedDependencyChecks, allowExpiredLocal bool,
+	retained retainedPeerDependency,
+) (domain.RouteStagePin, error) {
 	var empty domain.RouteStagePin
+	if retained != nil && want != nil && target == want.Identity && len(seen) < 128 &&
+		target.Scope.TenantID == assignment.Scope.TenantID && target.Valid() {
+		if verified, found := retained(*want); found {
+			seen[target.StepID] = *want
+			checks.add(verified)
+			return *want, nil
+		}
+	}
 	if previous, exists := seen[target.StepID]; exists {
 		if previous.Identity != target {
 			return empty, ErrRoutedDependency
@@ -200,6 +217,10 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 	}
 	if local {
 		fence.localExpiresAt = horizon
+		if target.Stage == domain.PrepareEgress || target.Stage == domain.PrepareReturn {
+			fence.localPreparationReadyAt, _ = time.Parse(time.RFC3339Nano, signed.Receipt.ObservedAt)
+			fence.localPreparationReadyRevision = ready.ModRevision
+		}
 	}
 	fence.conditions = append(fence.conditions, recordCondition(key, ready), recordCondition(observationKey, observation))
 	if len(inputs) >= 3 {
@@ -216,7 +237,7 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 	checks.add(protection)
 	for i := range p.Prerequisites {
 		dependency := &p.Prerequisites[i]
-		if _, err := s.pinRouteStageDependency(ctx, assignment, dependency.Identity, dependency, seen, checks, allowExpiredLocal); err != nil {
+		if _, err := s.pinRouteStageDependencyForObservation(ctx, assignment, dependency.Identity, dependency, seen, checks, allowExpiredLocal, retained); err != nil {
 			return empty, err
 		}
 	}

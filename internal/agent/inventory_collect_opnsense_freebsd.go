@@ -33,7 +33,8 @@ func (c OPNsenseInventoryCollector) Collect(ctx context.Context) (NativeInventor
 		return empty, err
 	}
 	boot := native.BootID
-	result := NativeInventoryCensus{BootID: boot, NativeVersion: "OPNsense " + native.Version + "; FreeBSD " + native.KernelVersion, Interfaces: make([]NativeInventoryInterface, 0, len(native.Interfaces))}
+	result := NativeInventoryCensus{BootID: boot, NativeVersion: "OPNsense " + native.Version + "; FreeBSD " + native.KernelVersion,
+		Interfaces: make([]NativeInventoryInterface, 0, len(native.Interfaces)), pfContinuationVersion: domain.PFRouteContinuationVersion}
 	for _, row := range native.Interfaces {
 		link := domain.InventoryLinkUnknown
 		switch row.Link {
