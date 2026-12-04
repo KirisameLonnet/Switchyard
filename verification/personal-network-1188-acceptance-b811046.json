@@ -107,6 +107,19 @@
         "switchyard-linux-amd64": "f89b078c4ee04b17d017f4ff409fb20a645bf67b9ae329ec5abd82a17c83bb64",
         "switchyard-freebsd-amd64": "df55c230d46746c60d53c3c757d3c06b377a5079d2ca767ce1991b38ec231c78"
       }
+    },
+    {
+      "round": 11,
+      "batch": "A",
+      "attempt": 2,
+      "file": "verification/personal-network-1188-b811046-round-11a.json",
+      "status": "running",
+      "countsAsAcceptance": true,
+      "latestCrossBuildSha256": {
+        "switchyard-linux-amd64": "f89b078c4ee04b17d017f4ff409fb20a645bf67b9ae329ec5abd82a17c83bb64",
+        "switchyard-freebsd-amd64": "df55c230d46746c60d53c3c757d3c06b377a5079d2ca767ce1991b38ec231c78"
+      },
+      "candidateCommit": "b811046822f38c855fbf440bc59338c5f6eaef3a"
     }
   ],
   "scenarios": [
@@ -122,6 +135,14 @@
           "entry": "scenarios.onboarding",
           "completedAt": "2026-12-04T01:45:50.367Z",
           "screenshots": []
+        },
+        {
+          "round": 11,
+          "batch": "A",
+          "file": "verification/personal-network-1188-b811046-round-11a.json",
+          "entry": "scenarios.onboarding",
+          "completedAt": "2026-12-04T03:29:27.905Z",
+          "screenshots": []
         }
       ]
     },
@@ -136,6 +157,14 @@
           "file": "verification/personal-network-1188-b811046-round-10a.json",
           "entry": "scenarios.devices",
           "completedAt": "2026-12-04T01:46:24.767Z",
+          "screenshots": []
+        },
+        {
+          "round": 11,
+          "batch": "A",
+          "file": "verification/personal-network-1188-b811046-round-11a.json",
+          "entry": "scenarios.devices",
+          "completedAt": "2026-12-04T03:29:41.370Z",
           "screenshots": []
         }
       ]
@@ -262,5 +291,5 @@
       "evidence": []
     }
   ],
-  "recordedAt": "2026-12-04T02:51:02.385170+00:00"
+  "recordedAt": "2026-12-04T03:30:44.224635+00:00"
 }
