@@ -19,6 +19,7 @@ import (
 
 	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
+	"switchyard/internal/telemetry/pfstage"
 )
 
 //go:embed native/policy_filter.php
@@ -140,6 +141,7 @@ func PreparePolicyRemoval(ctx context.Context, program domain.OPNsensePolicyProg
 }
 
 func PrepareMeshPolicy(ctx context.Context, expected domain.OPNsensePolicyPreparation) (domain.OPNsensePolicyPreparation, error) {
+	defer pfstage.Step(ctx, pfstage.Recheck)()
 	if removal := expected.Removal; removal != nil {
 		if !compiler.OPNsensePolicyRemovalMatches(expected.Program, removal.Predecessor) {
 			return domain.OPNsensePolicyPreparation{}, ErrPolicy
@@ -441,6 +443,7 @@ func policyActiveRules(ctx context.Context, program domain.OPNsensePolicyProgram
 // ObservePolicy verifies current model ownership, ordered active rules and
 // direct native first hops/returns. It never changes an external modification.
 func ObservePolicy(ctx context.Context, p domain.OPNsensePolicyPreparation) (string, error) {
+	defer pfstage.Step(ctx, pfstage.Readback)()
 	if !compiler.ValidOPNsensePolicyPreparation(p) {
 		return "", ErrPolicy
 	}
@@ -471,6 +474,7 @@ func ObservePolicy(ctx context.Context, p domain.OPNsensePolicyPreparation) (str
 }
 
 func observedPolicyRules(ctx context.Context, p domain.OPNsensePolicyPreparation, active domain.OPNsensePolicyProgram) (string, error) {
+	defer pfstage.Step(ctx, pfstage.Readback)()
 	if p.WithdrawFrom == nil {
 		return policyActiveRules(ctx, active)
 	}
@@ -564,15 +568,23 @@ func writePolicyRows(ctx context.Context, lock *os.File, p domain.OPNsensePolicy
 	if err := authorize(); err != nil {
 		return err
 	}
+	step := pfstage.Step(ctx, pfstage.ModelWrite)
 	result, err := policyModel(ctx, lock, policyModelRequest{Operation: "write", Program: program, Rows: compiler.OPNsensePolicyRows(program), ExternalDigest: p.ExternalModelDigest,
 		Allowed: allowedPolicyGroups(p), DNSAliases: aliases})
+	step()
 	if err != nil || result.GroupDigest != expected {
 		return errors.Join(ErrPolicy, err)
 	}
-	if err := syncNativeConfig(); err != nil {
+	step = pfstage.Step(ctx, pfstage.ConfigSync)
+	err = syncNativeConfig()
+	step()
+	if err != nil {
 		return err
 	}
-	if err := ReloadGatewayPF(ctx, lock); err != nil {
+	step = pfstage.Step(ctx, pfstage.FilterReload)
+	err = ReloadGatewayPF(ctx, lock)
+	step()
+	if err != nil {
 		return err
 	}
 	if _, err := observedPolicyRules(ctx, p, program); err != nil {
@@ -669,6 +681,7 @@ func RestorePolicy(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPr
 }
 
 func KillPolicyStates(ctx context.Context, program domain.OPNsensePolicyProgram) error {
+	defer pfstage.Step(ctx, pfstage.KillStates)()
 	protect, err := compiler.OPNsensePolicyBlockingProgram(program)
 	if err != nil {
 		return err
@@ -727,6 +740,7 @@ func policyBaselineFingerprint(ctx context.Context, active activeRuleSet) (strin
 }
 
 func verifyPolicyUnmanaged(ctx context.Context, p domain.OPNsensePolicyPreparation) error {
+	defer pfstage.Step(ctx, pfstage.Recheck)()
 	protected, err := compiler.OPNsensePolicyTransitionProtection(p)
 	if err != nil {
 		return err

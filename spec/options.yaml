@@ -809,3 +809,13 @@ options:
       - icsm-1295
     related:
       - icsm-1219
+  - id: icsm-1310
+    title: 复用现有 etcd watch、gRPC 和 OPNsense PF
+    status: open
+    description: 沿用现有 etcd 精确键 watch、gRPC 授权与兼容机制及 PF 原生读取适配器。复用现有的事件边界、受鉴权节点作用域、锁和原生漂移复核。
+    kind: cots
+    catalog: go.mod 中已锁定 go.etcd.io/etcd/client/v3 v3.6.17 与 google.golang.org/grpc v1.85.0。复用 internal/adapters/etcd/routed_stage_wake.go、现有 RoutedReceiptService 和部署中的 OPNsense PF。
+    expected: 许可就绪时唤醒同一执行器，并在同一锁内合并符合条件的重复读取，保留现有签名、CAS 和回退边界。
+    cost: 复用已部署的组件和已锁定的依赖。需维护 RPC 与旧控制器兼容测试、watch 生命周期及 PF 复核等价性测试。
+    related:
+      - icsm-1309

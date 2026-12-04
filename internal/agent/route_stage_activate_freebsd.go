@@ -16,6 +16,7 @@ import (
 	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
 	"switchyard/internal/platform/opnsense"
+	"switchyard/internal/telemetry/pfstage"
 )
 
 const opnsenseActivationStageSchema = "switchyard.opnsense-route-activate-checkpoint.v2"
@@ -81,6 +82,7 @@ func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.Manag
 	}
 	if artifact.OPNsense != nil && artifact.OPNsense.Native.Policy != nil {
 		return activatePreparedPF(ctx, journal, management, permit, key, artifact, started, func() error {
+			defer pfstage.Step(ctx, pfstage.Recheck)()
 			current, err := authorize(ctx)
 			if err != nil || !bytes.Equal(claimed, current) || !permit.ValidAt(time.Now()) {
 				return errors.Join(domain.ErrRouteStagePermit, err)

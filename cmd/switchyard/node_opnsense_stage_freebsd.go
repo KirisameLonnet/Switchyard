@@ -227,7 +227,7 @@ func runNodeOPNsensePrepareStage(command string, args []string, out io.Writer) e
 			})
 	}
 	return reportNodeRouteStageReceipt(ctx, receiver, permit, out,
-		func(authorize func(context.Context) ([]byte, error)) (domain.SignedRouteStageReceipt, error) {
+		func(ctx context.Context, authorize func(context.Context) ([]byte, error)) (domain.SignedRouteStageReceipt, error) {
 			return prepare(ctx, permit, key, authorize)
 		})
 }

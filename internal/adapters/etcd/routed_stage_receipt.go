@@ -13,6 +13,7 @@ import (
 
 	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
+	"switchyard/internal/telemetry/pfstage"
 )
 
 const routeStageReadinessLifetime = domain.RouteStageReadinessLifetime
@@ -340,14 +341,21 @@ func (s *Store) prepareRouteStageReceipt(ctx context.Context, signed domain.Sign
 
 func (s *Store) writeRouteStageReceipt(ctx context.Context, receipt domain.RouteStageReceipt,
 	prepare func() ([]clientv3.Cmp, []clientv3.Op, error),
-) error {
+) (resultErr error) {
+	ctx, finish := pfstage.Begin(ctx, receipt.Permit, "controller")
+	defer func() { finish(resultErr) }()
+	pfstage.Observe(ctx, receipt.ObservedAt)
 	for range routeStageCompareAttempts {
+		step := pfstage.Step(ctx, pfstage.ReceiptAdmission)
 		conditions, writes, err := prepare()
+		step()
 		if err != nil || len(writes) == 0 {
 			return err
 		}
 		start := time.Now()
+		step = pfstage.Step(ctx, pfstage.ReceiptCAS)
 		written, err := s.txn(ctx).If(conditions...).Then(writes...).Commit()
+		step()
 		if err != nil {
 			return fmt.Errorf("%w: write receipt and readiness: %v", domain.ErrRouteStageReceipt, err)
 		}
