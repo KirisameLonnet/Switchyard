@@ -36,6 +36,7 @@ import {
 import { App, Avatar, Breadcrumb, Button, ConfigProvider, Drawer, Dropdown, Grid, Menu, Popconfirm, Select, Space, Tooltip } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import { Fragment, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
+import { SyDiffItem, SyMotionGroup, SyMotionRoot, SySharedPill } from './motion-primitives';
 import { switchyardTheme, withMotionPreference } from '../theme/theme';
 import '../theme/tokens.css';
 import '../theme/components.css';
@@ -57,7 +58,7 @@ export function SwitchyardProvider({ children }: { children: ReactNode }) {
   const reduced = useReducedMotion();
   return (
     <ConfigProvider theme={withMotionPreference(switchyardTheme, reduced)} locale={zhCN} componentSize="middle" button={{ autoInsertSpace: false }} form={{ requiredMark: false }}>
-      <App>{children}</App>
+      <App><SyMotionRoot reduced={reduced}>{children}</SyMotionRoot></App>
     </ConfigProvider>
   );
 }
@@ -298,7 +299,7 @@ export function AppShell({ tenant, tenants = [], onSwitchTenant, scope, user, on
         const cap = capabilities?.[item.key];
         return {
           key: item.key,
-          icon: item.icon,
+          icon: <span className="ant-menu-item-icon">{item.key === selected && <SySharedPill />}{item.icon}</span>,
           disabled: cap?.disabled,
           label: cap?.disabled && cap.reason
             ? <Tooltip title={cap.reason}><span>{item.label}</span></Tooltip>
@@ -314,12 +315,12 @@ export function AppShell({ tenant, tenants = [], onSwitchTenant, scope, user, on
           <span className="sy-brandmark" aria-hidden />
           <span className="sy-rail__name" aria-hidden={compact}>Switchyard</span>
         </div>
-        <Menu mode="inline" inlineCollapsed={compact} items={menuItems} selectedKeys={[selected]} className="sy-rail__menu" />
+        <SyMotionGroup><Menu mode="inline" inlineCollapsed={compact} items={menuItems} selectedKeys={[selected]} className="sy-rail__menu sy-motion-nav" /></SyMotionGroup>
         <Button type="text" className="sy-rail__toggle" aria-label={collapsed ? '展开导航' : '折叠导航'}
                 icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />} onClick={() => setCollapsed(v => !v)} />
       </aside>
       {mobile && <Drawer title="Switchyard" placement="left" width={232} open={mobileOpen} onClose={() => setMobileOpen(false)}>
-        <nav aria-label="移动导航"><Menu mode="inline" items={menuItems} selectedKeys={[selected]} /></nav>
+        <nav aria-label="移动导航"><SyMotionGroup><Menu mode="inline" className="sy-motion-nav" items={menuItems} selectedKeys={[selected]} /></SyMotionGroup></nav>
       </Drawer>}
       <header className="sy-topbar">
         {mobile && <Button type="text" icon={<MenuOutlined />} aria-label="打开导航" onClick={() => setMobileOpen(true)} />}
@@ -513,8 +514,8 @@ export function SemanticDiffCard({ moves, flows, verdict }: {
     <section className="sy-diff" aria-label="语义差异">
       <header className="sy-diff__head"><h3>规则变化</h3><span className="sy-diff__count tnum">{moves.length} 处</span></header>
       <ul className="sy-diff__moves">
-        {moves.map(m => (
-          <li key={m.ruleId} className={`sy-diff__move is-${MOVE_OP[m.op].cls}`}>
+        {moves.map((m, i) => (
+          <SyDiffItem index={i} key={m.ruleId} className={`sy-diff__move is-${MOVE_OP[m.op].cls}`}>
             <span className="sy-diff__op">{MOVE_OP[m.op].icon}<span className="tnum">{MOVE_OP[m.op].text(m)}</span></span>
 
             <span className="sy-diff__summary">{m.summary}</span>
@@ -523,7 +524,7 @@ export function SemanticDiffCard({ moves, flows, verdict }: {
                 含 {m.preservedFields} 项附加条件
               </span>
             )}
-          </li>
+          </SyDiffItem>
         ))}
       </ul>
 
@@ -537,7 +538,7 @@ export function SemanticDiffCard({ moves, flows, verdict }: {
       )}
       {flows.length > 0 && <ol className="sy-diff__flows">
         {flows.map((f, i) => (
-          <li key={i} className="sy-flow">
+          <SyDiffItem index={moves.length + i} key={i} className="sy-flow">
             <span className="sy-flow__tuple sy-mono">
               <span>{f.src}</span><span className="sy-flow__arrow" aria-label="到">→</span><span>{f.dst}</span>
               <span className="sy-flow__proto">{f.proto}{f.port ? `:${f.port}` : ''}</span>
@@ -550,7 +551,7 @@ export function SemanticDiffCard({ moves, flows, verdict }: {
               </span>
             </span>
             {f.firstRule && <span className="sy-flow__rule">首条命中 <code className="sy-mono">{f.firstRule}</code></span>}
-          </li>
+          </SyDiffItem>
         ))}
       </ol>}
     </section>

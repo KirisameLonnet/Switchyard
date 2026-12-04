@@ -1,5 +1,6 @@
+import { SyDrawer, SyDrawerPresence, SyPermissionAccordion, SyStepSlide } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Checkbox, Collapse, Drawer, Form, Input, Popconfirm, Space, Steps, Table, Tooltip } from 'antd';
+import { Button, Checkbox, Collapse, Form, Input, Popconfirm, Space, Steps, Table, Tooltip } from 'antd';
 import createClient from 'openapi-fetch';
 import type { ConsoleResource } from '../api/console-directory';
 import { controlMessage, ControlError } from '../api/control';
@@ -117,7 +118,7 @@ function ResourcePermissions({ rows, selected, onChange }: { rows: PermissionRes
     return <Checkbox aria-label={`${label} ${resource.name}`} checked={count === available.length} indeterminate={count > 0 && count < available.length}
       onChange={event => update(resource, available, event.target.checked)} />;
   }
-  return <Collapse className="sy-permission-modules" accordion size="small" items={modules.flatMap(module => {
+  return <SyPermissionAccordion items={modules.flatMap(module => {
     const group = rows.filter(row => row.kind === module.kind);
     if (!group.length) return [];
     const count = group.filter(row => row.operations.some(operation => granted.has(permissionKey(row.id, operation)))).length;
@@ -283,7 +284,7 @@ export function TenantMembers({ tenantId, resources }: { tenantId: string; resou
           setDraft({ member, username: member.username ?? '', grants: (member.grants ?? []).map(encodeGrant) })
         }>管理权限</Button> },
       ]} />
-    {draft && <Drawer rootClassName="sy-drawer" title={draft.member ? '管理成员权限' : '添加成员'} open width={680}
+    <SyDrawerPresence>{draft && <SyDrawer rootClassName="sy-drawer" title={draft.member ? '管理成员权限' : '添加成员'} open width={680}
       onClose={!busy && !needsRetry ? close : undefined} closable={!busy && !needsRetry} keyboard={!busy && !needsRetry} maskClosable={!busy && !needsRetry}
       footer={<div className="sy-binding-footer"><Space>
         {needsRetry ? <Popconfirm title="关闭后无法继续重试本次提交（不会撤回可能已生效的变更）" onConfirm={() => {
@@ -316,7 +317,7 @@ export function TenantMembers({ tenantId, resources }: { tenantId: string; resou
             });
           }}>刷新权限</Button>}
         </InlineStateBanner>}
-        {submission ? <>
+        <SyStepSlide step={submission ? 'review' : 'config'} index={Number(!!submission)}>{submission ? <>
           <div className="sy-governance-review">
             <h3>{reviewedMember && memberLabel(reviewedMember, resources)}</h3>
             {summaries.filter(summary => summary.grants.length).map(summary => <section key={summary.title}>
@@ -341,8 +342,8 @@ export function TenantMembers({ tenantId, resources }: { tenantId: string; resou
           </Form.Item>
           {draft.member && <Collapse className="sy-technical" size="small" items={[{ key: 'identity', label: '技术详情',
             children: <HashChip label="账户编号" value={draft.member.actorId} /> }]} />}
-        </Form>}
+        </Form>}</SyStepSlide>
       </div>
-    </Drawer>}
+    </SyDrawer>}</SyDrawerPresence>
   </section>;
 }

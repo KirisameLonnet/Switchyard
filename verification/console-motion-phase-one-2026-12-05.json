@@ -1,0 +1,147 @@
+{
+  "task": "icsm-1263",
+  "candidate": "82188a8dc6db1692865d606bd793da6a56aba5c3",
+  "conclusion": "第 1 轮修正的五项定向验收通过，待 agy 复核。初检中已通过的共用原语、规则重排、断点静默和减弱动态沿用原亮色证据。",
+  "checks": {
+    "makeCheck": {
+      "path": "/var/tmp/swy1263-review-r1.Gdkgd9/make-check.log",
+      "conclusion": "第 1 轮候选通过"
+    },
+    "cssAudit": {
+      "path": "/var/tmp/swy1263-phase-one.Dlv6mI/final/css-audit.log",
+      "conclusion": "通过。新增样式无重排属性关键帧或过渡。"
+    },
+    "browser": {
+      "path": "/var/tmp/swy1263-phase-one.Dlv6mI/final/browser.log",
+      "assertions": "/var/tmp/swy1263-phase-one.Dlv6mI/final/assertions.json",
+      "runner": "/var/tmp/swy1263-phase-one.Dlv6mI/final/capture.cjs",
+      "videoCheck": "/var/tmp/swy1263-phase-one.Dlv6mI/final/video-check.log",
+      "conclusion": "初检亮色基线。原始日志、断言与录屏留存。复审涉及的页签、侧栏和四个抽屉使用 reviewRound1。暗色继续排除。",
+      "acceptedScenarios": [
+        "desktop-light",
+        "mobile-light",
+        "desktop-light-reduced",
+        "mobile-light-reduced"
+      ],
+      "forcedDark": {
+        "status": "not-applicable",
+        "reason": "控制台仅支持亮色主题。Chromium 强制暗色运行及截图均排除在验收外。",
+        "scenarios": [
+          "desktop-dark",
+          "mobile-dark",
+          "desktop-dark-reduced",
+          "mobile-dark-reduced"
+        ]
+      }
+    },
+    "installation": {
+      "path": "/var/tmp/swy1263-phase-one.Dlv6mI/final/installation-stages.log",
+      "screenshot": "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-installation-stages.png",
+      "conclusion": "通过。真实 Work 的 12 条分阶段记录经 Motion 行组件正常呈现。"
+    },
+    "legacyBindingFixture": {
+      "baseline": "/var/tmp/swy1263-phase-one.Dlv6mI/binding-base.log",
+      "candidate": "/var/tmp/swy1263-phase-one.Dlv6mI/binding-regression.log",
+      "conclusion": "既有 standalone 夹具在 1608878 构建与一期初始候选都在首个“暂未核对”断言超时。夹具没有提供安装页所需的目录授权响应。"
+    }
+  },
+  "outcomes": {
+    "h": "规则上下移、拖放、增删与中途连续操作通过。末次顺序正确，删除行无残影，重排终点与 200ms 后边界框偏差 ≤0.5px。",
+    "g": "第 1 轮定向验证通过。对象库页签底条实拍可见，快速切换末次目标正确。批量页签按目标索引方向入场，保留既有草稿。",
+    "b": "规则、设备策略两步抽屉、语义差异和空态互换通过。Esc 打断能关闭。返回修改响应最大 26.6ms，草稿仍在，抽屉内容间距保留，空态和数据共用原表面。",
+    "resize": "1440→1024→768→390→1440 的静默窗内，布局属性动画计数为 0，所测内容和布局投影的 transform 为 none。",
+    "reducedMotion": "两个亮色视口的减弱动态操作通过。所测抽屉、标签和规则行无位移，页面无循环动画。"
+  },
+  "captures": [
+    {
+      "scenario": "desktop-light",
+      "screenshots": [
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-h-start.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-h-middle.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-h-end.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-b-config-start.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-b-review-end.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-h-add-end.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-h-delete-end.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-b-difference.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-b-device-config.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-b-device-review.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-b-device-return.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-b-empty.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-b-data.png"
+      ],
+      "video": "/var/tmp/swy1263-phase-one.Dlv6mI/final/video/78a8b20ac8d24e38bc9e8d3509a11375.webm"
+    },
+    {
+      "scenario": "mobile-light",
+      "screenshots": [
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-h-start.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-h-middle.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-h-end.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-b-config-start.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-b-review-end.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-h-add-end.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-h-delete-end.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-b-difference.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-b-device-config.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-b-device-review.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-b-device-return.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-b-empty.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-b-data.png"
+      ],
+      "video": "/var/tmp/swy1263-phase-one.Dlv6mI/final/video/41ad036f26a1bed36633067a9377640f.webm"
+    },
+    {
+      "scenario": "desktop-light-reduced",
+      "screenshots": [
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-reduced-h-start.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-reduced-h-end.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-reduced-b-config-start.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-reduced-b-review-end.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-reduced-h-add-end.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-reduced-h-delete-end.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-reduced-b-difference.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-reduced-b-device-config.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-reduced-b-device-review.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-reduced-b-device-return.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-reduced-b-empty.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-reduced-b-data.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/desktop-light-reduced-reduced.png"
+      ],
+      "video": "/var/tmp/swy1263-phase-one.Dlv6mI/final/video/1090bb5131b5a3036462471fc05fc2de.webm"
+    },
+    {
+      "scenario": "mobile-light-reduced",
+      "screenshots": [
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-reduced-h-start.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-reduced-h-end.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-reduced-b-config-start.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-reduced-b-review-end.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-reduced-h-add-end.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-reduced-h-delete-end.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-reduced-b-difference.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-reduced-b-device-config.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-reduced-b-device-review.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-reduced-b-device-return.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-reduced-b-empty.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-reduced-b-data.png",
+        "/var/tmp/swy1263-phase-one.Dlv6mI/final/mobile-light-reduced-reduced.png"
+      ],
+      "video": "/var/tmp/swy1263-phase-one.Dlv6mI/final/video/82b78017cdb59fc078ac9c140431d552.webm"
+    }
+  ],
+  "initialCandidate": "443e305717a580cdbd6fc8d6998fe006cac8d318",
+  "reviewRound1": {
+    "screenshots": "/var/tmp/swy1263-review-r1.Gdkgd9/review",
+    "runner": "/var/tmp/swy1263-review-r1.Gdkgd9/capture.cjs",
+    "assertions": "/var/tmp/swy1263-review-r1.Gdkgd9/review/assertions.json",
+    "browserLog": "/var/tmp/swy1263-review-r1.Gdkgd9/review/browser.log",
+    "conclusions": {
+      "tabPixels": "对象库页签底条的 #5B54E8 像素为桌面 80→80、移动 80→80。批量抽屉的四次页签切换也在相应底条区域检出该色像素。",
+      "rail": "侧栏展开和折叠的指示条 x 分别为 14.0px 与 14.0px，图标间距分别为 17.0px 与 6.0px。两态行内起始外边距均为 0，指示条没有 CSS 过渡。跨断点采样无重排属性动画。",
+      "drawers": "域名组、外部规则源、对象库引用和应用到设备四处均通过打开、关闭中位移和关闭后移除的断言。桌面退场 260ms，移动 380ms。",
+      "pillTiming": "共享指示条按桌面 260ms、移动 400ms 设置弹簧。浏览器从首次采到位移到变换结束分别为 263.1ms 与 396.4ms。中途切换停止在最后所选目标。",
+      "batchTabs": "两个视口的批量页签 0→1→2→0→1 入场方向为右、右、左、右。内容区启用 overflow: clip，返回原面板后草稿保留，退出静默窗后当前面板维持稳态。"
+    }
+  }
+}

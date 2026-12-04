@@ -1,6 +1,7 @@
+import { SyDrawer } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRightOutlined } from '@ant-design/icons';
-import { Button, Collapse, Drawer, Form, Select, Space, Spin, Table } from 'antd';
+import { Button, Collapse, Form, Select, Space, Spin, Table } from 'antd';
 import { ControlError, controlMessage, getIntent, listWork, type CurrentIntent, type Rule, type Scope, type WorkSummary } from '../api/control';
 import { domainGroupKey } from '../api/domain-groups';
 import { portRangeText } from '../api/service-group';
@@ -124,7 +125,7 @@ export function PolicyHistory({ scope, name, exits, domains, canReadWork, onClos
   const changedGroups = current?.from && stableJSON(current.from.intent.addressGroups) !== stableJSON(current.to.intent.addressGroups);
   const installURL = selected && `/installations?${new URLSearchParams({ ...scope, workId: selected.workId, revision: selected.revision,
     ...(selected.planHash ? { planHash: selected.planHash } : {}) })}`;
-  return <Drawer rootClassName="sy-drawer" title="版本记录" width={860} open onClose={onClose}
+  return <SyDrawer rootClassName="sy-drawer" title="版本记录" width={860} open onClose={onClose}
     footer={<div className="sy-binding-footer"><Button onClick={onClose}>关闭</Button></div>}>
     <div className="sy-binding-flow">
       <div className="sy-binding-identity"><strong>{name}</strong>
@@ -171,5 +172,5 @@ export function PolicyHistory({ scope, name, exits, domains, canReadWork, onClos
         </> }]} />
       </>}
     </div>
-  </Drawer>;
+  </SyDrawer>;
 }

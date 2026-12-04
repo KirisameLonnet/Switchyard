@@ -1,5 +1,6 @@
+import { SyDrawer, SyDrawerPresence, SyStepSlide, syMotionTable } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Collapse, Drawer, Form, Input, Popconfirm, Radio, Select, Space, Steps, Table } from 'antd';
+import { Button, Collapse, Form, Input, Popconfirm, Radio, Select, Space, Steps, Table } from 'antd';
 import createClient from 'openapi-fetch';
 import { ControlError, controlMessage } from '../api/control';
 import type { components, paths } from '../api/schema.gen';
@@ -118,7 +119,7 @@ export function DNSRuleSources({ tenantId, libraryId, editable, onAccessLost }: 
       {editable && snapshot && <Button type="primary" disabled={loading || !!drawer} onClick={() => open()}>导入规则源</Button>}
     </Space></div>
     {problem !== undefined && <InlineStateBanner status="unknown" title={controlMessage(problem)} />}
-    <Table<Source> className="sy-table" rowKey={row => row.sourceId!} size="small" pagination={false} loading={loading} dataSource={snapshot?.sources || []}
+    <Table<Source> components={syMotionTable} className="sy-table" rowKey={row => row.sourceId!} size="small" pagination={false} loading={loading} dataSource={snapshot?.sources || []}
       locale={{ emptyText: '尚未导入规则源' }} columns={[
         { title: '名称', dataIndex: 'sourceId' },
         { title: '格式', key: 'format', render: (_, row) => formats.find(format => format.value === row.format)?.label ?? '域名列表' },
@@ -127,7 +128,7 @@ export function DNSRuleSources({ tenantId, libraryId, editable, onAccessLost }: 
         { title: '例外', key: 'excluded', render: (_, row) => row.excluded ?? 0 },
         { title: '操作', key: 'edit', render: (_, row) => editable && <Button type="link" disabled={!!drawer} onClick={() => open(row)}>更新</Button> },
       ]} />
-    {drawer && <Drawer rootClassName="sy-drawer" open width={620} title={drawer.existing ? '更新规则源' : '导入规则源'}
+    <SyDrawerPresence>{drawer && <SyDrawer rootClassName="sy-drawer" open width={620} title={drawer.existing ? '更新规则源' : '导入规则源'}
       onClose={busy || retry ? undefined : close} closable={!busy && !retry} keyboard={!busy && !retry} maskClosable={!busy && !retry}
       footer={<div className="sy-binding-footer"><Space>
         {retry ? <Popconfirm title="关闭后无法继续重试本次保存，规则源可能已经更新。" onConfirm={() => {
@@ -141,7 +142,7 @@ export function DNSRuleSources({ tenantId, libraryId, editable, onAccessLost }: 
         <Steps current={preview ? 1 : 0} size="small" items={[{ title: '配置' }, { title: '确认变更' }]} />
         {changeProblem !== undefined && <InlineStateBanner status={retry ? 'ack_unknown' : 'unknown'} title={retry ? '未收到服务器确认' :
           changeProblem instanceof ControlError && changeProblem.status === 409 ? '规则源已更新，请重新预览。' : controlMessage(changeProblem)} />}
-        {preview ? <>
+        <SyStepSlide step={preview ? 'review' : 'config'} index={Number(!!preview)}>{preview ? <>
           <dl className="sy-detail-list">
             <div><dt>名称</dt><dd>{preview.after?.sourceId}</dd></div>
             <div><dt>版本</dt><dd>{preview.before?.upstreamVersion ? `${preview.before.upstreamVersion} → ` : ''}{preview.after?.upstreamVersion}</dd></div>
@@ -182,8 +183,8 @@ export function DNSRuleSources({ tenantId, libraryId, editable, onAccessLost }: 
               }} />
             {file && <span>{file.name}</span>}
           </Form.Item>}
-        </Form>}
+        </Form>}</SyStepSlide>
       </div>
-    </Drawer>}
+    </SyDrawer>}</SyDrawerPresence>
   </section>;
 }

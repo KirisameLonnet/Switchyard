@@ -1,5 +1,6 @@
+import { SyDrawer, SyStepSlide } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Drawer, Form, Select, Space, Steps, Table } from 'antd';
+import { Button, Form, Select, Space, Steps, Table } from 'antd';
 import createClient from 'openapi-fetch';
 import { ControlError, controlMessage, decodeIntent, type Scope } from '../api/control';
 import type { ConsoleResource } from '../api/console-directory';
@@ -177,7 +178,7 @@ export function NativePolicyImport({ tenantId, target, resources, preferredNode,
     finally { job.current = undefined; if (!abort.signal.aborted) setBusy(false); }
   }
 
-  return <Drawer rootClassName="sy-drawer" width={760} open title={target ? '从原有配置导入' : '原有配置'}
+  return <SyDrawer rootClassName="sy-drawer" width={760} open title={target ? '从原有配置导入' : '原有配置'}
     onClose={busy ? undefined : () => onClose(false)} closable={!busy} keyboard={!busy} maskClosable={!busy}
     footer={<div className="sy-binding-footer"><Space>
       <Button disabled={busy} onClick={mapping ? () => { setMapping(false); setProblem(undefined); } : () => onClose(false)}>{mapping ? '返回原有规则' : '关闭'}</Button>
@@ -194,7 +195,7 @@ export function NativePolicyImport({ tenantId, target, resources, preferredNode,
     <div className="sy-binding-flow">
       {target && <Steps size="small" current={mapping ? 1 : 0} items={[{ title: '查看和选择规则' }, { title: '映射设备与出口' }]} />}
       {problem && <InlineStateBanner status="unknown" title={problem} />}
-      {inspecting ? <>
+      <SyStepSlide step={inspecting ? 'config' : 'review'} index={Number(!inspecting)}>{inspecting ? <>
         {fixedNode && <div className="sy-binding-identity"><strong>{fixedNode.alias || fixedNode.nodeId}</strong></div>}
         <Form className="sy-native-source-form" layout="vertical" requiredMark={false}>
           {!fixedNode &&
@@ -236,7 +237,7 @@ export function NativePolicyImport({ tenantId, target, resources, preferredNode,
           }))} notFoundContent="该节点暂无已核对出口" /></Form.Item>
         {!loading && !egresses.length && query && <Button type="link"
           href={`/nodes?${new URLSearchParams({ tenantId, nodeId: query.nodeId })}`}>去确认出口接口</Button>}
-      </Form>}
+      </Form>}</SyStepSlide>
     </div>
-  </Drawer>;
+  </SyDrawer>;
 }

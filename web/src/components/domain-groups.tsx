@@ -1,5 +1,6 @@
+import { SyDrawer, SyDrawerPresence, SyStepPanels, syMotionTable } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Collapse, Drawer, Form, Input, Popconfirm, Select, Space, Steps, Table } from 'antd';
+import { Button, Collapse, Form, Input, Popconfirm, Select, Space, Steps, Table } from 'antd';
 import { ControlError, controlMessage } from '../api/control';
 import { domainGroupKey, readDomainGroups, readDomainSources, saveDomainGroup, type DomainGroup, type DomainGroupReference, type DomainGroupRequest, type DomainGroupSummary } from '../api/domain-groups';
 import type { components } from '../api/schema.gen';
@@ -129,13 +130,13 @@ export function DomainGroups({ tenantId, libraryId, editable, onSessionExpired }
       {editable && !unavailable && <Button type="primary" disabled={loading || busy || !!editor} onClick={() => void open()}>新建域名组</Button>}
     </Space></div>
     {!editor && banner}
-    <Table<DomainGroupSummary> className="sy-table" size="small" rowKey={row => domainGroupKey(row.reference!)}
+    <Table<DomainGroupSummary> components={syMotionTable} className="sy-table" size="small" rowKey={row => domainGroupKey(row.reference!)}
       loading={loading} pagination={false} locale={{ emptyText: '尚未保存域名组' }} dataSource={rows} columns={[
         { title: '名称', dataIndex: 'name' }, { title: '版本', render: (_, row) => row.reference?.revision },
         { title: '域名', render: (_, row) => row.included ?? 0 }, { title: '例外', render: (_, row) => row.excluded ?? 0 },
         { title: '操作', render: (_, row) => <Button type="link" disabled={busy || !!editor} onClick={() => void open(row.reference)}>{editable ? '编辑' : '查看'}</Button> },
       ]} />
-    {editor && <Drawer rootClassName="sy-drawer" width={620} open title={current ? editable ? '编辑域名组' : '查看域名组' : '新建域名组'}
+    <SyDrawerPresence>{editor && <SyDrawer rootClassName="sy-drawer" width={620} open title={current ? editable ? '编辑域名组' : '查看域名组' : '新建域名组'}
       onClose={busy || retry ? undefined : close} closable={!busy && !retry} keyboard={!busy && !retry} maskClosable={!busy && !retry}
       footer={<div className="sy-binding-footer"><Space>
         {retry ? <Popconfirm title="域名组可能已经保存，关闭后请刷新核对。" onConfirm={() => { close(); if (lifetime.current) void load(lifetime.current.signal); }}
@@ -148,7 +149,7 @@ export function DomainGroups({ tenantId, libraryId, editable, onSessionExpired }
       <div className="sy-binding-flow">
         {editable && <Steps current={pending ? 1 : 0} size="small" items={[{ title: '配置' }, { title: '确认变更' }]} />}
         {banner}
-        <div hidden={!!pending}><Form layout="vertical" form={form} preserve={false} requiredMark={false} disabled={!editable || busy}
+        <SyStepPanels reviewing={!!pending} configuration={<div><Form layout="vertical" form={form} preserve={false} requiredMark={false} disabled={!editable || busy}
           initialValues={{ name: current?.summary?.name, included: toLines(current, false), excluded: toLines(current, true), sources: current?.sources?.map(sourceKey) }}>
           <Form.Item name="name" label="域名组名称" rules={[{ required: true, whitespace: true, message: '请输入名称' }]}><Input maxLength={100} /></Form.Item>
           <Form.Item name="included" label="域名" extra="每行一项。example.com 只匹配该域名，*.example.com 匹配该域名及其子域名。"><Input.TextArea rows={4} /></Form.Item>
@@ -156,16 +157,16 @@ export function DomainGroups({ tenantId, libraryId, editable, onSessionExpired }
           <Form.Item name="sources" label="外部规则源"><Select mode="multiple" maxTagCount="responsive" placeholder="选择已经导入的规则源"
             options={[...sourceOptions].map(([value, option]) => ({ value, label: option.label }))} optionFilterProp="label" />
           </Form.Item>
-        </Form></div>
-        {pending && <div className="sy-binding-confirm-main"><dl className="sy-detail-list">
+        </Form></div>}
+        confirmation={pending && <div className="sy-binding-confirm-main"><dl className="sy-detail-list">
           <div><dt>域名组</dt><dd>{pending.name}</dd></div>
           <div><dt>域名</dt><dd>{pending.patterns?.filter(pattern => !pattern.excluded).length ?? 0} 项</dd></div>
           <div><dt>例外</dt><dd>{pending.patterns?.filter(pattern => pattern.excluded).length ?? 0} 项</dd></div>
           <div><dt>外部规则源</dt><dd>{pending.sources?.map(source => source.sourceId).join('、') || '—'}</dd></div>
-        </dl><div className="sy-binding-impact">新版本可在策略规则中选用。</div></div>}
+        </dl><div className="sy-binding-impact">新版本可在策略规则中选用。</div></div>} />
         {!!current?.summary?.reference && <Collapse className="sy-binding-details" size="small" items={[{ key: 'technical', label: '技术详情',
           children: <HashChip label="版本摘要" value={current.summary.reference.sha256} /> }]} />}
       </div>
-    </Drawer>}
+    </SyDrawer>}</SyDrawerPresence>
   </section>;
 }

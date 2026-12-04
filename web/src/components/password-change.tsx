@@ -1,5 +1,6 @@
+import { SyDrawer, SyStepPanels } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Drawer, Form, Input, Popconfirm, Space, Steps } from 'antd';
+import { Button, Form, Input, Popconfirm, Space, Steps } from 'antd';
 import { InlineStateBanner } from './clear-track';
 
 const settingsPath = '/self-service/settings';
@@ -92,7 +93,7 @@ export function PasswordChange({ onClose }: { onClose: () => void }) {
 
   const close = () => { form.resetFields(); onClose(); };
   const canClose = !busy && step !== 'recover';
-  return <Drawer rootClassName="sy-drawer" title="修改密码" width={520} open onClose={canClose ? close : undefined} closable={canClose} maskClosable={canClose} keyboard={canClose}
+  return <SyDrawer rootClassName="sy-drawer" title="修改密码" width={520} open onClose={canClose ? close : undefined} closable={canClose} maskClosable={canClose} keyboard={canClose}
     footer={<div className="sy-binding-footer"><Space>
       {step === 'recover' ? <Popconfirm title="关闭后无法在这里核对本次修改，密码可能已经生效。" onConfirm={close} okText="关闭" cancelText="继续查看">
         <Button disabled={busy}>放弃并关闭</Button>
@@ -106,7 +107,7 @@ export function PasswordChange({ onClose }: { onClose: () => void }) {
       <Steps size="small" current={step === 'configure' ? 0 : 1} items={[{ title: '配置' }, { title: '确认变更' }]} />
       {error && <InlineStateBanner status="unknown" title={error} />}
       {!flow && !error && <span role="status">正在准备改密表单…</span>}
-      {flow && <div hidden={step !== 'configure'}><Form form={form} layout="vertical" requiredMark={false}>
+      <SyStepPanels reviewing={step !== 'configure'} configuration={<>{flow && <div><Form form={form} layout="vertical" requiredMark={false}>
         <Form.Item name="password" label="新密码" rules={[{ validator: (_, value) => validateNewPassword(value) }]}>
           <Input.Password autoComplete="new-password" maxLength={72} />
         </Form.Item>
@@ -115,8 +116,8 @@ export function PasswordChange({ onClose }: { onClose: () => void }) {
           <Input.Password autoComplete="new-password" maxLength={72} />
         </Form.Item>
       </Form></div>}
-      {step === 'confirm' && <div className="sy-governance-review"><h3>确认修改密码</h3><p>密码修改后，你需要在所有设备上重新登录。</p></div>}
-      {step === 'recover' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">请先核对本次修改是否已生效。</InlineStateBanner>}
+      </>} confirmation={<>{step === 'confirm' && <div className="sy-governance-review"><h3>确认修改密码</h3><p>密码修改后，你需要在所有设备上重新登录。</p></div>}
+      {step === 'recover' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">请先核对本次修改是否已生效。</InlineStateBanner>}</>} />
     </div>
-  </Drawer>;
+  </SyDrawer>;
 }

@@ -1,0 +1,89 @@
+.sy-slide-stack { position: relative; min-width: 0; overflow: clip; }
+.sy-binding-flow > .sy-slide-stack,
+.sy-binding-flow > .sy-slide-stack > [data-sy-slide] { display: grid; gap: inherit; }
+.sy-step-panel[data-sy-current='false'] { position: absolute; inset: 0 0 auto; pointer-events: none; }
+[data-sy-current='false'] { pointer-events: none; }
+
+.sy-active-pill { position: absolute; display: block; pointer-events: none; background: var(--sy-iris-500); }
+.sy-motion-tabs .ant-tabs-ink-bar { display: none; }
+.sy-motion-tabs .ant-tabs-nav-list { transition-property: transform; }
+.sy-motion-tabs .ant-tabs-content-holder { position: relative; overflow: clip; }
+.sy-motion-tabs .ant-tabs-tabpane-hidden { display: block; position: absolute; inset: 0; pointer-events: none; }
+.sy-motion-tab-label { display: inline-flex; position: relative; align-items: center; min-height: 100%; }
+.sy-motion-tab-label .sy-active-pill { inset: auto 0 -10px; height: 2px; border-radius: 999px; }
+.sy-motion-segmented .ant-segmented-thumb {
+  /* Let rc-segmented clear its native thumb after transform transitionend. */
+  opacity: 0;
+  pointer-events: none;
+  transition-property: transform !important;
+  will-change: auto;
+}
+.sy-motion-segmented .ant-segmented-group { isolation: isolate; }
+.sy-motion-segmented .ant-segmented-item { transition: none; transform: none; }
+.sy-motion-segmented .ant-segmented-item-selected { background: transparent; box-shadow: none; }
+.sy-motion-segmented .sy-active-pill {
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--sy-radius-sm);
+  background: var(--ant-segmented-item-selected-bg, var(--sy-surface));
+  box-shadow: var(--sy-shadow-1);
+}
+.sy-motion-nav .ant-menu-item::before { display: none; }
+.sy-motion-nav .sy-active-pill {
+  inset: 50% auto auto 4px;
+  width: 3px;
+  height: 18px;
+  margin-top: -9px;
+  margin-inline-start: 0;
+  border-radius: 0 2px 2px 0;
+  transition: none;
+}
+
+.sy-motion-tbody { position: relative; }
+.sy-drawer .ant-drawer-content-wrapper { --sy-drawer-motion: 260ms; }
+.sy-drawer:where(.ant-drawer) .ant-drawer-content,
+.sy-drawer .ant-drawer-body { background: var(--sy-surface); }
+.sy-drawer .ant-drawer-content-wrapper[class*='-enter'],
+.sy-drawer .ant-drawer-content-wrapper[class*='-leave'] {
+  transition-property: transform;
+  transition-duration: var(--sy-drawer-motion);
+  transition-timing-function: cubic-bezier(.32, .72, 0, 1);
+}
+.sy-drawer .ant-drawer-mask[class*='-enter'],
+.sy-drawer .ant-drawer-mask[class*='-leave'] {
+  transition-property: opacity;
+  transition-duration: var(--sy-drawer-motion, 260ms);
+}
+.sy-drawer .ant-motion-collapse,
+.sy-motion-tabs .ant-motion-collapse,
+.sy-motion-modal .ant-motion-collapse { transition: none !important; }
+.sy-motion-modal .ant-modal[class*='-enter'],
+.sy-motion-modal .ant-modal[class*='-leave'] { transition-property: transform, opacity; }
+@media (max-width: 767px) {
+  .sy-drawer { --sy-drawer-motion: 380ms; }
+  .sy-drawer .ant-drawer-content-wrapper { --sy-drawer-motion: 380ms; }
+}
+
+html[data-sy-resizing='true'] *,
+html[data-sy-resizing='true'] *::before,
+html[data-sy-resizing='true'] *::after {
+  animation-duration: 0ms !important;
+  transition-duration: 0ms !important;
+  animation-delay: 0ms !important;
+  transition-delay: 0ms !important;
+}
+html[data-sy-resizing='true'] [data-sy-layout],
+html[data-sy-resizing='true'] [data-sy-slide] { transform: none !important; }
+html[data-sy-resizing='true'] [data-sy-current='true'] { opacity: 1 !important; }
+html[data-sy-resizing='true'] [data-sy-current='false'] { visibility: hidden !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sy-status[data-tone='active'], .sy-glyph__arc,
+  .sy-ribbon__line, .sy-truth__station .sy-truth__node, .sy-truth__link path { animation: none !important; }
+  [data-sy-layout], [data-sy-slide] { transform: none !important; }
+  [data-sy-current='true'] { opacity: 1 !important; }
+  [data-sy-current='false'] { visibility: hidden !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
+    animation-duration: .001ms !important;
+  }
+}

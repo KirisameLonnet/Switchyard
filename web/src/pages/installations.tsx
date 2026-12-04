@@ -1,3 +1,4 @@
+import { SyDrawerPresence, SyEmptyDataSwap } from '../components/motion-primitives';
 import { useEffect, useRef, useState } from 'react';
 import { SearchOutlined } from '@ant-design/icons';
 import { Button, Empty, Space, Table, Tag } from 'antd';
@@ -186,7 +187,7 @@ export default function InstallationsPage() {
       {problem !== undefined && <div className="sy-install-message"><InlineStateBanner status={status}
         title={problem instanceof ControlError && problem.status === 503 ? '服务暂时不可用' : controlMessage(problem)}
         actions={<Button onClick={() => void load(resourceId)}>重试</Button>} /></div>}
-      {history && history.items.length > 0 && <>
+      <SyEmptyDataSwap hasData={!!history?.items.length}>{history && history.items.length > 0 && <>
         <Table<WorkSummary> className="sy-table" size="small" rowKey="workId" dataSource={history.items} pagination={false} loading={busy}
           rowClassName={row => `sy-role-row${work?.workId === row.workId ? ' sy-install-selected' : ''}`}
           onRow={row => ({ tabIndex: 0, onClick: event => { if (!busy && !(event.target as HTMLElement).closest('button')) void openWork(row); },
@@ -205,17 +206,17 @@ export default function InstallationsPage() {
         description="这个对象还没有提交过变更" />}
       {!busy && !resources.length && !directory.loading && <Empty className="sy-install-empty" image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无可查看的对象" />}
       {!busy && selected && !selected.operations.includes('operation.list-commit-work') && !work && problem === undefined &&
-        <Empty className="sy-install-empty" image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前权限仅支持按编号查看记录" />}
+        <Empty className="sy-install-empty" image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前权限仅支持按编号查看记录" />}</SyEmptyDataSwap>
     </div>
     {work && <section className="sy-surface sy-install-detail" aria-label="安装详情"><div className="sy-install-detail-heading"><h2>版本 {work.revision}</h2><Space>{selected?.operations.includes('audit.get-event') && <Button onClick={() => setAuditOpen(true)}>查看关联审计</Button>}<Button disabled={busy} onClick={() => void openWork(work, true)}>刷新状态</Button></Space></div>
       <WorkRecord work={work} resourceId={resourceId} resources={directory.resources} configurationOnly={selected?.kind === 'object-library' || selected?.kind === 'egress-target'} verified stale={stale}
         onInspectTraffic={work.planHash && !stale ? (nodeId, namespaceId, nodeName) => setTraffic({ tenantId: directory.tenantId, resourceId,
           workId: work.workId, revision: work.revision, nodeId, namespaceId, nodeName }) : undefined} />
     </section>}
-    {auditOpen && work && <AuditDetail scope={{ tenantId: directory.tenantId, resourceId }} work={work} eventId={work.workId} onClose={() => setAuditOpen(false)} onAccessLost={error => { request.current?.abort(); setAuditOpen(false); setTraffic(undefined); setWork(undefined); setHistory(undefined); setProblem(error); if (error instanceof ControlError && error.status === 401) location.replace('/login'); }} />}
-    {traffic && <TrafficDiagnosticDrawer context={traffic} resources={directory.resources} onClose={() => setTraffic(undefined)} onAccessLost={error => {
+    <SyDrawerPresence>{auditOpen && work && <AuditDetail scope={{ tenantId: directory.tenantId, resourceId }} work={work} eventId={work.workId} onClose={() => setAuditOpen(false)} onAccessLost={error => { request.current?.abort(); setAuditOpen(false); setTraffic(undefined); setWork(undefined); setHistory(undefined); setProblem(error); if (error instanceof ControlError && error.status === 401) location.replace('/login'); }} />}</SyDrawerPresence>
+    <SyDrawerPresence>{traffic && <TrafficDiagnosticDrawer context={traffic} resources={directory.resources} onClose={() => setTraffic(undefined)} onAccessLost={error => {
       request.current?.abort(); setTraffic(undefined); setWork(undefined); setHistory(undefined); setProblem(error);
       if (error.status === 401) location.replace('/login');
-    }} />}
+    }} />}</SyDrawerPresence>
   </ConsoleLayout>;
 }

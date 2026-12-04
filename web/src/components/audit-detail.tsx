@@ -1,5 +1,6 @@
+import { SyDrawer } from './motion-primitives';
 import { useEffect, useState } from 'react';
-import { Button, Collapse, Drawer, Space, Spin, Typography } from 'antd';
+import { Button, Collapse, Space, Spin, Typography } from 'antd';
 import { auditAction, auditActor, auditResult, getAudit, getWorkAudit, type AuditEvent } from '../api/audit';
 import { ControlError, controlMessage, type Scope, type WorkSummary } from '../api/control';
 import { InlineStateBanner, StatusBadge } from './clear-track';
@@ -14,7 +15,7 @@ export function AuditDetail({ scope, eventId, work, onClose, onAccessLost }: { s
     });
     return () => abort.abort();
   }, [scope.tenantId, scope.resourceId, eventId]);
-  return <Drawer rootClassName="sy-drawer" title={work ? '关联审计' : '审计详情'} width={560} open onClose={onClose}
+  return <SyDrawer rootClassName="sy-drawer" title={work ? '关联审计' : '审计详情'} width={560} open onClose={onClose}
     footer={<div className="sy-binding-footer"><span /><Space size={8}><Button onClick={onClose}>关闭</Button>{!work && event?.workId && <Button type="primary" href={`/installations?${new URLSearchParams({ ...scope, workId: event.workId, revision: event.revision!, ...(event.planHash ? { planHash: event.planHash } : {}) })}`}>查看安装记录</Button>}</Space></div>}>
     {problem ? <InlineStateBanner status="unknown" title={controlMessage(problem)} /> : !event ? <Spin /> : <div className="sy-binding-flow">
       <div className="sy-audit-head">
@@ -28,5 +29,5 @@ export function AuditDetail({ scope, eventId, work, onClose, onAccessLost }: { s
       </dl>
       <Collapse className="sy-binding-details" size="small" items={[{ key: 'technical', label: '技术详情', children: <Typography.Paragraph copyable={{ text: JSON.stringify(event, null, 2) }}><pre className="sy-request-json">{JSON.stringify(event, null, 2)}</pre></Typography.Paragraph> }]} />
     </div>}
-  </Drawer>;
+  </SyDrawer>;
 }

@@ -1,5 +1,6 @@
+import { SyDrawer, SyDrawerPresence, SyEmptyDataSwap, SyStepSlide, SyTabs } from '../components/motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Collapse, Descriptions, Drawer, Dropdown, Input, Modal, Select, Space, Table, Tabs } from 'antd';
+import { Button, Collapse, Descriptions, Dropdown, Input, Modal, Select, Space, Table } from 'antd';
 import { InfoCircleOutlined, SearchOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useConsoleDirectory } from '../api/console-directory';
@@ -360,21 +361,22 @@ export default function InventoryPage() {
     if (batchUsesNewPolicy) setDeviceBatch(selectedRoles.flatMap(({ subject }) => subject ? [subject] : []));
     else setWorkbench(selectedRoles);
   }
-  const roleTabs = roles && <Tabs activeKey={subjectTab} onChange={key => { clear(); setSubjectTab(key); }} items={[{ key: 'registered', label: '已登记角色' }, { key: 'discovered', label: '发现的设备' }]} />;
-  if (roles && subjectTab === 'discovered') return <ConsoleLayout directory={directory} page="subjects" context={[directory.tenantId]} busy={false} loggingOut={busy === 'logout'} onLogout={exitSession}>
-    <h1>接入角色</h1>{roleTabs}
-    {!directory.loading && !directory.problem && <DiscoveredClients key={directory.tenantId} tenantId={directory.tenantId} nodes={directory.resources} />}
-  </ConsoleLayout>;
+  const roleTabs = roles && <SyTabs activeKey={subjectTab} onChange={key => { clear(); setSubjectTab(key); }} items={[{ key: 'registered', label: '已登记角色' }, { key: 'discovered', label: '发现的设备' }]} />;
+  const discovered = roles && subjectTab === 'discovered';
+  const activeTab = roles ? subjectTab : auxiliary || kind;
+  const tabIndex = (roles ? ['registered', 'discovered'] : ['nodes', 'interfaces', 'links', 'dns']).indexOf(activeTab);
   const scopeNode = result?.query.nodeId;
-  return <ConsoleLayout directory={directory} page={roles ? 'subjects' : 'nodes'} context={[directory.tenantId, ...(scopeNode ? [nodeLabel(directory.resources, scopeNode)] : [])]}
-    busy={!!busy || !!workbench || !!devicePolicy || !!deviceBatch} loggingOut={busy === 'logout'} onLogout={exitSession}>
+  return <ConsoleLayout directory={directory} page={roles ? 'subjects' : 'nodes'} context={[directory.tenantId, ...(!discovered && scopeNode ? [nodeLabel(directory.resources, scopeNode)] : [])]}
+    busy={!discovered && (!!busy || !!workbench || !!devicePolicy || !!deviceBatch)} loggingOut={busy === 'logout'} onLogout={exitSession}>
     <h1>{roles ? '接入角色' : '节点与接口'}</h1>
     {roleTabs}
-    {!roles && <Tabs activeKey={auxiliary || kind} onChange={key => {
+    {!roles && <SyTabs activeKey={auxiliary || kind} onChange={key => {
       clear();
       if (key === 'links' || key === 'dns') setAuxiliary(key);
       else { setAuxiliary(''); setKind(key as CatalogKind); }
     }} items={[{ key: 'nodes', label: '节点' }, { key: 'interfaces', label: '接口' }, { key: 'links', label: '既有链路' }, { key: 'dns', label: 'DNS 排查' }]} />}
+    <SyStepSlide kind="tab" step={activeTab} index={tabIndex}>
+    {discovered ? !directory.loading && !directory.problem && <DiscoveredClients key={directory.tenantId} tenantId={directory.tenantId} nodes={directory.resources} /> : <>
     {!roles && auxiliary && !directory.loading && !directory.problem && (auxiliary === 'links' ?
       <div key={directory.tenantId}>
         <NodeTopology tenantId={directory.tenantId} nodes={directory.resources} />
@@ -418,7 +420,7 @@ export default function InventoryPage() {
           <Button type="primary" onClick={() => setEnrolling(true)}>接入节点</Button>}
       </div>}
     </div>
-    {result && <>
+    <SyEmptyDataSwap hasData={!!result?.page.items.length}>{result && <>
       {kind === 'interfaces' && expired && <div className="sy-install-message"><InlineStateBanner status="stale" title="清单已过期，以下为上次查询结果；已停用接口确认。" /></div>}
       {!result.page.complete && <div className="sy-install-message"><InlineStateBanner status="unknown" title="采集尚不完整，当前列表不代表全部范围。" /></div>}
       <Table<CatalogItem> className="sy-table" size="small" rowKey="id" dataSource={result.page.items.filter(row => kind !== 'nodes' || !nodeSearch.trim() || [row.node?.alias, row.node?.nodeId, row.node?.namespaceId].some(value => value?.toLocaleLowerCase().includes(nodeSearch.trim().toLocaleLowerCase())))} columns={columns} pagination={false} scroll={{ x: 850 }} loading={busy === 'load'}
@@ -432,15 +434,19 @@ export default function InventoryPage() {
         hasPrev={!busy && !consent && !workbench && result.previousTokens.length > 0} hasNext={!busy && !consent && !workbench && !!result.page.nextPageToken}
         onPrev={() => void load(result.query, result.previousTokens.at(-1), result.previousTokens.slice(0, -1), result)}
         onNext={() => void load(result.query, result.page.nextPageToken, [...result.previousTokens, result.token], result)} />
-    </>}
+    </>}</SyEmptyDataSwap>
     </div>
-    {retiring && <NodeRetirement node={retiring} fresh={nodeObservations[retiring.nodeId ?? '']?.fresh} onSessionExpired={() => { clear(); location.replace('/login'); }}
-      onClose={refresh => { setRetiring(undefined); if (refresh) { setNotice('已更新节点状态'); void search({ tenantId: directory.tenantId }); } }} />}
-    {nativeNode && <NativePolicyImport tenantId={directory.tenantId} fixedNode={nativeNode} resources={directory.resources}
-      onClose={() => setNativeNode(undefined)} onAccessLost={() => { clear(); location.replace('/login'); }} />}
-    {enrolling && <NodeEnrollment key={directory.tenantId} tenantId={directory.tenantId}
+    </>}
+    </>}
+    </SyStepSlide>
+    {!discovered && <>
+    <SyDrawerPresence>{retiring && <NodeRetirement node={retiring} fresh={nodeObservations[retiring.nodeId ?? '']?.fresh} onSessionExpired={() => { clear(); location.replace('/login'); }}
+      onClose={refresh => { setRetiring(undefined); if (refresh) { setNotice('已更新节点状态'); void search({ tenantId: directory.tenantId }); } }} />}</SyDrawerPresence>
+    <SyDrawerPresence>{nativeNode && <NativePolicyImport tenantId={directory.tenantId} fixedNode={nativeNode} resources={directory.resources}
+      onClose={() => setNativeNode(undefined)} onAccessLost={() => { clear(); location.replace('/login'); }} />}</SyDrawerPresence>
+    <SyDrawerPresence>{enrolling && <NodeEnrollment key={directory.tenantId} tenantId={directory.tenantId}
       onClose={refresh => { setEnrolling(false); if (refresh) void search({ tenantId: directory.tenantId }); }}
-      onAccessLost={error => { clear(); setProblem(error); if (error.status === 401) location.replace('/login'); }} />}
+      onAccessLost={error => { clear(); setProblem(error); if (error.status === 401) location.replace('/login'); }} />}</SyDrawerPresence>
     {roles && !workbench && !devicePolicy && !deviceBatch && !renaming && !traffic && <FloatingBatchBar count={selectedRoles.length} onClear={() => setSelectedRoles([])}><Button type="primary" disabled={!!busy} onClick={openBatch}>{batchUsesNewPolicy ? '设置上网策略' : '绑定策略'}</Button></FloatingBatchBar>}
     {renaming && <RoleAliasEditor subject={renaming} onAccessLost={error => {
       clear(); setProblem(error); if (error.status === 401) location.replace('/login');
@@ -448,11 +454,11 @@ export default function InventoryPage() {
       setRenaming(undefined);
       if (reload && result) void load(result.query);
     }} />}
-    {workbench && <BindingWorkbench roles={workbench} resources={directory.resources} onClose={closeRoleEditor} onAccessLost={roleEditorAccessLost} />}
-    {deviceBatch && <DevicePolicyBatch items={deviceBatch} resources={directory.resources} onClose={closeRoleEditor} />}
-    {devicePolicy && <DevicePolicyWorkbench item={devicePolicy} preferredPolicyId={initial.applyPolicyId || undefined} resources={directory.resources} onClose={closeRoleEditor} onAccessLost={roleEditorAccessLost} />}
-    {traffic && <TrafficDiagnosticDrawer context={traffic} resources={directory.resources} onClose={() => setTraffic(undefined)} onAccessLost={roleEditorAccessLost} />}
-    <Drawer rootClassName="sy-drawer" title="接口详情" width={620} open={!!selected} onClose={() => setSelected(undefined)} extra={selected && <Button type="primary" disabled={!!busy || !canConfirm(selected)} onClick={() => review(selected)}>确认此接口</Button>}>
+    <SyDrawerPresence>{workbench && <BindingWorkbench roles={workbench} resources={directory.resources} onClose={closeRoleEditor} onAccessLost={roleEditorAccessLost} />}</SyDrawerPresence>
+    <SyDrawerPresence>{deviceBatch && <DevicePolicyBatch items={deviceBatch} resources={directory.resources} onClose={closeRoleEditor} />}</SyDrawerPresence>
+    <SyDrawerPresence>{devicePolicy && <DevicePolicyWorkbench item={devicePolicy} preferredPolicyId={initial.applyPolicyId || undefined} resources={directory.resources} onClose={closeRoleEditor} onAccessLost={roleEditorAccessLost} />}</SyDrawerPresence>
+    <SyDrawerPresence>{traffic && <TrafficDiagnosticDrawer context={traffic} resources={directory.resources} onClose={() => setTraffic(undefined)} onAccessLost={roleEditorAccessLost} />}</SyDrawerPresence>
+    <SyDrawer rootClassName="sy-drawer" title="接口详情" width={620} open={!!selected} onClose={() => setSelected(undefined)} extra={selected && <Button type="primary" disabled={!!busy || !canConfirm(selected)} onClick={() => review(selected)}>确认此接口</Button>}>
       {selected && <div className="sy-binding-flow">
         <div className="sy-binding-identity">
           <strong>{selected.interface?.nativeName}</strong>
@@ -479,8 +485,8 @@ export default function InventoryPage() {
           { key: 'visibility', label: '角色可见', children: label({ INVENTORY_VISIBILITY_INDIVIDUAL: '逐角色', INVENTORY_VISIBILITY_AGGREGATE: '聚合入口' }, selected.observation?.visibility) },
         ]} /> }]} />
       </div>}
-    </Drawer>
-    <Modal title="确认接口对应关系" open={!!consent} closable={busy !== 'confirm' && consent?.state !== 'unknown'} maskClosable={false}
+    </SyDrawer>
+    <Modal rootClassName="sy-motion-modal" title="确认接口对应关系" open={!!consent} closable={busy !== 'confirm' && consent?.state !== 'unknown'} maskClosable={false}
       cancelButtonProps={{ disabled: busy === 'confirm' || consent?.state === 'unknown' }} cancelText="取消" onCancel={() => setConsent(undefined)}
       okText={consent?.state === 'unknown' ? '重试本次确认' : '确认并保存'} okButtonProps={{ disabled: consent?.state === 'failed' }} confirmLoading={busy === 'confirm'} onOk={commitConfirmation}>
       {consent && <div className="sy-binding-flow">

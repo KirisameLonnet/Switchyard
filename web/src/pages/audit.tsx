@@ -6,6 +6,7 @@ import { ControlError, controlMessage, logout } from '../api/control';
 import { readInventoryRows } from '../api/inventory';
 import { resourceLabel } from '../api/resource-label';
 import { ConsoleLayout } from '../components/console-layout';
+import { SyDrawerPresence } from '../components/motion-primitives';
 import { AuditDetail } from '../components/audit-detail';
 import { CursorPager, InlineStateBanner, StatusBadge } from '../components/clear-track';
 
@@ -114,7 +115,7 @@ export default function AuditPage() {
         hasPrev={!busy && cursors.length > 0} hasNext={!busy && !!page.nextPageToken} onPrev={() => void load(filters, cursors.at(-1), cursors.slice(0, -1))}
         onNext={() => void load(filters, page.nextPageToken, [...cursors, token])} />}
     </div>
-    {selected?.eventId && selected.resourceId && <AuditDetail scope={{ tenantId: directory.tenantId, resourceId: selected.resourceId }}
-      eventId={selected.eventId} onClose={() => setSelected(undefined)} onAccessLost={detailLost} />}
+    <SyDrawerPresence>{selected?.eventId && selected.resourceId && <AuditDetail scope={{ tenantId: directory.tenantId, resourceId: selected.resourceId }}
+      eventId={selected.eventId} onClose={() => setSelected(undefined)} onAccessLost={detailLost} />}</SyDrawerPresence>
   </ConsoleLayout>;
 }

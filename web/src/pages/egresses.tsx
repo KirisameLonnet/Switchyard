@@ -1,3 +1,4 @@
+import { SyDrawerPresence, SyEmptyDataSwap } from '../components/motion-primitives';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Input, Table, Typography } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
@@ -57,7 +58,7 @@ export default function EgressesPage() {
         <Button disabled={locked} onClick={() => void refresh()}>刷新</Button>
         {canCreate && <Button type="primary" disabled={locked || !!selected} onClick={() => setCreating(true)}>新建出口</Button>}
       </div>
-      <Table className="sy-table" size="small" rowKey="resourceId" pagination={false} dataSource={entries} loading={directory.loading}
+      <SyEmptyDataSwap hasData={entries.length > 0}><Table className="sy-table" size="small" rowKey="resourceId" pagination={false} dataSource={entries} loading={directory.loading}
         locale={{ emptyText: search ? '没有匹配的稳定出口' : '当前租户暂无可访问的稳定出口' }}
         onRow={record => ({ onClick: () => { if (available(record)) setSelected(record); }, onKeyDown: event => { if (event.target === event.currentTarget && event.key === 'Enter' && available(record)) setSelected(record); }, tabIndex: available(record) ? 0 : undefined, className: available(record) ? 'sy-role-row' : '' })}
         columns={[
@@ -66,16 +67,16 @@ export default function EgressesPage() {
           { title: '状态', key: 'status', render: (_, row) => <StatusBadge status={available(row) ? row.revision === '0' ? 'unbound_rev0' : 'config_only' : 'unknown'}
             label={row.availability === 'registered' ? '已登记' : available(row) ? row.revision === '0' ? '尚未保存' : '已保存' : '暂不可用'} /> },
           { title: '', key: 'action', render: (_, row) => <Button type="link" disabled={!available(row)} onClick={event => { event.stopPropagation(); setSelected(row); }}>{row.operations.includes('commit-intent') ? row.revision === '0' ? '配置稳定出口' : '编辑稳定出口' : '查看稳定出口'}</Button> },
-        ]} />
+        ]} /></SyEmptyDataSwap>
     </div>
-    {selected?.egressId && !isRegistration && <EgressWorkbench key={selected.resourceId} scope={{ tenantId: directory.tenantId, egressId: selected.egressId, resourceId: selected.resourceId }}
+    <SyDrawerPresence>{selected?.egressId && !isRegistration && <EgressWorkbench key={selected.resourceId} scope={{ tenantId: directory.tenantId, egressId: selected.egressId, resourceId: selected.resourceId }}
       resources={directory.resources} editable={selected.operations.includes('commit-intent')} onLocked={setLocked} onAccessLost={accessLost}
-      onClose={() => { setSelected(undefined); setLocked(false); void refresh(); }} />}
-    {(creating || isRegistration) && <EgressRegistrationDrawer key={selected?.resourceId ?? 'new'} selected={creating ? undefined : selected}
+      onClose={() => { setSelected(undefined); setLocked(false); void refresh(); }} />}</SyDrawerPresence>
+    <SyDrawerPresence>{(creating || isRegistration) && <EgressRegistrationDrawer key={selected?.resourceId ?? 'new'} selected={creating ? undefined : selected}
       tenantId={directory.tenantId} resources={directory.resources} editable={creating || !!selected?.operations.includes('commit-intent')}
       onAccessLost={accessLost} onClose={updated => {
         setCreating(false); setSelected(undefined);
         if (updated) void refresh();
-      }} />}
+      }} />}</SyDrawerPresence>
   </ConsoleLayout>;
 }

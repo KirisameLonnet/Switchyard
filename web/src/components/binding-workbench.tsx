@@ -1,7 +1,8 @@
+import { SyDrawer, SySegmented, SyStepPanels, SyTabs } from './motion-primitives';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRightOutlined, InfoCircleOutlined, ReloadOutlined } from '@ant-design/icons';
-import { Button, Collapse, Descriptions, Drawer, Form, Input, Segmented, Select, Space, Spin, Steps, Tabs, Tooltip, Typography } from 'antd';
+import { Button, Collapse, Descriptions, Form, Input, Select, Space, Spin, Steps, Tooltip, Typography } from 'antd';
 import type { ConsoleResource } from '../api/console-directory';
 import { ControlError, controlMessage, getIntent, type CurrentIntent } from '../api/control';
 import { listInventory, type CatalogItem, type CatalogPage, type ObservedInterface } from '../api/inventory';
@@ -35,13 +36,13 @@ export function BindingWorkbench({ roles, resources, onClose, onAccessLost }: Pr
         onAbandon={onClose} footerHost={activeKey === key ? footerHost : null}
         onState={(lock, label) => { setLocked(old => old[key] === lock ? old : { ...old, [key]: lock }); setOutcomes(old => old[key] === label ? old : { ...old, [key]: label }); }} /> };
   });
-  return <Drawer rootClassName="sy-drawer" width={720} open title={roles.length === 1 ? '策略绑定' : `批量绑定 · ${roles.length} 个角色`}
+  return <SyDrawer rootClassName="sy-drawer" width={720} open title={roles.length === 1 ? '策略绑定' : `批量绑定 · ${roles.length} 个角色`}
     footer={<div ref={setFooterHost} />} onClose={() => { if (!anyLocked) onClose(); }} closable={!anyLocked} maskClosable={!anyLocked} keyboard={!anyLocked}>
     {roles.length === 1 ? items[0].children : <><Typography.Text type="secondary">共 {roles.length} 项{['已提交', '结果未知', '不支持'].map(label => {
       const count = Object.values(outcomes).filter(value => value === label).length;
       return count ? ` · ${count} ${label}` : '';
-    })}</Typography.Text><Tabs activeKey={activeKey} onChange={setActiveKey} items={items} /></>}
-  </Drawer>;
+    })}</Typography.Text><SyTabs activeKey={activeKey} onChange={setActiveKey} items={items} /></>}
+  </SyDrawer>;
 }
 
 function BindingEditor({ role, resources, onClose, onAbandon, onAccessLost, onState, footerHost }: Omit<Props, 'roles'> & {
@@ -221,10 +222,10 @@ function BindingEditor({ role, resources, onClose, onAbandon, onAccessLost, onSt
       <div className="sy-binding-identity"><div><strong>{role.subject?.alias || subject.subjectId}</strong><span>{subject.nodeId} · {subject.ingressPointId}</span></div>
         <StatusBadge status={current.binding.managed ? 'pending' : 'unbound_rev0'} label={current.binding.managed ? '已绑定' : '未绑定'} /></div>
       <Steps size="small" current={step === 'configure' ? 0 : 1} items={[{ title: '配置' }, { title: '确认变更' }]} />
-      <div className="sy-binding-configure" hidden={step !== 'configure'}>
+      <SyStepPanels reviewing={step === 'confirm'} configuration={<div className="sy-binding-configure">
         <Form name={formId} form={form} requiredMark={false} layout="vertical" disabled={locked || !!saved} onValuesChange={changed}>
           <Form.Item name="managed" getValueProps={value => ({ value: value ? 'bind' : 'unbind' })} getValueFromEvent={value => value === 'bind'}>
-            <Segmented block options={[{ label: '绑定策略', value: 'bind' }, { label: '解绑策略', value: 'unbind', disabled: !current.binding.managed }]} />
+            <SySegmented block options={[{ label: '绑定策略', value: 'bind' }, { label: '解绑策略', value: 'unbind', disabled: !current.binding.managed }]} />
           </Form.Item>
           {managed ? <>
             <Form.Item name="policyId" label="策略包" rules={[{ required: true, message: '请选择策略包' }]}>
@@ -256,8 +257,8 @@ function BindingEditor({ role, resources, onClose, onAbandon, onAccessLost, onSt
           </> : <p className="sy-binding-unbind">解绑后，这个角色将使用设备原有规则。</p>}
         </Form>
         {technicalCollapse}
-      </div>
-      {step === 'confirm' && reviewed && <>
+      </div>}
+        confirmation={step === 'confirm' && reviewed && <>
         {planState === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">网络可能中断，本次提交也许已经生效。重试会沿用原请求，不会重复下发。</InlineStateBanner>}
         {planState === 'conflict409' && <InlineStateBanner status="stale" title="配置已被更新，请重新预览">你的修改已保留。</InlineStateBanner>}
         <div className="sy-binding-confirmation">
@@ -271,7 +272,7 @@ function BindingEditor({ role, resources, onClose, onAbandon, onAccessLost, onSt
           </div>
           {technicalCollapse}
         </div>
-      </>}
+      </>} />
       {footerHost && createPortal(saved ? <div className="sy-binding-footer"><StatusBadge status="pending" label="已提交" /><Space><Button onClick={onClose}>关闭</Button>
         <Button type="primary" href={`/installations?${new URLSearchParams({ tenantId: subject.tenantId, resourceId: saved.resourceId, workId: saved.workId, revision: saved.revision, planHash: reviewed!.preview.planHash })}`}>查看安装结果</Button></Space></div>
         : <PlanHashFooter state={planState} stage={step} previewDisabled={locked || !!managed && (!policy || unsupportedPolicy || !!unavailableInterface || current.optionsState !== 'ready')} previewLoading={busy === 'preview'}

@@ -1,6 +1,7 @@
+import { SyDrawer, SyDrawerPresence, SyEmptyDataSwap, SyStepSlide, syMotionTable } from '../components/motion-primitives';
 import { useEffect, useRef, useState } from 'react';
 import { InfoCircleOutlined } from '@ant-design/icons';
-import { Button, Collapse, Descriptions, Drawer, Dropdown, Empty, Form, Input, Popconfirm, Space, Steps, Table, Tag, Typography } from 'antd';
+import { Button, Collapse, Descriptions, Dropdown, Empty, Form, Input, Popconfirm, Space, Steps, Table, Tag, Typography } from 'antd';
 import { useConsoleDirectory } from '../api/console-directory';
 import { ControlError, controlMessage, encodeCandidate, getIntent, getWork, logout, preparePolicy, previewIntent, submitIntent, type Candidate, type CurrentIntent, type Intent, type Preview, type Rule, type Scope, type VerifiedWork, type Work } from '../api/control';
 import { listEgressCandidates } from '../api/egress-target';
@@ -342,7 +343,7 @@ export default function PoliciesPage() {
         }} disabled={locked || dirty}><Button>更多</Button></Dropdown>}
         {canCreate && <Button type={!draft ? 'primary' : 'default'} disabled={locked || dirty} onClick={() => openPackageAction('create')}>新建策略包</Button>}
       </div>
-      {draft ? <>
+      <SyEmptyDataSwap hasData={!!draft}>{draft ? <>
         {(dirty || changedFromPublished || preparedPath) && <div className="sy-policy-draft"><span>{dirty ? '有未保存的修改' : firstPublication ? '草稿' : changedFromPublished ? '有未应用的修改' : '路径待预览'}</span><Space>
           {dirty && <Button disabled={locked} onClick={() => { setDraft(savedIntent); setState('none'); }}>放弃修改</Button>}
           {dirty && editable && <Button type={current ? 'default' : 'primary'} disabled={locked} loading={busy === 'draft'} onClick={() => void saveDraft()}>保存草稿</Button>}
@@ -352,9 +353,9 @@ export default function PoliciesPage() {
           <Button type="link" disabled={locked} onClick={() => setEditor({ defaultAction: draft.defaultAction })}>编辑默认动作</Button>
           <Button disabled={locked} onClick={() => setEditor({})}>添加规则</Button>
         </Space>}</div>
-        <Table<Rule> className="sy-table" rowKey="id" dataSource={rules} pagination={false} size="small" scroll={{ x: 850 }} locale={{ emptyText: '尚无规则' }}
+        <Table<Rule> key={selectedId} components={syMotionTable} className="sy-table" rowKey="id" dataSource={rules} pagination={false} size="small" scroll={{ x: 850 }} locale={{ emptyText: '尚无规则' }}
           rowClassName={r => JSON.stringify((current?.intent ?? savedIntent)?.rules.find(before => before.id === r.id)) !== JSON.stringify(r) ? 'sy-rule-changed' : ''}
-          onRow={r => ({ draggable: editable && !locked, onDragStart: () => { drag.current = r.id; }, onDragOver: e => e.preventDefault(), onDrop: e => { e.preventDefault(); if (drag.current) moveRule(drag.current, rules.findIndex(x => x.id === r.id) - rules.findIndex(x => x.id === drag.current)); drag.current = undefined; } })}
+          onRow={(r, index) => ({ 'data-sy-row-index': index, draggable: editable && !locked, onDragStart: () => { drag.current = r.id; }, onDragOver: e => e.preventDefault(), onDrop: e => { e.preventDefault(); if (drag.current) moveRule(drag.current, rules.findIndex(x => x.id === r.id) - rules.findIndex(x => x.id === drag.current)); drag.current = undefined; } })}
           columns={[
             { title: '顺序', key: 'order', width: 64, render: (_, r, i) => i + 1 },
             { title: '来源', key: 'source', render: (_, r) => <>{r.match.negateSources === true && <span className="sy-neg" aria-label="取反">¬</span>}{condition(r.match.sources, r.match.sourceGroups)}</> },
@@ -371,10 +372,10 @@ export default function PoliciesPage() {
           ]} />
       </> : !viewingArchive && !busy && problem === undefined && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={
         nativeImportNode ? '选择要接收原有规则的策略包，或新建策略包' : policies.length ? '选择策略包以查看规则' : '暂无策略包'
-      } />}
+      } />}</SyEmptyDataSwap>
     </div>
     {current && submission && <section className="sy-surface sy-install-detail"><div className="sy-install-detail-heading"><h2>提交结果</h2><Button disabled={locked} onClick={() => void checkWork()}>刷新状态</Button></div><WorkRecord work={submission.verified ?? submission.work} verified={!!submission.verified} stale={submission.stale} resourceId={current.resourceId} resources={directory.resources} /><Button type="link" href={`/installations?${new URLSearchParams({ tenantId: current.tenantId, resourceId: current.resourceId, workId: submission.work.workId, revision: submission.work.revision, ...(submission.work.planHash ? { planHash: submission.work.planHash } : {}) })}`}>查看安装记录</Button></section>}
-    {editor && draft && <PolicyRuleEditor rule={editor.rule} defaultAction={editor.defaultAction} tenantId={draft.tenantId} groups={groups} domains={domains} services={services} nodes={policyNodes} exits={exits} egressGroups={egressGroups}
+    <SyDrawerPresence>{editor && draft && <PolicyRuleEditor rule={editor.rule} defaultAction={editor.defaultAction} tenantId={draft.tenantId} groups={groups} domains={domains} services={services} nodes={policyNodes} exits={exits} egressGroups={egressGroups}
       registeredExits={registeredExits} onClose={() => setEditor(undefined)} onSave={rule => {
       if (editor.defaultAction && draft) {
         setDraft({ ...draft, defaultAction: rule.action });
@@ -384,19 +385,19 @@ export default function PoliciesPage() {
         updateRules(editor.rule ? rules.map(r => r.id === rule.id ? rule : r) : [...rules, { ...rule, order: (rules.length + 1) * 10 }]);
       }
       setEditor(undefined);
-    }} />}
-    {applying && selectedPolicy && <PolicyApplyDevice tenantId={directory.tenantId} policy={selectedPolicy}
-      resources={directory.resources} roleGroups={roleGroups} onClose={() => setApplying(false)} />}
-    {historyScope && selectedPolicy?.resourceId === historyScope.resourceId && directory.tenantId === historyScope.tenantId &&
+    }} />}</SyDrawerPresence>
+    <SyDrawerPresence>{applying && selectedPolicy && <PolicyApplyDevice tenantId={directory.tenantId} policy={selectedPolicy}
+      resources={directory.resources} roleGroups={roleGroups} onClose={() => setApplying(false)} />}</SyDrawerPresence>
+    <SyDrawerPresence>{historyScope && selectedPolicy?.resourceId === historyScope.resourceId && directory.tenantId === historyScope.tenantId &&
       selectedPolicy.operations.includes('operation.list-commit-work') && <PolicyHistory scope={historyScope}
         name={selectedPolicy.alias || '策略包'} exits={exits} domains={domains}
-        canReadWork={selectedPolicy.operations.includes('operation.get-commit-work')} onClose={() => setHistoryScope(undefined)} />}
-    {nativeImportOpen && savedPackage && <NativePolicyImport tenantId={directory.tenantId} target={{ scope: { tenantId: directory.tenantId, resourceId: selectedId }, saved: savedPackage }} resources={directory.resources} preferredNode={nativeImportNode} onAccessLost={fail}
+        canReadWork={selectedPolicy.operations.includes('operation.get-commit-work')} onClose={() => setHistoryScope(undefined)} />}</SyDrawerPresence>
+    <SyDrawerPresence>{nativeImportOpen && savedPackage && <NativePolicyImport tenantId={directory.tenantId} target={{ scope: { tenantId: directory.tenantId, resourceId: selectedId }, saved: savedPackage }} resources={directory.resources} preferredNode={nativeImportNode} onAccessLost={fail}
       onClose={updated => {
         setNativeImportOpen(false);
         if (updated) void load({ tenantId: directory.tenantId, resourceId: selectedId });
-      }} />}
-    {packageAction && <Drawer rootClassName="sy-drawer" open width={540}
+      }} />}</SyDrawerPresence>
+    <SyDrawerPresence>{packageAction && <SyDrawer rootClassName="sy-drawer" open width={540}
       title={{ create: '新建策略包', copy: '复制策略包', rename: '重命名', archive: '归档策略包' }[packageAction.mode]}
       onClose={locked || packageRetry ? undefined : () => setPackageAction(undefined)}
       closable={!locked && !packageRetry} keyboard={!locked && !packageRetry} maskClosable={!locked && !packageRetry}
@@ -420,7 +421,7 @@ export default function PoliciesPage() {
           {packageReason === 'POLICY_PACKAGE_IN_USE' ? <>请先解除相关设备的策略绑定。 {canViewSubjects && <a href={'/subjects?' + new URLSearchParams({ tenantId: directory.tenantId })}>前往接入角色</a>}</> :
             <>可在安装记录核对生效状态。 {canViewInstallations && <a href={'/installations?' + new URLSearchParams({ tenantId: directory.tenantId, resourceId: selectedId })}>查看安装记录</a>}</>}
         </InlineStateBanner> : packageProblem !== undefined && <InlineStateBanner status={packageRetry ? 'ack_unknown' : 'unknown'} title={packageRetry ? '未收到服务器确认' : controlMessage(packageProblem)} />}
-        {packageAction.mode === 'archive' ? <div className="sy-binding-impact">归档后将从策略包列表隐藏「{packageAction.name || '此策略包'}」。
+        <SyStepSlide step={packageAction.confirm ? 'review' : 'config'} index={Number(packageAction.confirm)}>{packageAction.mode === 'archive' ? <div className="sy-binding-impact">归档后将从策略包列表隐藏「{packageAction.name || '此策略包'}」。
           {current?.revision && current.revision !== '0' ? '归档策略停止编辑和应用，历史版本及安装记录仍可查。' : '归档草稿停止编辑和发布。'}
         </div> :
           packageAction.confirm ? <dl className="sy-detail-list">
@@ -431,10 +432,10 @@ export default function PoliciesPage() {
             <Input autoFocus value={packageAction.name} disabled={locked || packageRetry} maxLength={128}
               onChange={event => setPackageAction({ ...packageAction, name: event.target.value })} />
           </Form.Item>
-        </Form>}
+        </Form>}</SyStepSlide>
       </div>
-    </Drawer>}
-    <Drawer rootClassName="sy-drawer" title="确认变更" open={reviewOpen} width={680} onClose={closeReview} closable={!locked} keyboard={!locked} maskClosable={!locked}
+    </SyDrawer>}</SyDrawerPresence>
+    <SyDrawer rootClassName="sy-drawer" title="确认变更" open={reviewOpen} width={680} onClose={closeReview} closable={!locked} keyboard={!locked} maskClosable={!locked}
       footer={<PlanHashFooter state={state} stage="confirm" previewDisabled={locked} previewLoading={busy === 'preview' || busy === 'submit' && state === 'conflict409'} submitLabel={reviewed?.draft.openWrtDnsWithdrawn ? '确认撤下' : reviewed?.preview.planHash ? '确认并下发' : '发布版本'} onPreview={() => void inspectDraft(reviewed?.draft)} onSubmit={() => void commit()} onRetrySameKey={() => void commit()} onCancel={closeReview} onBack={closeReview} onAbandon={() => { setState('expired'); setReviewed(undefined); closeReview(); }} />}>
       {reviewed && <div className="sy-binding-flow sy-policy-confirm-flow">
         {state === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">网络可能中断，本次提交也许已经生效。重试会沿用原请求，不会重复下发。</InlineStateBanner>}
@@ -461,7 +462,7 @@ export default function PoliciesPage() {
         </div>
         <Collapse className="sy-binding-details" size="small" items={[{ key: 'technical', label: '技术详情', children: <><Descriptions column={1} size="small" items={[{ key: 'plan', label: 'PlanHash', children: reviewed.preview.planHash ? <HashChip value={reviewed.preview.planHash} label="PlanHash" /> : '仅保存配置' }, { key: 'request', label: '排障请求号', children: <HashChip value={reviewed.requestId} label="排障请求号" /> }]} /><Typography.Paragraph copyable={{ text: JSON.stringify({ preview: reviewed.preview, draft: reviewed.draft }, null, 2) }}><pre className="sy-request-json">{JSON.stringify({ preview: reviewed.preview, draft: reviewed.draft }, null, 2)}</pre></Typography.Paragraph></> }]} />
       </div>}
-    </Drawer>
+    </SyDrawer>
   </ConsoleLayout>;
 }
 function Difference({ preview }: { preview: Preview }) {

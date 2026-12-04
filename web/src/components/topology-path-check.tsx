@@ -1,5 +1,6 @@
+import { SyDrawer, SyDrawerPresence, SyEmptyDataSwap, SyStepSlide } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Drawer, Form, Input, InputNumber, Select, Space, Steps } from 'antd';
+import { Button, Form, Input, InputNumber, Select, Space, Steps } from 'antd';
 import createClient from 'openapi-fetch';
 import { ControlError, controlMessage, requireSuccess } from '../api/control';
 import type { ConsoleResource } from '../api/console-directory';
@@ -128,6 +129,7 @@ export function TopologyPathCheck({ tenantId, resources, initialNode, initialSub
 
   return <section id="device-exit-path" className="sy-surface sy-install-detail">
     <h2>核对设备出口路径</h2>
+    <SyEmptyDataSwap hasData={!!exits.length && !!nodes.length}>
     {!exits.length || !nodes.length ? <InlineStateBanner status="pending" title={exits.length ? '暂无可查询设备的节点' : '暂无可核对的稳定出口'} /> :
       <Form layout="vertical" requiredMark={false} className="sy-dns-query" onFinish={() => void check()}>
         <Form.Item label="接入节点" htmlFor="path-check-node"><Select id="path-check-node" value={nodeId} onChange={value => { reset(); setNodeId(value); }}
@@ -147,6 +149,7 @@ export function TopologyPathCheck({ tenantId, resources, initialNode, initialSub
         <Form.Item><Button type="primary" htmlType="submit" loading={busy}
           disabled={!subjectId || !source || !egressId || !destination.trim() || (needsPort && port === null)}>核对路径</Button></Form.Item>
       </Form>}
+    </SyEmptyDataSwap>
     {problem !== undefined && <InlineStateBanner status="unknown" title={problem instanceof ControlError && problem.status === 400 ?
       '请检查目的 IP 与设备地址是否为同一 IP 类型，以及端口是否有效' : controlMessage(problem)} />}
     {finding?.state === 'unavailable' && <InlineStateBanner status="unknown" title={reasons[finding.reason ?? ''] || '暂时无法核对路径'} />}
@@ -164,10 +167,10 @@ export function TopologyPathCheck({ tenantId, resources, initialNode, initialSub
         {finding.verifiedUntil && <div><dt>回报有效至</dt><dd>{new Date(finding.verifiedUntil).toLocaleTimeString('zh-CN')}</dd></div>}
       </dl>
     </div>}
-    {preparing && checkedFlow && <TopologyPathPreparation flow={checkedFlow} expired={expired} policies={owner ? [owner] : editablePolicies}
+    <SyDrawerPresence>{preparing && checkedFlow && <TopologyPathPreparation flow={checkedFlow} expired={expired} policies={owner ? [owner] : editablePolicies}
       initialPolicy={owner?.resourceId}
       forward={path(finding?.forward)} reply={path(finding?.reply)} onClose={() => setPreparing(false)}
-      onRecheck={() => void check()} />}
+      onRecheck={() => void check()} />}</SyDrawerPresence>
   </section>;
 }
 
@@ -225,7 +228,7 @@ function TopologyPathPreparation({ flow, expired, policies, initialPolicy, forwa
   const occupied = diagnostic === 'mesh-native-target-in-use';
   const missingDNSForwarding = diagnostic === 'resolver-forwarding-missing';
 
-  return <Drawer rootClassName="sy-drawer" title="为策略准备路径" width={620} open onClose={onClose}
+  return <SyDrawer rootClassName="sy-drawer" title="为策略准备路径" width={620} open onClose={onClose}
     footer={<div className="sy-binding-footer"><Space>
       {stale ? <Button type="primary" onClick={onRecheck}>返回重新核对路径</Button> : occupied ?
         <Button type="primary" onClick={onClose}>选择其他出口</Button> : <>
@@ -252,7 +255,7 @@ function TopologyPathPreparation({ flow, expired, policies, initialPolicy, forwa
           blockedByFirewall ? '请在设备防火墙中将隧道接口加入允许转发至出口的区域，再点击「重新核对」。' :
           status === 412 && !occupied ? '请核对出口设备的连接和回程路由，再重试。' : undefined}
       </InlineStateBanner>}
-      {ready ? <InlineStateBanner status="confirmed" title="路径已准备，可以预览策略" /> : review ?
+      <SyStepSlide step={ready ? 'ready' : review ? 'review' : 'config'} index={ready ? 2 : Number(review)}>{ready ? <InlineStateBanner status="confirmed" title="路径已准备，可以预览策略" /> : review ?
         <dl className="sy-detail-list">
           <div><dt>策略</dt><dd>{policy?.alias || policy?.resourceId}</dd></div>
           <div><dt>去程</dt><dd>{forward}</dd></div>
@@ -260,7 +263,7 @@ function TopologyPathPreparation({ flow, expired, policies, initialPolicy, forwa
         </dl> : <Form layout="vertical" requiredMark={false}><Form.Item label="策略包" htmlFor="path-release-policy">
           <Select id="path-release-policy" value={policyId} onChange={setPolicyId} placeholder="选择已有策略"
             showSearch optionFilterProp="label" options={policies.map(item => ({ value: item.resourceId, label: item.alias || item.resourceId }))} />
-        </Form.Item></Form>}
+        </Form.Item></Form>}</SyStepSlide>
     </div>
-  </Drawer>;
+  </SyDrawer>;
 }

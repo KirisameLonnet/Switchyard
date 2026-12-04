@@ -1,6 +1,7 @@
+import { SyDrawer, SyLayoutItem, SyLayoutList, SyStepPanels } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRightOutlined, InfoCircleOutlined, MinusCircleOutlined, PlusOutlined } from '@ant-design/icons';
-import { Button, Collapse, Descriptions, Drawer, Form, Input, Select, Spin, Steps, Table, Typography } from 'antd';
+import { Button, Collapse, Descriptions, Form, Input, Select, Spin, Steps, Table, Typography } from 'antd';
 import { ControlError, controlMessage } from '../api/control';
 import { emptyLibrary, getLibrary, getLibrarySources, libraryAccessLost, previewLibrary, sourceKey, submitLibrary,
   type LibraryConfig, type LibraryCurrent, type LibraryPreview, type LibrarySaved, type LibraryScope, type LibrarySource, type LibrarySources, type LibrarySubmission } from '../api/object-library';
@@ -152,7 +153,7 @@ export function ObjectWorkbench({ scope, title, section, resources, published, e
     const egress = library?.egressGroups?.find(group => group.id === change.groupId);
     return egress ? egress.egressIds?.map((id, index) => <div key={id}>{index ? `备选 ${index}` : '主出口'} · {resources.find(row => row.egressId === id)?.alias || '不可用出口'}</div>) : '—';
   };
-  return <Drawer rootClassName="sy-drawer" width={720} title={`${editable ? '编辑' : '查看'}${serviceMode ? '服务组' : '对象库'}`} open onClose={() => { if (!locked) onClose(); }} closable={!locked} maskClosable={!locked} keyboard={!locked}
+  return <SyDrawer rootClassName="sy-drawer" width={720} title={`${editable ? '编辑' : '查看'}${serviceMode ? '服务组' : '对象库'}`} open onClose={() => { if (!locked) onClose(); }} closable={!locked} maskClosable={!locked} keyboard={!locked}
     footer={saved || !editable ? <div className="sy-binding-footer"><span /><Button onClick={onClose}>关闭</Button></div> : <PlanHashFooter state={state} stage={step} submitLabel="确认保存" previewDisabled={locked || (!serviceMode && !sources)} previewLoading={busy === 'preview'} onPreview={() => void preview()} onSubmit={() => void submit()} onRetrySameKey={() => void submit()} onCancel={onClose} onBack={() => setStep('configure')} onAbandon={onClose} />}>
     {busy === 'load' ? <Spin><div style={{ minHeight: 160 }} /></Spin> : <div className="sy-binding-flow">
       <div className="sy-binding-identity"><strong>{title}</strong><StatusBadge status={saved || baseline ? 'config_only' : 'unbound_rev0'} label={saved ? '已保存' : baseline ? `版本 ${baseline.revision}` : '尚未保存'} /></div>
@@ -161,7 +162,7 @@ export function ObjectWorkbench({ scope, title, section, resources, published, e
         {editable && <Steps size="small" current={step === 'configure' ? 0 : 1} items={[{ title: '配置' }, { title: '确认变更' }]} />}
         {state === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">网络可能中断，本次提交也许已经生效。重试会沿用原请求，不会重复下发。</InlineStateBanner>}
         {state === 'conflict409' && <InlineStateBanner status="stale" title="配置或来源已更新，请重新预览">你的修改已保留。</InlineStateBanner>}
-        <div className="sy-binding-configure" hidden={step !== 'configure'}>
+        <SyStepPanels reviewing={step === 'confirm'} configuration={<div className="sy-binding-configure">
           <Form form={form} layout="vertical" requiredMark={false} disabled={locked || !editable} onValuesChange={() => { setState(reviewed ? 'expired' : 'none'); setProblem(undefined); }}>
             {serviceMode ? <Form.List name="services">{(services, { add, remove }) => <>
               {services.map(service => <div className="sy-object-group" key={service.key}>
@@ -190,12 +191,14 @@ export function ObjectWorkbench({ scope, title, section, resources, published, e
               {groups.map(group => <div className="sy-object-group" key={group.key}>
                 <div className="sy-object-group-heading"><Form.Item name={[group.name, 'id']} label="地址组名称" rules={required}><Input /></Form.Item><Button type="text" aria-label="删除地址组" icon={<MinusCircleOutlined />} disabled={locked || !editable} onClick={() => remove(group.name)} /></div>
                 <Form.List name={[group.name, 'members']}>{(members, operations) => <>
-                  {members.map(member => <div className="sy-object-member" key={member.key}>
+                  <SyLayoutList>
+                  {members.map(member => <SyLayoutItem className="sy-object-member" key={member.key}>
                     <Form.Item name={[member.name, 'id']} hidden><Input /></Form.Item>
                     <Form.Item className="sy-object-member-kind" name={[member.name, 'kind']} label="类型"><Select options={[{ label: '地址范围', value: 'prefix' }, { label: '引用地址组', value: 'group' }]} /></Form.Item>
                     <Form.Item name={[member.name, 'value']} label="地址范围或组名称" rules={required}><Input placeholder="例如 192.0.2.0/24 或地址组名称" /></Form.Item>
                     <Button type="text" aria-label="删除成员" icon={<MinusCircleOutlined />} disabled={locked || !editable} onClick={() => operations.remove(member.name)} />
-                  </div>)}
+                  </SyLayoutItem>)}
+                  </SyLayoutList>
                   {editable && <Button type="text" icon={<PlusOutlined />} disabled={locked} onClick={() => operations.add(newMember())}>添加成员</Button>}
                 </>}</Form.List>
               </div>)}
@@ -209,8 +212,8 @@ export function ObjectWorkbench({ scope, title, section, resources, published, e
             </>}
           </Form>
           {details}
-        </div>
-        {step === 'confirm' && reviewed && <div className="sy-binding-confirmation">
+        </div>}
+        confirmation={step === 'confirm' && reviewed && <div className="sy-binding-confirmation">
           <div className="sy-binding-confirm-main"><div className="sy-binding-compare" aria-label="变更前后对比">
             <section><span>变更前</span><strong>{reviewed.preview.baselineRevision === '0' ? '尚未保存' : `版本 ${reviewed.preview.baselineRevision}`}</strong>{summary(reviewed.preview.before)}</section>
             <span className="sy-binding-compare-arrow" aria-hidden><ArrowRightOutlined /></span>
@@ -231,9 +234,9 @@ export function ObjectWorkbench({ scope, title, section, resources, published, e
               { title: '变更', dataIndex: 'kind', render: kind => changes[kind] || '未知' },
             ]} locale={{ emptyText: '配置内容未变化' }} /></div>
           <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden /><span>仅保存对象库，正在使用的策略和网络连接不会改变。</span></div></div>
-          {details}
-        </div>}
+        {details}
+        </div>} />
       </>}
     </div>}
-  </Drawer>;
+  </SyDrawer>;
 }

@@ -25,7 +25,9 @@
 
 .sy-governance-account strong { font-weight: 500; }
 .sy-governance-note { margin: 0 0 12px; }
-.sy-permission-modules > .ant-collapse-item > .ant-collapse-content > .ant-collapse-content-box { padding: 0; }
+.sy-permission-modules .ant-collapse-content-box { padding: 0; }
+.sy-permission-modules > :not(:first-child) > .ant-collapse { border-start-start-radius: 0; border-start-end-radius: 0; border-top: 0; }
+.sy-permission-modules > :not(:last-child) > .ant-collapse { border-end-start-radius: 0; border-end-end-radius: 0; }
 .sy-permission-table .ant-table-thead > tr > th { white-space: nowrap; }
 .sy-permission-table .ant-table-expanded-row > td { background: #FAFBFD; }
 .sy-permission-resource-name { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
