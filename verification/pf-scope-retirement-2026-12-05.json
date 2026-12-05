@@ -1,0 +1,429 @@
+{
+  "task": "icsm-1316",
+  "candidate": "98c971c44509c2e8416fac0c5d4bd382b5eb5891",
+  "date": "2026-12-05",
+  "acceptance": "failed",
+  "scope": "Isolated GNS3 2.2.61, OPNsense 26.1 branch / FreeBSD 14.3-RELEASE-p16 and ImmortalWrt 24.10.4, amd64 IPv4",
+  "artifacts": {
+    "pf": {
+      "sha256": "2655feec0204090dda9b0f5492346f2b74e5d05487af2b6e480db86fe86f19dc",
+      "matchesInstalled": true
+    },
+    "openwrt": {
+      "sha256": "151c32e451359c45b0356e961c771e58c8f8733c3a51e4e6edc396c4bb3000a2",
+      "matchesInstalled": true
+    }
+  },
+  "productCorrections": [
+    {
+      "commit": "2005708",
+      "change": "接通退役 RPC 的严格传输编解码。"
+    },
+    {
+      "commit": "98c971c",
+      "change": "用精确退役标记报告旧作用域，并释放已完成退役清理的 OpenWrt 阶段轮询。"
+    }
+  ],
+  "staticAndIsolatedChecks": {
+    "makeCheck": {
+      "result": "pass",
+      "log": "/var/tmp/swy1316-make-check-98c971c.log"
+    },
+    "validate": {
+      "result": "pass",
+      "existingWarningCodes": [
+        "ICSM-R119",
+        "ICSM-R119"
+      ]
+    },
+    "retirementTests": {
+      "result": "pass",
+      "passed": 3,
+      "realEtcdCases": 2,
+      "skipped": 0,
+      "log": "/var/tmp/swy1316-retirement-etcd-candidate.log"
+    },
+    "stepUpAcrossTwoRealKratosReplicas": {
+      "result": "pass",
+      "log": "/var/tmp/swy1316-stepup-isolated.log"
+    }
+  },
+  "retirementRun": {
+    "baseline": {
+      "workId": "work-8b5ecc1cc57b2ad05cbc710fdb53e8ff8ecf3b525abec8bd53f687e3196b568e",
+      "publicRevision": "1",
+      "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+      "signedNodes": [
+        {
+          "nodeId": "node-65dfd576595a6b2d61dece917186455b92193db21529e971936a6d4e007d8809",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "confirmedRevision": "1",
+          "observedDigest": "fe1de1761d8cd7602ed4a110107e3308875203f62781c4bde7f4b775e60a5c97"
+        },
+        {
+          "nodeId": "node-d3ae5487a0026f7668cf1037807c5b612bc934a4a51672b72f2cdbac027b7654",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "confirmedRevision": "1",
+          "observedDigest": "4523f8d2d28d0a1071ca2d1dc2778219b42f5355184fc41012e0366b7d6ef6e4"
+        }
+      ],
+      "egressWitness": "198.18.1.30",
+      "failure": {},
+      "preparation": []
+    },
+    "localContinuation": {
+      "workId": "work-c62ac92747013bab5f025d6e48319ca49a7b51eb13f739b9b9515bf15e9f794d",
+      "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED"
+    },
+    "fault": {
+      "failedWorkId": "work-28871fa74484afbdb8ac210be8e50345176ae3fe6cbff05b1b9148581776d5ba",
+      "stopRequestedAt": "2026-12-05T02:29:07.148663+00:00",
+      "state": "stopped",
+      "nativePhaseAtRequest": "activating",
+      "activation": {
+        "operationId": "stage-auto-5fecc4524ed657ae740716e200fd4336a33cd473bb4b66997ba76d1991510939",
+        "issuedAt": "2026-12-05T02:29:04.592693123Z",
+        "expiresAt": "2026-12-05T02:29:28Z"
+      },
+      "protection": {
+        "operationId": "stage-auto-4552dd09eef862379dea9f68bdd88d12229628eb0ae2759dd7639187aaf70399",
+        "issuedAt": "2026-12-05T02:28:58.850181832Z",
+        "expiresAt": "2026-12-05T02:29:28.850181832Z"
+      }
+    },
+    "retirement": {
+      "work": {
+        "workId": "pf-scope-retirement-0d2b3dadb87ebde9b78938a3004236c14a71ad61b1ccdf1084f707c56bc6932e",
+        "peerCleanupState": "confirmed",
+        "isolationState": "operator-declared-unverified"
+      },
+      "result": {
+        "state": "disabled",
+        "cleanupState": "not-verified",
+        "nodeId": "node-d3ae5487a0026f7668cf1037807c5b612bc934a4a51672b72f2cdbac027b7654",
+        "namespaceId": "root"
+      },
+      "beforeRetirement": {
+        "path": "/v1/device-policy:open",
+        "status": 412,
+        "reason": "pf-continuation-predecessor-inactive"
+      },
+      "peerProgress": [
+        {
+          "at": "2026-12-05T02:29:32.416Z",
+          "state": "pending"
+        },
+        {
+          "at": "2026-12-05T02:29:50.696Z",
+          "state": "protected"
+        },
+        {
+          "at": "2026-12-05T02:30:02.901Z",
+          "state": "confirmed"
+        }
+      ],
+      "browserCalls": [
+        {
+          "path": "/v1/device-policy:open",
+          "status": 412,
+          "reason": "pf-continuation-predecessor-inactive"
+        },
+        {
+          "path": "/v1/node-enrollment:previewPFScopeRetirement",
+          "status": 200
+        },
+        {
+          "path": "/v1/node-enrollment:retirePFScope",
+          "status": 403,
+          "reason": "RETIREMENT_STEP_UP_REQUIRED"
+        },
+        {
+          "path": "/self-service/retirement-step-up/start",
+          "status": 200
+        },
+        {
+          "path": "/self-service/retirement-step-up/finish",
+          "status": 204
+        },
+        {
+          "path": "/v1/node-enrollment:retirePFScope",
+          "status": 200
+        },
+        {
+          "path": "/v1/node-enrollment:retirePFScope",
+          "status": 200
+        }
+      ],
+      "oldSignedWatermarks": {
+        "opnsense": {
+          "baseline": {
+            "operation": "stage-auto-7679c62db5917fc09c690af1461c3d14157bc0c3dd2faf2fc03e4a73cbfc2411",
+            "storedReceiptSha256": "24478afbd1c373616d500dbd35a5ca04767b08eecd7a7f6dc7be86a1273320a3",
+            "verifiedWithAuthoritySigner": true
+          },
+          "retired": {
+            "operation": "stage-auto-7679c62db5917fc09c690af1461c3d14157bc0c3dd2faf2fc03e4a73cbfc2411",
+            "storedReceiptSha256": "24478afbd1c373616d500dbd35a5ca04767b08eecd7a7f6dc7be86a1273320a3",
+            "verifiedWithAuthoritySigner": true
+          },
+          "restarted": {
+            "operation": "stage-auto-7679c62db5917fc09c690af1461c3d14157bc0c3dd2faf2fc03e4a73cbfc2411",
+            "storedReceiptSha256": "24478afbd1c373616d500dbd35a5ca04767b08eecd7a7f6dc7be86a1273320a3",
+            "verifiedWithAuthoritySigner": true
+          }
+        },
+        "openwrt": {
+          "baseline": {
+            "operation": "stage-auto-279f508e1f890017f13f634e69335fc0c2c186d79752ae2d00b916e2e412c91e",
+            "storedReceiptSha256": "9a458bd4cd30b06cbe5031643c479cddb2e1efd0093bc360ba3561b83871adcf",
+            "verifiedWithAuthoritySigner": true
+          },
+          "retired": {
+            "operation": "stage-auto-279f508e1f890017f13f634e69335fc0c2c186d79752ae2d00b916e2e412c91e",
+            "storedReceiptSha256": "9a458bd4cd30b06cbe5031643c479cddb2e1efd0093bc360ba3561b83871adcf",
+            "verifiedWithAuthoritySigner": true
+          },
+          "restarted": {
+            "operation": "stage-auto-279f508e1f890017f13f634e69335fc0c2c186d79752ae2d00b916e2e412c91e",
+            "storedReceiptSha256": "9a458bd4cd30b06cbe5031643c479cddb2e1efd0093bc360ba3561b83871adcf",
+            "verifiedWithAuthoritySigner": true
+          }
+        }
+      },
+      "failedActivateSignedAfterRetirement": false,
+      "openWrtReadbacks": [
+        {
+          "phase": "protect",
+          "rev": 255,
+          "workId": "pf-scope-retirement-0d2b3dadb87ebde9b78938a3004236c14a71ad61b1ccdf1084f707c56bc6932e",
+          "peer": {
+            "tenantId": "tenant-a",
+            "nodeId": "node-65dfd576595a6b2d61dece917186455b92193db21529e971936a6d4e007d8809",
+            "namespaceId": "root"
+          },
+          "observedAt": "2026-12-05T02:29:47.617209568Z",
+          "nativeDigest": "44c81530d55ac0c98006db2c3a0d10f66e98fd09a94631ae7a5a84abd6a83ee2",
+          "signatureSha256": "3a13776d1505c1d0687acd5e9570207882416da2e2994953a98355e37d2f23aa"
+        },
+        {
+          "phase": "withdraw",
+          "rev": 258,
+          "workId": "pf-scope-retirement-0d2b3dadb87ebde9b78938a3004236c14a71ad61b1ccdf1084f707c56bc6932e",
+          "peer": {
+            "tenantId": "tenant-a",
+            "nodeId": "node-65dfd576595a6b2d61dece917186455b92193db21529e971936a6d4e007d8809",
+            "namespaceId": "root"
+          },
+          "observedAt": "2026-12-05T02:30:01.514923238Z",
+          "nativeDigest": "f822002e2d2fd44a1d01d43c6fabd195a51a4b174faa16851ac58652fa772d13",
+          "signatureSha256": "f7c90a24e5caea4ce4064b8a7234d97bf9a6eda6f6ab276f9c89f11eadd15f88"
+        }
+      ]
+    },
+    "trafficWhileStopped": {
+      "oldScopeOpen": {
+        "path": "/v1/device-policy:open",
+        "status": 412,
+        "reason": "pf-continuation-scope-retired"
+      },
+      "publicRevision": "1",
+      "openWrtDropPackets": [
+        0,
+        0
+      ],
+      "flows": [
+        {
+          "node": "lan-pf-3",
+          "destination": "203.0.113.90",
+          "ok": false
+        },
+        {
+          "node": "lan-wrt-1",
+          "destination": "203.0.113.90",
+          "ok": true,
+          "witness": "198.18.1.30"
+        }
+      ]
+    },
+    "trafficAfterOldRestart": {
+      "oldScopeOpen": {
+        "path": "/v1/device-policy:open",
+        "status": 412,
+        "reason": "pf-continuation-scope-retired"
+      },
+      "publicRevision": "1",
+      "openWrtDropPackets": [
+        0,
+        4
+      ],
+      "flows": [
+        {
+          "node": "lan-pf-3",
+          "destination": "203.0.113.90",
+          "ok": false
+        },
+        {
+          "node": "lan-wrt-1",
+          "destination": "203.0.113.90",
+          "ok": true,
+          "witness": "198.18.1.30"
+        }
+      ]
+    },
+    "denialLogMatchesAfterRestart": 2,
+    "replacement": {
+      "publication": {},
+      "artifact": {
+        "sha256": "2655feec0204090dda9b0f5492346f2b74e5d05487af2b6e480db86fe86f19dc",
+        "matchesInstalled": true
+      },
+      "nodes": [
+        {
+          "alias": "company-router-replacement",
+          "nodeId": "node-77e90d41e55eb57e9cd8789411b722d423173ac10e52f6c282101e659ff9c9c1",
+          "platform": "OPNsense"
+        },
+        {
+          "alias": "dorm-router",
+          "nodeId": "node-65dfd576595a6b2d61dece917186455b92193db21529e971936a6d4e007d8809",
+          "platform": "OpenWrt"
+        }
+      ]
+    },
+    "cleanup": {
+      "projectId": "c30b2435-b905-4a7f-a736-903b39cb0970",
+      "projectHTTP": "404",
+      "controllerRemoved": true,
+      "projectVMsRemaining": 0,
+      "tapRemoved": true
+    }
+  },
+  "fixtureRetest": {
+    "fixtureChange": "新 PF 需要重新配置隔离环境的 DHCP 保留并让测试客户端续租，随后才能使用普通流程登记设备并核验新节点原生目标。",
+    "retirementWork": {
+      "workId": "pf-scope-retirement-496e7f5ed27fe8721d59c9feb1cd7201c054c83fb9cf2b0d05c532d61955b9b9",
+      "peerCleanupState": "confirmed",
+      "isolationState": "operator-declared-unverified"
+    },
+    "openWrtReadbacks": [
+      {
+        "phase": "protect",
+        "rev": 364,
+        "workId": "pf-scope-retirement-496e7f5ed27fe8721d59c9feb1cd7201c054c83fb9cf2b0d05c532d61955b9b9",
+        "peer": {
+          "tenantId": "tenant-a",
+          "nodeId": "node-421ecea35fdafc4d3ee8ed1410de4a71a9e6f267ccc3237386c92f4743dd32e2",
+          "namespaceId": "root"
+        },
+        "observedAt": "2026-12-05T02:42:40.30455298Z",
+        "nativeDigest": "44c81530d55ac0c98006db2c3a0d10f66e98fd09a94631ae7a5a84abd6a83ee2",
+        "signatureSha256": "352ce502768e1e0cdbcde00be8c2cc15b7fa05685479a097478c058c710f5ec4"
+      },
+      {
+        "phase": "withdraw",
+        "rev": 367,
+        "workId": "pf-scope-retirement-496e7f5ed27fe8721d59c9feb1cd7201c054c83fb9cf2b0d05c532d61955b9b9",
+        "peer": {
+          "tenantId": "tenant-a",
+          "nodeId": "node-421ecea35fdafc4d3ee8ed1410de4a71a9e6f267ccc3237386c92f4743dd32e2",
+          "namespaceId": "root"
+        },
+        "observedAt": "2026-12-05T02:42:54.452991171Z",
+        "nativeDigest": "f822002e2d2fd44a1d01d43c6fabd195a51a4b174faa16851ac58652fa772d13",
+        "signatureSha256": "717984323a8ee4409d2a49ff42731e25d083d3694bffbce2265b32e8f5e62522"
+      }
+    ],
+    "afterOldRestart": {
+      "oldScopeOpen": {
+        "path": "/v1/device-policy:open",
+        "status": 412,
+        "reason": "pf-continuation-scope-retired"
+      },
+      "publicRevision": "1",
+      "openWrtDropPackets": [
+        0,
+        4
+      ],
+      "flows": [
+        {
+          "node": "lan-pf-3",
+          "destination": "203.0.113.90",
+          "ok": false
+        },
+        {
+          "node": "lan-wrt-1",
+          "destination": "203.0.113.90",
+          "ok": true,
+          "witness": "198.18.1.30"
+        }
+      ]
+    },
+    "oldCredentialDenials": 1,
+    "replacement": {
+      "publication": {
+        "workId": null,
+        "publicRevision": null,
+        "phase": null,
+        "signedNodes": [],
+        "egressWitness": null,
+        "failure": {
+          "stage": "sign native direct preparation",
+          "reason": "locator.waitFor: Timeout 100000ms exceeded."
+        },
+        "preparation": [
+          {
+            "status": 403,
+            "reason": "PERMISSION_DENIED",
+            "code": null
+          }
+        ]
+      },
+      "artifact": {
+        "sha256": "2655feec0204090dda9b0f5492346f2b74e5d05487af2b6e480db86fe86f19dc",
+        "matchesInstalled": true
+      },
+      "nodes": [
+        {
+          "alias": "company-router-replacement",
+          "nodeId": "node-09825bf208e2ef163602b7b9751c287ed22b14b0f787d4fd5072145f317a4372",
+          "platform": "OPNsense"
+        },
+        {
+          "alias": "dorm-router",
+          "nodeId": "node-421ecea35fdafc4d3ee8ed1410de4a71a9e6f267ccc3237386c92f4743dd32e2",
+          "platform": "OpenWrt"
+        }
+      ]
+    },
+    "newNativeTarget": {
+      "nodeId": "node-09825bf208e2ef163602b7b9751c287ed22b14b0f787d4fd5072145f317a4372",
+      "namespaceId": "root",
+      "state": "registered"
+    },
+    "preparationAfterTargetRegistration": {
+      "path": "/v1/topology-path:prepare",
+      "status": 412,
+      "reason": "native-preparation-required",
+      "publishedBaseRevision": "1"
+    },
+    "successorWorkSubmitted": false,
+    "successorSignedConfirmations": false,
+    "successorTrafficVerified": false,
+    "cleanup": {
+      "projectId": "a6432f2f-beda-4d13-b2ba-a01b545a66b2",
+      "projectHTTP": "404",
+      "controllerRemoved": true,
+      "projectVMsRemaining": 0,
+      "tapRemoved": true
+    },
+    "log": "/var/tmp/swy1316-fixture.jtVwy1/run-retirement-fixture.log"
+  },
+  "stopReason": "同一 OpenWrt 已完成签名清理。新 PF 已正常入册、登记新角色且原生目标核验通过。现有 PF 准备入口仅在公开修订为 0 时接受首次原生准备；公开修订为 1 且新 PF 没有前序时，返回 native-preparation-required。",
+  "code": [
+    "internal/adapters/etcd/mixed_pf_preparation.go:99",
+    "internal/adapters/etcd/mixed_pf_preparation.go:109",
+    "internal/adapters/etcd/mixed_pf_preparation.go:198",
+    "internal/domain/opnsense_mesh_preparation.go:100"
+  ],
+  "taskRemainsOpen": true
+}

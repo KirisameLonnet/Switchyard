@@ -1,6 +1,7 @@
 package compiler
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"encoding/json"
 	"net/netip"
@@ -195,6 +196,23 @@ func TestInitialOPNsenseMeshBindsNeutralTemplateAndOneExactDevice(t *testing.T) 
 	if !ValidateOPNsenseMeshPreparation(job, raw) {
 		t.Fatal("the prepared policy did not validate against its sealed target")
 	}
+	t.Run("first native preparation for a published policy", func(t *testing.T) {
+		published := input
+		published.PolicyRevision = 7
+		newCandidate, err := OPNsenseMeshPreparationCandidate(scope, published)
+		if err != nil || !bytes.Equal(newCandidate, candidate) {
+			t.Fatalf("published policy changed the first native candidate: %v", err)
+		}
+		publishedJob := job
+		publishedJob.OPNsenseMesh = &published
+		if !ValidateOPNsenseMeshPreparation(publishedJob, raw) {
+			t.Fatal("signed preparation for a fresh scope on a published policy did not validate")
+		}
+		published.WithdrawSources = []domain.OPNsensePolicySource{source}
+		if _, err := OPNsenseMeshPreparationCandidate(scope, published); err == nil || ValidateOPNsenseMeshPreparation(publishedJob, raw) {
+			t.Fatal("first preparation accepted a withdrawal")
+		}
+	})
 	t.Run("installed LAN policy with an enrolled WireGuard resolver", func(t *testing.T) {
 		lan := probe
 		lan.Source.Source = netip.MustParsePrefix("10.64.20.13/32")

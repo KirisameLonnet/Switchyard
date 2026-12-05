@@ -137,6 +137,11 @@ func retainedOpenWrtMeshRoutes(p domain.OpenWrtMeshPreparation) ([]int, error) {
 	selected := false
 	for i, route := range meshRoutes {
 		i += int(p.LocalRoutes)
+		if p.PFRetirement != nil && slices.ContainsFunc(p.PFRetirement.Peer.Sources, func(source domain.LinuxForwardBlock) bool {
+			return source.SubjectID == route.SubjectID && source.Interface == route.Ingress && exactMeshDeviceAddress(source.Source, route.Source) && route.Source == route.LastSource()
+		}) {
+			continue
+		}
 		if openWrtMeshPacketMatches(p, route) {
 			if route.SubjectID != p.SubjectID {
 				return nil, ErrInvalidPlan
@@ -304,6 +309,11 @@ func ProjectOpenWrtMeshTerminalProgram(job domain.PolicyPreparationJob, device s
 			return OpenWrtPolicyModel{}, nil, ErrInvalidPlan
 		}
 		for _, source := range old.Routing.ManagedSources[p.LocalSources:] {
+			if p.PFRetirement != nil && slices.Contains(p.PFRetirement.Peer.Sources, source) && slices.ContainsFunc(model.Sources, func(current domain.LinuxForwardBlock) bool {
+				return current.Interface == source.Interface && current.Source == source.Source
+			}) {
+				continue // The explicit replacement owns this one address and attachment.
+			}
 			withdrawn := slices.ContainsFunc(p.WithdrawSources, func(removed domain.MeshDeviceSource) bool {
 				return removed.SubjectID == source.SubjectID && exactMeshDeviceAddress(source.Source, removed.Address)
 			})
@@ -474,7 +484,7 @@ func ValidateOpenWrtMeshPreparation(job domain.PolicyPreparationJob, raw []byte)
 	if p.RetireTerminal && local != nil {
 		retires = OpenWrtPolicyProgramDigest(p.Prior.Candidate.Program)
 	}
-	if actual.MeshRetirementOf != retires {
+	if actual.MeshRetirementOf != retires || !reflect.DeepEqual(actual.PFRetirement, p.PFRetirement) {
 		return false
 	}
 	record := actual.Preparation
@@ -506,8 +516,17 @@ func ValidateOpenWrtMeshPreparation(job domain.PolicyPreparationJob, raw []byte)
 	}
 	if p.Prior != nil {
 		old := *p.Prior
+		baselineDigest := old.CandidateDefinitionsDigest
+		if p.PFRetirement != nil {
+			w := p.PFRetirement.Withdrawal.Readback
+			baselineDigest = w.DefinitionsDigest
+			if record.PriorForwardDigest != w.ForwardDigest || record.PriorClassifierDigest != w.ClassifierDigest ||
+				record.Expected.JumpDigest != w.ForwardJumpDigest || record.ClassifierJumpDigest != w.ClassifierJumpDigest {
+				return false
+			}
+		}
 		if !ValidOpenWrtPolicyPreparation(old) || old.Candidate.Program.Lease != model.Lease ||
-			old.DNS != nil || old.Candidate.Program.DNS != nil || record.Expected.DefinitionsDigest != old.CandidateDefinitionsDigest {
+			old.DNS != nil || old.Candidate.Program.DNS != nil || record.Expected.DefinitionsDigest != baselineDigest {
 			return false
 		}
 		model.ForwardingBaseDigest = record.Expected.ActiveChainDigest

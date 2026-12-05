@@ -76,6 +76,7 @@ func (s *Store) pollPolicyPreparation(ctx context.Context, scope domain.NodeReco
 	pins := append(issuerPins,
 		recordCondition(slotKey, slot), clientv3.Compare(clientv3.Value(inputsKey(keys)), "=", mustEncodeCompilationInputs(job.Baseline)),
 		recordCondition(prefix+"jobs/"+id, rows[0]), recordCondition(prefix+"results/"+id, nil))
+	pins = append(pins, pfFirstMeshPreparationGuards(s.root, scope, job.OPNsenseMesh)...)
 	if _, _, err := s.pinPreparationHead(ctx, keys, jobScope(record), pins); err != nil {
 		return nil, nil
 	}
@@ -117,6 +118,7 @@ func (s *Store) reportPolicyPreparation(ctx context.Context, proof domain.Signed
 	if err != nil {
 		return err
 	}
+	issuerPins = append(issuerPins, pfFirstMeshPreparationGuards(s.root, report.Scope, record.Job.OPNsenseMesh)...)
 	if !verifyPreparationSignature(record.Job, proof, signer) {
 		return domain.ErrPolicyPreparation
 	}

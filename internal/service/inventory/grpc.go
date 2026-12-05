@@ -98,7 +98,8 @@ func (subjectCodec) Marshal(value any) ([]byte, error) {
 	case *v1.WaitRouteStagePermitResponse, *v1.CurrentRouteStageResponse, *v1.ClaimRouteStageResponse, *v1.RecordRouteStageReceiptResponse,
 		*v1.ClaimRouteStageObservationResponse, *v1.RecordRouteStageObservationResponse, *v1.RecordRouteStageConflictResponse,
 		*v1.ClaimRouteStageGuardObservationResponse, *v1.RecordRouteStageGuardObservationResponse,
-		*v1.PrepareRouteStageGuardChangeResponse, *v1.ClaimRouteStageGuardChangeResponse, *v1.PrepareRouteStageReceiptRecoveryResponse:
+		*v1.PrepareRouteStageGuardChangeResponse, *v1.ClaimRouteStageGuardChangeResponse, *v1.PrepareRouteStageReceiptRecoveryResponse,
+		*v1.ClaimPFScopeRetirementPeerResponse, *v1.RecordPFScopeRetirementPeerResponse:
 		return proto.Marshal(value.(proto.Message))
 	default:
 		return nil, fmt.Errorf("invalid inventory response")
@@ -190,6 +191,8 @@ func (subjectCodec) Unmarshal(raw []byte, value any) error {
 		return decodeEnrolledStageWire(raw, value.(proto.Message), (128<<10)+8, false)
 	case *v1.RecordRouteStageObservationRequest, *v1.RecordRouteStageGuardObservationRequest, *v1.RecordRouteStageConflictRequest:
 		return decodeEnrolledStageWire(raw, value.(proto.Message), (8<<10)+8, false)
+	case *v1.ClaimPFScopeRetirementPeerRequest, *v1.RecordPFScopeRetirementPeerRequest:
+		return decodeEnrolledStageWire(raw, value.(proto.Message), (16<<10)+8, false)
 	case *v1.PrepareRouteStageGuardChangeRequest, *v1.ClaimRouteStageGuardChangeRequest:
 		return decodeEnrolledStageWire(raw, value.(proto.Message), (136<<10)+16, true)
 	default:

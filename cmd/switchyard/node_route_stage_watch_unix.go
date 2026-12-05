@@ -10,6 +10,7 @@ import (
 	"flag"
 	"io"
 	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -49,6 +50,7 @@ type nodeStageFollowConfig struct {
 	recover        func(context.Context, domain.NodeRecoveryScope, ed25519.PrivateKey) (bool, error)
 	recoverReceipt func(context.Context, v1.RoutedReceiptServiceClient, ed25519.PrivateKey) (domain.RouteStagePermit, error)
 	protect        func(context.Context, v1.RoutedReceiptServiceClient, domain.RouteStagePermit, ed25519.PrivateKey) (string, error)
+	retirePeer     func(context.Context, v1.RoutedReceiptServiceClient, ed25519.PrivateKey) (bool, error)
 }
 
 func runNodeStageFollow(command string, args []string, out io.Writer,
@@ -126,6 +128,15 @@ func followNodeRouteStages(ctx context.Context, receiver v1.RoutedReceiptService
 func followNodeRouteStagePass(ctx context.Context, receiver v1.RoutedReceiptServiceClient, config nodeStageFollowConfig,
 	key ed25519.PrivateKey, last map[domain.NativeStage]nodeStageEvent, encoder *json.Encoder, replay *nodeStageFailureReplay,
 ) error {
+	if config.retirePeer != nil {
+		handled, err := config.retirePeer(ctx, receiver, key)
+		if err != nil && ctx.Err() == nil {
+			slog.Warn("OpenWrt PF retirement peer phase", "result", status.Code(err).String())
+		}
+		if handled || err != nil {
+			return nil
+		}
+	}
 	if replay.drain(ctx, receiver, config.failureJournal, config.scope, key) {
 		return nil
 	}

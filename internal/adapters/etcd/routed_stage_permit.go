@@ -569,9 +569,13 @@ func (s *Store) pinRouteStageAssignment(ctx context.Context, assignment domain.R
 	var empty pinnedRouteStageAssignment
 	current := routeStageAssignmentKey(s.root, assignment.Scope)
 	history := routeStageAssignmentHistory(s.root, assignment)
-	view, err := s.txn(ctx).Then(clientv3.OpGet(current), clientv3.OpGet(history)).Commit()
+	active := pfScopeNotRetired(s.root, assignment.Scope)
+	view, err := s.txn(ctx).If(active).Then(clientv3.OpGet(current), clientv3.OpGet(history)).Commit()
 	if err != nil {
 		return empty, ErrRouteStageAssignment
+	}
+	if !view.Succeeded {
+		return empty, domain.ErrPFContinuationScopeRetired
 	}
 	rows, err := transactionReads(view.Responses, 2)
 	if err != nil || !stagedAssignmentMatchesHistory(rows[0], rows[1]) {
@@ -582,7 +586,14 @@ func (s *Store) pinRouteStageAssignment(ctx context.Context, assignment domain.R
 		return empty, ErrRouteStageAssignment
 	}
 	checks := []clientv3.Cmp{
-		recordCondition(current, rows[0]), recordCondition(history, rows[1]),
+		active, recordCondition(current, rows[0]), recordCondition(history, rows[1]),
+	}
+	if assignment.Platform == "openwrt" {
+		guards, err := s.pinPFRetirementPeerInstall(ctx, assignment.Scope, assignment.Release, nil)
+		if err != nil {
+			return empty, err
+		}
+		checks = append(checks, guards...)
 	}
 	if record.PredecessorOperation != "" {
 		_, previous, err := s.pinStagePredecessorHistory(ctx, assignment, record.PredecessorOperation, record.Takeover)

@@ -41,6 +41,7 @@ type sessionRequest struct {
 	auth    *Authenticator
 	release func()
 	account string
+	session SessionRef
 }
 
 // GuardHTTP keeps any acquired session lease until the service handler

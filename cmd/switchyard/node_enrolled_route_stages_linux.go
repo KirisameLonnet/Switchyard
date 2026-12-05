@@ -160,6 +160,9 @@ func openWrtRouteStageFollowConfig(scope domain.NodeRecoveryScope,
 	managementPath func(context.Context) (openwrt.ManagementPath, error),
 ) nodeStageFollowConfig {
 	result := nodeStageFollowConfig{scope: scope, platform: string(compiler.RoutePlatformOpenWrt)}
+	result.retirePeer = func(ctx context.Context, client v1.RoutedReceiptServiceClient, key ed25519.PrivateKey) (bool, error) {
+		return followOpenWrtPFRetirement(ctx, client, scope, managementPath, key)
+	}
 	// The coordinator issues activation only while the signed preparations
 	// are current. Pick up that permit before spending its time on another
 	// round of readiness measurements.

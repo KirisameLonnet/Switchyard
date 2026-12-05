@@ -1,0 +1,145 @@
+{
+  "task": "icsm-1316",
+  "requirement": "icsm-1319",
+  "date": "2026-12-05",
+  "candidate": "d1e00c6c390e07226bcecfa1205581f2e9f7c084",
+  "result": "pass",
+  "scope": "隔离 GNS3 2.2.61，OPNsense 26.1 / FreeBSD 14.3-RELEASE-p16 与 ImmortalWrt 24.10.4，amd64 IPv4。本轮只验新 PF 普通入册、显式绑定、本地策略签名首装与实流量。",
+  "reusedRetirementEvidence": {
+    "candidate": "98c971c44509c2e8416fac0c5d4bd382b5eb5891",
+    "path": "verification/pf-scope-retirement-2026-12-05.json",
+    "scope": "受控退役、旧身份失效、在线对端按源阻断与签名撤下、无关源、修订和已签名水位。既有跨站策略改绑作为独立任务。"
+  },
+  "offlineRequestContract": {
+    "source": "web/src/api/control.ts and api/openapi.yaml at the frozen candidate",
+    "checkedPOSTBodies": 10,
+    "rejectedInvalidFirstPublicationRequests": 4,
+    "result": "pass"
+  },
+  "artifacts": {
+    "newPF": {
+      "sha256": "cc3e5dfef19be381e03c3aaebd55b22bc009a9181e0e0bd5d2952771c03b0a5d",
+      "installedMatch": true
+    },
+    "openWrt": {
+      "sha256": "4ef6cf0e138b13f7b8bd618bdfc21ef121c9c437a1e03ef060400a1c007b9b0c",
+      "installedMatch": true
+    }
+  },
+  "enrollmentAndRebind": {
+    "oldPFNodeId": "node-7233ea5e594d5d38d6a7545744620efdffee91ab099f924c3fa9fc1533eb2ce2",
+    "newPFNodeId": "node-48e87882a84b0fa3b4a339652208778cf1357e9ddb2cf2bff8c527bc3cf0e092",
+    "subject": {
+      "tenantId": "tenant-a",
+      "nodeId": "node-48e87882a84b0fa3b4a339652208778cf1357e9ddb2cf2bff8c527bc3cf0e092",
+      "ingressPointId": "node",
+      "subjectId": "role-335d244a42cb94387ebe56a3658e08b179d5f392f379b551df3ea3c308bdc40b"
+    },
+    "namespaceId": "root",
+    "nativeTargetState": "registered",
+    "initialNodeRevision": 0,
+    "initialRoleRevision": 0
+  },
+  "localPolicyPackage": {
+    "name": "验收换机 PF 本地策略",
+    "resourceId": "policy-package-2e792d0526f3503befe709bff60ee0916c5c5a51a206f669270ea3e53e96aa6c",
+    "initialPublicRevision": 0,
+    "publishedRevision": 1,
+    "publicationWorkId": "work-94ec499aa2853877bf562355bc75d5f340f6b93f64aa66205afdbfe036eda949"
+  },
+  "signedNativeInstallation": {
+    "preparationState": "ready",
+    "workId": "work-5f634f8279adb82b3540a93b1555fd1759e75e1893f1e97e1aa025ec4284d740",
+    "resourceId": "device-deployment-b78ca232c6d46b98e625c3fbe1c957734c429871dc869b550094fc74415b3443",
+    "revision": 1,
+    "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+    "confirmedNode": {
+      "nodeId": "node-48e87882a84b0fa3b4a339652208778cf1357e9ddb2cf2bff8c527bc3cf0e092",
+      "namespaceId": "root",
+      "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+      "confirmedRevision": "1",
+      "observedDigest": "2d9658157299cfbac30e161203e5bc7fccc9c70c655d67b3a2c05079a67e3351",
+      "conflictReason": "",
+      "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+      "nativeObservedAt": ""
+    },
+    "etcdAcceptedSignedReceipt": {
+      "revision": 310,
+      "signed": true,
+      "permit": {
+        "tenantId": "tenant-a",
+        "nodeId": "node-48e87882a84b0fa3b4a339652208778cf1357e9ddb2cf2bff8c527bc3cf0e092",
+        "namespaceId": "root",
+        "operationId": "opnsense-auto-c578626893994db89e9bd7de0ea48165e782c373a69714f8b24e1d0094afd875",
+        "releaseResourceId": "device-deployment-b78ca232c6d46b98e625c3fbe1c957734c429871dc869b550094fc74415b3443",
+        "releaseWorkId": "work-5f634f8279adb82b3540a93b1555fd1759e75e1893f1e97e1aa025ec4284d740",
+        "targetRevision": 1,
+        "planHash": "ced67684fc63d8fc8f89837963ba9913326d5d185c3f4875a32b33ada9f47c92",
+        "artifactDigest": "e69b2e301a42481a15bc1236f474c2c72d0a861030dea9a3cdfbbbb18e1218fe",
+        "expectedCurrentRevision": 0,
+        "nodeFence": 1
+      },
+      "rulesSha256": "560d87c21cfa66d7e0eada6513e584ef2a035467f798f1c3cc0879b21d8dce26",
+      "managementSha256": "71b12ac57fe3e432cce24201154e8f6883941e1ae1afac5918d1587f7ecbc90c"
+    }
+  },
+  "traffic": {
+    "beforeBind": [
+      {
+        "node": "lan-pf-2",
+        "destination": "203.0.113.10",
+        "request": "/1226-1319-before-allowed-1796443776843",
+        "ok": true,
+        "egress": "198.51.100.2",
+        "code": "0"
+      },
+      {
+        "node": "lan-pf-2",
+        "destination": "203.0.113.90",
+        "request": "/1226-1319-before-other-1796443777454",
+        "ok": false,
+        "egress": "198.51.100.2",
+        "code": "1"
+      }
+    ],
+    "afterBind": [
+      {
+        "node": "lan-pf-2",
+        "destination": "203.0.113.10",
+        "request": "/1226-1319-allowed-1796443790198",
+        "ok": true,
+        "egress": "198.51.100.2",
+        "code": "0"
+      },
+      {
+        "node": "lan-pf-2",
+        "destination": "203.0.113.90",
+        "request": "/1226-1319-blocked-1796443790807",
+        "ok": false,
+        "code": "1"
+      },
+      {
+        "node": "lan-pf-3",
+        "destination": "203.0.113.10",
+        "request": "/1226-1319-unbound-1796443794426",
+        "ok": true,
+        "egress": "198.51.100.2",
+        "code": "0"
+      }
+    ],
+    "assertion": "新角色命中的流量从本地 WAN 返回 HTTP 200，未匹配目的在绑定后无法到达观察站，未绑定角色继续经相同 WAN 返回 HTTP 200。"
+  },
+  "cleanup": {
+    "projectId": "89dd009b-114c-4518-b71d-5054367b1f3e",
+    "projectHTTP": "404",
+    "controllerRemoved": true,
+    "projectVMsRemaining": 0,
+    "tapRemoved": true
+  },
+  "logPaths": {
+    "fixture": "/var/tmp/swy1316-fixture.jtVwy1/run-local-1319-retake.log",
+    "browser": "/var/tmp/swy1309-run.2wcXFn/acceptance-local-1319.json",
+    "acceptedReceipt": "/var/tmp/swy1309-run.2wcXFn/replacement-local-receipt.json",
+    "cleanup": "/var/tmp/swy1309-run.2wcXFn/cleanup.json"
+  }
+}

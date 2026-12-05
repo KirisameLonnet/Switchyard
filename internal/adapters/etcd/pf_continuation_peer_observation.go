@@ -94,9 +94,13 @@ func (s *Store) pinArchivedPFDependencyForPeer(ctx context.Context, public domai
 	target := pin.Identity
 	scope := target.Scope
 	key, watermarkKey := routeStageAssignmentKey(s.root, scope), routeStageConfirmedKey(s.root, scope)
-	view, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(watermarkKey)).Commit()
+	activeScope := pfScopeNotRetired(s.root, scope)
+	view, err := s.txn(ctx).If(activeScope).Then(clientv3.OpGet(key), clientv3.OpGet(watermarkKey)).Commit()
 	if err != nil {
 		return empty, err
+	}
+	if !view.Succeeded {
+		return empty, ErrRoutedDependency
 	}
 	rows, err := transactionReads(view.Responses, 2)
 	if err != nil {
@@ -136,7 +140,7 @@ func (s *Store) pinArchivedPFDependencyForPeer(ctx context.Context, public domai
 	readyKey := routeStageReadyKey(s.root, target, pin.AssignmentFence)
 	conflictKey := routeStageConflictKey(s.root, permit.Target, permit.Assignment.Fence)
 	activeReceiptKey := routeStageReceiptKey(s.root, scope, permit.OperationID)
-	checks.conditions = append(checks.conditions, recordCondition(key, rows[0]), recordCondition(watermarkKey, rows[1]))
+	checks.conditions = append(checks.conditions, activeScope, recordCondition(key, rows[0]), recordCondition(watermarkKey, rows[1]))
 	view, err = s.txn(ctx).If(checks.conditions...).Then(clientv3.OpGet(historyKey), clientv3.OpGet(readyKey),
 		clientv3.OpGet(conflictKey), clientv3.OpGet(activeReceiptKey)).Commit()
 	if err != nil || !view.Succeeded {

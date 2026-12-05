@@ -1,0 +1,230 @@
+{
+  "task": "icsm-1316",
+  "date": "2026-12-05",
+  "candidate": "d1e00c6c390e07226bcecfa1205581f2e9f7c084",
+  "result": "fail",
+  "scope": "隔离 GNS3，OPNsense 与 ImmortalWrt IPv4 跨站路径。新候选只复验换机发布，原退役和旧节点复归条件沿用既有证据。",
+  "reusedRetirementEvidence": {
+    "candidate": "98c971c44509c2e8416fac0c5d4bd382b5eb5891",
+    "path": "verification/pf-scope-retirement-2026-12-05.json"
+  },
+  "changeScope": "已发布策略中新 PF 作用域的原生首装准入，包含相同候选在控制面、签名预检、节点执行器和结果入账中的判定。",
+  "checks": {
+    "makeCheck": "pass",
+    "focusedTests": {
+      "passed": 13,
+      "skipped": 0,
+      "realIsolatedEtcd": true,
+      "log": "/var/tmp/swy1316-fix3-etcd.log"
+    }
+  },
+  "artifacts": {
+    "replacementPF": {
+      "sha256": "cc3e5dfef19be381e03c3aaebd55b22bc009a9181e0e0bd5d2952771c03b0a5d",
+      "installedMatch": true
+    },
+    "openWrt": {
+      "sha256": "4ef6cf0e138b13f7b8bd618bdfc21ef121c9c437a1e03ef060400a1c007b9b0c",
+      "installedMatch": true
+    }
+  },
+  "fixture": {
+    "oldPF": "node-5d585619e0c75fe2dc817b026230b1aa1d1a591e3a42367a4959757d7fbe3735",
+    "newPF": "node-0c905a0053c4e45d410d4ec345e116497bf8398c1c231353bc5c1cfdb79a1f8b",
+    "openWrt": "node-0b2aa4495fbfc7b74e8e27c215b702140825b407bf169d0321db2cc73db0750d",
+    "existingPublicRevision": "1",
+    "retirementWork": {
+      "workId": "pf-scope-retirement-60d317418502b0c9accb9aa09a67840b6ee7be33409c6e4bc984fee19e6b7037",
+      "peerCleanupState": "confirmed"
+    },
+    "replacementNativeTarget": [
+      {
+        "nodeId": "node-0c905a0053c4e45d410d4ec345e116497bf8398c1c231353bc5c1cfdb79a1f8b",
+        "namespaceId": "root",
+        "state": "registered"
+      }
+    ]
+  },
+  "firstNativePreparation": {
+    "signedResultAdmitted": true,
+    "records": [
+      {
+        "kind": "job",
+        "modRevision": 277,
+        "jobId": "f2cf052ebb45260708e75eb3a6d054c04aef4d1e72f653a28137cde5a116b520",
+        "scope": {
+          "tenantId": "tenant-a",
+          "nodeId": "node-0c905a0053c4e45d410d4ec345e116497bf8398c1c231353bc5c1cfdb79a1f8b",
+          "namespaceId": "root"
+        },
+        "nativeBaseRevision": 0,
+        "policyRevision": 1,
+        "signedPredecessor": false
+      },
+      {
+        "kind": "result",
+        "modRevision": 278,
+        "jobId": "f2cf052ebb45260708e75eb3a6d054c04aef4d1e72f653a28137cde5a116b520",
+        "signed": true,
+        "failureCode": "",
+        "capabilitiesBound": true
+      }
+    ]
+  },
+  "publication": {
+    "requestSample": [
+      {
+        "path": "/v1/topology-path:prepare",
+        "status": 200,
+        "at": "2026-12-05T03:12:44.470Z",
+        "revision": "1",
+        "reason": null,
+        "state": "preparing",
+        "pathReason": "ingress-preparation-pending",
+        "compileCode": null
+      },
+      {
+        "path": "/v1/topology-path:prepare",
+        "status": 200,
+        "at": "2026-12-05T03:12:46.616Z",
+        "revision": "1",
+        "reason": null,
+        "state": "preparing",
+        "pathReason": "ingress-preparation-pending",
+        "compileCode": null
+      },
+      {
+        "path": "/v1/topology-path:prepare",
+        "status": 200,
+        "at": "2026-12-05T03:12:48.769Z",
+        "revision": "1",
+        "reason": null,
+        "state": "preparing",
+        "pathReason": "ingress-preparation-pending",
+        "compileCode": null
+      },
+      {
+        "path": "/v1/topology-path:prepare",
+        "status": 200,
+        "at": "2026-12-05T03:12:50.924Z",
+        "revision": "1",
+        "reason": null,
+        "state": "preparing",
+        "pathReason": "ingress-preparation-pending",
+        "compileCode": null
+      },
+      {
+        "path": "/v1/topology-path:prepare",
+        "status": 200,
+        "at": "2026-12-05T03:13:10.467Z",
+        "revision": "1",
+        "reason": null,
+        "state": "preparing",
+        "pathReason": "terminal-preparation-pending",
+        "compileCode": null
+      },
+      {
+        "path": "/v1/topology-path:prepare",
+        "status": 200,
+        "at": "2026-12-05T03:13:12.604Z",
+        "revision": "1",
+        "reason": null,
+        "state": "preparing",
+        "pathReason": "terminal-preparation-pending",
+        "compileCode": null
+      },
+      {
+        "path": "/v1/topology-path:prepare",
+        "status": 200,
+        "at": "2026-12-05T03:13:14.760Z",
+        "revision": "1",
+        "reason": null,
+        "state": "preparing",
+        "pathReason": "terminal-preparation-pending",
+        "compileCode": null
+      },
+      {
+        "path": "/v1/topology-path:prepare",
+        "status": 403,
+        "at": "2026-12-05T03:13:16.880Z",
+        "revision": "1",
+        "reason": "PERMISSION_DENIED",
+        "state": null,
+        "pathReason": null,
+        "compileCode": null
+      }
+    ],
+    "preparationRequests": 16,
+    "failure": {
+      "stage": "sign native direct preparation",
+      "reason": "locator.waitFor: Timeout 100000ms exceeded."
+    },
+    "pathDiagnostics": [
+      {
+        "path": "/v1/topology-path",
+        "status": 403,
+        "reason": "PERMISSION_DENIED",
+        "subject": "retired",
+        "pathReason": "PERMISSION_DENIED"
+      },
+      {
+        "path": "/v1/topology-path",
+        "status": 200,
+        "reason": "",
+        "subject": "replacement",
+        "state": "proposed",
+        "pathReason": ""
+      }
+    ],
+    "workId": null,
+    "publicRevision": null,
+    "phase": null,
+    "nodes": [],
+    "egressWitness": null
+  },
+  "cleanup": {
+    "projectId": "16ec85b3-2c5c-4bd0-adaf-8108431ed2ec",
+    "projectHTTP": "404",
+    "controllerRemoved": true,
+    "projectVMsRemaining": 0,
+    "tapRemoved": true
+  },
+  "runLog": "/var/tmp/swy1316-fixture.jtVwy1/run-fix3-replacement.log",
+  "terminalPreparation": {
+    "signedResultAdmitted": true,
+    "records": [
+      {
+        "kind": "job",
+        "modRevision": 281,
+        "jobId": "8b045cb03236670685f8467475f230f7255b6a3d6cbc4067e4831eab201e25a6",
+        "scope": {
+          "tenantId": "tenant-a",
+          "nodeId": "node-0b2aa4495fbfc7b74e8e27c215b702140825b407bf169d0321db2cc73db0750d",
+          "namespaceId": "root"
+        },
+        "nativeBaseRevision": 0,
+        "policyRevision": 1,
+        "signedPredecessor": true
+      },
+      {
+        "kind": "result",
+        "modRevision": 282,
+        "jobId": "8b045cb03236670685f8467475f230f7255b6a3d6cbc4067e4831eab201e25a6",
+        "signed": true,
+        "failureCode": "",
+        "capabilitiesBound": true
+      }
+    ]
+  },
+  "blocker": {
+    "status": 403,
+    "reason": "PERMISSION_DENIED",
+    "description": "进入编译前刷新已发布路径时，旧路径的来源角色不同于新角色，刷新继续查询旧 PF。实测退役旧角色路径返回 403，新角色路径返回 200 proposed。两端预检签报已入库，请求停在发布前。",
+    "code": [
+      "cmd/switchyard/topology_path_prepare.go:82",
+      "cmd/switchyard/topology_path_prepare.go:158",
+      "cmd/switchyard/topology_path_prepare.go:169"
+    ]
+  },
+  "taskRemainsOpen": true
+}

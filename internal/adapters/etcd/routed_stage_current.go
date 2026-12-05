@@ -22,9 +22,12 @@ func (s *Store) CurrentRouteStage(ctx context.Context, scope domain.NodeRecovery
 		return empty, domain.ErrRouteStagePermit
 	}
 	assignmentKey := routeStageAssignmentKey(s.root, scope)
-	view, err := s.txn(ctx).Then(clientv3.OpGet(assignmentKey)).Commit()
+	view, err := s.txn(ctx).If(pfScopeNotRetired(s.root, scope)).Then(clientv3.OpGet(assignmentKey)).Commit()
 	if err != nil {
 		return empty, err
+	}
+	if !view.Succeeded {
+		return empty, domain.ErrPFContinuationScopeRetired
 	}
 	rows, err := transactionReads(view.Responses, 1)
 	if err != nil {

@@ -36,6 +36,12 @@ type RouteStageRelease struct {
 	ArtifactDigest  string `json:"artifactSha256"`
 }
 
+func (r RouteStageRelease) Valid() bool {
+	work, hasPrefix := strings.CutPrefix(r.WorkID, "work-")
+	return validRouteStageText(r.ResourceID) && hasPrefix && proofDigest(work) && r.Revision > 0 &&
+		r.InputGeneration > 0 && proofDigest(r.PlanHash) && proofDigest(r.ArtifactDigest)
+}
+
 // RouteStageAssignment is shared by all stages of a particular native
 // namespace. Renewing an individual stage does not advance this fence.
 type RouteStageAssignment struct {
@@ -125,7 +131,6 @@ func (p RouteStagePermit) Equal(other RouteStagePermit) bool {
 
 func (a RouteStageAssignment) Valid() bool {
 	r := a.Release
-	work, hasPrefix := strings.CutPrefix(r.WorkID, "work-")
 	if a.TakeoverDigest != "" && (!proofDigest(a.TakeoverDigest) || a.PredecessorDigest == "") {
 		return false
 	}
@@ -138,9 +143,7 @@ func (a RouteStageAssignment) Valid() bool {
 		return false
 	}
 	return validRouteStageScope(a.Scope, a.Platform) && validRouteStageText(a.AuthorityID) && validRouteStageText(a.Epoch) &&
-		a.AuthorityGeneration > 0 && a.Fence > 0 && validRouteStageText(r.ResourceID) && hasPrefix && proofDigest(work) &&
-		r.Revision > 0 && r.InputGeneration > 0 && a.ExpectedRevision <= r.Revision &&
-		proofDigest(r.PlanHash) && proofDigest(r.ArtifactDigest) && proofDigest(a.ProjectedArtifactDigest)
+		a.AuthorityGeneration > 0 && a.Fence > 0 && r.Valid() && a.ExpectedRevision <= r.Revision && proofDigest(a.ProjectedArtifactDigest)
 }
 
 func (s RouteStageIdentity) Valid() bool {

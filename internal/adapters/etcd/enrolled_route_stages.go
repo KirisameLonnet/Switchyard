@@ -109,6 +109,7 @@ func (s *Store) stageStoreForAssignment(ctx context.Context, scope domain.NodeRe
 	guards []clientv3.Cmp, platform compiler.RoutePlatform,
 ) (*Store, error) {
 	key := routeStageAssignmentKey(s.root, scope)
+	guards = append(guards, pfScopeNotRetired(s.root, scope))
 	view, err := s.txn(ctx).If(guards...).Then(clientv3.OpGet(key)).Commit()
 	if err != nil {
 		return nil, err

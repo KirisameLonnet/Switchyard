@@ -839,3 +839,12 @@ options:
     cost: 零新增依赖或许可。沿用既有 journal fsync 和单节点执行器的重试。
     related:
       - icsm-1313
+  - id: icsm-1324
+    title: 复用 Ory Kratos 完成单管理员密码二次验证
+    status: selected
+    description: 复用现有自托管 Kratos 的浏览器会话、密码重新认证和产品会话入账，附加同租户管理授权、作用域名确认和未经独立核验的隔离声明。
+    kind: cots
+    catalog: https://github.com/ory/kratos
+    related:
+      - icsm-1323
+      - icsm-1316

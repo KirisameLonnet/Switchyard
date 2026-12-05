@@ -72,7 +72,7 @@ func enrolledPolicyExecutor(platform domain.NodeEnrollmentPlatform, scope domain
 	model.Scope = destinations
 	prepare := func(ctx context.Context, job domain.PolicyPreparationJob, resolved domain.ResolvedPolicy) ([]byte, string) {
 		if input := job.OPNsenseMesh; input != nil {
-			if input.PolicyRevision == 0 {
+			if input.IsInitial() {
 				if options.OPNsenseManagement == nil {
 					return nil, "unsupported-capability"
 				}

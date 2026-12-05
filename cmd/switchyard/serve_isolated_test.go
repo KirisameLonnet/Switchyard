@@ -622,6 +622,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatalf("valid login through second replica returned %d", code)
 	}
 	t.Log("real Ory login on one origin succeeded across both serve replicas")
+	if mode == "serve-retirement-step-up" {
+		serveTestRetirementStepUp(t, ctx, client, peer, password)
+		return
+	}
 	if browserAccounts {
 		serveTestBrowserAccounts(t, ctx, pem, client, peer, replicaOne, replicaTwo, nativeAccountProvider, relay, func(reviewer string) {
 			change := initial["tenant-a"]

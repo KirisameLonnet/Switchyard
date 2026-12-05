@@ -16755,9 +16755,28 @@ tasks:
     readiness: ready
   - id: icsm-1316
     title: PF 续代节点丢失原生检查点或永久下线后的受控退役恢复
-    status: ready
+    status: done
     priority: high
     intent: build
     description: PF 续代 Activate 已领取但无签名结果时，磁盘重装导致原生检查点丢失或节点永久下线，原作用域不能靠普通本地或跨站新发布恢复。internal/adapters/etcd/routed_stage_permit.go:217–229 和 pf_continuation_schedule.go:348–360 保留原尝试。pf_continuation_evidence.go:79–94 在新本地发布前要求签名失败及原生前序读回。mixed_pf_preparation.go:129–134 的跨站新发布仍需要该节点的签名原生准备，internal/agent/route_stage_pf_policy_freebsd.go:158–169 验证精确本地检查点。普通发布不能提升 authority generation，跨代恢复的 route_takeover.go:28–49 仍要求节点签名。设计并验收有明确授权、可审计、防止旧节点复归写入的替换或退役流程，覆盖丢盘与永久下线，保持原生写权限和签名边界。
     source:
       - icsm-1313
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 7098c41b@swy-1316-scope-retirement#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1316-scope-retirement
+      since: 2026-12-05T04:10:35.609Z
+      until: 2026-12-05T16:10:35.609Z
+      epoch: 1
+  - id: icsm-1325
+    title: PF 退役后既有跨站策略改绑到新节点
+    status: ready
+    priority: high
+    intent: decide
+    description: 既有跨站策略改绑到新 PF 时，cmd/switchyard/topology_path_prepare.go:158 遍历旧公开路径，刷新退役角色时返回 403 PERMISSION_DENIED。d1e00c6 已完成新 PF 作用域的原生首装准入，同一 OpenWrt 也已通过绑定精确退役 Work 的接续签名预检，见 verification/pf-scope-retirement-replacement-2026-12-05.json。设计三处一致语义：草稿仍引用退役角色时给出显式错误并提示移除；发布准备略过已随退役 Work 撤下的路径；撤下的签名依据来自精确退役 Work 内同一 OpenWrt 作用域签名的阻断和撤下读回。保持旧 PF 水位与现有签名边界，验收新 PF 向同一 OpenWrt 发布时的双侧签名确认与跨站实流量。
+    source:
+      - icsm-1319
+      - icsm-1320

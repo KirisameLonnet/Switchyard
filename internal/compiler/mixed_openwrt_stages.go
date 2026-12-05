@@ -39,6 +39,17 @@ func validStagedOpenWrtPolicy(tenant string, plan OpenWrtPolicyCapabilities) boo
 	if plan.Bootstrap != nil || plan.Model.NamespaceID != "root" || !validOpenWrtPolicyCapabilities(tenant, plan) {
 		return false
 	}
+	if r := plan.PFRetirement; r != nil {
+		scope := domain.NodeRecoveryScope{TenantID: tenant, NodeID: plan.Model.NodeID, NamespaceID: plan.Model.NamespaceID}
+		p := plan.Preparation
+		w := r.Withdrawal.Readback
+		if r.Peer.Scope != scope || r.Peer.Activation == nil || !r.Protection.Readback.Valid() || !w.Valid() ||
+			w.DefinitionsDigest != p.Expected.DefinitionsDigest || w.ForwardDigest != p.PriorForwardDigest ||
+			w.ClassifierDigest != p.PriorClassifierDigest || w.ForwardJumpDigest != p.Expected.JumpDigest ||
+			w.ClassifierJumpDigest != p.ClassifierJumpDigest || OpenWrtPolicyWithdrawsMesh(plan) {
+			return false
+		}
+	}
 	candidate := plan.Preparation.Candidate
 	local := plan.MeshLocalActive
 	if local == nil {

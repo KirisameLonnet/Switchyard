@@ -343,8 +343,10 @@ var NodeBootstrapService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	NodeRetirementService_PreviewNodeRetirement_FullMethodName = "/switchyard.v1.NodeRetirementService/PreviewNodeRetirement"
-	NodeRetirementService_RetireNode_FullMethodName            = "/switchyard.v1.NodeRetirementService/RetireNode"
+	NodeRetirementService_PreviewNodeRetirement_FullMethodName    = "/switchyard.v1.NodeRetirementService/PreviewNodeRetirement"
+	NodeRetirementService_RetireNode_FullMethodName               = "/switchyard.v1.NodeRetirementService/RetireNode"
+	NodeRetirementService_PreviewPFScopeRetirement_FullMethodName = "/switchyard.v1.NodeRetirementService/PreviewPFScopeRetirement"
+	NodeRetirementService_RetirePFScope_FullMethodName            = "/switchyard.v1.NodeRetirementService/RetirePFScope"
 )
 
 // NodeRetirementServiceClient is the client API for NodeRetirementService service.
@@ -355,6 +357,8 @@ const (
 type NodeRetirementServiceClient interface {
 	PreviewNodeRetirement(ctx context.Context, in *PreviewNodeRetirementRequest, opts ...grpc.CallOption) (*NodeRetirementPreview, error)
 	RetireNode(ctx context.Context, in *RetireNodeRequest, opts ...grpc.CallOption) (*NodeRetirementResult, error)
+	PreviewPFScopeRetirement(ctx context.Context, in *PreviewNodeRetirementRequest, opts ...grpc.CallOption) (*PFScopeRetirementPreview, error)
+	RetirePFScope(ctx context.Context, in *RetirePFScopeRequest, opts ...grpc.CallOption) (*PFScopeRetirementWork, error)
 }
 
 type nodeRetirementServiceClient struct {
@@ -385,6 +389,26 @@ func (c *nodeRetirementServiceClient) RetireNode(ctx context.Context, in *Retire
 	return out, nil
 }
 
+func (c *nodeRetirementServiceClient) PreviewPFScopeRetirement(ctx context.Context, in *PreviewNodeRetirementRequest, opts ...grpc.CallOption) (*PFScopeRetirementPreview, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PFScopeRetirementPreview)
+	err := c.cc.Invoke(ctx, NodeRetirementService_PreviewPFScopeRetirement_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *nodeRetirementServiceClient) RetirePFScope(ctx context.Context, in *RetirePFScopeRequest, opts ...grpc.CallOption) (*PFScopeRetirementWork, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PFScopeRetirementWork)
+	err := c.cc.Invoke(ctx, NodeRetirementService_RetirePFScope_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // NodeRetirementServiceServer is the server API for NodeRetirementService service.
 // All implementations must embed UnimplementedNodeRetirementServiceServer
 // for forward compatibility.
@@ -393,6 +417,8 @@ func (c *nodeRetirementServiceClient) RetireNode(ctx context.Context, in *Retire
 type NodeRetirementServiceServer interface {
 	PreviewNodeRetirement(context.Context, *PreviewNodeRetirementRequest) (*NodeRetirementPreview, error)
 	RetireNode(context.Context, *RetireNodeRequest) (*NodeRetirementResult, error)
+	PreviewPFScopeRetirement(context.Context, *PreviewNodeRetirementRequest) (*PFScopeRetirementPreview, error)
+	RetirePFScope(context.Context, *RetirePFScopeRequest) (*PFScopeRetirementWork, error)
 	mustEmbedUnimplementedNodeRetirementServiceServer()
 }
 
@@ -408,6 +434,12 @@ func (UnimplementedNodeRetirementServiceServer) PreviewNodeRetirement(context.Co
 }
 func (UnimplementedNodeRetirementServiceServer) RetireNode(context.Context, *RetireNodeRequest) (*NodeRetirementResult, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RetireNode not implemented")
+}
+func (UnimplementedNodeRetirementServiceServer) PreviewPFScopeRetirement(context.Context, *PreviewNodeRetirementRequest) (*PFScopeRetirementPreview, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PreviewPFScopeRetirement not implemented")
+}
+func (UnimplementedNodeRetirementServiceServer) RetirePFScope(context.Context, *RetirePFScopeRequest) (*PFScopeRetirementWork, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RetirePFScope not implemented")
 }
 func (UnimplementedNodeRetirementServiceServer) mustEmbedUnimplementedNodeRetirementServiceServer() {}
 func (UnimplementedNodeRetirementServiceServer) testEmbeddedByValue()                               {}
@@ -466,6 +498,42 @@ func _NodeRetirementService_RetireNode_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _NodeRetirementService_PreviewPFScopeRetirement_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PreviewNodeRetirementRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NodeRetirementServiceServer).PreviewPFScopeRetirement(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NodeRetirementService_PreviewPFScopeRetirement_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NodeRetirementServiceServer).PreviewPFScopeRetirement(ctx, req.(*PreviewNodeRetirementRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NodeRetirementService_RetirePFScope_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RetirePFScopeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NodeRetirementServiceServer).RetirePFScope(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NodeRetirementService_RetirePFScope_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NodeRetirementServiceServer).RetirePFScope(ctx, req.(*RetirePFScopeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // NodeRetirementService_ServiceDesc is the grpc.ServiceDesc for NodeRetirementService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -480,6 +548,14 @@ var NodeRetirementService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RetireNode",
 			Handler:    _NodeRetirementService_RetireNode_Handler,
+		},
+		{
+			MethodName: "PreviewPFScopeRetirement",
+			Handler:    _NodeRetirementService_PreviewPFScopeRetirement_Handler,
+		},
+		{
+			MethodName: "RetirePFScope",
+			Handler:    _NodeRetirementService_RetirePFScope_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

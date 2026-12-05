@@ -41,6 +41,10 @@ func (s *Store) StartOPNsenseMeshPreparation(ctx context.Context, policy control
 	if err != nil {
 		return empty, err
 	}
+	initial := projected.OPNsense == nil
+	if initial && (path.PendingPF == nil || len(path.WithdrawPF) != 0) {
+		return empty, preparationRequired()
+	}
 	target := policy
 	target.ResourceID, target.ExpectedRevision = domain.EnrolledPolicyTargetResourceID(scope), 0
 	input := domain.OPNsenseMeshPreparation{PolicyResourceID: policy.ResourceID, PolicyRevision: policy.ExpectedRevision, Probe: path.PendingPF}
@@ -64,7 +68,7 @@ func (s *Store) StartOPNsenseMeshPreparation(ctx context.Context, policy control
 	pins = append(pins, ownerPins...)
 	if local != nil {
 		target.ExpectedRevision = local.receipt.Installation.Permit.TargetRevision
-		if policy.ExpectedRevision == 0 {
+		if initial {
 			input.InitialLocal, input.InitialTemplate, input.Prior = &local.receipt, &local.template, local.preparation
 		}
 	}
@@ -96,9 +100,16 @@ func (s *Store) StartOPNsenseMeshPreparation(ctx context.Context, policy control
 			pins = append(pins, pin)
 		}
 	}
-	if policy.ExpectedRevision == 0 {
-		if projected.OPNsense != nil || path.PendingPF == nil || len(path.WithdrawPF) != 0 {
-			return empty, preparationRequired()
+	if initial {
+		guards := pfFirstMeshPreparationGuards(s.root, scope, &input)
+		if len(guards) != 0 {
+			checked, err := s.txn(ctx).If(guards...).Then(clientv3.OpGet(routeStageAssignmentKey(s.root, scope))).Commit()
+			if err != nil {
+				return empty, err
+			}
+			if !checked.Succeeded {
+				return empty, preparationRequired()
+			}
 		}
 		target.Content, err = compiler.OPNsenseMeshPreparationCandidate(scope, input)
 		if err != nil {
@@ -132,6 +143,17 @@ func (s *Store) StartOPNsenseMeshPreparation(ctx context.Context, policy control
 		return empty, preparationRequired()
 	}
 	return s.startPolicyPreparation(ctx, target, operation, policyPreparationSpec{pf: &input, pins: pins})
+}
+
+// The history guard also rejects a scope whose current assignment is absent
+// but whose durable assignment history survived.
+func pfFirstMeshPreparationGuards(root string, scope domain.NodeRecoveryScope, input *domain.OPNsenseMeshPreparation) []clientv3.Cmp {
+	if input == nil || input.PolicyRevision == 0 || !input.IsInitial() {
+		return nil
+	}
+	history := routeStageScopeKey(root, scope) + "/assignment-history/"
+	return []clientv3.Cmp{recordCondition(routeStageAssignmentKey(root, scope), nil), pfScopeNotRetired(root, scope),
+		recordCondition(routeStageConfirmedKey(root, scope), nil), clientv3.Compare(clientv3.Version(history), "=", 0).WithPrefix()}
 }
 
 func (s *Store) pinOPNsenseMeshProbe(ctx context.Context, path compiler.MeshRouteInput) ([]clientv3.Cmp, error) {

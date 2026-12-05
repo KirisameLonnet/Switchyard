@@ -10,7 +10,7 @@ import (
 )
 
 func OPNsenseMeshPreparationCandidate(scope domain.NodeRecoveryScope, input domain.OPNsenseMeshPreparation) ([]byte, error) {
-	if !input.ValidFor(scope) || (input.PolicyRevision != 0 || input.InitialLocal != nil) &&
+	if !input.ValidFor(scope) || (!input.IsInitial() || input.InitialLocal != nil) &&
 		!ValidOPNsensePolicyPreparation(input.Prior) {
 		return nil, domain.ErrPolicyPreparation
 	}
@@ -34,7 +34,7 @@ func ValidateNewOPNsenseMeshDNSPreparation(job domain.PolicyPreparationJob) erro
 	if input == nil || input.DNS == nil {
 		return nil
 	}
-	if input.PolicyRevision != 0 {
+	if !input.IsInitial() && input.PolicyRevision != 0 {
 		return checkOPNsenseDNSAliasExpiry(input.Prior.Program.Model)
 	}
 	_, program, err := ProjectInitialOPNsenseMesh(job)
@@ -51,7 +51,7 @@ func ProjectInitialOPNsenseMesh(job domain.PolicyPreparationJob) (domain.OPNsens
 	var empty domain.OPNsensePolicyProgram
 	input := job.OPNsenseMesh
 	var template OPNsensePolicyCapabilities
-	if input == nil || input.PolicyRevision != 0 || !input.ValidFor(job.Scope) ||
+	if input == nil || !input.IsInitial() || !input.ValidFor(job.Scope) ||
 		!decodeCanonicalArtifact(job.Baseline.Capabilities.Content, &template) ||
 		template.SchemaVersion != OPNsensePolicyCapabilitiesSchema {
 		return blank, empty, domain.ErrPolicyPreparation
@@ -397,7 +397,7 @@ func ValidateOPNsenseMeshPreparation(job domain.PolicyPreparationJob, raw []byte
 		return false
 	}
 	p, old := capability.Preparation, job.OPNsenseMesh.Prior
-	if job.OPNsenseMesh.PolicyRevision == 0 {
+	if job.OPNsenseMesh.IsInitial() {
 		if p.StagedLocal != nil {
 			return false
 		}

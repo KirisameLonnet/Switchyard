@@ -60,6 +60,8 @@ func PFContinuationMessage(reason PFContinuationReason) string {
 		return "无法确认跨站路径可以原样保留，请刷新策略后重新预览。"
 	case ErrPFContinuationInactive:
 		return "请等待 OPNsense 确认当前跨站配置，再重试。"
+	case ErrPFContinuationScopeRetired:
+		return "此 OPNsense 作用域已退役。更换设备后请注册新节点，再重新绑定并发布。"
 	case ErrPFRetainedPeerNotReady:
 		return "请等待跨站对端重新确认转发状态，再重试。"
 	case ErrPFPeerRefreshTimeout:
