@@ -20,6 +20,12 @@ type OPNsenseMeshPreparation struct {
 	InitialTemplate  *OPNsensePolicyPreparation  `json:"initialTemplate,omitempty"`
 }
 
+// IsInitial identifies a scope's first native mesh preparation. The public
+// policy may already have revisions installed on other scopes.
+func (p OPNsenseMeshPreparation) IsInitial() bool {
+	return p.Probe != nil && reflect.DeepEqual(p.Predecessor, SignedRouteStageReceipt{})
+}
+
 func (p OPNsenseMeshPreparation) LocalRevision() uint64 {
 	if p.InitialLocal != nil {
 		return p.InitialLocal.Installation.Permit.TargetRevision
@@ -97,10 +103,9 @@ func (p OPNsenseMeshPreparation) ValidFor(scope NodeRecoveryScope) bool {
 			p.DNS.Protocol != p.Probe.Protocol || p.DNS.Port != p.Probe.Port)) {
 		return false
 	}
-	if p.PolicyRevision == 0 {
+	if p.PolicyRevision == 0 || p.IsInitial() {
 		if !inventoryID(scope.TenantID) || !inventoryID(scope.NodeID) || !inventoryID(scope.NamespaceID) ||
-			!inventoryID(p.PolicyResourceID) || p.Probe == nil || !p.Probe.Valid() ||
-			len(p.WithdrawSources) != 0 || !reflect.DeepEqual(p.Predecessor, SignedRouteStageReceipt{}) {
+			!inventoryID(p.PolicyResourceID) || !p.IsInitial() || !p.Probe.Valid() || len(p.WithdrawSources) != 0 {
 			return false
 		}
 		if p.InitialLocal != nil {

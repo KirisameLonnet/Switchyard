@@ -312,6 +312,7 @@ func (s *Store) loadMeshNativePreparation(ctx context.Context, req controller.At
 		})) {
 		return nil, nil, preparationRequired()
 	}
+	pins = append(pins, pfFirstMeshPreparationGuards(s.root, scope, job.OPNsenseMesh)...)
 	signer, signerPins, err := s.policyPreparationSigner(ctx, scope, job.Admission, "")
 	if err != nil {
 		return nil, nil, err

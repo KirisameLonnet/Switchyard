@@ -147,6 +147,11 @@ func testEnrolledDevicePolicyExecution(t *testing.T, platform domain.NodeEnrollm
 	if err := f.store.ReportEnrolledDevicePolicyTargetRegistration(f.ctx, scope, cert, bootstrap); err != nil {
 		t.Fatal(err)
 	}
+	if neutral != nil {
+		t.Run("first mesh preparation on an existing public revision", func(t *testing.T) {
+			testEnrolledPFFirstMeshPreparation(t, f, target, sourcePolicy, cert, subject, neutral, private)
+		})
+	}
 	intent := domain.RoleBindingIntent{SchemaVersion: domain.RoleBindingIntentVersion, Subject: subject, Managed: true,
 		Policy: &domain.RoleBindingPolicy{TenantID: scope.TenantID, ResourceID: sourcePolicy, Revision: 1, Digest: digestBytes(policyBody)},
 		Management: &domain.RoleBindingManagement{Interface: ref, ConfirmationRevision: confirmed.Revision, Visibility: domain.SubjectIndividual,
@@ -335,6 +340,85 @@ func testEnrolledDevicePolicyExecution(t *testing.T, platform domain.NodeEnrollm
 	if err != nil || installed.Installation == nil || installed.Installation.Phase != domain.RoutedInstallConfirmed ||
 		len(installed.Installation.Nodes) != 1 || installed.Installation.Nodes[0].NativeHealth != domain.RoleBindingHealthFresh {
 		t.Fatalf("work did not show the scoped signed installation and readback: %+v %v", installed.Installation, err)
+	}
+}
+
+func testEnrolledPFFirstMeshPreparation(t *testing.T, f inventoryAuthorityFixture, target controller.AtomicCommit, policyID, cert string,
+	subject domain.RoleBindingSubject, neutral *domain.OPNsensePolicyPreparation, key ed25519.PrivateKey,
+) {
+	t.Helper()
+	scope := domain.NodeRecoveryScope{TenantID: subject.TenantID, NodeID: subject.NodeID, NamespaceID: "root"}
+	source, exit := neutral.Program.Model.Sources[0], neutral.Program.Model.Egresses[0].Gateway
+	source.SubjectID = subject.SubjectID
+	probe := domain.OPNsenseMeshProbe{Source: source, ExitKey: exit.InterfaceKey, ExitDevice: exit.Device,
+		Gateway: exit.NextHop, Destination: netip.MustParseAddr("203.0.113.90"), Protocol: 6, Port: 80}
+	input := domain.OPNsenseMeshPreparation{PolicyResourceID: policyID, PolicyRevision: 1, Probe: &probe}
+	var err error
+	target.Content, err = compiler.OPNsenseMeshPreparationCandidate(scope, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assignmentKey := routeStageAssignmentKey(f.root, scope)
+	const operation = "first-mesh-on-published-policy"
+	start := func() (PolicyPreparationView, error) {
+		return f.store.startPolicyPreparation(f.ctx, target, operation, policyPreparationSpec{pf: &input})
+	}
+	for _, tc := range []struct{ name, key string }{
+		{"retired scope", pfScopeRetirementKey(f.root, scope)},
+		{"current assignment", assignmentKey},
+		{"prior assignment only", routeStageAssignmentHistory(f.root, domain.RouteStageAssignment{Scope: scope, Epoch: f.head.Epoch, Fence: 1})},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := f.primary.Put(f.ctx, tc.key, "existing"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := start(); !errors.Is(err, controller.ErrRevisionConflict) {
+				t.Fatalf("first preparation wrote a job despite %s: %v", tc.name, err)
+			}
+			if _, err := f.primary.Delete(f.ctx, tc.key); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	input.WithdrawSources = []domain.OPNsensePolicySource{source}
+	if _, err := start(); !errors.Is(err, controller.ErrInvalidRequest) {
+		t.Fatalf("first preparation with a withdrawal returned %v", err)
+	}
+	input.WithdrawSources = nil
+	view, err := start()
+	if err != nil || view.State != "pending" {
+		t.Fatalf("fresh scope could not prepare public revision 1: %+v %v", view, err)
+	}
+	job, err := f.store.PollEnrolledPolicyPreparation(f.ctx, scope, target.ResourceID, cert)
+	if err != nil || job == nil || job.OPNsenseMesh == nil || job.OPNsenseMesh.PolicyRevision != 1 || !job.OPNsenseMesh.IsInitial() {
+		t.Fatalf("expected initial mesh job: %+v %v", job, err)
+	}
+	sealed, program, err := compiler.ProjectInitialOPNsenseMesh(*job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed.Program = program
+	sealed.NativeCandidateDigest = digestBytes(compiler.RenderOPNsensePolicy(program))
+	raw, err := json.Marshal(compiler.OPNsensePolicyCapabilities{SchemaVersion: compiler.OPNsensePolicyCapabilitiesSchema,
+		Preparation: sealed, EnrolledExecutionVerified: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof, err := domain.SignPolicyPreparationResult(*job, raw, "", key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.primary.Put(f.ctx, assignmentKey, "concurrent assignment"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.ReportEnrolledPolicyPreparation(f.ctx, scope, cert, proof); !errors.Is(err, domain.ErrPolicyPreparation) {
+		t.Fatalf("result CAS accepted a concurrent assignment: %v", err)
+	}
+	if _, err := f.primary.Delete(f.ctx, assignmentKey); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.ReportEnrolledPolicyPreparation(f.ctx, scope, cert, proof); err != nil {
+		t.Fatalf("the same signed result failed without the injected assignment: %v", err)
 	}
 }
 

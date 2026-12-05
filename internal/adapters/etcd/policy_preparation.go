@@ -223,6 +223,7 @@ func (s *Store) startPolicyPreparation(ctx context.Context, r controller.AtomicC
 	pins = append(pins, s.authConditions(keys, r.AuthorizationFence)...)
 	pins = append(pins, spec.pins...)
 	pins = append(pins, issuerPins...)
+	pins = append(pins, pfFirstMeshPreparationGuards(s.root, scope, job.OPNsenseMesh)...)
 	pins = append(pins, recordCondition(slotKey, slot), clientv3.Compare(clientv3.Version(jobKey), "=", 0))
 	_, head, err := s.pinPreparationHead(ctx, keys, r, nil)
 	if err != nil {
