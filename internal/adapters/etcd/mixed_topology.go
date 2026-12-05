@@ -26,6 +26,18 @@ func (s *Store) meshPublicationGuards(ctx context.Context, inputs domain.Compila
 		return nil, controller.RejectCompilation(err)
 	}
 	var checks []clientv3.Cmp
+	for _, supplied := range compiler.MixedMeshPFRetirementSuccessors(inputs.Capabilities) {
+		peer := supplied.Peer
+		if peer.Activation == nil || peer.Scope.TenantID != inputs.TenantID || peer.Activation.Receipt.Permit.Assignment.Release.ResourceID != inputs.ResourceID ||
+			(expected != nil && peer.Activation.Receipt.Permit.Assignment.Release.Revision != *expected) {
+			return nil, meshEvidenceChanged()
+		}
+		pinned, pins, err := s.pinPFScopeRetirementSuccessor(ctx, peer.Scope, *peer.Activation)
+		if err != nil || pinned == nil || !reflect.DeepEqual(supplied, *pinned) {
+			return nil, meshEvidenceChanged()
+		}
+		checks = append(checks, pins...)
+	}
 	authority := s.IdentityAuthority()
 	streams := make(map[inventoryStreamKeys]inventoryStream)
 	for _, path := range mesh {

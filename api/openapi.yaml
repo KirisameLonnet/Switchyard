@@ -1269,6 +1269,24 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.NodeEnrollmentView'
+    /v1/node-enrollment:previewPFScopeRetirement:
+        post:
+            tags:
+                - NodeRetirementService
+            operationId: NodeRetirementService_PreviewPFScopeRetirement
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.PreviewNodeRetirementRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.PFScopeRetirementPreview'
     /v1/node-enrollment:previewRetirement:
         post:
             tags:
@@ -1326,6 +1344,24 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.NodeRetirementResult'
+    /v1/node-enrollment:retirePFScope:
+        post:
+            tags:
+                - NodeRetirementService
+            operationId: NodeRetirementService_RetirePFScope
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.RetirePFScopeRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.PFScopeRetirementWork'
     /v1/node-enrollments:
         post:
             tags:
@@ -4201,6 +4237,48 @@ components:
             properties:
                 subject:
                     $ref: '#/components/schemas/switchyard.v1.RoleBindingSubject'
+        switchyard.v1.PFIsolationDeclaration:
+            required:
+                - method
+                - location
+                - isolatedAt
+            type: object
+            properties:
+                method:
+                    enum:
+                        - PF_ISOLATION_METHOD_UNSPECIFIED
+                        - PF_ISOLATION_METHOD_DISCONNECTED
+                        - PF_ISOLATION_METHOD_POWERED_OFF
+                        - PF_ISOLATION_METHOD_VIRTUAL_NIC_REMOVED
+                        - PF_ISOLATION_METHOD_OTHER
+                    type: string
+                    format: enum
+                location:
+                    type: string
+                isolatedAt:
+                    type: string
+        switchyard.v1.PFScopeRetirementPreview:
+            type: object
+            properties:
+                preview:
+                    $ref: '#/components/schemas/switchyard.v1.NodeRetirementPreview'
+                confirmationName:
+                    type: string
+                work:
+                    $ref: '#/components/schemas/switchyard.v1.PFScopeRetirementWork'
+        switchyard.v1.PFScopeRetirementWork:
+            type: object
+            properties:
+                workId:
+                    type: string
+                result:
+                    $ref: '#/components/schemas/switchyard.v1.NodeRetirementResult'
+                isolation:
+                    $ref: '#/components/schemas/switchyard.v1.PFIsolationDeclaration'
+                isolationState:
+                    type: string
+                peerCleanupState:
+                    type: string
         switchyard.v1.PolicyPackage:
             type: object
             properties:
@@ -4961,6 +5039,19 @@ components:
                     type: string
                 operationId:
                     type: string
+        switchyard.v1.RetirePFScopeRequest:
+            required:
+                - retirement
+                - confirmationName
+                - isolation
+            type: object
+            properties:
+                retirement:
+                    $ref: '#/components/schemas/switchyard.v1.RetireNodeRequest'
+                confirmationName:
+                    type: string
+                isolation:
+                    $ref: '#/components/schemas/switchyard.v1.PFIsolationDeclaration'
         switchyard.v1.RoleBindingConfig:
             required:
                 - schemaVersion

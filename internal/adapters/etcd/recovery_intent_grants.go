@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
@@ -99,6 +100,9 @@ func (p *PendingGrantRecovery) requireGrantStage(ctx context.Context, restored *
 	if errors.Is(err, ErrCheckpointRelease) {
 		return empty, nil, err
 	}
+	if err == nil && scan.pfRetirements {
+		return empty, nil, ErrNodeRecoveryMissing
+	}
 	if err != nil || len(pending) != 0 {
 		return empty, nil, grantadmin.ErrRecoveryGrants
 	}
@@ -145,8 +149,17 @@ func (p *PendingGrantRecovery) readRestoredGrantFences(ctx context.Context, rest
 		keys[prefix+"epoch"], keys[prefix+"fence"] = &tenant.epoch, &tenant.fence
 	}
 	previousMirror := "maintenance:" + p.Reservation.PreviousHeadDigest
+	retired := false
+	old := p.maintenance.head
+	authority := domain.IdentityAuthority{ID: old.AuthorityID, Epoch: old.Epoch, Generation: old.Generation}
 	scan, err := p.maintenance.scanReleaseCheckpoint(ctx, restored, root, p.Reservation.NextHead.IntentClusterID, nil,
 		func(kv *mvccpb.KeyValue) ([]byte, []byte, error) {
+			if strings.HasSuffix(string(kv.Key), pfScopeRetirementSuffix) {
+				if _, err := readPFScopeRetirementMarker(kv, root, authority); err != nil {
+					return nil, nil, err
+				}
+				retired = true
+			}
 			if preparedMirror != "" && string(kv.Key) == writerHeadKey(root) && string(kv.Value) == preparedMirror {
 				original := []byte(previousMirror)
 				return original, original, nil
@@ -185,6 +198,7 @@ func (p *PendingGrantRecovery) readRestoredGrantFences(ctx context.Context, rest
 	if err := p.Check(ctx); err != nil {
 		return empty, nil, err
 	}
+	scan.pfRetirements = retired
 	return scan, pending, nil
 }
 

@@ -107,8 +107,9 @@ func (s *Store) pinRouteStageDependencyForObservation(ctx context.Context, assig
 	}
 	// Reserve before descending, so a cycle fails on the sentinel.
 	seen[target.StepID] = empty
-	assigned, err := s.txn(ctx).Then(clientv3.OpGet(routeStageAssignmentKey(s.root, target.Scope))).Commit()
-	if err != nil {
+	unretired := pfScopeNotRetired(s.root, target.Scope)
+	assigned, err := s.txn(ctx).If(unretired).Then(clientv3.OpGet(routeStageAssignmentKey(s.root, target.Scope))).Commit()
+	if err != nil || !assigned.Succeeded {
 		return empty, ErrRoutedDependency
 	}
 	assignedRows, err := transactionReads(assigned.Responses, 1)
@@ -222,7 +223,7 @@ func (s *Store) pinRouteStageDependencyForObservation(ctx context.Context, assig
 			fence.localPreparationReadyRevision = ready.ModRevision
 		}
 	}
-	fence.conditions = append(fence.conditions, recordCondition(key, ready), recordCondition(observationKey, observation))
+	fence.conditions = append(fence.conditions, unretired, recordCondition(key, ready), recordCondition(observationKey, observation))
 	if len(inputs) >= 3 {
 		fence.conditions = append(fence.conditions, recordCondition(inputs[2], nil))
 	}
@@ -284,9 +285,12 @@ func (s *Store) prepareRouteStageReceipt(ctx context.Context, signed domain.Sign
 	if p.Target.Stage == domain.ActivateIngress {
 		names = append(names, routeStageConfirmedKey(s.root, scope))
 	}
-	view, err := s.txn(ctx).Then(routedDependencyReads(names)...).Commit()
+	view, err := s.txn(ctx).If(pfScopeNotRetired(s.root, scope)).Then(routedDependencyReads(names)...).Commit()
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: read stage admission state: %v", domain.ErrRouteStageReceipt, err)
+	}
+	if !view.Succeeded {
+		return nil, nil, domain.ErrPFContinuationScopeRetired
 	}
 	rows, err := transactionReads(view.Responses, len(names))
 	if err != nil || !immutableKV(rows[0]) {

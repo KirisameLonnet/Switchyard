@@ -52,6 +52,12 @@ func (s *Store) StartOpenWrtMeshPreparation(ctx context.Context, policy controll
 			}
 			terminal.Predecessor, terminal.Prior = &proof, &projected.OpenWrt.Preparation
 			terminal.PreservePriorRoutes = true
+			successor, retirementPins, err := s.pinPFScopeRetirementSuccessor(ctx, scope, proof)
+			if err != nil {
+				return empty, err
+			}
+			terminal.PFRetirement = successor
+			guards = append(guards, retirementPins...)
 		}
 	}
 	target.Content, err = compiler.OpenWrtMeshIntent(policy.TenantID, terminal)
@@ -283,6 +289,7 @@ func (s *Store) loadMeshNativePreparation(ctx context.Context, req controller.At
 	}
 	record, err := decodePreparationJob(rows[0], scope.TenantID, resource, id)
 	job := record.Job
+	var pins []clientv3.Cmp
 	if err != nil || job.Scope != scope || job.ActorID != req.ActorID || record.Fence != req.AuthorizationFence ||
 		job.Admission == nil || job.Admission.Platform != platform || !job.LiveAt(time.Now()) {
 		return nil, nil, preparationRequired()
@@ -291,6 +298,13 @@ func (s *Store) loadMeshNativePreparation(ctx context.Context, req controller.At
 		job.OpenWrtMesh.PolicyRevision != req.ExpectedRevision || !slices.Equal(job.OpenWrtMesh.WithdrawSources, withdrawn)) {
 		return nil, nil, preparationRequired()
 	}
+	if platform == domain.NodeEnrollmentOpenWrt && job.OpenWrtMesh.Predecessor != nil && !job.OpenWrtMesh.RetireTerminal {
+		successor, retirementPins, err := s.pinPFScopeRetirementSuccessor(ctx, scope, *job.OpenWrtMesh.Predecessor)
+		if err != nil || !reflect.DeepEqual(successor, job.OpenWrtMesh.PFRetirement) {
+			return nil, nil, preparationRequired()
+		}
+		pins = append(pins, retirementPins...)
+	}
 	if platform == domain.NodeEnrollmentOPNsense && (req.ExpectedRevision != 0 || job.OPNsenseMesh != nil) && (job.OPNsenseMesh == nil ||
 		job.OPNsenseMesh.PolicyResourceID != req.ResourceID || job.OPNsenseMesh.PolicyRevision != req.ExpectedRevision ||
 		!slices.EqualFunc(job.OPNsenseMesh.WithdrawSources, withdrawn, func(native domain.OPNsensePolicySource, selected domain.MeshDeviceSource) bool {
@@ -298,10 +312,11 @@ func (s *Store) loadMeshNativePreparation(ctx context.Context, req controller.At
 		})) {
 		return nil, nil, preparationRequired()
 	}
-	signer, pins, err := s.policyPreparationSigner(ctx, scope, job.Admission, "")
+	signer, signerPins, err := s.policyPreparationSigner(ctx, scope, job.Admission, "")
 	if err != nil {
 		return nil, nil, err
 	}
+	pins = append(pins, signerPins...)
 	proof, err := verifyPreparationResult(job, rows[1], signer)
 	if err != nil || proof.Result.FailureCode != "" {
 		return nil, nil, preparationRequired()

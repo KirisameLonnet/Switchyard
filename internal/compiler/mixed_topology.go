@@ -527,6 +527,20 @@ func MixedMeshPublicationInputs(tenant string, capabilities domain.Snapshot, now
 	return inputs, nil
 }
 
+func MixedMeshPFRetirementSuccessors(capabilities domain.Snapshot) []domain.PFScopeRetirementSuccessor {
+	data, err := decodeMixedMeshCapabilities(capabilities)
+	if err != nil {
+		return nil
+	}
+	var proofs []domain.PFScopeRetirementSuccessor
+	for _, terminal := range data.OpenWrt {
+		if terminal.PFRetirement != nil {
+			proofs = append(proofs, *terminal.PFRetirement)
+		}
+	}
+	return proofs
+}
+
 // PrepareMixedMeshInputs retains the already-owned native leases and freezes
 // the newly authorized path for exactly one base policy revision.
 func PrepareMixedMeshInputs(inputs domain.CompilationInputs, path MeshRouteInput, now time.Time) (domain.CompilationInputs, error) {
@@ -608,6 +622,16 @@ func PrepareMixedMeshInputs(inputs domain.CompilationInputs, path MeshRouteInput
 	data.RetireRevision, data.RetiringLinux = 0, nil
 	if path.ReplaceMeshPaths {
 		data.Mesh = nil
+	}
+	exit := path.Request.Exit.Scope
+	for _, terminal := range data.OpenWrt {
+		if terminal.PFRetirement == nil || terminal.PFRetirement.Peer.Scope != exit {
+			continue
+		}
+		retired := terminal.PFRetirement.Retired
+		data.Mesh = slices.DeleteFunc(data.Mesh, func(prior MeshRouteInput) bool {
+			return prior.Request.Origin.Scope == retired && prior.Request.Exit.Scope == exit
+		})
 	}
 	// Two expired preparations cannot be refreshed one at a time while
 	// preserving each other. Start a new review with only usable evidence.

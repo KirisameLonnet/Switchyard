@@ -22,9 +22,13 @@ func (s *Store) readPFContinuationIntent(ctx context.Context, scope domain.NodeR
 ) (pinnedPFContinuation, error) {
 	var empty pinnedPFContinuation
 	key := pfContinuationIntentKey(s.root, scope)
-	view, err := s.txn(ctx).Then(clientv3.OpGet(key)).Commit()
+	active := pfScopeNotRetired(s.root, scope)
+	view, err := s.txn(ctx).If(active).Then(clientv3.OpGet(key)).Commit()
 	if err != nil {
 		return empty, err
+	}
+	if !view.Succeeded {
+		return empty, domain.ErrPFContinuationScopeRetired
 	}
 	rows, err := transactionReads(view.Responses, 1)
 	if err != nil {
@@ -50,7 +54,7 @@ func (s *Store) readPFContinuationIntent(ctx context.Context, scope domain.NodeR
 		return empty, domain.ErrPFContinuationInactive
 	}
 	return pinnedPFContinuation{intent: intent, checks: routedDependencyChecks{conditions: []clientv3.Cmp{
-		pin, recordCondition(history, rows[0]),
+		active, pin, recordCondition(history, rows[0]),
 	}}}, nil
 }
 

@@ -30,6 +30,8 @@ type enrolledPolicyPreparationWriter interface {
 	RecordEnrolledOPNsenseConflict(context.Context, domain.NodeRecoveryScope, string, domain.SignedOPNsenseConflict) error
 	RecordEnrolledOpenWrtRoutedInstallation(context.Context, domain.NodeRecoveryScope, string, domain.SignedOpenWrtRoutedInstallation) error
 	RecordEnrolledOpenWrtPolicyReadiness(context.Context, domain.NodeRecoveryScope, string, domain.SignedOpenWrtPolicyReadiness) error
+	ClaimPFScopeRetirementPeer(context.Context, domain.NodeRecoveryScope, string, *domain.PFScopeRetirementPeerPermit) (domain.PFScopeRetirementPeer, domain.PFScopeRetirementPeerPermit, error)
+	RecordPFScopeRetirementPeer(context.Context, domain.NodeRecoveryScope, string, domain.SignedPFScopeRetirementPeerReadback) error
 }
 
 // EnrolledPolicyPreparationService lives on the enrolled-node mTLS listener.

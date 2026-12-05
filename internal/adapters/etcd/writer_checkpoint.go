@@ -39,12 +39,13 @@ type WriterCheckpoint struct {
 }
 
 type checkpointScan struct {
-	revision     int64
-	records      int
-	digest       string
-	actualDigest string
-	mirror       string
-	mirrorRev    int64
+	revision      int64
+	records       int
+	digest        string
+	actualDigest  string
+	mirror        string
+	mirrorRev     int64
+	pfRetirements bool
 }
 
 // CaptureCheckpoint records a monotonic one-time checkpoint after the old

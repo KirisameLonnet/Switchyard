@@ -631,6 +631,13 @@ func (a controlAuthenticator) AuthenticatedDisplayName(ctx context.Context) stri
 	return a.browser.AuthenticatedDisplayName(ctx)
 }
 
+func (a controlAuthenticator) RequireRetirementStepUp(ctx context.Context) error {
+	if a.browser == nil {
+		return oryauth.ErrRetirementStepUpRequired
+	}
+	return a.browser.RequireRetirementStepUp(ctx)
+}
+
 func (a controlAuthenticator) Authenticate(ctx context.Context) (inventory.Principal, error) {
 	if _, ok := peer.FromContext(ctx); ok {
 		return a.grpc.Authenticate(ctx)

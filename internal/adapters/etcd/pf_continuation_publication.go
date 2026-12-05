@@ -133,6 +133,6 @@ func (s *Store) preparePFContinuationIntent(ctx context.Context, p pendingPFCont
 	if err != nil || len(data) > routeStageRecordLimit {
 		return nil, nil, controller.ErrPlanRejected
 	}
-	guards := []clientv3.Cmp{recordCondition(key, rows[0]), recordCondition(history, nil)}
+	guards := []clientv3.Cmp{pfScopeNotRetired(s.root, assignment.Scope), recordCondition(key, rows[0]), recordCondition(history, nil)}
 	return guards, []clientv3.Op{clientv3.OpPut(key, string(data)), clientv3.OpPut(history, string(data))}, nil
 }

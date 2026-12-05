@@ -85,9 +85,19 @@ func (r openWrtPolicyRecord) succeeds(old openWrtPolicyRecord) bool {
 	sameRelease := (r.Stage == nil) == (old.Stage == nil) && p.ReleaseResourceID == q.ReleaseResourceID && p.PreviousRevision == q.TargetRevision
 	fromLocal := r.Stage != nil && r.Stage.Permit.Assignment.Fence == 1 && p.PreviousRevision == 0 &&
 		r.Plan.MeshLocalNeutral != nil && matchesLocalOpenWrtCheckpoint(old, *r.Plan.MeshLocalNeutral, r.Plan.MeshLocalActive)
-	return old.Phase == "verified" && old.Result != nil && p.TenantID == q.TenantID && p.NodeID == q.NodeID && p.NamespaceID == q.NamespaceID && p.LeaseID == q.LeaseID &&
-		(sameRelease || fromLocal) && p.Epoch == q.Epoch && r.Management == old.Management &&
-		b.Expected.DefinitionsDigest == old.Result.Rules.DefinitionsDigest && b.PriorForwardDigest == old.Result.Rules.ForwardDigest && b.PriorClassifierDigest == old.Result.Rules.ClassifierDigest
+	if old.Phase != "verified" || old.Result == nil || p.TenantID != q.TenantID || p.NodeID != q.NodeID || p.NamespaceID != q.NamespaceID ||
+		p.LeaseID != q.LeaseID || (!sameRelease && !fromLocal) || p.Epoch != q.Epoch || r.Management != old.Management {
+		return false
+	}
+	rules := old.Result.Rules
+	if r.Plan.PFRetirement != nil {
+		var found bool
+		rules, found = matchOpenWrtRetirementPredecessor(old, r.Plan.PFRetirement)
+		if !found || !sameRelease || r.Stage == nil || b.Expected.JumpDigest != rules.ForwardJumpDigest || b.ClassifierJumpDigest != rules.ClassifierJumpDigest {
+			return false
+		}
+	}
+	return b.Expected.DefinitionsDigest == rules.DefinitionsDigest && b.PriorForwardDigest == rules.ForwardDigest && b.PriorClassifierDigest == rules.ClassifierDigest
 }
 
 func matchesLocalOpenWrtCheckpoint(old openWrtPolicyRecord, proof domain.SignedOpenWrtRoutedInstallation, local *domain.OpenWrtPolicyCandidate) bool {

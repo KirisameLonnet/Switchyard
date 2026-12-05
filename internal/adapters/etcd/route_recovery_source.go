@@ -21,6 +21,8 @@ func (m *WriterMaintenance) routeRecoverySources(ctx context.Context, intent *cl
 		return nil, ErrNodeRecoveryMissing
 	}
 	assignments, activated := map[string]*mvccpb.KeyValue{}, map[string]*mvccpb.KeyValue{}
+	retired := false
+	authority := domain.IdentityAuthority{ID: m.head.AuthorityID, Epoch: m.head.Epoch, Generation: m.head.Generation}
 	scan, err := scanCheckpointEntries(ctx, intent, checkpoint.IntentRoot, checkpoint.IntentID, func(kv *mvccpb.KeyValue) error {
 		key := string(kv.Key)
 		var target map[string]*mvccpb.KeyValue
@@ -29,6 +31,12 @@ func (m *WriterMaintenance) routeRecoverySources(ctx context.Context, intent *cl
 			target = assignments
 		case strings.HasSuffix(key, "/route-stages/activated"):
 			target = activated
+		case strings.HasSuffix(key, pfScopeRetirementSuffix):
+			if _, err := readPFScopeRetirementMarker(kv, checkpoint.IntentRoot, authority); err != nil {
+				return err
+			}
+			retired = true
+			return nil
 		default:
 			return nil
 		}
@@ -46,6 +54,11 @@ func (m *WriterMaintenance) routeRecoverySources(ctx context.Context, intent *cl
 	if scan.digest != checkpoint.StateDigest || scan.records != checkpoint.Records ||
 		scan.mirror != "maintenance:"+checkpoint.HeadDigest {
 		return nil, ErrCheckpointMismatch
+	}
+	// A quarantined node cannot supply a new native recovery signature.
+	// Keep the sealed marker and refuse to derive a partial set of challenges.
+	if retired {
+		return nil, ErrNodeRecoveryMissing
 	}
 	if len(assignments) != len(m.head.RoutedSigners) || len(activated) != len(assignments) {
 		return nil, ErrNodeRecoveryMissing

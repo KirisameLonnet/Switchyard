@@ -71,6 +71,11 @@ func PrepareOpenWrtMeshTerminal(ctx context.Context, job domain.PolicyPreparatio
 				!reflect.DeepEqual(previous.Plan.MeshLocalNeutral, p.LocalNeutral) || !reflect.DeepEqual(previous.Plan.MeshLocalActive, local) {
 				return empty, openWrtMeshPreflightError{domain.OpenWrtTerminalCheckpoint, domain.ErrRouteStagePermit}
 			}
+			if p.PFRetirement != nil {
+				if err := verifyOpenWrtRetirementPredecessor(ctx, previous, p.PFRetirement, signer); err != nil {
+					return empty, openWrtMeshPreflightError{domain.OpenWrtTerminalCheckpoint, err}
+				}
+			}
 		} else if err := verifyLocalOpenWrtCheckpoint(ctx, previous, *p.LocalNeutral, local, signer); err != nil {
 			return empty, openWrtMeshPreflightError{domain.OpenWrtTerminalCheckpoint, err}
 		}
@@ -172,6 +177,7 @@ func PrepareOpenWrtMeshTerminal(ctx context.Context, job domain.PolicyPreparatio
 	}
 	result.MeshLocalNeutral = p.LocalNeutral
 	result.MeshLocalActive = local
+	result.PFRetirement = p.PFRetirement
 	return verifyOpenWrtMeshPreparation(ctx, journal, management, previous, result)
 }
 
@@ -185,10 +191,19 @@ func verifyOpenWrtMeshPreparation(ctx context.Context, journal *nodeJournal, man
 	previous openWrtPolicyRecord, result compiler.OpenWrtPolicyCapabilities,
 ) (compiler.OpenWrtPolicyCapabilities, error) {
 	var empty compiler.OpenWrtPolicyCapabilities
-	if previous.Result != nil && (result.Preparation.Expected.DefinitionsDigest != previous.Result.Rules.DefinitionsDigest ||
-		result.Preparation.PriorForwardDigest != previous.Result.Rules.ForwardDigest ||
-		result.Preparation.PriorClassifierDigest != previous.Result.Rules.ClassifierDigest) {
-		return empty, openWrtMeshPreflightError{domain.OpenWrtTerminalCheckpoint, openwrt.ErrFW4FragmentConflict}
+	if previous.Result != nil {
+		rules := previous.Result.Rules
+		if result.PFRetirement != nil {
+			var found bool
+			rules, found = matchOpenWrtRetirementPredecessor(previous, result.PFRetirement)
+			if !found {
+				return empty, openWrtMeshPreflightError{domain.OpenWrtTerminalCheckpoint, openwrt.ErrFW4FragmentConflict}
+			}
+		}
+		if result.Preparation.Expected.DefinitionsDigest != rules.DefinitionsDigest ||
+			result.Preparation.PriorForwardDigest != rules.ForwardDigest || result.Preparation.PriorClassifierDigest != rules.ClassifierDigest {
+			return empty, openWrtMeshPreflightError{domain.OpenWrtTerminalCheckpoint, openwrt.ErrFW4FragmentConflict}
+		}
 	}
 	if journal == nil {
 		if err := VerifyOpenWrtPolicyExecution(ctx, management, result.Preparation); err != nil {

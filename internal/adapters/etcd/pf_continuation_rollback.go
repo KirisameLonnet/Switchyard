@@ -32,9 +32,13 @@ func (s *Store) pinPFContinuationRollbackState(ctx context.Context, scope domain
 	var empty pfContinuationRollback
 	headKey := routeStageAssignmentKey(s.root, scope)
 	watermarkKey := routeStageConfirmedKey(s.root, scope)
-	view, err := s.txn(ctx).Then(clientv3.OpGet(headKey), clientv3.OpGet(watermarkKey)).Commit()
+	activeScope := pfScopeNotRetired(s.root, scope)
+	view, err := s.txn(ctx).If(activeScope).Then(clientv3.OpGet(headKey), clientv3.OpGet(watermarkKey)).Commit()
 	if err != nil {
 		return empty, err
+	}
+	if !view.Succeeded {
+		return empty, domain.ErrPFContinuationScopeRetired
 	}
 	rows, err := transactionReads(view.Responses, 2)
 	if err != nil {
@@ -74,7 +78,7 @@ func (s *Store) pinPFContinuationRollbackState(ctx context.Context, scope domain
 		routeStageReadyKey(s.root, activateID, a.Fence), routeStageReadyKey(s.root, protectID, a.Fence),
 		failedHistory, prevHistory, prevReceipt, prevOperation, prevReady, prevSample, prevConflict,
 	}
-	checks := []clientv3.Cmp{recordCondition(headKey, rows[0]), recordCondition(watermarkKey, rows[1])}
+	checks := []clientv3.Cmp{activeScope, recordCondition(headKey, rows[0]), recordCondition(watermarkKey, rows[1])}
 	view, err = s.txn(ctx).If(checks...).Then(routedDependencyReads(names)...).Commit()
 	if err != nil || !view.Succeeded {
 		return empty, domain.ErrPFContinuationInactive

@@ -7,6 +7,7 @@ import { ControlError, controlMessage } from '../api/control';
 import type { CatalogItem } from '../api/inventory';
 import type { components, paths } from '../api/schema.gen';
 import { HashChip, InlineStateBanner, StatusBadge } from './clear-track';
+import { PFScopeRetirement } from './pf-scope-retirement';
 
 type Node = NonNullable<CatalogItem['node']>;
 type Preview = components['schemas']['switchyard.v1.NodeRetirementPreview'];
@@ -30,6 +31,7 @@ export function NodeRetirement({ node, fresh, onClose, onSessionExpired }: {
 }) {
   const scope = { tenantId: node.tenantId!, nodeId: node.nodeId!, namespaceId: node.namespaceId! };
   const [preview, setPreview] = useState<Preview>();
+  const [pfPreview, setPFPreview] = useState<components['schemas']['switchyard.v1.PFScopeRetirementPreview']>();
   const [request, setRequest] = useState<Request>();
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(false);
@@ -48,13 +50,17 @@ export function NodeRetirement({ node, fresh, onClose, onSessionExpired }: {
   }
   async function check(signal = session.current?.signal) {
     if (busy || !signal || signal.aborted) return;
-    setBusy(true); setProblem(undefined); setPreview(undefined); setRequest(undefined);
+    setBusy(true); setProblem(undefined); setPreview(undefined); setPFPreview(undefined); setRequest(undefined);
     try {
       const { data, response } = await client.POST('/v1/node-enrollment:previewRetirement', { body: scope, signal });
       if (!response.ok) throw new ControlError(response.status);
       if (data?.tenantId !== scope.tenantId || data.nodeId !== scope.nodeId || data.namespaceId !== scope.namespaceId ||
         (data.canRetire && !data.planDigest)) throw new Error('Invalid retirement preview');
       if (!signal.aborted) setPreview(data);
+      if (node.platform === 'opnsense' && !data.canRetire && data.blockers?.some(item => item.reason === 'native-history' || item.reason === 'already-disabled')) {
+        const pf = await client.POST('/v1/node-enrollment:previewPFScopeRetirement', { body: scope, signal });
+        if (!signal.aborted && pf.response.ok && pf.data) setPFPreview(pf.data);
+      }
     } catch (error) { if (!signal.aborted) fail(error); }
     finally { if (!signal.aborted) setBusy(false); }
   }
@@ -93,7 +99,7 @@ export function NodeRetirement({ node, fresh, onClose, onSessionExpired }: {
   const step = preview?.canRetire || done ? 2 : cleanup && !references.length && !system.length ? 1 : 0;
   const allowRecheck = !system.some(item => item.reason === 'operator-managed' || item.reason === 'already-disabled' || item.reason === 'not-enrolled');
   const installation = '/installations?' + new URLSearchParams({ tenantId: scope.tenantId });
-  return <SyDrawer rootClassName="sy-drawer" open width={620} title="退出节点管理" onClose={() => onClose(done)}
+  return <SyDrawer rootClassName="sy-drawer" open width={620} title="退出节点管理" onClose={() => onClose(done || !!pfPreview?.work)}
     closable={!busy && !retry} keyboard={!busy && !retry} maskClosable={!busy && !retry}
     footer={<div className="sy-binding-footer"><Space>
       {retry ? <Popconfirm title="节点可能已经停用，关闭后请刷新核对。" onConfirm={() => onClose(true)} okText="关闭" cancelText="继续查看">
@@ -129,6 +135,8 @@ export function NodeRetirement({ node, fresh, onClose, onSessionExpired }: {
             可在安装记录中核对设备当前仍在使用的策略。
           </InlineStateBanner>}
         </>}
+      {pfPreview && session.current && <PFScopeRetirement preview={pfPreview} signal={session.current.signal} onSessionExpired={onSessionExpired}
+        onChange={work => work ? setPFPreview({ ...pfPreview, work }) : void check()} />}
       <Collapse className="sy-binding-details" size="small" items={[{ key: 'details', label: '技术详情',
         children: <HashChip label="节点标识" value={scope.nodeId} /> }]} />
     </div>

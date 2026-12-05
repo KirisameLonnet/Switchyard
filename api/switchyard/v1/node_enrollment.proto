@@ -36,6 +36,46 @@ service NodeRetirementService {
   rpc RetireNode(RetireNodeRequest) returns (NodeRetirementResult) {
     option (google.api.http) = { post: "/v1/node-enrollment:retire" body: "*" };
   }
+  rpc PreviewPFScopeRetirement(PreviewNodeRetirementRequest) returns (PFScopeRetirementPreview) {
+    option (google.api.http) = { post: "/v1/node-enrollment:previewPFScopeRetirement" body: "*" };
+  }
+  rpc RetirePFScope(RetirePFScopeRequest) returns (PFScopeRetirementWork) {
+    option (google.api.http) = { post: "/v1/node-enrollment:retirePFScope" body: "*" };
+  }
+}
+
+message PFScopeRetirementPreview {
+  NodeRetirementPreview preview = 1;
+  string confirmation_name = 2;
+  PFScopeRetirementWork work = 3;
+}
+
+enum PFIsolationMethod {
+  PF_ISOLATION_METHOD_UNSPECIFIED = 0;
+  PF_ISOLATION_METHOD_DISCONNECTED = 1;
+  PF_ISOLATION_METHOD_POWERED_OFF = 2;
+  PF_ISOLATION_METHOD_VIRTUAL_NIC_REMOVED = 3;
+  PF_ISOLATION_METHOD_OTHER = 4;
+}
+
+message PFIsolationDeclaration {
+  PFIsolationMethod method = 1 [(google.api.field_behavior) = REQUIRED];
+  string location = 2 [(google.api.field_behavior) = REQUIRED];
+  string isolated_at = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+message RetirePFScopeRequest {
+  RetireNodeRequest retirement = 1 [(google.api.field_behavior) = REQUIRED];
+  string confirmation_name = 2 [(google.api.field_behavior) = REQUIRED];
+  PFIsolationDeclaration isolation = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+message PFScopeRetirementWork {
+  string work_id = 1;
+  NodeRetirementResult result = 2;
+  PFIsolationDeclaration isolation = 3;
+  string isolation_state = 4;
+  string peer_cleanup_state = 5;
 }
 
 message PreviewNodeRetirementRequest {

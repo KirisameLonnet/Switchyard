@@ -33,9 +33,13 @@ func (s *Store) readPFContinuationBasis(ctx context.Context, scope domain.NodeRe
 	var empty pfContinuationBasis
 	assignmentKey := routeStageAssignmentKey(s.root, scope)
 	watermarkKey := routeStageConfirmedKey(s.root, scope)
-	view, err := s.txn(ctx).Then(clientv3.OpGet(assignmentKey), clientv3.OpGet(watermarkKey)).Commit()
+	unretired := pfScopeNotRetired(s.root, scope)
+	view, err := s.txn(ctx).If(unretired).Then(clientv3.OpGet(assignmentKey), clientv3.OpGet(watermarkKey)).Commit()
 	if err != nil {
 		return empty, err
+	}
+	if !view.Succeeded {
+		return empty, domain.ErrPFContinuationScopeRetired
 	}
 	rows, err := transactionReads(view.Responses, 2)
 	if err != nil || rows[0] == nil || rows[1] == nil {
@@ -94,7 +98,7 @@ func (s *Store) readPFContinuationBasis(ctx context.Context, scope domain.NodeRe
 		return empty, domain.ErrPFContinuationInactive
 	}
 	checks.conditions = append(checks.conditions, publication.conditions...)
-	checks.conditions = append(checks.conditions, recordCondition(assignmentKey, rows[0]), recordCondition(watermarkKey, rows[1]))
+	checks.conditions = append(checks.conditions, unretired, recordCondition(assignmentKey, rows[0]), recordCondition(watermarkKey, rows[1]))
 	out := pfContinuationBasis{store: worker, publication: publication, assignment: assignment, watermark: rows[1], checks: checks, meshSources: mesh.Model.Sources,
 		preflight: compiler.PFContinuationPreflight{Predecessor: active.Receipt, PriorArtifact: activeProjection},
 		evidence:  compiler.PFContinuationEvidence{ActiveProjection: activeProjection, Active: active},

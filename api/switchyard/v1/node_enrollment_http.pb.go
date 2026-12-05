@@ -217,17 +217,23 @@ func (c *NodeBootstrapServiceHTTPClientImpl) RedeemNodeEnrollment(ctx context.Co
 }
 
 const OperationNodeRetirementServicePreviewNodeRetirement = "/switchyard.v1.NodeRetirementService/PreviewNodeRetirement"
+const OperationNodeRetirementServicePreviewPFScopeRetirement = "/switchyard.v1.NodeRetirementService/PreviewPFScopeRetirement"
 const OperationNodeRetirementServiceRetireNode = "/switchyard.v1.NodeRetirementService/RetireNode"
+const OperationNodeRetirementServiceRetirePFScope = "/switchyard.v1.NodeRetirementService/RetirePFScope"
 
 type NodeRetirementServiceHTTPServer interface {
 	PreviewNodeRetirement(context.Context, *PreviewNodeRetirementRequest) (*NodeRetirementPreview, error)
+	PreviewPFScopeRetirement(context.Context, *PreviewNodeRetirementRequest) (*PFScopeRetirementPreview, error)
 	RetireNode(context.Context, *RetireNodeRequest) (*NodeRetirementResult, error)
+	RetirePFScope(context.Context, *RetirePFScopeRequest) (*PFScopeRetirementWork, error)
 }
 
 func RegisterNodeRetirementServiceHTTPServer(s *http.Server, srv NodeRetirementServiceHTTPServer) {
 	r := s.Route("/")
 	r.POST("/v1/node-enrollment:previewRetirement", _NodeRetirementService_PreviewNodeRetirement0_HTTP_Handler(srv))
 	r.POST("/v1/node-enrollment:retire", _NodeRetirementService_RetireNode0_HTTP_Handler(srv))
+	r.POST("/v1/node-enrollment:previewPFScopeRetirement", _NodeRetirementService_PreviewPFScopeRetirement0_HTTP_Handler(srv))
+	r.POST("/v1/node-enrollment:retirePFScope", _NodeRetirementService_RetirePFScope0_HTTP_Handler(srv))
 }
 
 func _NodeRetirementService_PreviewNodeRetirement0_HTTP_Handler(srv NodeRetirementServiceHTTPServer) func(ctx http.Context) error {
@@ -274,9 +280,55 @@ func _NodeRetirementService_RetireNode0_HTTP_Handler(srv NodeRetirementServiceHT
 	}
 }
 
+func _NodeRetirementService_PreviewPFScopeRetirement0_HTTP_Handler(srv NodeRetirementServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in PreviewNodeRetirementRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationNodeRetirementServicePreviewPFScopeRetirement)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.PreviewPFScopeRetirement(ctx, req.(*PreviewNodeRetirementRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*PFScopeRetirementPreview)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _NodeRetirementService_RetirePFScope0_HTTP_Handler(srv NodeRetirementServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in RetirePFScopeRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationNodeRetirementServiceRetirePFScope)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.RetirePFScope(ctx, req.(*RetirePFScopeRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*PFScopeRetirementWork)
+		return ctx.Result(200, reply)
+	}
+}
+
 type NodeRetirementServiceHTTPClient interface {
 	PreviewNodeRetirement(ctx context.Context, req *PreviewNodeRetirementRequest, opts ...http.CallOption) (rsp *NodeRetirementPreview, err error)
+	PreviewPFScopeRetirement(ctx context.Context, req *PreviewNodeRetirementRequest, opts ...http.CallOption) (rsp *PFScopeRetirementPreview, err error)
 	RetireNode(ctx context.Context, req *RetireNodeRequest, opts ...http.CallOption) (rsp *NodeRetirementResult, err error)
+	RetirePFScope(ctx context.Context, req *RetirePFScopeRequest, opts ...http.CallOption) (rsp *PFScopeRetirementWork, err error)
 }
 
 type NodeRetirementServiceHTTPClientImpl struct {
@@ -300,11 +352,37 @@ func (c *NodeRetirementServiceHTTPClientImpl) PreviewNodeRetirement(ctx context.
 	return &out, nil
 }
 
+func (c *NodeRetirementServiceHTTPClientImpl) PreviewPFScopeRetirement(ctx context.Context, in *PreviewNodeRetirementRequest, opts ...http.CallOption) (*PFScopeRetirementPreview, error) {
+	var out PFScopeRetirementPreview
+	pattern := "/v1/node-enrollment:previewPFScopeRetirement"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationNodeRetirementServicePreviewPFScopeRetirement))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 func (c *NodeRetirementServiceHTTPClientImpl) RetireNode(ctx context.Context, in *RetireNodeRequest, opts ...http.CallOption) (*NodeRetirementResult, error) {
 	var out NodeRetirementResult
 	pattern := "/v1/node-enrollment:retire"
 	path := binding.EncodeURL(pattern, in, false)
 	opts = append(opts, http.Operation(OperationNodeRetirementServiceRetireNode))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *NodeRetirementServiceHTTPClientImpl) RetirePFScope(ctx context.Context, in *RetirePFScopeRequest, opts ...http.CallOption) (*PFScopeRetirementWork, error) {
+	var out PFScopeRetirementWork
+	pattern := "/v1/node-enrollment:retirePFScope"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationNodeRetirementServiceRetirePFScope))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
 	if err != nil {

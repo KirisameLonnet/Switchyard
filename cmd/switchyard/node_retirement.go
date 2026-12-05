@@ -84,6 +84,7 @@ func attachNodeRetirement(server *khttp.Server, origin string, auth inventory.Au
 	}
 	server.Handle(previewPath, guard)
 	server.Handle(retirePath, guard)
+	attachPFScopeRetirementRoutes(server, write, guard, auth, authz, store)
 	return nil
 }
 

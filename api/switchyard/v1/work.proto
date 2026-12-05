@@ -107,7 +107,22 @@ service RoutedReceiptService {
   rpc ClaimRouteStageGuardChange(ClaimRouteStageGuardChangeRequest) returns (ClaimRouteStageGuardChangeResponse);
   rpc ClaimRouteStageGuardObservation(ClaimRouteStageGuardObservationRequest) returns (ClaimRouteStageGuardObservationResponse);
   rpc RecordRouteStageGuardObservation(RecordRouteStageGuardObservationRequest) returns (RecordRouteStageGuardObservationResponse);
+  rpc ClaimPFScopeRetirementPeer(ClaimPFScopeRetirementPeerRequest) returns (ClaimPFScopeRetirementPeerResponse);
+  rpc RecordPFScopeRetirementPeer(RecordPFScopeRetirementPeerRequest) returns (RecordPFScopeRetirementPeerResponse);
 }
+
+message ClaimPFScopeRetirementPeerRequest {
+  // Absent on initial discovery. When set, rechecks the exact prior permit.
+  bytes expected_permit = 1;
+}
+message ClaimPFScopeRetirementPeerResponse {
+  bytes peer = 1;
+  bytes permit = 2;
+}
+message RecordPFScopeRetirementPeerRequest {
+  bytes signed_readback = 1 [(google.api.field_behavior) = REQUIRED];
+}
+message RecordPFScopeRetirementPeerResponse {}
 
 message PollDevicePolicyTargetRequest {
   string resource_id = 1;

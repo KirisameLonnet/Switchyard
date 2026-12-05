@@ -282,6 +282,8 @@ const (
 	RoutedReceiptService_ClaimRouteStageGuardChange_FullMethodName       = "/switchyard.v1.RoutedReceiptService/ClaimRouteStageGuardChange"
 	RoutedReceiptService_ClaimRouteStageGuardObservation_FullMethodName  = "/switchyard.v1.RoutedReceiptService/ClaimRouteStageGuardObservation"
 	RoutedReceiptService_RecordRouteStageGuardObservation_FullMethodName = "/switchyard.v1.RoutedReceiptService/RecordRouteStageGuardObservation"
+	RoutedReceiptService_ClaimPFScopeRetirementPeer_FullMethodName       = "/switchyard.v1.RoutedReceiptService/ClaimPFScopeRetirementPeer"
+	RoutedReceiptService_RecordPFScopeRetirementPeer_FullMethodName      = "/switchyard.v1.RoutedReceiptService/RecordPFScopeRetirementPeer"
 )
 
 // RoutedReceiptServiceClient is the client API for RoutedReceiptService service.
@@ -320,6 +322,8 @@ type RoutedReceiptServiceClient interface {
 	ClaimRouteStageGuardChange(ctx context.Context, in *ClaimRouteStageGuardChangeRequest, opts ...grpc.CallOption) (*ClaimRouteStageGuardChangeResponse, error)
 	ClaimRouteStageGuardObservation(ctx context.Context, in *ClaimRouteStageGuardObservationRequest, opts ...grpc.CallOption) (*ClaimRouteStageGuardObservationResponse, error)
 	RecordRouteStageGuardObservation(ctx context.Context, in *RecordRouteStageGuardObservationRequest, opts ...grpc.CallOption) (*RecordRouteStageGuardObservationResponse, error)
+	ClaimPFScopeRetirementPeer(ctx context.Context, in *ClaimPFScopeRetirementPeerRequest, opts ...grpc.CallOption) (*ClaimPFScopeRetirementPeerResponse, error)
+	RecordPFScopeRetirementPeer(ctx context.Context, in *RecordPFScopeRetirementPeerRequest, opts ...grpc.CallOption) (*RecordPFScopeRetirementPeerResponse, error)
 }
 
 type routedReceiptServiceClient struct {
@@ -620,6 +624,26 @@ func (c *routedReceiptServiceClient) RecordRouteStageGuardObservation(ctx contex
 	return out, nil
 }
 
+func (c *routedReceiptServiceClient) ClaimPFScopeRetirementPeer(ctx context.Context, in *ClaimPFScopeRetirementPeerRequest, opts ...grpc.CallOption) (*ClaimPFScopeRetirementPeerResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ClaimPFScopeRetirementPeerResponse)
+	err := c.cc.Invoke(ctx, RoutedReceiptService_ClaimPFScopeRetirementPeer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routedReceiptServiceClient) RecordPFScopeRetirementPeer(ctx context.Context, in *RecordPFScopeRetirementPeerRequest, opts ...grpc.CallOption) (*RecordPFScopeRetirementPeerResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecordPFScopeRetirementPeerResponse)
+	err := c.cc.Invoke(ctx, RoutedReceiptService_RecordPFScopeRetirementPeer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RoutedReceiptServiceServer is the server API for RoutedReceiptService service.
 // All implementations must embed UnimplementedRoutedReceiptServiceServer
 // for forward compatibility.
@@ -656,6 +680,8 @@ type RoutedReceiptServiceServer interface {
 	ClaimRouteStageGuardChange(context.Context, *ClaimRouteStageGuardChangeRequest) (*ClaimRouteStageGuardChangeResponse, error)
 	ClaimRouteStageGuardObservation(context.Context, *ClaimRouteStageGuardObservationRequest) (*ClaimRouteStageGuardObservationResponse, error)
 	RecordRouteStageGuardObservation(context.Context, *RecordRouteStageGuardObservationRequest) (*RecordRouteStageGuardObservationResponse, error)
+	ClaimPFScopeRetirementPeer(context.Context, *ClaimPFScopeRetirementPeerRequest) (*ClaimPFScopeRetirementPeerResponse, error)
+	RecordPFScopeRetirementPeer(context.Context, *RecordPFScopeRetirementPeerRequest) (*RecordPFScopeRetirementPeerResponse, error)
 	mustEmbedUnimplementedRoutedReceiptServiceServer()
 }
 
@@ -752,6 +778,12 @@ func (UnimplementedRoutedReceiptServiceServer) ClaimRouteStageGuardObservation(c
 }
 func (UnimplementedRoutedReceiptServiceServer) RecordRouteStageGuardObservation(context.Context, *RecordRouteStageGuardObservationRequest) (*RecordRouteStageGuardObservationResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RecordRouteStageGuardObservation not implemented")
+}
+func (UnimplementedRoutedReceiptServiceServer) ClaimPFScopeRetirementPeer(context.Context, *ClaimPFScopeRetirementPeerRequest) (*ClaimPFScopeRetirementPeerResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ClaimPFScopeRetirementPeer not implemented")
+}
+func (UnimplementedRoutedReceiptServiceServer) RecordPFScopeRetirementPeer(context.Context, *RecordPFScopeRetirementPeerRequest) (*RecordPFScopeRetirementPeerResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RecordPFScopeRetirementPeer not implemented")
 }
 func (UnimplementedRoutedReceiptServiceServer) mustEmbedUnimplementedRoutedReceiptServiceServer() {}
 func (UnimplementedRoutedReceiptServiceServer) testEmbeddedByValue()                              {}
@@ -1296,6 +1328,42 @@ func _RoutedReceiptService_RecordRouteStageGuardObservation_Handler(srv interfac
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RoutedReceiptService_ClaimPFScopeRetirementPeer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ClaimPFScopeRetirementPeerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutedReceiptServiceServer).ClaimPFScopeRetirementPeer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutedReceiptService_ClaimPFScopeRetirementPeer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutedReceiptServiceServer).ClaimPFScopeRetirementPeer(ctx, req.(*ClaimPFScopeRetirementPeerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutedReceiptService_RecordPFScopeRetirementPeer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecordPFScopeRetirementPeerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutedReceiptServiceServer).RecordPFScopeRetirementPeer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutedReceiptService_RecordPFScopeRetirementPeer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutedReceiptServiceServer).RecordPFScopeRetirementPeer(ctx, req.(*RecordPFScopeRetirementPeerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // RoutedReceiptService_ServiceDesc is the grpc.ServiceDesc for RoutedReceiptService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1418,6 +1486,14 @@ var RoutedReceiptService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RecordRouteStageGuardObservation",
 			Handler:    _RoutedReceiptService_RecordRouteStageGuardObservation_Handler,
+		},
+		{
+			MethodName: "ClaimPFScopeRetirementPeer",
+			Handler:    _RoutedReceiptService_ClaimPFScopeRetirementPeer_Handler,
+		},
+		{
+			MethodName: "RecordPFScopeRetirementPeer",
+			Handler:    _RoutedReceiptService_RecordPFScopeRetirementPeer_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

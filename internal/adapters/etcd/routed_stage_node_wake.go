@@ -30,7 +30,7 @@ func (s *Store) WaitRouteStagePermit(ctx context.Context, scope domain.NodeRecov
 		_, _ = s.client.Revoke(cleanup, lease.ID)
 	}()
 	waiter := s.root + "/runtime/route-stage-waiters/" + component(scope.TenantID) + "/" + component(scope.NodeID)
-	reserve, err := s.txn(ctx).If(clientv3.Compare(clientv3.Version(waiter), "=", 0)).
+	reserve, err := s.txn(ctx).If(clientv3.Compare(clientv3.Version(waiter), "=", 0), pfScopeNotRetired(s.root, scope)).
 		Then(clientv3.OpPut(waiter, "", clientv3.WithLease(lease.ID))).Commit()
 	if err != nil {
 		return err

@@ -214,6 +214,11 @@ func ActivateOpenWrtRouteIngress(ctx context.Context, management openwrt.Managem
 		return empty, errors.Join(domain.ErrRouteStagePermit, err)
 	}
 	plan := *artifact.OpenWrt
+	if plan.PFRetirement != nil && (previous.Stage == nil || previous.Stage.Permit.Assignment != permit.Assignment) {
+		if err := verifyOpenWrtRetirementPredecessor(ctx, previous, plan.PFRetirement, signer); err != nil {
+			return empty, err
+		}
+	}
 	if previous.Phase == "verified" && previous.Stage == nil && plan.MeshLocalNeutral != nil {
 		if err := verifyLocalOpenWrtCheckpoint(ctx, previous, *plan.MeshLocalNeutral, plan.MeshLocalActive, signer); err != nil {
 			return empty, err

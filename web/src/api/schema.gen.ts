@@ -779,6 +779,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/node-enrollment:previewPFScopeRetirement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["NodeRetirementService_PreviewPFScopeRetirement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/node-enrollment:previewRetirement": {
         parameters: {
             query?: never;
@@ -825,6 +841,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["NodeRetirementService_RetireNode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/node-enrollment:retirePFScope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["NodeRetirementService_RetirePFScope"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2450,6 +2482,27 @@ export interface components {
         "switchyard.v1.OpenDevicePolicyRequest": {
             subject: components["schemas"]["switchyard.v1.RoleBindingSubject"];
         };
+        "switchyard.v1.PFIsolationDeclaration": {
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            method: "PF_ISOLATION_METHOD_UNSPECIFIED" | "PF_ISOLATION_METHOD_DISCONNECTED" | "PF_ISOLATION_METHOD_POWERED_OFF" | "PF_ISOLATION_METHOD_VIRTUAL_NIC_REMOVED" | "PF_ISOLATION_METHOD_OTHER";
+            location: string;
+            isolatedAt: string;
+        };
+        "switchyard.v1.PFScopeRetirementPreview": {
+            preview?: components["schemas"]["switchyard.v1.NodeRetirementPreview"];
+            confirmationName?: string;
+            work?: components["schemas"]["switchyard.v1.PFScopeRetirementWork"];
+        };
+        "switchyard.v1.PFScopeRetirementWork": {
+            workId?: string;
+            result?: components["schemas"]["switchyard.v1.NodeRetirementResult"];
+            isolation?: components["schemas"]["switchyard.v1.PFIsolationDeclaration"];
+            isolationState?: string;
+            peerCleanupState?: string;
+        };
         "switchyard.v1.PolicyPackage": {
             tenantId?: string;
             resourceId?: string;
@@ -2790,6 +2843,11 @@ export interface components {
             namespaceId: string;
             planDigest: string;
             operationId: string;
+        };
+        "switchyard.v1.RetirePFScopeRequest": {
+            retirement: components["schemas"]["switchyard.v1.RetireNodeRequest"];
+            confirmationName: string;
+            isolation: components["schemas"]["switchyard.v1.PFIsolationDeclaration"];
         };
         "switchyard.v1.RoleBindingConfig": {
             /**
@@ -4346,6 +4404,30 @@ export interface operations {
             };
         };
     };
+    NodeRetirementService_PreviewPFScopeRetirement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.PreviewNodeRetirementRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.PFScopeRetirementPreview"];
+                };
+            };
+        };
+    };
     NodeRetirementService_PreviewNodeRetirement: {
         parameters: {
             query?: never;
@@ -4414,6 +4496,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["switchyard.v1.NodeRetirementResult"];
+                };
+            };
+        };
+    };
+    NodeRetirementService_RetirePFScope: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.RetirePFScopeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.PFScopeRetirementWork"];
                 };
             };
         };

@@ -128,6 +128,14 @@ func (s *Store) AssignRouteStages(ctx context.Context, scope domain.NodeRecovery
 		return empty, ErrRouteStageAssignment
 	}
 	wanted.ProjectedArtifactDigest = digestBytes(projected)
+	publication.conditions = append(publication.conditions, pfScopeNotRetired(s.root, scope))
+	if artifact.OpenWrt != nil {
+		guards, err := s.pinPFRetirementPeerInstall(ctx, scope, release, artifact.OpenWrt)
+		if err != nil {
+			return empty, err
+		}
+		publication.conditions = append(publication.conditions, guards...)
+	}
 	var sharedPF *domain.OPNsenseMeshLocalBaseline
 	if artifact.OPNsense != nil && artifact.OPNsense.Native.Policy != nil {
 		sharedPF = artifact.OPNsense.Native.Policy.MeshLocal
