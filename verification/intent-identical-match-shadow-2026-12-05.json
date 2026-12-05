@@ -1,0 +1,26 @@
+{
+  "date": "2026-12-05",
+  "gate": "icsm-648",
+  "followupFor": "icsm-584",
+  "candidate": "b94a74be268a0476cd09b9ceef63e91c469f3ad5",
+  "environment": {
+    "system": "Linux 6.18.60-2-cachyos-lts x86_64",
+    "go": "go version go1.27.4-X:nodwarf5 linux/amd64"
+  },
+  "source": "internal/compiler/intent_diagnostics_test.go",
+  "command": "go test -count=1 -json -run '^TestIdenticalMatch(ShadowAfterExpansion|KeyRequiresEveryFieldAndNegation|RuleOrderAndConservativeDifferences|EqualityWorkLimit)$' ./internal/compiler",
+  "passed": [
+    "TestIdenticalMatchShadowAfterExpansion",
+    "TestIdenticalMatchKeyRequiresEveryFieldAndNegation",
+    "TestIdenticalMatchRuleOrderAndConservativeDifferences",
+    "TestIdenticalMatchEqualityWorkLimit"
+  ],
+  "subtestsPassed": 8,
+  "failed": 0,
+  "skipped": 0,
+  "log": {
+    "path": "/var/tmp/swy-delivery-b.lFDAww/identical-match-shadow.go-test.jsonl",
+    "sha256": "f9e0df8c03310a87f1e88471dc96dd06f7382e039220e28a50ec214e858736b7"
+  },
+  "scope": "覆盖地址组展开、前缀和集合规范化、显式规则次序、不同字段和否定标志、超出计算预算后拒绝部分结果。使用合成意图验证相同匹配的诊断，未验证任意规则包含关系或真实网络。"
+}

@@ -159,7 +159,7 @@ gates:
   - id: icsm-648
     title: Evidence follow-up for icsm-584 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-584
     contract: evidence-followup
@@ -207,10 +207,11 @@ gates:
   - id: icsm-686
     title: Evidence follow-up for icsm-678 recorded
     kind: outcome
-    status: open
+    status: waived
     scope:
       - icsm-678
     contract: evidence-followup
+    waiver: 候选未采纳，现行为进程内纯函数编译。
   - id: icsm-702
     title: Reuse and COTS survey for icsm-700 recorded
     kind: outcome

@@ -443,13 +443,13 @@ tasks:
       worktree: finicky-vampirebat
       branch: swy-delivery-a-ledger
       since: 2026-12-05T08:29:18.889Z
-      until: 2026-12-05T20:29:52.726Z
-      epoch: 5
+      until: 2026-12-05T20:41:22.660Z
+      epoch: 6
     manualBlock: true
-    notes: Go 包已解耦。签名安装的双向消息合同按 264、263、267 保留，221/257 已通过。dependency-analysis 仍将 DSM 环判作未清除，相关已报工具问题 bug-20261122T124152-18c0。
+    notes: Go 包依赖已解耦，ICSM dependency-analysis 不接受决策 264（bug-20261122T124152-18c0）。按总监裁定保留为工具例外，不阻塞交付。
   - id: icsm-222
     title: Decide whether to decouple icsm-100, icsm-88, icsm-94
-    status: ready
+    status: blocked
     source:
       - icsm-100
       - icsm-88
@@ -472,6 +472,18 @@ tasks:
     originKey: dsm:DSM_CYCLE:icsm-100:decide
     dependsOn:
       - icsm-220
+    lifecycle: open
+    readiness: blocked
+    claim:
+      by: switchyard-delivery-a@swy-delivery-b-acceptance#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-delivery-b-acceptance
+      since: 2026-12-05T08:36:22.195Z
+      until: 2026-12-05T20:36:22.195Z
+      epoch: 1
+    manualBlock: true
+    notes: Go 包依赖已解耦，ICSM dependency-analysis 不接受决策 264（bug-20261122T124152-18c0）。按总监裁定保留为工具例外，不阻塞交付。
   - id: icsm-223
     title: Expose interface icsm-137 from a component
     status: done
@@ -1349,13 +1361,13 @@ tasks:
       worktree: finicky-vampirebat
       branch: swy-delivery-a-ledger
       since: 2026-11-22T12:42:17.621Z
-      until: 2026-12-05T20:31:02.647Z
-      epoch: 4
+      until: 2026-12-05T20:41:41.568Z
+      epoch: 5
     manualBlock: true
-    notes: Go 包已解耦。签名安装的双向消息合同按 264、263、267 保留，221/257 已通过。dependency-analysis 仍将 DSM 环判作未清除，相关已报工具问题 bug-20261122T124152-18c0。
+    notes: Go 包依赖已解耦，ICSM dependency-analysis 不接受决策 264（bug-20261122T124152-18c0）。按总监裁定保留为工具例外，不阻塞交付。
   - id: icsm-258
     title: Decide whether to decouple icsm-87, icsm-93, icsm-99
-    status: ready
+    status: blocked
     source:
       - icsm-87
       - icsm-93
@@ -1378,6 +1390,18 @@ tasks:
     originKey: dsm:DSM_CYCLE:icsm-87:decide
     dependsOn:
       - icsm-256
+    lifecycle: open
+    readiness: blocked
+    claim:
+      by: switchyard-delivery-a@swy-delivery-b-acceptance#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-delivery-b-acceptance
+      since: 2026-12-05T08:36:40.405Z
+      until: 2026-12-05T20:36:40.405Z
+      epoch: 1
+    manualBlock: true
+    notes: Go 包依赖已解耦，ICSM dependency-analysis 不接受决策 264（bug-20261122T124152-18c0）。按总监裁定保留为工具例外，不阻塞交付。
   - id: icsm-268
     title: Identify architectural drivers for icsm-87
     status: done
