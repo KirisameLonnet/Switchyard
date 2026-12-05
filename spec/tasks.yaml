@@ -16234,13 +16234,23 @@ tasks:
     notes: 复用现有 etcd/WireGuard/PF/fw4/Dnsmasq/Unbound 组件，不引入新的 COTS。
   - id: icsm-1263
     title: 补齐晴轨桌面与移动布局的动效连续性
-    status: ready
+    status: done
     priority: medium
     intent: build
     description: 补齐 spec/modules/console/ui-standards.yaml 自检闸门第 11–12 条，覆盖桌面 Web 与移动端 PWA 的连续性、打断与断点切换。经 Lonnet 与 agy 评审。独立后续事项，非 icsm-1188 依赖。
     source:
       - icsm-1159
       - icsm-1160
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: claude-director@swy-1263-close#main
+      host: gpu-desktop
+      worktree: main
+      branch: swy-1263-close
+      since: 2026-12-05T05:13:44.485Z
+      until: 2026-12-05T17:13:59.811Z
+      epoch: 3
   - id: icsm-1264
     title: 修复改密后旧会话返回 503
     status: done
