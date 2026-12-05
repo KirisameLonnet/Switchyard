@@ -1,0 +1,230 @@
+{
+  "task": "icsm-1325",
+  "requirements": [
+    "icsm-1326",
+    "icsm-1327",
+    "icsm-1328"
+  ],
+  "date": "2026-12-05",
+  "candidate": "94f76f569a6efca1de2999ddb5f6cdb4894026c9",
+  "isolation": {
+    "gns3": "127.0.0.1:3081",
+    "developConsole": "8445 remained in service",
+    "onlyRequiredVMs": 9,
+    "isolatedUDPPorts": "31000–31999"
+  },
+  "testEnvironment": "/var/tmp/swy1325-run.chzgw4",
+  "steps": {
+    "retireAndWithdraw": {
+      "workId": "pf-scope-retirement-09c90310b5bc0283393c5ef768843e5080c2e9154969da2a83a74bbe3ea88a01",
+      "cleanup": "confirmed",
+      "fault": {
+        "failedWorkId": "work-66bd1a8c0c2e8bceb3b7c43078d18cc6fd7f3fb066e1449276a69be302e885da",
+        "stopRequestedAt": "2026-12-05T06:26:04.238406+00:00",
+        "state": "stopped",
+        "protection": {
+          "assignmentFence": 0,
+          "at": "2026-12-05T06:25:54.220868083Z",
+          "attemptFence": 3,
+          "event": "PUT",
+          "expiresAt": "2026-12-05T06:26:24.213650183Z",
+          "historicalReplay": false,
+          "issuedAt": "2026-12-05T06:25:54.213650183Z",
+          "localWork": "work-66bd1a8c0c2e8bceb3b7c43078d18cc6fd7f3fb066e1449276a69be302e885da",
+          "operationId": "stage-auto-bc5dc80be24ad0f9404557206b0dd1a843bc9a0a3e0a36ff52c6c0e107664d93",
+          "publicWork": "work-1ecce4347959261ac13f5d8e59e93e873e438b020636b1d19477a9c8b47ee76b",
+          "revision": 257,
+          "stage": "protect-ingress"
+        },
+        "activation": {
+          "assignmentFence": 0,
+          "at": "2026-12-05T06:26:01.666754759Z",
+          "attemptFence": 3,
+          "event": "PUT",
+          "expiresAt": "2026-12-05T06:26:24Z",
+          "historicalReplay": false,
+          "issuedAt": "2026-12-05T06:26:01.662630927Z",
+          "localWork": "work-66bd1a8c0c2e8bceb3b7c43078d18cc6fd7f3fb066e1449276a69be302e885da",
+          "operationId": "stage-auto-d2c81d88eccad98dc20909c9020c2fcbae8e4ea93f584f728292d94fd6557c33",
+          "publicWork": "work-1ecce4347959261ac13f5d8e59e93e873e438b020636b1d19477a9c8b47ee76b",
+          "revision": 267,
+          "stage": "activate-ingress"
+        },
+        "nativePhaseAtRequest": "activating"
+      },
+      "receipts": [
+        {
+          "phase": "protect",
+          "workId": "pf-scope-retirement-09c90310b5bc0283393c5ef768843e5080c2e9154969da2a83a74bbe3ea88a01",
+          "peer": {
+            "tenantId": "tenant-a",
+            "nodeId": "node-75a7bc2329854a881d499495f5281e922fab750688e9047835fa34c622e46e57",
+            "namespaceId": "root"
+          },
+          "observedAt": "2026-12-05T06:26:41.351354956Z",
+          "definitionReadback": "44c81530d55ac0c98006db2c3a0d10f66e98fd09a94631ae7a5a84abd6a83ee2",
+          "forwardReadback": "424b4ee2bca5f79ad90d5408a1665bc2f66d2b987ec3aa8f143cb284372fe7dd",
+          "signatureSha256": "eb3964de043d03135cc5f689a6b1fbf9520f1f21f8f90225d42b14b41f07573e",
+          "createRevision": 282
+        },
+        {
+          "phase": "withdraw",
+          "workId": "pf-scope-retirement-09c90310b5bc0283393c5ef768843e5080c2e9154969da2a83a74bbe3ea88a01",
+          "peer": {
+            "tenantId": "tenant-a",
+            "nodeId": "node-75a7bc2329854a881d499495f5281e922fab750688e9047835fa34c622e46e57",
+            "namespaceId": "root"
+          },
+          "observedAt": "2026-12-05T06:26:56.5946571Z",
+          "definitionReadback": "f822002e2d2fd44a1d01d43c6fabd195a51a4b174faa16851ac58652fa772d13",
+          "forwardReadback": "a7624e16b9c640f9a242cde942ab210f5f79297752f9c24c9a71d299db8f8ce1",
+          "signatureSha256": "89847a208d7aa6d04c5f27b1d340f3345781862520cffd2d5eac4e00c124c9e8",
+          "createRevision": 285
+        }
+      ],
+      "traffic": {
+        "traffic": [
+          {
+            "node": "lan-pf-3",
+            "destination": "203.0.113.90",
+            "path": "/1316-retired-1796452023988",
+            "ok": false
+          },
+          {
+            "node": "lan-wrt-1",
+            "destination": "203.0.113.90",
+            "path": "/1316-unrelated-1796452028571",
+            "ok": true,
+            "witness": "198.18.1.30"
+          }
+        ],
+        "oldScopeOpen": {
+          "path": "/v1/device-policy:open",
+          "status": 412,
+          "reason": "pf-continuation-scope-retired"
+        },
+        "openWrtDropPackets": [
+          0,
+          0
+        ],
+        "publicRevision": "1"
+      }
+    },
+    "rejectRetiredReference": {
+      "retiredRole": {
+        "status": 412,
+        "code": "mesh-retired-role"
+      },
+      "missingExplicitChoice": {
+        "status": 412,
+        "code": "mesh-rebind-required"
+      },
+      "withdrawnRole": {
+        "status": 200,
+        "state": "withdrawn",
+        "workId": "pf-scope-retirement-09c90310b5bc0283393c5ef768843e5080c2e9154969da2a83a74bbe3ea88a01"
+      },
+      "publicRevision": "1"
+    },
+    "rebindToSamePeer": {
+      "state": "pending-online-preview",
+      "candidateRule": {
+        "source": [
+          "10.64.20.13/32"
+        ],
+        "destination": [
+          "203.0.113.90/32"
+        ],
+        "protocols": [
+          6
+        ],
+        "destinationPorts": [
+          {
+            "first": 80,
+            "last": 80
+          }
+        ],
+        "action": "route",
+        "egress": "registered-677968aecfcc83591c235e8abdd5dcf68b4c003d59ce117af103d05093b744e9"
+      },
+      "preview": {
+        "status": 503
+      },
+      "publishedRevisionAtRefusal": "1",
+      "offlineCompile": {
+        "status": "pass",
+        "inputGeneration": 2,
+        "planHash": "cb3dc5c2e3aba11aed91bc1ec250d793bed536262ede02ee14bb5bbca8fc8da5"
+      },
+      "offlinePreviewMapping": "pass"
+    }
+  },
+  "installedDigests": {
+    "opnsense-installed.json": {
+      "sha256": "03bdcbb8cd9a946db81377ed3417d1c1373d6426283c8cbdf16174485d0f4a5b",
+      "match": true
+    },
+    "openwrt-installed.json": {
+      "sha256": "eaa8ed71943f0e444e96a32b964ddc2eeca87dadf66cd5282e6e507854110b49",
+      "match": true
+    },
+    "opnsense-replacement-installed.json": {
+      "sha256": "03bdcbb8cd9a946db81377ed3417d1c1373d6426283c8cbdf16174485d0f4a5b",
+      "match": true
+    }
+  },
+  "builtDigests": {
+    "switchyard-freebsd-amd64": "03bdcbb8cd9a946db81377ed3417d1c1373d6426283c8cbdf16174485d0f4a5b",
+    "switchyard-linux-amd64": "eaa8ed71943f0e444e96a32b964ddc2eeca87dadf66cd5282e6e507854110b49"
+  },
+  "browserFailure": {
+    "stage": "preview and submit direct home",
+    "reason": "{\"status\":503}"
+  },
+  "cleanup": {
+    "projectId": "efb7ff10-4233-4853-a31d-15d351103f6b",
+    "projectHTTP": "404",
+    "controllerRemoved": true,
+    "projectVMsRemaining": 0
+  },
+  "productCorrections": [
+    {
+      "round": 1,
+      "commit": "94f76f5",
+      "initialCandidate": "ef4e9a9",
+      "failure": "Topology prepare carried the rebind reason in metadata but lacked the plan rejection envelope expected by the browser.",
+      "scope": "Only the three rebind diagnostics now use the public PLAN_REJECTED envelope."
+    }
+  ],
+  "fixtureNotes": [
+    "Separate HTTP endpoints alone left the two GNS3 instances sharing the default UDP allocator. 3081 used an exclusive UDP range for valid product runs.",
+    "The intermediate UI fixture toggled an already-selected TCP multiselect when editing the same-IP rule. The final run preserved the rule, selected the enrolled replacement on the topology page and asserted the candidate packet class.",
+    "The console command entry point requires the exact isolated lab directory. An earlier manual command omitted the lab environment and reached development guests. The development console remained reachable and all 22 QEMU guests were running when checked."
+  ],
+  "checks": {
+    "makeCheck": "pass",
+    "makeCheckLog": "/var/tmp/swy1325-make-check-fix1.log",
+    "etcd": "7 top-level checks passed, 0 skipped; exact generation/Draft CAS and signed continuation regression passed",
+    "etcdLogs": [
+      "/var/tmp/swy1325-final-targeted-etcd.log",
+      "/var/tmp/swy1325-etcd-exact-generation.log",
+      "/var/tmp/swy1325-continuation-recheck.log"
+    ]
+  },
+  "regression": {
+    "existingOldCredentialEvidence": "verification/pf-scope-retirement-2026-12-05.json (retirementRun)",
+    "timingContract": {
+      "pfProtectionMaxSeconds": 30,
+      "activationMinSeconds": 18,
+      "withdrawMaxSeconds": 36,
+      "withdrawMinimumSeconds": 27
+    }
+  },
+  "acceptance": "pending",
+  "interruptedHostRun": {
+    "path": "/var/tmp/swy1325-run.z5skGv",
+    "stage": "isolated-topology-creation",
+    "projectFilesRemoved": true,
+    "controllerStarted": false
+  }
+}
