@@ -17,6 +17,8 @@ func TestEnrolledPolicyTransportMarshalsResponses(t *testing.T) {
 		&v1.RecordOpenWrtRoutedReceiptResponse{},
 		&v1.RecordOpenWrtPolicyReadinessResponse{},
 		&v1.PrepareRouteStageReceiptRecoveryResponse{Permit: []byte(`{"operationId":"stage-recover"}`)},
+		&v1.ClaimPFScopeRetirementPeerResponse{Peer: []byte(`{"scope":{}}`), Permit: []byte(`{"phase":"protect"}`)},
+		&v1.RecordPFScopeRetirementPeerResponse{},
 	} {
 		name := string(response.ProtoReflect().Descriptor().Name())
 		t.Run(name, func(t *testing.T) {
@@ -27,6 +29,29 @@ func TestEnrolledPolicyTransportMarshalsResponses(t *testing.T) {
 			decoded := response.ProtoReflect().New().Interface()
 			if err := proto.Unmarshal(message, decoded); err != nil || !proto.Equal(decoded, response) {
 				t.Fatalf("unexpected installation response: %v, %v", decoded, err)
+			}
+		})
+	}
+}
+
+func TestEnrolledPFScopeRetirementPeerWire(t *testing.T) {
+	for _, request := range []proto.Message{
+		&v1.ClaimPFScopeRetirementPeerRequest{},
+		&v1.ClaimPFScopeRetirementPeerRequest{ExpectedPermit: []byte(`{"phase":"protect"}`)},
+		&v1.RecordPFScopeRetirementPeerRequest{SignedReadback: []byte(`{"readback":{}}`)},
+	} {
+		t.Run(string(request.ProtoReflect().Descriptor().Name()), func(t *testing.T) {
+			raw, err := proto.Marshal(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			decoded := request.ProtoReflect().New().Interface()
+			if err := (subjectCodec{}).Unmarshal(raw, decoded); err != nil || !proto.Equal(request, decoded) {
+				t.Fatalf("retirement peer request did not reach its handler: %v", err)
+			}
+			unknownField := append(append([]byte(nil), raw...), 0x12, 0x00)
+			if err := (subjectCodec{}).Unmarshal(unknownField, decoded); err == nil {
+				t.Fatal("unknown retirement peer field passed the strict transport")
 			}
 		})
 	}
