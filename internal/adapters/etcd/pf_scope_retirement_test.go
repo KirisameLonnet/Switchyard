@@ -155,6 +155,7 @@ func TestPFScopeRetirementSuccessorRequiresBothExactPeerSignatures(t *testing.T)
 		if err != nil || rebind.RetirementWork != id {
 			t.Fatalf("explicit replacement of the same-IP role did not bind exact Work: %+v %v", rebind, err)
 		}
+		verifyMeshRebindDraftCAS(t, f, request, mesh.Intent.Content, path, next, rebind.Replaces)
 		other := scope
 		other.NamespaceID = "unrelated"
 		if err := accepted.Verify(id, other, old, mesh.peerSigner); err == nil {
@@ -171,6 +172,53 @@ func TestPFScopeRetirementSuccessorRequiresBothExactPeerSignatures(t *testing.T)
 			t.Fatalf("CAS accepted a proof changed after preparation: %+v %v", stale, err)
 		}
 		notReady()
+	}
+}
+
+func verifyMeshRebindDraftCAS(t *testing.T, f inventoryAuthorityFixture, req controller.AtomicCommit, intent []byte,
+	oldPath, nextPath compiler.MeshRouteInput, replaced string,
+) {
+	t.Helper()
+	key := policyPackageMetadataKey(f.root, req.TenantID, req.ResourceID)
+	draft := policyPackageStorage{UpdatedBy: req.ActorID, Record: domain.PolicyPackageRecord{
+		TenantID: req.TenantID, ResourceID: req.ResourceID, Name: "Retirement fixture", Revision: 1,
+		Draft: intent, DraftDigest: digestBytes(intent),
+	}}
+	raw, err := json.Marshal(draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.primary.Put(f.ctx, key, string(raw)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.store.PrepareMeshPathSelection(f.ctx, req, oldPath, replaced); !errors.Is(err, controller.ErrPlanRejected) {
+		t.Fatalf("old role was accepted as its own replacement: %v", err)
+	}
+	_, resolved, err := f.store.PrepareMeshPathSelection(f.ctx, req, nextPath, replaced)
+	if err != nil || resolved == nil {
+		t.Fatalf("explicit replacement could not prepare the same-IP draft: %+v %v", resolved, err)
+	}
+	nextPath.Rebind = resolved
+	paths := []compiler.MeshRouteInput{nextPath}
+	req.Content = intent
+	pins, err := f.store.meshRebindGuards(f.ctx, req, paths, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Content = append(bytes.Clone(intent), ' ')
+	if _, err := f.store.meshRebindGuards(f.ctx, req, paths, true); !errors.Is(err, controller.ErrRevisionConflict) {
+		t.Fatalf("publication used bytes other than its pinned draft: %v", err)
+	}
+	req.Content = intent
+	if _, err := f.primary.Put(f.ctx, key, string(raw)); err != nil {
+		t.Fatal(err)
+	}
+	result, err := f.primary.Txn(f.ctx).If(pins...).Then(clientv3.OpGet(key)).Commit()
+	if err != nil || result.Succeeded {
+		t.Fatalf("CAS accepted a draft rewritten after preparation: %+v %v", result, err)
+	}
+	if _, err := f.store.meshRebindGuards(f.ctx, req, paths, true); !errors.Is(err, controller.ErrRevisionConflict) {
+		t.Fatalf("publication refreshed the pinned draft generation implicitly: %v", err)
 	}
 }
 
