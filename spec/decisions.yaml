@@ -51,3 +51,13 @@ decisions:
       - icsm-1322
     chosenOption: icsm-1324
     rationale: 来源：Lonnet 授权总监裁定 2026-12-05。单人运维采用同租户 manage-tenant 管理员密码二次验证（5 分钟内）、手输作用域和物理隔离声明；声明标为操作者声明，未经独立核验。本轮仅退役并永久禁用旧 ID，重新注册新节点使用普通 enrollment。整库接管保留并验证退役标记，缺失签名时关闭。
+  - id: icsm-1333
+    question: 原生撤下的 PF-only 续代入口保护窗口采用哪一个上限？
+    status: accepted
+    alternatives:
+      - icsm-1311
+    related:
+      - icsm-1312
+      - icsm-1226
+    chosenOption: icsm-1332
+    rationale: Lonnet 于 2026-12-05 选择撤下类放宽到 45 秒，总监实施。交付 B 实测 home-withdraw-lan 在 30 秒保护上限下无法满足 27 秒撤下执行下限加调度余量，Work 持续等待 route-stage-native-protection-window-insufficient。普通续代保持 30 秒，OpenWrt 时序、撤下 36 秒发证上限和 27 秒下限不变。

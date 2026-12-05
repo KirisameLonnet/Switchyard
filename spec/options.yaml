@@ -831,6 +831,16 @@ options:
     related:
       - icsm-1226
       - icsm-1309
+  - id: icsm-1332
+    title: 原生撤下的 PF-only 续代入口保护上限提升到 45 秒
+    status: selected
+    description: 普通 PF-only 续代仍为 30 秒。原生撤下的续代保留 27 秒执行下限，入口保护上限 45 秒，与普通 18 秒激活在 36 秒内的余量一致。沿用精确签名观测、24 秒就绪余量、CAS 与原生恢复。
+    kind: adhoc
+    expected: 撤下类 Work 不再因 30 秒保护窗口小于 27 秒下限加调度余量而持续记录 route-stage-native-protection-window-insufficient。
+    cost: 撤下类激活失败时本地原生回退截止最多推迟 15 秒。
+    related:
+      - icsm-1311
+      - icsm-1226
   - id: icsm-1314
     title: 复用 Switchyard OPNsense 原生 journal 与 RoutedReceiptService
     status: selected

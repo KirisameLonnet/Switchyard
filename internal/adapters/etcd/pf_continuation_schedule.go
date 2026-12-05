@@ -372,18 +372,24 @@ func (s *Store) pinPFContinuationProtectionConsumer(ctx context.Context, permit 
 
 const (
 	maxPFContinuationProtectionWindow = 30 * time.Second
-	minPFContinuationReadyWindow      = 24 * time.Second
+	// A withdrawing release keeps its 27s activation floor; 45s leaves the
+	// same 18s scheduling headroom as an ordinary 18s activation in 36s.
+	maxPFWithdrawalProtectionWindow = 45 * time.Second
+	minPFContinuationReadyWindow    = 24 * time.Second
 )
 
 // The local hold has its own rollback cutoff. Admission still requires
 // the exact newer peer sample and the original observation headroom.
-func pfContinuationProtectionWindow(now time.Time, lifetime time.Duration, local, peer routedDependencyChecks) (time.Duration, error) {
+func pfContinuationProtectionWindow(now time.Time, lifetime time.Duration, local, peer routedDependencyChecks, withdrawing bool) (time.Duration, error) {
 	if local.localPreparationReadyRevision == 0 || local.localPreparationReadyAt.IsZero() ||
 		local.expiresAt.IsZero() || !now.Before(local.expiresAt) {
 		return 0, ErrRoutedDependency
 	}
 	if peer.peerActivationReportRevision > local.localPreparationReadyRevision &&
 		!peer.peerActivationObservedAt.IsZero() && !peer.expiresAt.Before(now.Add(min(lifetime, minPFContinuationReadyWindow))) {
+		if withdrawing {
+			return min(lifetime, maxPFWithdrawalProtectionWindow), nil
+		}
 		return min(lifetime, maxPFContinuationProtectionWindow), nil
 	}
 	last := local.localPreparationReadyAt
