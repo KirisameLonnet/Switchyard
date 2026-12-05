@@ -164,6 +164,15 @@ func TestPFScopeRetirementSuccessorRequiresBothExactPeerSignatures(t *testing.T)
 		if proof, _, err := f.store.pinPFScopeRetirementSuccessor(f.ctx, other, old); err != nil || proof != nil {
 			t.Fatalf("another scope supplied a retirement successor: %+v %v", proof, err)
 		}
+		substituted := old.Receipt
+		substituted.Permit.Assignment.Release.InputGeneration++
+		otherRelease, err := domain.SignRouteStageReceipt(substituted, mesh.peerKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if proof, _, err := f.store.pinPFScopeRetirementSuccessor(f.ctx, scope, otherRelease); err == nil || proof != nil {
+			t.Fatal("another signed input generation borrowed the retirement proof")
+		}
 		if _, err := f.primary.Delete(f.ctx, key+"/protection"); err != nil {
 			t.Fatal(err)
 		}
