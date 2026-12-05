@@ -6,48 +6,48 @@
     "icsm-1328"
   ],
   "date": "2026-12-05",
-  "candidate": "94f76f569a6efca1de2999ddb5f6cdb4894026c9",
+  "candidate": "644426073610ea65577dfa53b51a3df8abde850a",
   "isolation": {
     "gns3": "127.0.0.1:3081",
-    "developConsole": "8445 remained in service",
+    "developConsole": "8445 remained running during the pre-restart tests and was offline after the host restart. Final GNS3 acceptance used the isolated controller on 8517.",
     "onlyRequiredVMs": 9,
     "isolatedUDPPorts": "31000–31999"
   },
-  "testEnvironment": "/var/tmp/swy1325-run.chzgw4",
+  "testEnvironment": "/var/tmp/swy1325-run.5Rlnl4",
   "steps": {
     "retireAndWithdraw": {
-      "workId": "pf-scope-retirement-09c90310b5bc0283393c5ef768843e5080c2e9154969da2a83a74bbe3ea88a01",
+      "workId": "pf-scope-retirement-b59d697c9ad3b050c800a0ed610bbd21cf48526cb70d7e5235a83bde40603258",
       "cleanup": "confirmed",
       "fault": {
-        "failedWorkId": "work-66bd1a8c0c2e8bceb3b7c43078d18cc6fd7f3fb066e1449276a69be302e885da",
-        "stopRequestedAt": "2026-12-05T06:26:04.238406+00:00",
+        "failedWorkId": "work-7e439856a75fa215e705bda8b134af554757391cbadce3e5ca01afa6fef6eb15",
+        "stopRequestedAt": "2026-12-05T07:47:34.122233+00:00",
         "state": "stopped",
         "protection": {
           "assignmentFence": 0,
-          "at": "2026-12-05T06:25:54.220868083Z",
+          "at": "2026-12-05T07:47:18.571341888Z",
           "attemptFence": 3,
           "event": "PUT",
-          "expiresAt": "2026-12-05T06:26:24.213650183Z",
+          "expiresAt": "2026-12-05T07:47:48.567021563Z",
           "historicalReplay": false,
-          "issuedAt": "2026-12-05T06:25:54.213650183Z",
-          "localWork": "work-66bd1a8c0c2e8bceb3b7c43078d18cc6fd7f3fb066e1449276a69be302e885da",
-          "operationId": "stage-auto-bc5dc80be24ad0f9404557206b0dd1a843bc9a0a3e0a36ff52c6c0e107664d93",
-          "publicWork": "work-1ecce4347959261ac13f5d8e59e93e873e438b020636b1d19477a9c8b47ee76b",
-          "revision": 257,
+          "issuedAt": "2026-12-05T07:47:18.567021563Z",
+          "localWork": "work-7e439856a75fa215e705bda8b134af554757391cbadce3e5ca01afa6fef6eb15",
+          "operationId": "stage-auto-367d4ed46739fa46377bae623e9443999ebe485e793b796c55b3c94b8f19b929",
+          "publicWork": "work-bb0d52583d48e8b1be9957679fd16a19db44d395b4ed2ff62cce2abcf4d5bd89",
+          "revision": 217,
           "stage": "protect-ingress"
         },
         "activation": {
           "assignmentFence": 0,
-          "at": "2026-12-05T06:26:01.666754759Z",
+          "at": "2026-12-05T07:47:24.135076075Z",
           "attemptFence": 3,
           "event": "PUT",
-          "expiresAt": "2026-12-05T06:26:24Z",
+          "expiresAt": "2026-12-05T07:47:48Z",
           "historicalReplay": false,
-          "issuedAt": "2026-12-05T06:26:01.662630927Z",
-          "localWork": "work-66bd1a8c0c2e8bceb3b7c43078d18cc6fd7f3fb066e1449276a69be302e885da",
-          "operationId": "stage-auto-d2c81d88eccad98dc20909c9020c2fcbae8e4ea93f584f728292d94fd6557c33",
-          "publicWork": "work-1ecce4347959261ac13f5d8e59e93e873e438b020636b1d19477a9c8b47ee76b",
-          "revision": 267,
+          "issuedAt": "2026-12-05T07:47:24.131008094Z",
+          "localWork": "work-7e439856a75fa215e705bda8b134af554757391cbadce3e5ca01afa6fef6eb15",
+          "operationId": "stage-auto-c8a7584ad060c0a49752a89008778c9a5c5d6c93c985de2faadd89ece59bd82d",
+          "publicWork": "work-bb0d52583d48e8b1be9957679fd16a19db44d395b4ed2ff62cce2abcf4d5bd89",
+          "revision": 227,
           "stage": "activate-ingress"
         },
         "nativePhaseAtRequest": "activating"
@@ -55,31 +55,31 @@
       "receipts": [
         {
           "phase": "protect",
-          "workId": "pf-scope-retirement-09c90310b5bc0283393c5ef768843e5080c2e9154969da2a83a74bbe3ea88a01",
+          "workId": "pf-scope-retirement-b59d697c9ad3b050c800a0ed610bbd21cf48526cb70d7e5235a83bde40603258",
           "peer": {
             "tenantId": "tenant-a",
-            "nodeId": "node-75a7bc2329854a881d499495f5281e922fab750688e9047835fa34c622e46e57",
+            "nodeId": "node-e699670154f231a231651046fdf69e802d615279d51ce5aa7009b4a1cf5dd6c2",
             "namespaceId": "root"
           },
-          "observedAt": "2026-12-05T06:26:41.351354956Z",
+          "observedAt": "2026-12-05T07:48:05.970630955Z",
           "definitionReadback": "44c81530d55ac0c98006db2c3a0d10f66e98fd09a94631ae7a5a84abd6a83ee2",
           "forwardReadback": "424b4ee2bca5f79ad90d5408a1665bc2f66d2b987ec3aa8f143cb284372fe7dd",
-          "signatureSha256": "eb3964de043d03135cc5f689a6b1fbf9520f1f21f8f90225d42b14b41f07573e",
-          "createRevision": 282
+          "signatureSha256": "aad4f455a36a4f39a1949e54dfd7baa62d8eb08fd19f67cfb82780ce1a3c63f8",
+          "createRevision": 248
         },
         {
           "phase": "withdraw",
-          "workId": "pf-scope-retirement-09c90310b5bc0283393c5ef768843e5080c2e9154969da2a83a74bbe3ea88a01",
+          "workId": "pf-scope-retirement-b59d697c9ad3b050c800a0ed610bbd21cf48526cb70d7e5235a83bde40603258",
           "peer": {
             "tenantId": "tenant-a",
-            "nodeId": "node-75a7bc2329854a881d499495f5281e922fab750688e9047835fa34c622e46e57",
+            "nodeId": "node-e699670154f231a231651046fdf69e802d615279d51ce5aa7009b4a1cf5dd6c2",
             "namespaceId": "root"
           },
-          "observedAt": "2026-12-05T06:26:56.5946571Z",
+          "observedAt": "2026-12-05T07:48:19.972180506Z",
           "definitionReadback": "f822002e2d2fd44a1d01d43c6fabd195a51a4b174faa16851ac58652fa772d13",
           "forwardReadback": "a7624e16b9c640f9a242cde942ab210f5f79297752f9c24c9a71d299db8f8ce1",
-          "signatureSha256": "89847a208d7aa6d04c5f27b1d340f3345781862520cffd2d5eac4e00c124c9e8",
-          "createRevision": 285
+          "signatureSha256": "8261da0baf9c453453a36e4739e223592d06ce16c7b08b639e20e0f72c8a4a47",
+          "createRevision": 251
         }
       ],
       "traffic": {
@@ -87,13 +87,13 @@
           {
             "node": "lan-pf-3",
             "destination": "203.0.113.90",
-            "path": "/1316-retired-1796452023988",
+            "path": "/1316-retired-1796456905449",
             "ok": false
           },
           {
             "node": "lan-wrt-1",
             "destination": "203.0.113.90",
-            "path": "/1316-unrelated-1796452028571",
+            "path": "/1316-unrelated-1796456910077",
             "ok": true,
             "witness": "198.18.1.30"
           }
@@ -108,7 +108,8 @@
           0
         ],
         "publicRevision": "1"
-      }
+      },
+      "state": "pass"
     },
     "rejectRetiredReference": {
       "retiredRole": {
@@ -122,12 +123,28 @@
       "withdrawnRole": {
         "status": 200,
         "state": "withdrawn",
-        "workId": "pf-scope-retirement-09c90310b5bc0283393c5ef768843e5080c2e9154969da2a83a74bbe3ea88a01"
+        "workId": "pf-scope-retirement-b59d697c9ad3b050c800a0ed610bbd21cf48526cb70d7e5235a83bde40603258"
       },
-      "publicRevision": "1"
+      "publicRevision": "1",
+      "state": "pass"
     },
     "rebindToSamePeer": {
-      "state": "pending-online-preview",
+      "newNodes": {
+        "retiredPFAssignmentAndWatermarkUnchanged": true,
+        "oldPF": "node-eae243206cb244d14c4a73e579b14e3d16d7269a3c8517cdf05e67f415c6d48b",
+        "newPF": "node-5e188ed5804b1fd789b2fe535923e2722ddc56ef3a74e59922c5e8160821c84d",
+        "openWrt": "node-e699670154f231a231651046fdf69e802d615279d51ce5aa7009b4a1cf5dd6c2",
+        "confirmed": true
+      },
+      "policy": {
+        "resourceId": "policy-package-8d9c0fce919c0a47e5ab5b64eff510f38253864b6e0195dde586d977882cc95a",
+        "revision": "1"
+      },
+      "submission": {
+        "status": 200,
+        "workID": "work-4283ca15473c9ec6b665e9defe9a06fb7dd01be9a401dbb8d2988185e6687274"
+      },
+      "revision": "2",
       "candidateRule": {
         "source": [
           "10.64.20.13/32"
@@ -145,44 +162,113 @@
           }
         ],
         "action": "route",
-        "egress": "registered-677968aecfcc83591c235e8abdd5dcf68b4c003d59ce117af103d05093b744e9"
+        "egress": "registered-79fbd67350dc8f6ba5ba545d8b6edc87e7527b43ad91db205ced63224959b1a3"
       },
       "preview": {
-        "status": 503
+        "status": 200
       },
-      "publishedRevisionAtRefusal": "1",
-      "offlineCompile": {
-        "status": "pass",
-        "inputGeneration": 2,
-        "planHash": "cb3dc5c2e3aba11aed91bc1ec250d793bed536262ede02ee14bb5bbca8fc8da5"
+      "exactReplay": {
+        "status": 200,
+        "workId": "work-4283ca15473c9ec6b665e9defe9a06fb7dd01be9a401dbb8d2988185e6687274"
       },
-      "offlinePreviewMapping": "pass"
+      "installationPhase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+      "replacementTraffic": {
+        "http": [
+          "200"
+        ],
+        "exitAddress": "198.18.1.30"
+      },
+      "unrelatedTraffic": {
+        "http": [
+          "200"
+        ],
+        "exitAddress": "198.18.1.30"
+      },
+      "nativeActivations": {
+        "openwrt": {
+          "operationId": "stage-auto-ba0d91f2b6436eceb3cb221aa0d3793500dc8920539a74c6573836e4ee927561",
+          "observedAt": "2026-12-05T07:51:28.918855366Z",
+          "signedReceiptSha256": "bfbe0a52fa14201884a2854664d2d4efb84ce536970248e76e489940e4fa15d4",
+          "verifiedWithEnrolledSigner": true,
+          "assignment": {
+            "scope": {
+              "tenantId": "tenant-a",
+              "nodeId": "node-e699670154f231a231651046fdf69e802d615279d51ce5aa7009b4a1cf5dd6c2",
+              "namespaceId": "root"
+            },
+            "platform": "openwrt",
+            "authorityId": "isolated-recovery",
+            "epoch": "isolated-epoch",
+            "authorityGeneration": 1,
+            "assignmentFence": 2,
+            "release": {
+              "resourceId": "policy-package-8d9c0fce919c0a47e5ab5b64eff510f38253864b6e0195dde586d977882cc95a",
+              "workId": "work-4283ca15473c9ec6b665e9defe9a06fb7dd01be9a401dbb8d2988185e6687274",
+              "revision": 2,
+              "inputGeneration": 2,
+              "planHash": "ede70a424b74c4ab8e51ce62cbfdd19d7d7d0341908d81fb9d7ad014498bd325",
+              "artifactSha256": "6911526ec9e2458019269a48423a03d64be6dad0770e666c48b57406dfafb49c"
+            },
+            "projectedArtifactSha256": "a8f46375a5191f066290bbb0b301d6eafc1fc40d625380a63eb04ad7153d8b43",
+            "expectedRevision": 1,
+            "predecessorReceiptSha256": "31ce2ebff5a9a5f6286b631bd71b9d2304b31325464d6ce2096235a6c5faf128"
+          },
+          "signed": true
+        },
+        "opnsense": {
+          "operationId": "stage-auto-0f8b8675d23dd81a87bdae3ab53c7c77e2e2731823e211caa033b7c314d0f668",
+          "observedAt": "2026-12-05T07:51:32.655173356Z",
+          "signedReceiptSha256": "0cc80789007db99d3cd921a54f5b430f34dfe52eff4c8ad5930dbb1ffcc97788",
+          "verifiedWithEnrolledSigner": true,
+          "assignment": {
+            "scope": {
+              "tenantId": "tenant-a",
+              "nodeId": "node-5e188ed5804b1fd789b2fe535923e2722ddc56ef3a74e59922c5e8160821c84d",
+              "namespaceId": "root"
+            },
+            "platform": "opnsense",
+            "authorityId": "isolated-recovery",
+            "epoch": "isolated-epoch",
+            "authorityGeneration": 1,
+            "assignmentFence": 1,
+            "release": {
+              "resourceId": "policy-package-8d9c0fce919c0a47e5ab5b64eff510f38253864b6e0195dde586d977882cc95a",
+              "workId": "work-4283ca15473c9ec6b665e9defe9a06fb7dd01be9a401dbb8d2988185e6687274",
+              "revision": 2,
+              "inputGeneration": 2,
+              "planHash": "ede70a424b74c4ab8e51ce62cbfdd19d7d7d0341908d81fb9d7ad014498bd325",
+              "artifactSha256": "6911526ec9e2458019269a48423a03d64be6dad0770e666c48b57406dfafb49c"
+            },
+            "projectedArtifactSha256": "fb37940d6f5c628f8f2a12c8ed62c434e1feacace6f6804765a9212801f37000",
+            "expectedRevision": 0
+          },
+          "signed": true
+        }
+      },
+      "state": "pass"
     }
   },
   "installedDigests": {
     "opnsense-installed.json": {
-      "sha256": "03bdcbb8cd9a946db81377ed3417d1c1373d6426283c8cbdf16174485d0f4a5b",
+      "sha256": "0cd8ba7003430b1e5bbf62ce5fabfeae09e583e26f7aa78cf460185851cdaa04",
       "match": true
     },
     "openwrt-installed.json": {
-      "sha256": "eaa8ed71943f0e444e96a32b964ddc2eeca87dadf66cd5282e6e507854110b49",
+      "sha256": "9ef5d69842f1748cea7ccda031376f81a377e03c27bef9364fe9cba7d0e40950",
       "match": true
     },
     "opnsense-replacement-installed.json": {
-      "sha256": "03bdcbb8cd9a946db81377ed3417d1c1373d6426283c8cbdf16174485d0f4a5b",
+      "sha256": "0cd8ba7003430b1e5bbf62ce5fabfeae09e583e26f7aa78cf460185851cdaa04",
       "match": true
     }
   },
   "builtDigests": {
-    "switchyard-freebsd-amd64": "03bdcbb8cd9a946db81377ed3417d1c1373d6426283c8cbdf16174485d0f4a5b",
-    "switchyard-linux-amd64": "eaa8ed71943f0e444e96a32b964ddc2eeca87dadf66cd5282e6e507854110b49"
+    "switchyard-freebsd-amd64": "0cd8ba7003430b1e5bbf62ce5fabfeae09e583e26f7aa78cf460185851cdaa04",
+    "switchyard-linux-amd64": "9ef5d69842f1748cea7ccda031376f81a377e03c27bef9364fe9cba7d0e40950"
   },
-  "browserFailure": {
-    "stage": "preview and submit direct home",
-    "reason": "{\"status\":503}"
-  },
+  "browserFailure": null,
   "cleanup": {
-    "projectId": "efb7ff10-4233-4853-a31d-15d351103f6b",
+    "projectId": "7f9629f4-0e65-4465-b96b-6e1be7a53a43",
     "projectHTTP": "404",
     "controllerRemoved": true,
     "projectVMsRemaining": 0
@@ -209,12 +295,14 @@
   ],
   "checks": {
     "makeCheck": "pass",
-    "makeCheckLog": "/var/tmp/swy1325-make-check-fix1.log",
+    "makeCheckLog": "/var/tmp/swy1325-acceptance-make-check.log",
     "etcd": "7 top-level checks passed, 0 skipped; exact generation/Draft CAS and signed continuation regression passed",
     "etcdLogs": [
       "/var/tmp/swy1325-final-targeted-etcd.log",
       "/var/tmp/swy1325-etcd-exact-generation.log",
-      "/var/tmp/swy1325-continuation-recheck.log"
+      "/var/tmp/swy1325-continuation-recheck.log",
+      "/var/tmp/swy1325-fix2-replay.log",
+      "/var/tmp/swy1325-fix2-snapshot-commit.log"
     ]
   },
   "regression": {
@@ -226,12 +314,18 @@
       "withdrawMinimumSeconds": 27
     }
   },
-  "acceptance": "pending",
-  "interruptedHostRun": {
-    "path": "/var/tmp/swy1325-run.z5skGv",
-    "stage": "isolated-topology-creation",
-    "projectFilesRemoved": true,
-    "controllerStarted": false
+  "acceptance": "pass",
+  "snapshotReplay": {
+    "sha256": "ea9f44bc4aea479707d2ba5b98c375d8a5c605695c02b571df2bac2dae6c1c2f",
+    "scope": "Isolated copy with separate test writer authority and the observation clock set to the captured time.",
+    "beforeFix": "reproduced ownership rejection",
+    "afterFix": {
+      "preview": "pass",
+      "submittedRevision": 2,
+      "exactReplay": "same Work"
+    },
+    "diagnostics": "/var/tmp/swy1325-fix2-replay.log",
+    "submit": "/var/tmp/swy1325-fix2-snapshot-commit.log"
   },
   "postRestart": {
     "candidate": "94f76f5",
@@ -244,16 +338,10 @@
     "stepOneAndTwo": "pass",
     "gns3ProjectAndControllerRemoved": true
   },
-  "snapshotReplay": {
-    "sha256": "ea9f44bc4aea479707d2ba5b98c375d8a5c605695c02b571df2bac2dae6c1c2f",
-    "scope": "Isolated copy with separate test writer authority and the observation clock set to the captured time.",
-    "beforeFix": "reproduced ownership rejection",
-    "afterFix": {
-      "preview": "pass",
-      "submittedRevision": 2,
-      "exactReplay": "same Work"
-    },
-    "diagnostics": "/var/tmp/swy1325-fix2-replay.log",
-    "submit": "/var/tmp/swy1325-fix2-snapshot-commit.log"
+  "interruptedHostRun": {
+    "path": "/var/tmp/swy1325-run.z5skGv",
+    "stage": "isolated-topology-creation",
+    "projectFilesRemoved": true,
+    "controllerStarted": false
   }
 }
