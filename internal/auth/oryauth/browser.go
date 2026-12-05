@@ -77,6 +77,8 @@ func (b *Browser) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.URL.Path {
+	case retirementStepUpStartPath, retirementStepUpFinishPath:
+		b.mutation.ServeHTTP(w, r)
 	case "/self-service/login", "/self-service/logout", "/self-service/settings", "/self-service/settings/recover":
 		b.mutation.ServeHTTP(w, r)
 	case "/self-service/login/browser", "/self-service/login/flows":
@@ -107,6 +109,14 @@ func validBrowserQuery(u *url.URL) bool {
 }
 
 func (b *Browser) serveMutation(w http.ResponseWriter, r *http.Request) {
+	switch r.URL.Path {
+	case retirementStepUpStartPath:
+		b.startRetirementStepUp(w, r)
+		return
+	case retirementStepUpFinishPath:
+		b.finishRetirementStepUp(w, r)
+		return
+	}
 	if r.URL.Path == "/self-service/settings" || r.URL.Path == "/self-service/settings/recover" {
 		b.changePassword(w, r)
 		return
@@ -200,6 +210,10 @@ func (b *Browser) admit(w http.ResponseWriter, r *http.Request, account string) 
 }
 
 func (b *Browser) request(r *http.Request, method, path, query string, body []byte) (*http.Response, error) {
+	return b.requestBrowserFlow(r, method, path, query, body, false)
+}
+
+func (b *Browser) requestBrowserFlow(r *http.Request, method, path, query string, body []byte, refresh bool) (*http.Response, error) {
 	target := *b.target
 	target.Path, target.RawQuery = path, query
 	out, err := http.NewRequestWithContext(r.Context(), method, target.String(), bytes.NewReader(body))
@@ -211,10 +225,9 @@ func (b *Browser) request(r *http.Request, method, path, query string, body []by
 	for _, header := range []string{"Cookie", "Origin", "Sec-Fetch-Site"} {
 		out.Header[header] = r.Header.Values(header)
 	}
-	switch path {
-	case "/self-service/login", "/self-service/login/browser", "/self-service/login/flows":
-		// A password login starts independently of any retained cookie.
-		// Preserve the browser flow cookies needed for the CSRF check.
+	if path == "/self-service/login" || path == "/self-service/login/browser" || path == "/self-service/login/flows" {
+		// Ordinary password login starts independently of a retained session.
+		// A dedicated refresh must keep the current session and flow CSRF cookies.
 		out.Header.Del("Cookie")
 		var size int
 		for _, line := range r.Header.Values("Cookie") {
@@ -224,7 +237,7 @@ func (b *Browser) request(r *http.Request, method, path, query string, body []by
 				return nil, ErrUnavailable
 			}
 			for _, cookie := range cookies {
-				if cookie.Name != b.auth.cookieName {
+				if cookie.Name != retirementStepUpCookie && (refresh || cookie.Name != b.auth.cookieName) {
 					out.AddCookie(cookie)
 				}
 			}
@@ -290,6 +303,14 @@ func (b *Browser) activateLogin(ctx context.Context, response *http.Response, da
 	if login.version == 0 {
 		return ErrInactive
 	}
+	session, proof, err := b.loginResponseSession(ctx, response, data, login.account)
+	if err != nil {
+		return err
+	}
+	return b.auth.sessions.Register(ctx, session, login.version, proof)
+}
+
+func (b *Browser) loginResponseSession(ctx context.Context, response *http.Response, data []byte, account string) (SessionRef, CookieProof, error) {
 	var result struct {
 		Session struct {
 			ID       string `json:"id"`
@@ -299,7 +320,7 @@ func (b *Browser) activateLogin(ctx context.Context, response *http.Response, da
 		} `json:"session"`
 	}
 	if json.Unmarshal(data, &result) != nil || !canonicalUUID(result.Session.ID) {
-		return ErrUnavailable
+		return SessionRef{}, CookieProof{}, ErrUnavailable
 	}
 	value := ""
 	for _, cookie := range response.Cookies() {
@@ -307,18 +328,18 @@ func (b *Browser) activateLogin(ctx context.Context, response *http.Response, da
 			continue
 		}
 		if value != "" || cookie.Path != "/" || cookie.Quoted || len(cookie.Value) == 0 || len(cookie.Value) > 4096 {
-			return ErrUnavailable
+			return SessionRef{}, CookieProof{}, ErrUnavailable
 		}
 		value = cookie.Value
 	}
 	if value == "" {
-		return ErrUnavailable
+		return SessionRef{}, CookieProof{}, ErrUnavailable
 	}
 	session, err := b.auth.lookupSession(ctx, value)
-	if err != nil || session.ID != result.Session.ID || session.IdentityID != result.Session.Identity.ID || session.Account != login.account {
-		return ErrUnavailable
+	if err != nil || session.ID != result.Session.ID || session.IdentityID != result.Session.Identity.ID || session.Account != account {
+		return SessionRef{}, CookieProof{}, ErrUnavailable
 	}
-	return b.auth.sessions.Register(ctx, session, login.version, b.auth.cookieProof(value))
+	return session, b.auth.cookieProof(value), nil
 }
 
 func validBrowserCookies(response *http.Response) bool {
