@@ -16780,3 +16780,13 @@ tasks:
     source:
       - icsm-1319
       - icsm-1320
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: 237f42a6@swy-1325-rebind#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1325-rebind
+      since: 2026-12-05T04:30:10.649Z
+      until: 2026-12-05T16:30:10.649Z
+      epoch: 1
