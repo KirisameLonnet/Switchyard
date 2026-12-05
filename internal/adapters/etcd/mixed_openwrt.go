@@ -36,6 +36,13 @@ func (s *Store) StartOpenWrtMeshPreparation(ctx context.Context, policy controll
 	if err != nil {
 		return empty, err
 	}
+	if path.Rebind != nil {
+		pins, err := s.meshRebindGuards(ctx, policy, []compiler.MeshRouteInput{path}, false)
+		if err != nil {
+			return empty, err
+		}
+		guards = append(guards, pins...)
+	}
 	terminal := *path.PendingOpenWrt
 	terminal.PolicyResourceID, terminal.PolicyRevision = policy.ResourceID, policy.ExpectedRevision
 	terminal.WithdrawSources = path.WithdrawOpenWrt

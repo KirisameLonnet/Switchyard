@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -27,6 +28,8 @@ import (
 )
 
 const topologyPathPrepare = "/v1/topology-path:prepare"
+
+var meshReplacementDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 func attachTopologyPathPreparation(server *khttp.Server, origin string, auth inventory.Authenticator, catalogs inventoryCatalogQuery, admission identityAdmission) error {
 	write := khttp.NewServer(khttp.Timeout(15 * time.Second))
@@ -71,7 +74,22 @@ func attachTopologyPathPreparation(server *khttp.Server, origin string, auth inv
 		var graph []compiler.WireGuardTopologyNode
 		path, err := observedTopologyPathWithProof(ctx, catalogs, actor, input.Path, packet, &fence, &proof, &graph)
 		if err != nil {
+			if errors.Is(err, controller.ErrForbidden) {
+				retired, readErr := catalogs.store.PublishedRetiredMeshRole(ctx, request, input.Path.SubjectId)
+				if readErr == nil && retired {
+					return topologyPathError(controller.RejectCompilation(compiler.CompileDiagnostic{
+						Code: compiler.MeshRetiredRole, Field: "capabilities.selectedPath",
+					}))
+				}
+			}
 			return topologyPathError(err)
+		}
+		var published []compiler.MeshRouteInput
+		if path.State == "observed" || path.State == "proposed" || path.State == "preparable" {
+			published, proof.Rebind, err = catalogs.store.PrepareMeshPathSelection(ctx, request, proof, input.ReplacePathSha256)
+			if err != nil {
+				return topologyPathError(err)
+			}
 		}
 		operation := input.GetOperationId()
 		if operation == "" {
@@ -79,7 +97,7 @@ func attachTopologyPathPreparation(server *khttp.Server, origin string, auth inv
 		}
 		switch path.State {
 		case "observed", "proposed":
-			retained, wait, err := refreshPublishedTopologyPaths(ctx, catalogs, request, proof, &graph)
+			retained, wait, err := refreshPublishedTopologyPaths(ctx, catalogs, request, proof, published, &graph)
 			if err != nil {
 				return topologyPathError(err)
 			}
@@ -148,12 +166,8 @@ func startTopologyPathPreparation(ctx khttp.Context, catalogs inventoryCatalogQu
 }
 
 func refreshPublishedTopologyPaths(ctx khttp.Context, catalogs inventoryCatalogQuery, scope controller.AtomicCommit, selected compiler.MeshRouteInput,
-	graph *[]compiler.WireGuardTopologyNode,
+	published []compiler.MeshRouteInput, graph *[]compiler.WireGuardTopologyNode,
 ) ([]compiler.MeshRouteInput, *etcd.MeshPathPreparationNeeded, error) {
-	published, err := catalogs.store.PublishedMeshPaths(ctx, scope)
-	if err != nil {
-		return nil, nil, err
-	}
 	var paths []compiler.MeshRouteInput
 	for _, previous := range published {
 		request := previous.Request
@@ -263,18 +277,28 @@ func readTopologyPreparationBody(response http.ResponseWriter, req *http.Request
 	var fields map[string]json.RawMessage
 	var revision string
 	var input v1.PrepareObservedTopologyPathRequest
-	if err != nil || len(raw) > limit || json.Unmarshal(raw, &fields) != nil || len(fields) < 3 || len(fields) > 4 ||
+	if err != nil || len(raw) > limit || json.Unmarshal(raw, &fields) != nil || len(fields) < 3 || len(fields) > 5 ||
 		json.Unmarshal(fields["expectedRevision"], &revision) != nil || protojson.Unmarshal(raw, &input) != nil ||
 		strconv.FormatUint(input.GetExpectedRevision(), 10) != revision || input.ExpectedRevision == nil ||
 		input.Path == nil || input.Path.Protocol == nil || input.Path.PacketLength == nil || input.ResourceId == "" ||
 		len(input.ResourceId) > 256 || len(fields["resourceId"]) == 0 || len(fields["path"]) == 0 {
 		return invalid()
 	}
-	if len(fields) == 4 {
+	for key := range fields {
+		switch key {
+		case "expectedRevision", "resourceId", "path", "operationId", "replacePathSha256":
+		default:
+			return invalid()
+		}
+	}
+	if fields["operationId"] != nil {
 		id, err := uuid.Parse(input.GetOperationId())
 		if len(fields["operationId"]) == 0 || err != nil || id == uuid.Nil || id.String() != input.GetOperationId() {
 			return invalid()
 		}
+	}
+	if fields["replacePathSha256"] != nil && (input.GetExpectedRevision() == 0 || !meshReplacementDigest.MatchString(input.ReplacePathSha256)) {
+		return invalid()
 	}
 	path := input.Path
 	values := url.Values{"tenantId": {path.TenantId}, "subjectId": {path.SubjectId}, "egressId": {path.EgressId},

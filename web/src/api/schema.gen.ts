@@ -2478,6 +2478,8 @@ export interface components {
             inputGeneration?: string;
             candidate?: string;
             candidateDigest?: string;
+            /** @description Present when this path has already been withdrawn by a retirement Work. */
+            retirementWorkId?: string;
         };
         "switchyard.v1.OpenDevicePolicyRequest": {
             subject: components["schemas"]["switchyard.v1.RoleBindingSubject"];
@@ -2546,6 +2548,11 @@ export interface components {
             expectedRevision: string;
             /** @description A caller-generated UUID reused while waiting for the same native check. */
             operationId?: string;
+            /**
+             * @description Explicitly replace the authorized, withdrawn path identified by the
+             *      diagnostic returned for this policy and base revision.
+             */
+            replacePathSha256?: string;
         };
         "switchyard.v1.PreviewAction": {
             kind?: string;

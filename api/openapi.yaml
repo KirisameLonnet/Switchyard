@@ -4230,6 +4230,9 @@ components:
                     type: string
                 candidateDigest:
                     type: string
+                retirementWorkId:
+                    type: string
+                    description: Present when this path has already been withdrawn by a retirement Work.
         switchyard.v1.OpenDevicePolicyRequest:
             required:
                 - subject
@@ -4379,6 +4382,11 @@ components:
                 operationId:
                     type: string
                     description: A caller-generated UUID reused while waiting for the same native check.
+                replacePathSha256:
+                    type: string
+                    description: |-
+                        Explicitly replace the authorized, withdrawn path identified by the
+                         diagnostic returned for this policy and base revision.
         switchyard.v1.PreviewAction:
             type: object
             properties:

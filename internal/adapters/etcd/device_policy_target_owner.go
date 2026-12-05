@@ -516,12 +516,10 @@ func (s *Store) guardDevicePolicyTargetsInRelease(ctx context.Context, request c
 		return nil, err
 	}
 	if len(owners) != 0 {
-		var decoded any
-		if json.Unmarshal(artifact, &decoded) != nil {
+		scopes, err := releaseTargetScopes(artifact, request.TenantID)
+		if err != nil {
 			return nil, controller.ErrOutcomeUnknown
 		}
-		scopes := map[domain.NodeRecoveryScope]bool{}
-		collectReleaseTargetScopes(decoded, request.TenantID, scopes)
 		for path, row := range owners {
 			var owner devicePolicyTargetOwner
 			if decode(row.Value, &owner) != nil || owner.Scope.TenantID != request.TenantID || devicePolicyTargetNodeKey(s.root, owner.Scope) != path {
@@ -537,6 +535,27 @@ func (s *Store) guardDevicePolicyTargetsInRelease(ctx context.Context, request c
 		}
 	}
 	return []clientv3.Cmp{clientv3.Compare(clientv3.ModRevision(prefix), "<", reply.Header.Revision+1).WithPrefix()}, nil
+}
+
+func releaseTargetScopes(artifact []byte, tenant string) (map[domain.NodeRecoveryScope]bool, error) {
+	var decoded any
+	if err := json.Unmarshal(artifact, &decoded); err != nil {
+		return nil, err
+	}
+	if plan, ok := decoded.(map[string]any); ok && plan["schemaVersion"] == compiler.MixedRoutePlanSchemaV3 {
+		// MeshReservationScopes has already verified this artifact. The
+		// retirement proof authorizes the OpenWrt predecessor, and its old
+		// PF scope is historical. Still scan every actual native program.
+		openWrt, _ := plan["openWrt"].([]any)
+		for _, node := range openWrt {
+			if native, ok := node.(map[string]any); ok {
+				delete(native, "pfRetirement")
+			}
+		}
+	}
+	scopes := map[domain.NodeRecoveryScope]bool{}
+	collectReleaseTargetScopes(decoded, tenant, scopes)
+	return scopes, nil
 }
 
 // Every native program carries its execution node and namespace together.

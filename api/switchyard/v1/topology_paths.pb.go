@@ -283,9 +283,12 @@ type PrepareObservedTopologyPathRequest struct {
 	ResourceId       string                          `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
 	ExpectedRevision *uint64                         `protobuf:"varint,3,opt,name=expected_revision,json=expectedRevision,proto3,oneof" json:"expected_revision,omitempty"`
 	// A caller-generated UUID reused while waiting for the same native check.
-	OperationId   *string `protobuf:"bytes,4,opt,name=operation_id,json=operationId,proto3,oneof" json:"operation_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	OperationId *string `protobuf:"bytes,4,opt,name=operation_id,json=operationId,proto3,oneof" json:"operation_id,omitempty"`
+	// Explicitly replace the authorized, withdrawn path identified by the
+	// diagnostic returned for this policy and base revision.
+	ReplacePathSha256 string `protobuf:"bytes,5,opt,name=replace_path_sha256,json=replacePathSha256,proto3" json:"replace_path_sha256,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *PrepareObservedTopologyPathRequest) Reset() {
@@ -346,6 +349,13 @@ func (x *PrepareObservedTopologyPathRequest) GetOperationId() string {
 	return ""
 }
 
+func (x *PrepareObservedTopologyPathRequest) GetReplacePathSha256() string {
+	if x != nil {
+		return x.ReplacePathSha256
+	}
+	return ""
+}
+
 type ObservedTopologyPathPreparation struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Path  *ObservedTopologyPath  `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
@@ -354,8 +364,10 @@ type ObservedTopologyPathPreparation struct {
 	InputGeneration uint64 `protobuf:"varint,2,opt,name=input_generation,json=inputGeneration,proto3" json:"input_generation,omitempty"`
 	Candidate       string `protobuf:"bytes,3,opt,name=candidate,proto3" json:"candidate,omitempty"`
 	CandidateDigest string `protobuf:"bytes,4,opt,name=candidate_digest,json=candidateDigest,proto3" json:"candidate_digest,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Present when this path has already been withdrawn by a retirement Work.
+	RetirementWorkId string `protobuf:"bytes,5,opt,name=retirement_work_id,json=retirementWorkId,proto3" json:"retirement_work_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ObservedTopologyPathPreparation) Reset() {
@@ -412,6 +424,13 @@ func (x *ObservedTopologyPathPreparation) GetCandidate() string {
 func (x *ObservedTopologyPathPreparation) GetCandidateDigest() string {
 	if x != nil {
 		return x.CandidateDigest
+	}
+	return ""
+}
+
+func (x *ObservedTopologyPathPreparation) GetRetirementWorkId() string {
+	if x != nil {
+		return x.RetirementWorkId
 	}
 	return ""
 }
@@ -515,20 +534,22 @@ const file_switchyard_v1_topology_paths_proto_rawDesc = "" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12%\n" +
 	"\x0everified_until\x18\x03 \x01(\tR\rverifiedUntil\x12@\n" +
 	"\aforward\x18\x04 \x03(\v2&.switchyard.v1.ObservedTopologyPathHopR\aforward\x12<\n" +
-	"\x05reply\x18\x05 \x03(\v2&.switchyard.v1.ObservedTopologyPathHopR\x05reply\"\x9b\x02\n" +
+	"\x05reply\x18\x05 \x03(\v2&.switchyard.v1.ObservedTopologyPathHopR\x05reply\"\xcb\x02\n" +
 	"\"PrepareObservedTopologyPathRequest\x12G\n" +
 	"\x04path\x18\x01 \x01(\v2-.switchyard.v1.GetObservedTopologyPathRequestB\x04\xe2A\x01\x02R\x04path\x12%\n" +
 	"\vresource_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\n" +
 	"resourceId\x126\n" +
 	"\x11expected_revision\x18\x03 \x01(\x04B\x04\xe2A\x01\x02H\x00R\x10expectedRevision\x88\x01\x01\x12&\n" +
-	"\foperation_id\x18\x04 \x01(\tH\x01R\voperationId\x88\x01\x01B\x14\n" +
+	"\foperation_id\x18\x04 \x01(\tH\x01R\voperationId\x88\x01\x01\x12.\n" +
+	"\x13replace_path_sha256\x18\x05 \x01(\tR\x11replacePathSha256B\x14\n" +
 	"\x12_expected_revisionB\x0f\n" +
-	"\r_operation_id\"\xce\x01\n" +
+	"\r_operation_id\"\xfc\x01\n" +
 	"\x1fObservedTopologyPathPreparation\x127\n" +
 	"\x04path\x18\x01 \x01(\v2#.switchyard.v1.ObservedTopologyPathR\x04path\x12)\n" +
 	"\x10input_generation\x18\x02 \x01(\x04R\x0finputGeneration\x12\x1c\n" +
 	"\tcandidate\x18\x03 \x01(\tR\tcandidate\x12)\n" +
-	"\x10candidate_digest\x18\x04 \x01(\tR\x0fcandidateDigest\"\x85\x02\n" +
+	"\x10candidate_digest\x18\x04 \x01(\tR\x0fcandidateDigest\x12,\n" +
+	"\x12retirement_work_id\x18\x05 \x01(\tR\x10retirementWorkId\"\x85\x02\n" +
 	"\"PrepareMeshDeviceWithdrawalRequest\x12A\n" +
 	"\asubject\x18\x01 \x01(\v2!.switchyard.v1.RoleBindingSubjectB\x04\xe2A\x01\x02R\asubject\x12%\n" +
 	"\vresource_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\n" +

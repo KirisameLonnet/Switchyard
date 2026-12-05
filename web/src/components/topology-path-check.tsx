@@ -185,16 +185,19 @@ function TopologyPathPreparation({ flow, expired, policies, initialPolicy, forwa
   const [problem, setProblem] = useState<unknown>();
   const request = useRef<AbortController>();
   const operation = useRef<string>();
+  const replacement = useRef<string>();
   const policy = policies.find(item => item.resourceId === policyId);
 
   useEffect(() => () => request.current?.abort(), []);
 
-  async function prepare() {
+  async function prepare(replacePath?: string) {
     if (!policy?.revision || expired || busy) return;
     const abort = new AbortController();
     request.current = abort;
     operation.current ??= crypto.randomUUID();
-    const body = { path: flow, resourceId: policy.resourceId, expectedRevision: policy.revision, operationId: operation.current };
+    replacement.current = replacePath ?? replacement.current;
+    const body = { path: flow, resourceId: policy.resourceId, expectedRevision: policy.revision,
+      operationId: operation.current, replacePathSha256: replacement.current };
     setBusy(true); setProblem(undefined);
     try {
       while (!abort.signal.aborted) {
@@ -224,6 +227,9 @@ function TopologyPathPreparation({ flow, expired, policies, initialPolicy, forwa
   const stale = !ready && !busy && (expired || status === 409);
   const timeout = status === 504;
   const diagnostic = problem instanceof ControlError ? problem.compilation?.code : undefined;
+  const replacePath = problem instanceof ControlError && diagnostic === 'mesh-rebind-required'
+    ? /^meshReplacement\.([0-9a-f]{64})$/.exec(problem.compilation?.field ?? '')?.[1] : undefined;
+  const retiredPath = diagnostic === 'mesh-rebind-required' || diagnostic === 'mesh-retired-role' || diagnostic === 'mesh-retirement-unverified';
   const blockedByFirewall = diagnostic === 'openwrt-forwarding-zone-unavailable';
   const occupied = diagnostic === 'mesh-native-target-in-use';
   const missingDNSForwarding = diagnostic === 'resolver-forwarding-missing';
@@ -234,11 +240,11 @@ function TopologyPathPreparation({ flow, expired, policies, initialPolicy, forwa
         <Button type="primary" onClick={onClose}>选择其他出口</Button> : <>
         <Button onClick={() => {
           if (!review || ready || busy) onClose();
-          else { setReview(false); setProblem(undefined); operation.current = undefined; }
+          else { setReview(false); setProblem(undefined); operation.current = undefined; replacement.current = undefined; }
         }}>{review && !ready && !busy ? '返回修改' : ready ? '关闭' : '取消'}</Button>
         {ready && policy ? <Button key="preview" type="primary" href={'/policies?' + new URLSearchParams({ tenantId: flow.tenantId!, resourceId: policy.resourceId, preparedPath: ready })}>打开策略预览</Button> :
-          <Button key="prepare" type="primary" disabled={!policy} loading={busy} onClick={() => review ? void prepare() : setReview(true)}>
-            {review ? timeout ? '重试核对' : problem !== undefined ? '重新核对' : '准备预览' : '下一步'}
+          <Button key="prepare" type="primary" disabled={!policy} loading={busy} onClick={() => review ? void prepare(replacePath) : setReview(true)}>
+            {replacePath ? '替换已退役角色' : review ? timeout ? '重试核对' : problem !== undefined ? '重新核对' : '准备预览' : '下一步'}
           </Button>}
       </>}
     </Space></div>}>
@@ -249,11 +255,11 @@ function TopologyPathPreparation({ flow, expired, policies, initialPolicy, forwa
       </InlineStateBanner>}
       {stale && <InlineStateBanner status="stale" title="路径回报或策略已更新，请重新核对" />}
       {!stale && problem !== undefined && <InlineStateBanner status="unknown"
-        title={timeout ? '等待设备回复超时' : missingDNSForwarding ? '域名转发未通过核对' : status === 412 && !blockedByFirewall && !occupied ? '设备未通过路径核对' : controlMessage(problem)}>
+        title={timeout ? '等待设备回复超时' : missingDNSForwarding ? '域名转发未通过核对' : status === 412 && !blockedByFirewall && !occupied && !retiredPath ? '设备未通过路径核对' : controlMessage(problem)}>
         {timeout ? '未对设备做任何修改，请检查节点连接后重试。' :
           missingDNSForwarding ? controlMessage(problem) :
           blockedByFirewall ? '请在设备防火墙中将隧道接口加入允许转发至出口的区域，再点击「重新核对」。' :
-          status === 412 && !occupied ? '请核对出口设备的连接和回程路由，再重试。' : undefined}
+          status === 412 && !occupied && !retiredPath ? '请核对出口设备的连接和回程路由，再重试。' : undefined}
       </InlineStateBanner>}
       <SyStepSlide step={ready ? 'ready' : review ? 'review' : 'config'} index={ready ? 2 : Number(review)}>{ready ? <InlineStateBanner status="confirmed" title="路径已准备，可以预览策略" /> : review ?
         <dl className="sy-detail-list">

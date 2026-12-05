@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net/netip"
 	"reflect"
 	"strings"
 	"sync"
@@ -41,6 +42,10 @@ func TestPFScopeRetirementSuccessorRequiresBothExactPeerSignatures(t *testing.T)
 	}
 	peers[0].Activation = &old
 	const id = "retirement-proof-fixture"
+	const actor = "rebind-operator"
+	_, fence := deviceWorkspaceGrants(t, f, actor, []string{mesh.Inputs.ResourceID})
+	request := controller.AtomicCommit{TenantID: mesh.Inputs.TenantID, ResourceID: mesh.Inputs.ResourceID, ExpectedRevision: 1,
+		ActorID: actor, AuthorizationFence: fence}
 	now := time.Now().UTC()
 	work := domain.PFScopeRetirementWork{ID: id, Scope: mesh.pf, Release: old.Receipt.Permit.Assignment.Release,
 		RetiredAt: now, PeerCleanup: "pending", Peers: peers}
@@ -64,6 +69,10 @@ func TestPFScopeRetirementSuccessorRequiresBothExactPeerSignatures(t *testing.T)
 		t.Helper()
 		if proof, _, err := f.store.pinPFScopeRetirementSuccessor(f.ctx, scope, old); err == nil || proof != nil {
 			t.Fatal("accepted incomplete, substituted or forged retirement readback")
+		}
+		_, err := f.store.readPublishedMeshRetirements(f.ctx, request)
+		if diagnostic, ok := controller.CompilationRejectionDiagnostic(err); !ok || diagnostic.Code != compiler.MeshRetirementUnverified {
+			t.Fatalf("incomplete proof did not block published path: %v", err)
 		}
 	}
 	notReady()
@@ -114,6 +123,39 @@ func TestPFScopeRetirementSuccessorRequiresBothExactPeerSignatures(t *testing.T)
 		if err != nil || accepted == nil || accepted.WorkID != id || len(pins) == 0 {
 			t.Fatalf("completed exact work not accepted: %+v %v", accepted, err)
 		}
+		state, err := f.store.readPublishedMeshRetirements(f.ctx, request)
+		if err != nil || len(state.active) != 0 || len(state.withdrawn) != 1 || state.withdrawn[0].work != id {
+			t.Fatalf("expected the exact published path to be marked withdrawn: %+v %v", state, err)
+		}
+		publication, err := f.store.ReadDeviceMeshRelease(f.ctx, request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := state.withdrawn[0].path
+		for name, mutate := range map[string]func(*compiler.MeshRouteInput){
+			"ingress": func(p *compiler.MeshRouteInput) { p.OriginIngressPointID = "other" },
+			"source":  func(p *compiler.MeshRouteInput) { p.Request.Class.Source.Last = netip.MustParseAddr("192.0.2.123") },
+			"peer":    func(p *compiler.MeshRouteInput) { p.Request.Exit.Scope.NamespaceID = "other" },
+		} {
+			t.Run(name, func(t *testing.T) {
+				changed := path
+				mutate(&changed)
+				if compiler.PFRetirementCoversPublishedPath(changed, publication.Paths, *accepted) {
+					t.Fatal("retirement proof covered a different path")
+				}
+			})
+		}
+		next := path
+		next.Request.SubjectID = "new-role"
+		next.Request.Origin.Scope.NodeID = "new-pf"
+		if _, err := selectMeshRebind(state.withdrawn, next, ""); err == nil {
+			t.Fatal("same-IP replacement was inferred from the new role")
+		}
+		rebind, err := selectMeshRebind(state.withdrawn, next, compiler.MeshPathIdentity(path))
+		if err != nil || rebind.RetirementWork != id {
+			t.Fatalf("explicit replacement of the same-IP role did not bind exact Work: %+v %v", rebind, err)
+		}
+		verifyMeshRebindDraftCAS(t, f, request, mesh.Intent.Content, path, next, rebind.Replaces)
 		other := scope
 		other.NamespaceID = "unrelated"
 		if err := accepted.Verify(id, other, old, mesh.peerSigner); err == nil {
@@ -122,10 +164,70 @@ func TestPFScopeRetirementSuccessorRequiresBothExactPeerSignatures(t *testing.T)
 		if proof, _, err := f.store.pinPFScopeRetirementSuccessor(f.ctx, other, old); err != nil || proof != nil {
 			t.Fatalf("another scope supplied a retirement successor: %+v %v", proof, err)
 		}
+		substituted := old.Receipt
+		substituted.Permit.Assignment.Release.InputGeneration++
+		otherRelease, err := domain.SignRouteStageReceipt(substituted, mesh.peerKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if proof, _, err := f.store.pinPFScopeRetirementSuccessor(f.ctx, scope, otherRelease); err == nil || proof != nil {
+			t.Fatal("another signed input generation borrowed the retirement proof")
+		}
 		if _, err := f.primary.Delete(f.ctx, key+"/protection"); err != nil {
 			t.Fatal(err)
 		}
+		stale, err := f.primary.Txn(f.ctx).If(state.pins...).Then(clientv3.OpGet(key)).Commit()
+		if err != nil || stale.Succeeded {
+			t.Fatalf("CAS accepted a proof changed after preparation: %+v %v", stale, err)
+		}
 		notReady()
+	}
+}
+
+func verifyMeshRebindDraftCAS(t *testing.T, f inventoryAuthorityFixture, req controller.AtomicCommit, intent []byte,
+	oldPath, nextPath compiler.MeshRouteInput, replaced string,
+) {
+	t.Helper()
+	key := policyPackageMetadataKey(f.root, req.TenantID, req.ResourceID)
+	draft := policyPackageStorage{UpdatedBy: req.ActorID, Record: domain.PolicyPackageRecord{
+		TenantID: req.TenantID, ResourceID: req.ResourceID, Name: "Retirement fixture", Revision: 1,
+		Draft: intent, DraftDigest: digestBytes(intent),
+	}}
+	raw, err := json.Marshal(draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.primary.Put(f.ctx, key, string(raw)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.store.PrepareMeshPathSelection(f.ctx, req, oldPath, replaced); !errors.Is(err, controller.ErrPlanRejected) {
+		t.Fatalf("old role was accepted as its own replacement: %v", err)
+	}
+	_, resolved, err := f.store.PrepareMeshPathSelection(f.ctx, req, nextPath, replaced)
+	if err != nil || resolved == nil {
+		t.Fatalf("explicit replacement could not prepare the same-IP draft: %+v %v", resolved, err)
+	}
+	nextPath.Rebind = resolved
+	paths := []compiler.MeshRouteInput{nextPath}
+	req.Content = intent
+	pins, err := f.store.meshRebindGuards(f.ctx, req, paths, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Content = append(bytes.Clone(intent), ' ')
+	if _, err := f.store.meshRebindGuards(f.ctx, req, paths, true); !errors.Is(err, controller.ErrRevisionConflict) {
+		t.Fatalf("publication used bytes other than its pinned draft: %v", err)
+	}
+	req.Content = intent
+	if _, err := f.primary.Put(f.ctx, key, string(raw)); err != nil {
+		t.Fatal(err)
+	}
+	result, err := f.primary.Txn(f.ctx).If(pins...).Then(clientv3.OpGet(key)).Commit()
+	if err != nil || result.Succeeded {
+		t.Fatalf("CAS accepted a draft rewritten after preparation: %+v %v", result, err)
+	}
+	if _, err := f.store.meshRebindGuards(f.ctx, req, paths, true); !errors.Is(err, controller.ErrRevisionConflict) {
+		t.Fatalf("publication refreshed the pinned draft generation implicitly: %v", err)
 	}
 }
 
@@ -170,6 +272,33 @@ func TestPFScopeRetirementPeerSelection(t *testing.T) {
 	altered.Sources[0].Interface = "not-the-proved-interface"
 	if _, err := compiler.ProjectOpenWrtPFRetirement(*artifact.OpenWrt, altered); err == nil {
 		t.Fatal("retirement accepted another attachment")
+	}
+}
+
+func TestRebindDeploymentScopesExcludeOnlyHistoricalRetirementProof(t *testing.T) {
+	const tenant = "tenant"
+	oldPF := domain.NodeRecoveryScope{TenantID: tenant, NodeID: "retired-pf", NamespaceID: "root"}
+	newPF := domain.NodeRecoveryScope{TenantID: tenant, NodeID: "new-pf", NamespaceID: "root"}
+	peer := domain.NodeRecoveryScope{TenantID: tenant, NodeID: "peer", NamespaceID: "root"}
+	for _, tc := range []struct {
+		name   string
+		schema string
+		native string
+		hasOld bool
+	}{
+		{"historical retired PF", compiler.MixedRoutePlanSchemaV3, "", false},
+		{"actual retired PF target", compiler.MixedRoutePlanSchemaV3, `,{"nodeId":"retired-pf","namespaceId":"root"}`, true},
+		{"other schemas keep existing scan", compiler.MixedRoutePlanSchemaV2, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := []byte(`{"schemaVersion":"` + tc.schema + `","openWrt":[{"model":{"nodeId":"peer","namespaceId":"root"},
+				"pfRetirement":{"retired":{"nodeId":"retired-pf","namespaceId":"root"}}}],
+				"opnsense":[{"nodeId":"new-pf","namespaceId":"root"}` + tc.native + `]}`)
+			scopes, err := releaseTargetScopes(raw, tenant)
+			if err != nil || !scopes[newPF] || !scopes[peer] || scopes[oldPF] != tc.hasOld {
+				t.Fatalf("unexpected execution scopes: %+v, %v", scopes, err)
+			}
+		})
 	}
 }
 

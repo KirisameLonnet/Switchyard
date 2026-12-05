@@ -841,6 +841,7 @@ func (mesh pfContinuationMeshFixture) publishAndActivate(t *testing.T, f invento
 	input := reverseDevicePolicyJSON(t, mesh.Inputs)
 	values := []clientv3.Op{
 		clientv3.OpPut(keys.current, string(reverseDevicePolicyJSON(t, currentRecord{Revision: 1, Digest: contentDigest, WorkID: workID}))),
+		clientv3.OpPut(keys.identity, string(reverseDevicePolicyJSON(t, identityRecord{TenantID: r.TenantID, ResourceID: r.ResourceID, FirstWorkID: workID}))),
 		clientv3.OpPut(keys.version, string(reverseDevicePolicyJSON(t, versionRecord{TenantID: r.TenantID, ResourceID: r.ResourceID, Revision: 1, Content: mesh.Intent.Content, Digest: contentDigest}))),
 		clientv3.OpPut(keys.work, string(reverseDevicePolicyJSON(t, workRecord{TenantID: r.TenantID, ResourceID: r.ResourceID, Revision: 1, WorkID: workID, PlanHash: mesh.PlanHash, ArtifactDigest: artifactDigest}))),
 		clientv3.OpPut(keys.audit, string(reverseDevicePolicyJSON(t, auditRecord{TenantID: r.TenantID, ResourceID: r.ResourceID, Revision: 1, WorkID: workID, ActorID: "fixture", RequestID: "fixture", RequestDigest: contentDigest}))),

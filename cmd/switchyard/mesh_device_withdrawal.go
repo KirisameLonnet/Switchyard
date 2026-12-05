@@ -126,6 +126,17 @@ func prepareMeshDeviceWithdrawal(ctx khttp.Context, auth inventory.Authenticator
 	if err != nil || readFence != fence {
 		return topologyPathError(controller.ErrAuthorizationChanged)
 	}
+	request := controller.AtomicCommit{TenantID: tenant, ResourceID: resource, ActorID: actor,
+		ExpectedRevision: input.GetExpectedRevision(), AuthorizationFence: fence}
+	work, err := catalogs.store.PreviouslyWithdrawnMeshRole(ctx, request, subject)
+	if err != nil {
+		return topologyPathError(err)
+	}
+	if work != "" {
+		return ctx.Result(http.StatusOK, &v1.ObservedTopologyPathPreparation{
+			Path: &v1.ObservedTopologyPath{State: "withdrawn", Reason: compiler.MeshRetiredRole}, RetirementWorkId: work,
+		})
+	}
 	role, err := readObservedTopologyRole(ctx, catalogs, actor, tenant, subject.SubjectID, fence)
 	if err != nil {
 		return topologyPathError(err)
@@ -133,8 +144,6 @@ func prepareMeshDeviceWithdrawal(ctx khttp.Context, auth inventory.Authenticator
 	if role == nil || role.Discovery == nil || role.NodeID != subject.NodeID || role.IngressPointID != subject.IngressPointID {
 		return topologyPathError(controller.ErrIntentNotFound)
 	}
-	request := controller.AtomicCommit{TenantID: tenant, ResourceID: resource, ActorID: actor,
-		ExpectedRevision: input.GetExpectedRevision(), AuthorizationFence: fence}
 	release, err := catalogs.store.ReadDeviceMeshRelease(ctx, request)
 	if err != nil {
 		return topologyPathError(err)

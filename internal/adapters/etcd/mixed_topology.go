@@ -138,6 +138,11 @@ func (s *Store) PrepareMeshCompilationInputs(ctx context.Context, req controller
 		return 0, meshPreparationUnavailable()
 	}
 	conditions = append(conditions, s.authConditions(keys, req.AuthorizationFence)...)
+	rebindPins, err := s.meshRebindGuards(ctx, req, paths, false)
+	if err != nil {
+		return 0, err
+	}
+	conditions = append(conditions, rebindPins...)
 	if current.Generation == 0 {
 		if req.ExpectedRevision != 0 || !domain.IsManagedPolicyPackageID(req.ResourceID) {
 			return 0, meshPreparationUnavailable()

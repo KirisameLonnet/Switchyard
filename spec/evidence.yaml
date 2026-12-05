@@ -3174,3 +3174,25 @@ evidence:
       - icsm-1313
     limitations:
       - 覆盖 PF-only 续代和已生成的签名失败。
+  - id: icsm-1330
+    title: 组件档案：复用 etcd 精确键 watch、gRPC 和 OPNsense PF
+    kind: analysis
+    result: supports
+    coverage: applicable
+    configuration: verification/pf-stage-wake-acceptance-2026-12-04.json、verification/pf-stage-wake-correction-2026-12-04.json、verification/pf-window-30s-joint-2026-12-04.json
+    scenario: 采用锁定的 etcd client v3.6.17 和 gRPC v1.85.0（均为 Apache-2.0），以及镜像内 BSD 系 PF。etcd 与 gRPC 由各自上游维护，PF 随 OPNsense 平台维护。复用精确键 watch、授权 RPC 和原生复核，无新增服务或许可成本。集成成本为作用域、等待上限、版本回退及锁内去重回归。依赖 etcd Watch/MVCC 和 PF 原生读回语义，替换时须重新验证授权、时序和漂移。
+    version: go.mod 固定依赖，平台与候选 SHA 见原始验收
+    strength: moderate
+    activity: uncertainty
+    method: 组件档案（dossier）：核对已部署组件、维护、许可、集成和迁移边界
+    provenance:
+      producedBy: 已审阅的 icsm-1309 与 icsm-1226 隔离验收
+    uncertainty:
+      type: epistemic
+      sources:
+        - 约束于验收中固定的组件版本和拓扑
+      quantified: false
+    covers:
+      - icsm-1310
+    limitations:
+      - 沿用既有候选和实测。结论限于声明的版本与拓扑。

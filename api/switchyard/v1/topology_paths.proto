@@ -56,6 +56,9 @@ message PrepareObservedTopologyPathRequest {
   optional uint64 expected_revision = 3 [(google.api.field_behavior) = REQUIRED];
   // A caller-generated UUID reused while waiting for the same native check.
   optional string operation_id = 4;
+  // Explicitly replace the authorized, withdrawn path identified by the
+  // diagnostic returned for this policy and base revision.
+  string replace_path_sha256 = 5;
 }
 
 message ObservedTopologyPathPreparation {
@@ -65,6 +68,8 @@ message ObservedTopologyPathPreparation {
   uint64 input_generation = 2;
   string candidate = 3;
   string candidate_digest = 4;
+  // Present when this path has already been withdrawn by a retirement Work.
+  string retirement_work_id = 5;
 }
 
 message PrepareMeshDeviceWithdrawalRequest {
