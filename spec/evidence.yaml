@@ -54,6 +54,7 @@ evidence:
     strength: weak
     activity: verification
     context: 2026-11-23，本机 Go 单元与竞态测试，使用合成意图快照。
+    version: 主干 b94a74b 上的相同匹配专项补证见 verification/intent-identical-match-shadow-2026-12-05.json。四个现有用例均通过，包括组展开等价和字段差异反例；原测试适用范围保留。
     method: 检查前缀和集合规范化、对象组展开、规则顺序、各否定条件、非等价匹配及工作量限制。
     limitations:
       - 只证明相同匹配条件的保守诊断，不覆盖任意规则包含关系、完整策略语义或真实网络。
