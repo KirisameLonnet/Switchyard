@@ -427,7 +427,7 @@ requirements:
     priority: high
     characteristic: safety
     verificationMethod: test
-    acceptance: 真实隔离 etcd 验证准备后草稿、公开指针、权限或退役证据发生竞争时拒绝旧提交，精确重放只返回同一 Work。隔离 GNS3 先退役旧 PF 并核对 OpenWrt 按源阻断和撤下，核对未完成退役或仍引用旧角色时无新发布，再显式改绑并发布到同一 OpenWrt。原资源公开修订恰推进一次，新 PF 和 OpenWrt 双侧签名确认，跨站实流量从指定出口出站，无关流量维持原路径，旧凭据仍拒绝且旧水位不变。回归用例核对 18 秒、PF 30 秒和撤回 36 秒与 27 秒边界保持。
+    acceptance: 真实隔离 etcd 验证准备后草稿、公开指针、权限或退役证据发生竞争时拒绝旧提交，精确重放只返回同一 Work。隔离 GNS3 先退役旧 PF 并核对 OpenWrt 按源阻断和撤下，核对未完成退役或仍引用旧角色时无新发布，再显式改绑并发布到同一 OpenWrt。原资源公开修订恰推进一次，新 PF 和 OpenWrt 双侧签名确认，跨站实流量从指定出口出站，无关流量维持原路径，旧凭据仍拒绝且旧水位不变。回归用例核对 18 秒、PF 30 秒、撤下类 PF 保护 45 秒和撤回 36 秒与 27 秒边界保持。
     source:
       - icsm-89
       - icsm-1318
