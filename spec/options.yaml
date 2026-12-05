@@ -19,7 +19,7 @@ options:
   - id: icsm-372
     title: Open Policy Agent / Rego 策略引擎
     status: rejected
-    description: 评估结果：本切片不采用。Rego else 可按顺序在首次匹配后停止；但需要额外转换规则及实现出口可用性、声明备选和失败阻断，尚无证据证明满足本项目语义。OPA 仍用于既定的控制面授权决策。
+    description: 评估结果：本切片不采用。Rego else 可按顺序在首次匹配后停止；但需要额外转换规则及实现出口可用性、声明备选和失败阻断，尚无证据证明满足本项目语义。OPA 仍用于既定的控制面授权决策。 清账结论：复用现有 etcd/WireGuard/PF/fw4/BIRD/Dnsmasq/AntD 组件，不引入新 COTS。
     kind: cots
     catalog: https://www.openpolicyagent.org/docs/policy-language
     expected: 可表达有序策略和结构化数据决策；路由动作与解释需要适配并验证。
@@ -359,7 +359,7 @@ options:
   - id: icsm-502
     title: etcd 事务与多键条件比较
     status: selected
-    description: 复用现有 etcd v3 客户端和原子多键比较，在隔离测试中保存节点状态与事件结果。
+    description: 复用现有 etcd v3 客户端和原子多键比较，在隔离测试中保存节点状态与事件结果。 清账结论：复用现有 etcd/WireGuard/PF/fw4/BIRD/Dnsmasq/AntD 组件，不引入新 COTS。
     kind: cots
     catalog: https://etcd.io/docs/v3.6/learning/api/#transaction
     expected: 绑定状态、权威 fence 与事件幂等记录，竞争时失败关闭。
@@ -521,8 +521,8 @@ options:
       - icsm-729
   - id: icsm-735
     title: 复用 etcd v3 Txn 作为小型发布的唯一提交点
-    status: open
-    description: 采用现有 etcd 原子事务登记有界制品、意图和 Work，复用活动权威栅栏和 CAS。S3 条件写入可承担大对象，需额外持久发布协议处理跨服务失败，适用于后续较大的制品。
+    status: selected
+    description: 采用现有 etcd 原子事务登记有界制品、意图和 Work，复用活动权威栅栏和 CAS。S3 条件写入可承担大对象，需额外持久发布协议处理跨服务失败，适用于后续较大的制品。 清账结论：复用现有 etcd/WireGuard/PF/fw4/BIRD/Dnsmasq/AntD 组件，不引入新 COTS。
     kind: cots
     catalog: https://etcd.io/docs/v3.6/learning/api_guarantees/
     expected: 一次有界事务持久化意图与可恢复 Work，跨副本用同一幂等键恢复不确定结果。
@@ -565,8 +565,8 @@ options:
       - icsm-998
   - id: icsm-779
     title: Ory Kratos 原生管理恢复码与原生密码设置
-    status: open
-    description: 复用已部署的 Kratos 26.2.0 管理恢复码、一次性原生凭据证明和密码设置流程。产品通过专用本机信任路径只处理固定身份与操作，不开放 bootstrap 接口或公共恢复代理。
+    status: selected
+    description: 复用已部署的 Kratos 26.2.0 管理恢复码、一次性原生凭据证明和密码设置流程。产品通过专用本机信任路径只处理固定身份与操作，不开放 bootstrap 接口或公共恢复代理。 清账结论：复用现有 etcd/WireGuard/PF/fw4/BIRD/Dnsmasq/AntD 组件，不引入新 COTS。
     kind: cots
     catalog: https://github.com/ory/kratos-client-go/blob/v26.2.0/docs/IdentityAPI.md
     expected: 采用已部署的 Ory，保留稳定身份及原生 Argon2id、会话撤销、截止和单次使用约束。旧会话状态判定由 Switchyard 适配，复用同一身份库及 SDK。
@@ -607,7 +607,7 @@ options:
   - id: icsm-801
     title: 复用 Linux Netlink、nftables 和 BIRD 原生状态与规则代次
     status: selected
-    description: 复用现有 nftables 链检验、Netlink Netfilter 原生代次与 CAS，以及 BIRD Kernel 导出和 Linux rtnetlink 的双栈查询。租约范围内验证并提交确定结构，不引入另一套路由管理器。
+    description: 复用现有 nftables 链检验、Netlink Netfilter 原生代次与 CAS，以及 BIRD Kernel 导出和 Linux rtnetlink 的双栈查询。租约范围内验证并提交确定结构，不引入另一套路由管理器。 清账结论：复用现有 etcd/WireGuard/PF/fw4/BIRD/Dnsmasq/AntD 组件，不引入新 COTS。
     kind: cots
     catalog: https://netfilter.org/projects/nftables/
     expected: 正式预检核对两条租用链、查找及回程。安装复用原生代次保护防护链与入口分类。
@@ -629,7 +629,7 @@ options:
   - id: icsm-818
     title: 复用 OPNsense configd 与 FreeBSD 只读观察
     status: selected
-    description: 组合 FreeBSD 与 OPNsense 固定原生命令、厂商只读模型及有限 Firewall Automation 接口。独立报告原生与模型的可见范围。
+    description: 组合 FreeBSD 与 OPNsense 固定原生命令、厂商只读模型及有限 Firewall Automation 接口。独立报告原生与模型的可见范围。 清账结论：复用现有 etcd/WireGuard/PF/fw4/BIRD/Dnsmasq/AntD 组件，不引入新 COTS。
     kind: cots
     catalog: https://docs.opnsense.org/development/backend/configd.html
     expected: 读取确切运行版本、PF 与 FRR、单 FIB、DNS 能力及指定网关，并明确缺失来源。
@@ -683,8 +683,8 @@ options:
       - icsm-934
   - id: icsm-981
     title: 适配 OpenWrt 25.12.6 自带的声明与服务生命周期
-    status: open
-    description: 适配 OpenWrt 25.12.6 的 UCI/ubus、netifd、firewall4 和 procd，保存带所有权约束的原生命名节和已登记的扩展位置。LuCI 可使用同一声明配置作为可选界面。拒绝用 rpcd 的共享配置文件快照覆盖作为批次补偿；该版 rpcd d99f703 的超时路径复制整个配置文件，必须另做按对象精确条件恢复并实物验证。
+    status: selected
+    description: 适配 OpenWrt 25.12.6 的 UCI/ubus、netifd、firewall4 和 procd，保存带所有权约束的原生命名节和已登记的扩展位置。LuCI 可使用同一声明配置作为可选界面。拒绝用 rpcd 的共享配置文件快照覆盖作为批次补偿；该版 rpcd d99f703 的超时路径复制整个配置文件，必须另做按对象精确条件恢复并实物验证。 清账结论：复用现有 etcd/WireGuard/PF/fw4/BIRD/Dnsmasq/AntD 组件，不引入新 COTS。
     kind: cots
     catalog: https://github.com/openwrt/openwrt/tree/v25.12.6
     evidence:
@@ -739,8 +739,8 @@ options:
       - icsm-1187
   - id: icsm-1211
     title: 复用 etcd 事务与既有阶段协调器
-    status: open
-    description: 复用 etcd Compare 事务及现有节点执行链支持按源归属与单节点序列。同一 PF/fw4 挂接继续由厂商工具执行。
+    status: selected
+    description: 复用 etcd Compare 事务及现有节点执行链支持按源归属与单节点序列。同一 PF/fw4 挂接继续由厂商工具执行。 清账结论：复用现有 etcd/WireGuard/PF/fw4/BIRD/Dnsmasq/AntD 组件，不引入新 COTS。
     kind: cots
     catalog: etcd v3.6 事务与仓库现有平台适配器
     cost: 沿用既有依赖与部署，无额外运行服务
@@ -751,8 +751,8 @@ options:
       - icsm-1202
   - id: icsm-1212
     title: 复用既有 WireGuard 原生路径和 PF/fw4 签名准备
-    status: open
-    description: 直连使用现有 WireGuard 与两个平台原生准备，复用已验证的阶段协议。
+    status: selected
+    description: 直连使用现有 WireGuard 与两个平台原生准备，复用已验证的阶段协议。 清账结论：复用现有 etcd/WireGuard/PF/fw4/BIRD/Dnsmasq/AntD 组件，不引入新 COTS。
     kind: cots
     catalog: 仓库既有 WireGuard 拓扑、OPNsense PF 与 OpenWrt fw4
     cost: 无新增依赖或平台
@@ -763,8 +763,8 @@ options:
       - icsm-1203
   - id: icsm-1213
     title: 复用 Dnsmasq Firewall Alias IPset 与 PF
-    status: open
-    description: 沿用既有 OPNsense 原生解析器适配器、规则与进程回读恢复，组合到阶段制品。
+    status: selected
+    description: 沿用既有 OPNsense 原生解析器适配器、规则与进程回读恢复，组合到阶段制品。 清账结论：复用现有 etcd/WireGuard/PF/fw4/BIRD/Dnsmasq/AntD 组件，不引入新 COTS。
     kind: cots
     catalog: https://docs.opnsense.org/manual/dnsmasq.html#firewall-alias-ipset
     cost: 沿用现有 Dnsmasq/PF，递归链仍由当前 Unbound 配置承担
