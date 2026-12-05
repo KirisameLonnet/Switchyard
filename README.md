@@ -4,9 +4,70 @@ Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一�
 
 当前仓库包含策略求值、受授权的意图预览与提交、Linux/OpenWrt/OPNsense 受控原生安装，以及双栈混合 Work 的持续协调、逐节点签名确认、后继和受控恢复。三类原生清单、角色绑定、对象/出口配置和审计均提供正式接口，支持能力及明确拒绝边界以模块规范为准。
 
-本轮后端已完成[集群部署与滚动演练](verification/operations-kubernetes-k3s-2026-12-01.json)、[20节点1000角色稳态基线](verification/routed-scale-steady-measurement-2026-12-01.json)和[同一控制面三平台GNS3联合验收](verification/final-gns3-topology-2026-12-01.json)。晴轨控制台已接入真实服务，浏览器和三平台联合结果见[前端验收记录](verification/console-clear-track-full-frontend-2026-12-01.json)。视觉放行由 agy 独立评审。
+## 当前交付状态
 
-[个人网络 GNS3 验收](spec/modules/verification/design.yaml)已覆盖原始十五客户端目标：22 台虚拟机保持运行，正式控制面与浏览器识别 10 个 LAN 与 5 个 WireGuard 客户端；两侧的直出、代理、分流及跨站家宽策略完成正式提交、原生安装和签名确认。原生 UCI、BIRD 及 PF 规则支持显式复制导入，修改导入后的平台规则已实际改变出口，原有声明保持不变。[最终记录](verification/personal-network-import-and-closure-2026-12-02.json)含 45 次真实访问：33 次成功、6 次策略阻断、6 次网站拒绝并告警，以及跨站断链、恢复和禁止直达家宽证据。复制导入不接管原文件；当前后端重启恢复、独立角色绑定抽屉及任意三跳自动 mesh/DNS 分流不由本次验收证明。[原生基线](verification/personal-network-native-baseline-2026-12-01.json)与[首次双侧安装记录](verification/personal-network-client-policies-2026-12-02.json)保留阶段范围。
+以下状态以仓库内 `verification/` 证据为准。证据未给出明确通过结论、或全量验收仍在重跑的能力，不作为已交付能力列出。
+
+### 已交付能力
+
+- Linux、OpenWrt、OPNsense 原生清单采集、接口身份确认及授权汇总查询已提供正式接口：[Linux 原生清单](verification/inventory-native-2026-12-01.json) · [接口确认 API](verification/interface-confirmation-api-2026-12-01.json) · [清单汇总](verification/inventory-catalog-2026-12-01.json) · [OpenWrt 清单](verification/openwrt-inventory-serve-2026-12-01.json) · [OPNsense 清单](verification/opnsense-inventory-serve-2026-12-01.json)。
+- 已登记客户端可在 Linux、OpenWrt、OPNsense 上完成原生发现与接线：[已登记客户端发现](verification/enrolled-client-discovery-2026-12-02.json)。
+- 角色绑定已提供核心模型、正式预览/提交 API、原生安装与自动协调：[绑定核心](verification/role-binding-core-2026-12-01.json) · [正式绑定 API](verification/role-binding-api-2026-12-01.json) · [原生安装](verification/role-binding-installation-2026-12-01.json) · [自动协调](verification/role-binding-coordination-2026-12-01.json)。
+- 地址对象组与稳定出口已提供正式 API：[对象库 API](verification/object-library-api-2026-12-01.json) · [稳定出口 API](verification/egress-target-api-2026-12-01.json) · [对象选择分组](verification/object-selection-groups-2026-12-03.json)。
+- Linux 节点受管阻断可在明确作用域内执行：[Linux 阻断范围](verification/linux-block-scope-2026-12-01.json)。
+- OpenWrt 已提供同租户受管声明的后继更新/删除及受控路由出口安装：[OpenWrt 声明后继](verification/openwrt-fw4-successor-2026-12-01.json) · [OpenWrt 路由激活](verification/openwrt-routed-activation-2026-12-01.json)。
+- 新独立权威下的双平台原生接管、旧实例隔离及接管后发布已验证：[双平台接管](verification/mixed-native-takeover-2026-12-01.json) · [旧意图库源证明](verification/mixed-native-recovery-source-2026-12-01.json) · [接管后发布](verification/mixed-recovered-publication-2026-12-01.json)。
+- OPNsense 发布可携带经授权的 DNS 策略投影：[DNS 策略投影](verification/opnsense-dns-policy-projection-2026-12-03.json)。
+- PF 续代节点已验证受控退役恢复与激活失败后的签报补报：[PF 退役恢复](verification/pf-scope-retirement-local-2026-12-05.json) · [PF 激活失败补报](verification/pf-activation-failure-replay-2026-12-05.json)。
+- 角色绑定与提交操作可产生授权审计事件：[审计事件](verification/audit-events-2026-12-01.json)。
+- 控制台已提供接入角色、节点接口清单与身份确认界面：[清单控制台](verification/inventory-console-2026-12-01.json)。
+
+### 安装与升级
+
+开发环境需要 Go 1.26 或更新版本、Git、Node.js 24、npm 12、make，以及读取私有 ICSM 上游的 GitHub 身份。初始化仓库内工具和前端依赖：
+
+```sh
+make bootstrap
+```
+
+控制面部署使用 [Dockerfile](deploy/Dockerfile) 和 [Helm chart](deploy/chart/switchyard/Chart.yaml)。首次启动前：
+
+1. 将 [001_bootstrap.sql](internal/adapters/postgres/migrations/001_bootstrap.sql) 应用到独立产品身份存储。
+2. 使用私有初始化配置创建管理员，并签发首个恢复权威代次：
+
+   ```sh
+   switchyard init-admin --config BOOTSTRAP_CONFIG --username ADMIN < PASSWORD_FILE
+   switchyard provision-authority --config OPERATOR_CONFIG
+   ```
+
+3. 发布租户授权快照：
+
+   ```sh
+   switchyard authorize --config OPERATOR_CONFIG --change GRANTS_FILE
+   ```
+
+4. 若启用审计 API，先应用 [008_audit_projection.sql](internal/adapters/postgres/migrations/008_audit_projection.sql)。
+5. 构建镜像并用私有 values 安装或升级：
+
+   ```sh
+   docker build -f deploy/Dockerfile -t switchyard:local .
+   helm upgrade --install switchyard deploy/chart/switchyard -f PRIVATE_VALUES
+   ```
+
+升级控制面时更新私有 values 中的 `image.reference`；Secret 或配置变化时更新对应组件的 `configRevision`，再执行同一 Helm 命令。启用 `switchyard.commit-grants.v2` 或 `serve.releaseObjects` 前，先升级全部控制面副本。升级正式会话服务前应用 [010_session_cookie_proofs.sql](internal/adapters/postgres/migrations/010_session_cookie_proofs.sql)。
+
+节点从控制台向导复制 `switchyard node-enroll` 命令；节点私钥和证书保存在权限 `0700` 的 `/etc/switchyard-node`。Linux 的常驻阶段路由与角色绑定服务分别见 [switchyard-node.service](deploy/systemd/switchyard-node.service) 和 [switchyard-binding.service](deploy/systemd/switchyard-binding.service)。OpenWrt 使用 [switchyard_fw4](internal/platform/openwrt/native/switchyard_fw4)；OPNsense 使用 [switchyard_stages](deploy/opnsense/switchyard_stages)、[configd 动作](internal/platform/opnsense/native/actions_switchyard.conf)、[受管规则脚本](internal/platform/opnsense/native/scoped_filter.php) 及 [switchyard_gateway](internal/platform/opnsense/native/switchyard_gateway)。仓库未提供节点二进制下载、校验或版本兼容矩阵命令。
+
+### 已知限制
+
+- Linux 内核清单观察缺少跨启动的配置身份，当前返回 `uncertain`/`unmanaged` 和可见性 `unknown`，不能直接用于自动绑定策略或推断出口可达性。OpenWrt、OPNsense 的可复用接口槽位也仍标记为 `uncertain`。
+- 角色绑定当前只可编译 Linux 整接口聚合的 `all-block` 包；路由、其他分类与平台能力、控制台及跨代次持续安装不由该证据覆盖。
+- 对象库与稳定出口只保存配置并返回 Work，不直接安装网络规则；完整策略消费及对象、出口、审计界面仍不完整。
+- PF 保护窗口的整机与磁盘故障、绑定目标变化后的未知状态对账，以及跨代次恢复接管尚未完成验收。
+- Switchyard 不管理 WireGuard 授权、不创建跨站隧道，也不接管代理订阅和代理生命周期。外部修改冲突、不可识别源流量、未知版本和不可达出口均显式报告，不以隐式直连或持续覆盖掩盖。
+- ICSM 依赖分析任务 `icsm-220`、`icsm-222`、`icsm-256`、`icsm-258` 因工具不接受决策 264 而保持 blocked；Go 包依赖已解耦，按裁定保留为工具例外，不阻塞交付。
+- 交付 B 全量验收正在主干 `f6be80b` 上重跑，结果未出前为“尚未核实”。
+- 控制台动效、跨站与多跳联合验收、PF 退役后跨站策略改绑及 20 节点 1000 角色稳态测量结论均为“尚未核实”。
 
 前端接手从 [agy 设计入口](web/README.md#agy-设计接手入口)开始，精简简报位于[功能与验收合同](spec/modules/console/design.yaml)的 `context` 视图（agy 接手简报）。agy 负责全部前端规范、UI/UX、美学及用户操作逻辑，GPT 负责实现、后端配合、联调与验证。现有页面是功能参考；协议字段以 [Protobuf](api/switchyard/v1) 和 [OpenAPI](api/openapi.yaml) 为准。
 
