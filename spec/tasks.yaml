@@ -16820,3 +16820,21 @@ tasks:
       since: 2026-12-05T04:30:10.649Z
       until: 2026-12-05T16:30:10.649Z
       epoch: 1
+  - id: icsm-1329
+    title: Research mature COTS for icsm-1310
+    status: ready
+    source:
+      - icsm-1310
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1310, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1310
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1310
+    originKey: issue:icsm-7:icsm-1310
