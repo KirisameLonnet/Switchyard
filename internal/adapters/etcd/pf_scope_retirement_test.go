@@ -275,6 +275,33 @@ func TestPFScopeRetirementPeerSelection(t *testing.T) {
 	}
 }
 
+func TestRebindDeploymentScopesExcludeOnlyHistoricalRetirementProof(t *testing.T) {
+	const tenant = "tenant"
+	oldPF := domain.NodeRecoveryScope{TenantID: tenant, NodeID: "retired-pf", NamespaceID: "root"}
+	newPF := domain.NodeRecoveryScope{TenantID: tenant, NodeID: "new-pf", NamespaceID: "root"}
+	peer := domain.NodeRecoveryScope{TenantID: tenant, NodeID: "peer", NamespaceID: "root"}
+	for _, tc := range []struct {
+		name   string
+		schema string
+		native string
+		hasOld bool
+	}{
+		{"historical retired PF", compiler.MixedRoutePlanSchemaV3, "", false},
+		{"actual retired PF target", compiler.MixedRoutePlanSchemaV3, `,{"nodeId":"retired-pf","namespaceId":"root"}`, true},
+		{"other schemas keep existing scan", compiler.MixedRoutePlanSchemaV2, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := []byte(`{"schemaVersion":"` + tc.schema + `","openWrt":[{"model":{"nodeId":"peer","namespaceId":"root"},
+				"pfRetirement":{"retired":{"nodeId":"retired-pf","namespaceId":"root"}}}],
+				"opnsense":[{"nodeId":"new-pf","namespaceId":"root"}` + tc.native + `]}`)
+			scopes, err := releaseTargetScopes(raw, tenant)
+			if err != nil || !scopes[newPF] || !scopes[peer] || scopes[oldPF] != tc.hasOld {
+				t.Fatalf("unexpected execution scopes: %+v, %v", scopes, err)
+			}
+		})
+	}
+}
+
 func TestPFScopeRetirementAtomicStoreAndRecoveryFence(t *testing.T) {
 	f := newInventoryAuthorityFixture(t)
 	const actor = "retirement-admin"
