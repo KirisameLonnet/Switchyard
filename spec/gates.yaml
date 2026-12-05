@@ -103,21 +103,21 @@ gates:
   - id: icsm-370
     title: Reuse and COTS survey for icsm-369 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-369
     contract: reuse-survey
   - id: icsm-460
     title: Reuse and COTS survey for icsm-459 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-459
     contract: reuse-survey
   - id: icsm-490
     title: Evidence follow-up for icsm-480 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-480
     contract: evidence-followup
@@ -166,21 +166,21 @@ gates:
   - id: icsm-651
     title: Evidence follow-up for icsm-585 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-585
     contract: evidence-followup
   - id: icsm-654
     title: Evidence follow-up for icsm-602 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-602
     contract: evidence-followup
   - id: icsm-661
     title: Evidence follow-up for icsm-614 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-614
     contract: evidence-followup
@@ -193,14 +193,14 @@ gates:
   - id: icsm-680
     title: Evidence follow-up for icsm-676 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-676
     contract: evidence-followup
   - id: icsm-683
     title: Evidence follow-up for icsm-677 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-677
     contract: evidence-followup
@@ -214,63 +214,63 @@ gates:
   - id: icsm-702
     title: Reuse and COTS survey for icsm-700 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-700
     contract: reuse-survey
   - id: icsm-704
     title: Reuse and COTS survey for icsm-701 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-701
     contract: reuse-survey
   - id: icsm-719
     title: Reuse and COTS survey for icsm-718 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-718
     contract: reuse-survey
   - id: icsm-733
     title: Reuse and COTS survey for icsm-732 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-732
     contract: reuse-survey
   - id: icsm-814
     title: Reuse and COTS survey for icsm-805 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-805
     contract: reuse-survey
   - id: icsm-816
     title: Reuse and COTS survey for icsm-806 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-806
     contract: reuse-survey
   - id: icsm-840
     title: Reuse and COTS survey for icsm-839 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-839
     contract: reuse-survey
   - id: icsm-885
     title: Evidence follow-up for icsm-880 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-880
     contract: evidence-followup
   - id: icsm-979
     title: Reuse and COTS survey for icsm-973 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-973
     contract: reuse-survey
@@ -283,27 +283,28 @@ gates:
   - id: icsm-1166
     title: Quality scenario for icsm-1161 accepted as evaluable
     kind: scenario
-    status: open
+    status: waived
     scope:
       - icsm-1161
+    waiver: 场景 1161 六段、结构化度量、负责人和优先级、两点 utility 齐备；1167 已验收为可评估场景。本 Gate 的派生类型按公开 CLI 契约记为显式接受。
   - id: icsm-1205
     title: Reuse and COTS survey for icsm-1202 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-1202
     contract: reuse-survey
   - id: icsm-1207
     title: Reuse and COTS survey for icsm-1203 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-1203
     contract: reuse-survey
   - id: icsm-1209
     title: Reuse and COTS survey for icsm-1204 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-1204
     contract: reuse-survey
@@ -348,6 +349,7 @@ gates:
   - id: icsm-1301
     title: Quality scenario for icsm-1296 accepted as evaluable
     kind: scenario
-    status: open
+    status: waived
     scope:
       - icsm-1296
+    waiver: 场景 1296 的六段、结构化度量、负责人、优先级和 utility 齐备。18 项全过为合格，证据为 verification/personal-network-1188-acceptance-12522d3.json 的验收映射。

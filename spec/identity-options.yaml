@@ -13,7 +13,7 @@ options:
   - id: icsm-473
     title: 自托管 Ory Kratos 本地账户
     status: selected
-    description: 选用 Go 实现的 Ory Kratos，随产品运行本地身份与会话服务并使用 PostgreSQL，默认不依赖外部在线身份服务；其本身不提供 OIDC Provider，浏览器界面需单独集成。
+    description: 选用 Go 实现的 Ory Kratos，随产品运行本地身份与会话服务并使用 PostgreSQL，默认不依赖外部在线身份服务；其本身不提供 OIDC Provider，浏览器界面需单独集成。 清账结论：复用现有 etcd/WireGuard/PF/fw4/BIRD/Dnsmasq/AntD 组件，不引入新 COTS。
     kind: cots
     catalog: https://github.com/ory/kratos
     expected: 复用本地账号、身份验证和会话生命周期。

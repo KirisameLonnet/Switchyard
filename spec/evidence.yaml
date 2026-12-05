@@ -13,6 +13,7 @@ evidence:
     strength: weak
     activity: verification
     context: 2026-11-23，隔离容器中的 Ory Kratos 26.2.0、PostgreSQL 17.7 与私有 etcd 3.6.17。
+    version: 生产入口后续浏览器证据见 verification/control-console-2026-11-25.json；编译拒绝、越权与已发布版本保留见 verification/compile-diagnostics-2026-11-25.json。验收范围为正式同源预览，沿用各记录的安装限制。
     method: 使用真实本地会话及隔离 etcd 基线，经浏览器同源保护请求预览，检查规则差异、基线和候选摘要、跨租户拒绝、版本变化及栅栏关闭，并核对预览未写入意图前缀。
     limitations:
       - 读取授权和恢复 epoch 为合成测试数据，不能证明生产授权、会话撤销或备份回退安全。
@@ -34,6 +35,7 @@ evidence:
     strength: weak
     activity: verification
     context: 2026-11-23，一次性隔离容器及网络命名空间，Ory Kratos OSS 26.2.0、PostgreSQL 17.7、etcd 3.6.17，使用私有临时数据和 socket。
+    version: verification/production-identity-acceptance-2026-11-25.json 核对正式现读、依赖恢复与双副本版本冲突；verification/atomic-release-2026-11-25.json 记录原子发布、进程恢复和读回。
     method: 使用真实本地会话与隔离 etcd，读取提交后的意图并核对原始内容与摘要；以返回版本更新，再检查旧版本冲突、重读及授权栅栏关闭。另在独立网络命名空间测试记录损坏、并发变化和跨资源指针；未核验工作归属时不读取关联版本及审计。
     limitations:
       - 更新调用直接经过提交控制器，读取授权及恢复 epoch 使用测试夹具；未证明生产授权、服务装配、备份回退安全或真实节点安装。
@@ -69,6 +71,7 @@ evidence:
     strength: weak
     activity: verification
     context: 2026-11-23，Linux 新建网络命名空间，与父命名空间身份核验不同；仅在隔离命名空间配置合成 IPv4、IPv6 规则。
+    version: verification/linux-routed-preflight-2026-11-25.json 和 verification/linux-wireguard-direct-fib-2026-11-25.json 补充正式只读入口在真实内核中的 RPDB 表和规则核对、规则缺失拒绝与恢复。原观察的非原子局限保留。
     method: 运行 internal/inventory/test_local_rules_isolated.sh 和 inventory 竞态测试，检查只读规则转储、消息边界、完成状态及超时处理。
     limitations:
       - 非原子观察不证明完整性、所有权、租户归属或实际报文路径；同步系统调用与解码不可强制抢占，生产节点和 GNS3/QEMU 部署未验证。
@@ -161,6 +164,7 @@ evidence:
     strength: weak
     activity: verification
     context: 2026-11-23 本机一次性 Docker 环境；Ory Kratos OSS v26.2.0 固定镜像摘要、PostgreSQL 17.7、共享 network-none 回环；不暴露端口、不连接生产环境，测试时禁止镜像和 Go 依赖下载。
+    version: 正式身份接口后续验证见 verification/production-identity-acceptance-2026-11-25.json 与 verification/local-session-stale-cookie-2026-12-04.json，覆盖原生浏览器会话、初始化封闭、跨副本及旧会话隔离。
     method: 执行 internal/integration/orykratos/test_isolated.sh，验证注册禁用、首个管理员一次性初始化（admininit 先检查账户存储为空，经 admin API 创建，创建后校验账户唯一；存储已有账户时拒绝再次初始化）、登录、Switchyard Ory SDK 适配器及旧 Cookie 拒绝；执行 internal/integration/orybrowser/test_isolated.sh，在仅回环的网络命名空间中通过测试专用同源代理和 Chromium 验证真实 Ory 浏览器登录、CSRF、错误密码、身份匹配及登出后旧 Cookie 拒绝。确认凭据实际使用 Argon2id，关闭在线密码查询与服务遥测；测试数据和容器随执行清理。
     limitations:
       - 测试代理与适配器仅用于隔离环境，未验证 Switchyard 生产接线或租户授权。
@@ -270,6 +274,7 @@ evidence:
     coverage: applicable
     strength: weak
     activity: validation
+    context: verification/serve-browser-2026-11-25.json 在每个副本的单进程控制面模式下验收真实身份、并发提交和故障恢复；verification/final-gns3-topology-2026-12-01.json 记录双副本与三平台 agent 实测。此跟进限于已实现的单进程形态。
     method: >-
       调研主流网络管理产品形态（RANCID/Oxidized 配置备份、NetBox 意图与 IPAM、eNMS/FreeSDN 工作流、OpenDaylight/ONOS OpenFlow 控制器、Meraki/UniFi 云管）：均为拉取式管理面，缺少长连接 agent、多租户与本地账户边界；Go/etcd/gRPC/asynq 组件可直接取用。
     limitations:
@@ -292,6 +297,7 @@ evidence:
     coverage: applicable
     strength: weak
     activity: validation
+    context: verification/operations-split-runtime-2026-12-01.json 记录独立 compiler、coordinator 和两个 API 进程的真实登录、HTTPS/mTLS 安装合同联测及 Helm 渲染；同记录保留 Kubernetes 和真实节点安装的适用限制。
     method: >-
       调研微服务形态在网络管理领域：多为厂商 SaaS 或 OpenDaylight/ONOS 多实例集群，协议面向 OpenFlow 而非本机策略路由；gRPC 服务、etcd 租约与选举组件可直接取用。
     limitations:
@@ -1195,6 +1201,7 @@ evidence:
     kind: test
     result: refutes
     context: verification/opnsense-native-rollback-scope-2026-11-25.json
+    version: 产品作用域后继验证见 verification/opnsense-scoped-batch-2026-11-25.json；真实原生恢复只撤回两个受管网关，独立并发 deny 仍在活动 PF。早期原生整模型回退失败的记录保留。
     coverage: partial
     strength: strong
     activity: verification
@@ -3196,3 +3203,20 @@ evidence:
       - icsm-1310
     limitations:
       - 沿用既有候选和实测。结论限于声明的版本与拓扑。
+  - id: icsm-1331
+    title: 控制台真实主流程和版本失败状态的归档验收
+    kind: test
+    result: supports
+    context: verification/console-native-partial-failure-replay-2026-12-04.json 的 937 原交付逐项核对；verification/console-clear-track-full-frontend-2026-12-01.json 与 verification/personal-network-1188-acceptance-12522d3.json。
+    coverage: applicable
+    configuration: 正式双副本、真实 Ory/etcd 与 Chromium；原生 Linux、OpenWrt、OPNsense 隔离环境及原快照只读回放
+    strength: strong
+    activity: verification
+    method: 复用既有的角色绑定、规则编辑、预览安装和故障定位浏览器断言，以及真实断线、旧回执、失权与已签名的部分失败回放。
+    provenance:
+      producedBy: switchyard-dev
+    covers:
+      - icsm-114
+      - icsm-115
+    limitations:
+      - 部分失败采用真实原生失败和对端确认的隔离快照，只复核同源安装页的展示；本轮未新增实测。

@@ -97,6 +97,8 @@ scenarios:
     artifact: 真实控制台、控制面及三平台节点的管理和安装链路
     response: 浏览器操作持久生效，签名安装和实际双栈流量与预期一致；断链阻断且恢复后续跑，原生声明不变，撤权拒绝访问；同一构建的全站截图经 agy 评审
     qualityAttribute: functional-suitability
+    stakeholders:
+      - icsm-62
     measure: 18 项浏览器验收全部通过；每项均有同一冻结候选的有效轮次证据。
     measureSpec:
       value: "18"
@@ -104,3 +106,16 @@ scenarios:
       kind: numeric
       direction: higher_is_better
       decisionRule: 按 verification/personal-network-1188-acceptance-12522d3.json 的 18 项原验收映射逐项核对，18 项须全部通过并指向同一候选的有效验收轮次；真实操作、适用的签名与实流量记录、全站截图及评审缺一项即不通过。
+    priority:
+      importance: high
+      difficulty: high
+      rank: 1
+    utility:
+      direction: higher_is_better
+      points:
+        - [17, 0]
+        - [18, 1]
+    workshop:
+      owner: icsm-62
+      participants:
+        - icsm-62
