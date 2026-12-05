@@ -102,6 +102,9 @@ func (s devicePolicyBrowser) roleScope(ctx context.Context, actor string, subjec
 		return domain.NodeRecoveryScope{}, controller.ErrIntentNotFound
 	}
 	scope := domain.NodeRecoveryScope{TenantID: subject.TenantID, NodeID: subject.NodeID, NamespaceID: record.Discovery.NamespaceID}
+	if err := s.store.CheckDevicePolicyScopeRetirement(ctx, scope, use, fence); err != nil {
+		return domain.NodeRecoveryScope{}, err
+	}
 	if allocate {
 		if _, _, err := s.findTarget(ctx, actor, scope, subject); err != nil {
 			return domain.NodeRecoveryScope{}, err

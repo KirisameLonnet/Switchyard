@@ -95,6 +95,17 @@ func (s *Store) pinPFScopeRetirementPeer(ctx context.Context, scope domain.NodeR
 	if err != nil || marker.WorkID != state.work.ID || marker.Scope != state.work.Scope {
 		return state, domain.ErrRouteStagePermit
 	}
+	state.issued, state.protection, state.withdrawal = rows[3], rows[4], rows[5]
+	if state.withdrawal != nil {
+		// The completed peer Work remains historical once installation of the
+		// next public deployment advances the assignment. An exact completed
+		// Work has nothing left to claim, even while the next Work is pending.
+		if _, err := readPFRetirementPeerCompletion(index.ModRevision, state.work, state.peer, *state.peer.Activation,
+			state.signer, state.protection, state.withdrawal); err != nil {
+			return state, err
+		}
+		return state, nil
+	}
 	scoped, err := s.enrolledStageSigners(ctx, scope.TenantID, []compiler.StagedRouteScope{stageProjectionScope(scope, "openwrt")}, false)
 	if err != nil {
 		return state, err
@@ -113,7 +124,6 @@ func (s *Store) pinPFScopeRetirementPeer(ctx context.Context, scope domain.NodeR
 	if scoped.enrollment != nil {
 		state.checks = append(state.checks, scoped.enrollment.guards...)
 	}
-	state.issued, state.protection, state.withdrawal = rows[3], rows[4], rows[5]
 	return state, nil
 }
 
@@ -213,29 +223,25 @@ func (s *Store) pinPFScopeRetirementSuccessor(ctx context.Context, scope domain.
 	if previous.Revision > work.Release.Revision {
 		return nil, pins, nil // The peer already confirmed a later public deployment.
 	}
-	if previous != work.Release || !immutableKV(rows[1]) || !immutableKV(rows[2]) ||
-		rows[1].ModRevision <= index.ModRevision || rows[2].ModRevision <= rows[1].ModRevision {
+	if previous != work.Release {
 		return nil, nil, preparationRequired()
 	}
-	proof := &domain.PFScopeRetirementSuccessor{WorkID: id, Retired: work.Scope}
+	var selected domain.PFScopeRetirementPeer
 	for _, peer := range work.Peers {
 		if peer.Scope == scope {
-			if proof.Peer.Activation != nil {
+			if selected.Activation != nil {
 				return nil, nil, preparationRequired()
 			}
-			proof.Peer = peer
+			selected = peer
 		}
-	}
-	if !durableAuthRecord(rows[1], routeStageRecordLimit) || !durableAuthRecord(rows[2], routeStageRecordLimit) ||
-		!decodeCanonicalPFRetirement(rows[1].Value, &proof.Protection) || !decodeCanonicalPFRetirement(rows[2].Value, &proof.Withdrawal) {
-		return nil, nil, preparationRequired()
 	}
 	worker, err := s.enrolledStageSigners(ctx, scope.TenantID, []compiler.StagedRouteScope{stageProjectionScope(scope, "openwrt")}, false)
 	if err != nil {
 		return nil, nil, err
 	}
 	signer, ok := worker.writer.head.routedSigner(scope)
-	if !ok || proof.Verify(id, scope, old, signer) != nil {
+	proof, proofErr := readPFRetirementPeerCompletion(index.ModRevision, work, selected, old, signer, rows[1], rows[2])
+	if !ok || proofErr != nil {
 		return nil, nil, preparationRequired()
 	}
 	for i, name := range names {
@@ -259,6 +265,19 @@ func (s *Store) pinPFScopeRetirementSuccessor(ctx context.Context, scope domain.
 		pins = append(pins, worker.enrollment.guards...)
 	}
 	return proof, pins, nil
+}
+
+func readPFRetirementPeerCompletion(indexRevision int64, work domain.PFScopeRetirementWork, peer domain.PFScopeRetirementPeer,
+	old domain.SignedRouteStageReceipt, signer domain.NodeRecoverySigner, protection, withdrawal *mvccpb.KeyValue,
+) (*domain.PFScopeRetirementSuccessor, error) {
+	proof := &domain.PFScopeRetirementSuccessor{WorkID: work.ID, Retired: work.Scope, Peer: peer}
+	if !immutableKV(protection) || !immutableKV(withdrawal) || protection.ModRevision <= indexRevision || withdrawal.ModRevision <= protection.ModRevision ||
+		!durableAuthRecord(protection, routeStageRecordLimit) || !durableAuthRecord(withdrawal, routeStageRecordLimit) ||
+		!decodeCanonicalPFRetirement(protection.Value, &proof.Protection) || !decodeCanonicalPFRetirement(withdrawal.Value, &proof.Withdrawal) ||
+		proof.Verify(work.ID, signer.Scope, old, signer) != nil {
+		return nil, domain.ErrRouteStageReceipt
+	}
+	return proof, nil
 }
 
 func (state pfScopeRetirementPeerState) next(now time.Time) (domain.PFScopeRetirementPeerPermit, error) {

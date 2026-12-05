@@ -122,6 +122,10 @@ func TestPFScopeRetirementSuccessorRequiresBothExactPeerSignatures(t *testing.T)
 		if proof, _, err := f.store.pinPFScopeRetirementSuccessor(f.ctx, other, old); err != nil || proof != nil {
 			t.Fatalf("another scope supplied a retirement successor: %+v %v", proof, err)
 		}
+		if _, err := f.primary.Delete(f.ctx, key+"/protection"); err != nil {
+			t.Fatal(err)
+		}
+		notReady()
 	}
 }
 
@@ -194,6 +198,10 @@ func TestPFScopeRetirementAtomicStoreAndRecoveryFence(t *testing.T) {
 	}
 	scope := registered.Scope
 	cert := registered.CurrentCertificate.SHA256()
+	manage := domain.AuthUseRequest{TenantID: tenant, ResourceID: tenant, ActorID: actor, Operation: domain.AuthOperationTenantManage}
+	if err := f.store.CheckDevicePolicyScopeRetirement(f.ctx, scope, manage, authorization); err != nil {
+		t.Fatalf("active scope reported as retired: %v", err)
+	}
 	if _, err := f.store.LookupEnrolledNodeCertificate(f.ctx, cert); err != nil {
 		t.Fatal(err)
 	}
@@ -274,6 +282,20 @@ func TestPFScopeRetirementAtomicStoreAndRecoveryFence(t *testing.T) {
 	}
 	if _, err := f.store.pinRouteStageAssignment(f.ctx, state.assignment); !errors.Is(err, domain.ErrPFContinuationScopeRetired) {
 		t.Fatalf("retired scope can still obtain a stage assignment: %v", err)
+	}
+	err = f.store.CheckDevicePolicyScopeRetirement(f.ctx, scope, manage, authorization)
+	if diagnostic, ok := controller.CompilationRejectionDiagnostic(err); !ok || diagnostic.Code != string(domain.ErrPFContinuationScopeRetired) {
+		t.Fatalf("retired scope did not expose the device policy guidance: %v", err)
+	}
+	other := scope
+	other.NamespaceID = "unrelated"
+	if err := f.store.CheckDevicePolicyScopeRetirement(f.ctx, other, manage, authorization); err != nil {
+		t.Fatalf("retirement guidance escaped its exact scope: %v", err)
+	}
+	stale := authorization
+	stale.FenceRevision++
+	if err := f.store.CheckDevicePolicyScopeRetirement(f.ctx, scope, manage, stale); !errors.Is(err, controller.ErrAuthorizationChanged) {
+		t.Fatalf("stale authorization can query retirement: %v", err)
 	}
 	persisted, err := f.primary.Txn(f.ctx).Then(clientv3.OpGet(markerKey), clientv3.OpGet(enrollmentKey),
 		clientv3.OpGet(pfScopeRetirementWorkKey(f.root, tenant, work.ID)), clientv3.OpGet(watermarkKey)).Commit()
