@@ -16822,7 +16822,7 @@ tasks:
       epoch: 1
   - id: icsm-1329
     title: Research mature COTS for icsm-1310
-    status: ready
+    status: done
     source:
       - icsm-1310
     priority: high
@@ -16838,3 +16838,13 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1310
     originKey: issue:icsm-7:icsm-1310
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: c63062aa@swy-1325-rebind#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1325-rebind
+      since: 2026-12-05T05:22:30.962Z
+      until: 2026-12-05T17:22:30.962Z
+      epoch: 1
