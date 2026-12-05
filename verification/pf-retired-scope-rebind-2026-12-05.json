@@ -194,6 +194,12 @@
       "initialCandidate": "ef4e9a9",
       "failure": "Topology prepare carried the rebind reason in metadata but lacked the plan rejection envelope expected by the browser.",
       "scope": "Only the three rebind diagnostics now use the public PLAN_REJECTED envelope."
+    },
+    {
+      "round": 2,
+      "commit": "644426073610ea65577dfa53b51a3df8abde850a",
+      "failure": "The deployment ownership scan interpreted the retired PF in the OpenWrt proof as an execution target. The scan returned an ownership conflict, which the preview API exposed as 503.",
+      "scope": "Ignore the historical proof in execution-target discovery for verified mixed artifacts. Continue to check actual native programs and verify the proof."
     }
   ],
   "fixtureNotes": [
@@ -226,5 +232,28 @@
     "stage": "isolated-topology-creation",
     "projectFilesRemoved": true,
     "controllerStarted": false
+  },
+  "postRestart": {
+    "candidate": "94f76f5",
+    "previewStatus": [
+      503,
+      503,
+      503,
+      503
+    ],
+    "stepOneAndTwo": "pass",
+    "gns3ProjectAndControllerRemoved": true
+  },
+  "snapshotReplay": {
+    "sha256": "ea9f44bc4aea479707d2ba5b98c375d8a5c605695c02b571df2bac2dae6c1c2f",
+    "scope": "Isolated copy with separate test writer authority and the observation clock set to the captured time.",
+    "beforeFix": "reproduced ownership rejection",
+    "afterFix": {
+      "preview": "pass",
+      "submittedRevision": 2,
+      "exactReplay": "same Work"
+    },
+    "diagnostics": "/var/tmp/swy1325-fix2-replay.log",
+    "submit": "/var/tmp/swy1325-fix2-snapshot-commit.log"
   }
 }
