@@ -67,7 +67,7 @@ make bootstrap
 - Linux 内核清单观察缺少跨启动的配置身份，当前返回 `uncertain`/`unmanaged` 和可见性 `unknown`，不能直接用于自动绑定策略或推断出口可达性。OpenWrt、OPNsense 的可复用接口槽位也仍标记为 `uncertain`。
 - 角色绑定当前只可编译 Linux 整接口聚合的 `all-block` 包；路由、其他分类与平台能力、控制台及跨代次持续安装不由该证据覆盖。
 - 对象库与稳定出口只保存配置并返回 Work，不直接安装网络规则；完整策略消费及对象、出口、审计界面仍不完整。
-- PF 保护窗口的整机与磁盘故障、绑定目标变化后的未知状态对账，以及跨代次恢复接管尚未完成验收。PF 受控退役的 mesh 变体仍为 failed/open：新 PF 已入册但没有前序时，原生准备入口因 `native-preparation-required` 拒绝，任务保持 open；[PF 退役 mesh 记录](verification/pf-scope-retirement-2026-12-05.json) · [PF 替换复验](verification/pf-scope-retirement-replacement-2026-12-05.json)。
+- PF 保护窗口的整机与磁盘故障、绑定目标变化后的未知状态对账，以及跨代次恢复接管尚未完成验收。PF 受控退役的 mesh 变体首轮记录为失败：新 PF 已入册但没有前序时，原生准备入口因 `native-preparation-required` 拒绝；该路径随后由显式改绑（icsm-1325）解决，icsm-1316 已关闭，原记录保留为阶段范围；[PF 退役 mesh 记录](verification/pf-scope-retirement-2026-12-05.json) · [PF 替换复验](verification/pf-scope-retirement-replacement-2026-12-05.json)。
 - Switchyard 不管理 WireGuard 授权、不创建跨站隧道，也不接管代理订阅和代理生命周期。外部修改冲突、不可识别源流量、未知版本和不可达出口均显式报告，不以隐式直连或持续覆盖掩盖。
 - ICSM 依赖分析任务 `icsm-220`、`icsm-222`、`icsm-256`、`icsm-258` 因工具不接受决策 264 而保持 blocked；Go 包依赖已解耦，按裁定保留为工具例外，不阻塞交付。
 - 交付 B 全量验收正在主干 `f6be80b` 上重跑，结果未出前为“尚未核实”。
