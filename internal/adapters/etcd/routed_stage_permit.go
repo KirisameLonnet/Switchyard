@@ -252,7 +252,8 @@ func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStag
 		if continued.requiresOpenWrtPeerRefresh {
 			now = time.Now()
 			continued.expiresAt = deps.expiresAt
-			window, windowErr := pfContinuationProtectionWindow(now, lifetime, protectionReadiness, continued)
+			window, windowErr := pfContinuationProtectionWindow(now, lifetime, protectionReadiness, continued,
+				len(withdrawal.conditions) != 0 || pfWithdrawal)
 			if windowErr != nil {
 				return empty, windowErr
 			}

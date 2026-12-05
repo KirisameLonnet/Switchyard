@@ -50,7 +50,7 @@ func TestPFContinuationProtectionWaitsForExactFreshPeerSample(t *testing.T) {
 			if tc.mutate != nil {
 				tc.mutate(&l, &p)
 			}
-			window, err := pfContinuationProtectionWindow(now, 90*time.Second, l, p)
+			window, err := pfContinuationProtectionWindow(now, 90*time.Second, l, p, false)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("decision = %v, want %v", err, tc.want)
 			}
@@ -59,7 +59,14 @@ func TestPFContinuationProtectionWaitsForExactFreshPeerSample(t *testing.T) {
 			}
 		})
 	}
-	if window, err := pfContinuationProtectionWindow(now, 20*time.Second, local, peer); err != nil || window != 20*time.Second {
+	if window, err := pfContinuationProtectionWindow(now, 20*time.Second, local, peer, false); err != nil || window != 20*time.Second {
 		t.Fatalf("a caller's shorter window must be respected: %s %v", window, err)
+	}
+	// A withdrawal needs 27s of the hold for the terminal's activation.
+	if window, err := pfContinuationProtectionWindow(now, 90*time.Second, local, peer, true); err != nil || window != 45*time.Second {
+		t.Fatalf("withdrawing PF native hold = %s %v, want 45s", window, err)
+	}
+	if window, err := pfContinuationProtectionWindow(now, 40*time.Second, local, peer, true); err != nil || window != 40*time.Second {
+		t.Fatalf("a caller's shorter withdrawal window must be respected: %s %v", window, err)
 	}
 }
