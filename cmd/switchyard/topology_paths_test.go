@@ -8,8 +8,24 @@ import (
 	"testing"
 	"time"
 
+	kerrors "github.com/go-kratos/kratos/v2/errors"
+
+	"switchyard/internal/compiler"
+	"switchyard/internal/controller"
 	"switchyard/internal/domain"
 )
+
+func TestTopologyPathRebindDiagnosticsUsePublicPlanEnvelope(t *testing.T) {
+	token := "meshReplacement." + strings.Repeat("a", 64)
+	for _, code := range []string{compiler.MeshRebindRequired, compiler.MeshRetiredRole, compiler.MeshRetirementUnverified} {
+		err := controller.RejectCompilation(compiler.CompileDiagnostic{Code: code, Field: token})
+		result := kerrors.FromError(topologyPathError(err))
+		if result.Code != 412 || result.Reason != "PLAN_REJECTED" ||
+			result.Metadata["compileCode"] != code || result.Metadata["compileField"] != token {
+			t.Fatalf("browser cannot read rebind diagnostic: %+v", result)
+		}
+	}
+}
 
 func TestTopologyPathQueryAcceptsSelectorsWithoutHandwrittenCandidates(t *testing.T) {
 	values := url.Values{

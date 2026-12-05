@@ -364,6 +364,12 @@ func topologyPathError(err error) error {
 	case errors.Is(err, etcd.ErrPreparationBusy):
 		return kerrors.New(http.StatusTooManyRequests, "TOPOLOGY_PREPARATION_BUSY", "A different native check is already in progress")
 	case errors.Is(err, controller.ErrPlanRejected), errors.Is(err, etcd.ErrMeshOpenWrtPreparationRequired), errors.Is(err, etcd.ErrMeshPFPreparationRequired):
+		if diagnostic, ok := controller.CompilationRejectionDiagnostic(err); ok {
+			switch diagnostic.Code {
+			case compiler.MeshRetiredRole, compiler.MeshRebindRequired, compiler.MeshRetirementUnverified:
+				return planerror.Rejected(err)
+			}
+		}
 		return kerrors.New(http.StatusPreconditionFailed, "TOPOLOGY_PREPARATION_UNAVAILABLE", "The selected route does not have matching native preparation").
 			WithMetadata(kerrors.FromError(planerror.Rejected(err)).Metadata)
 	default:
