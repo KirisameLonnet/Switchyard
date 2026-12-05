@@ -30,6 +30,13 @@ func (s *Store) StartOPNsenseMeshPreparation(ctx context.Context, policy control
 	if err != nil {
 		return empty, err
 	}
+	if path.Rebind != nil {
+		rebindPins, err := s.meshRebindGuards(ctx, policy, []compiler.MeshRouteInput{path}, false)
+		if err != nil {
+			return empty, err
+		}
+		pins = append(pins, rebindPins...)
+	}
 	if path.PendingPF != nil {
 		probePins, err := s.pinOPNsenseMeshProbe(ctx, path)
 		if err != nil {

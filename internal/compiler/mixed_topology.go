@@ -37,6 +37,7 @@ type MeshRouteInput struct {
 	BaseRevision         uint64                         `json:"baseRevision,string"`
 	Request              ObservedTopologyRequest        `json:"request"`
 	Reports              []MeshNativeReports            `json:"reports"`
+	Rebind               *MeshPathRebind                `json:"rebind,omitempty"`
 	OpenWrt              *OpenWrtPolicyCapabilities     `json:"-"`
 	PendingOpenWrt       *domain.OpenWrtMeshPreparation `json:"-"`
 	PendingPF            *domain.OPNsenseMeshProbe      `json:"-"`
@@ -623,14 +624,9 @@ func PrepareMixedMeshInputs(inputs domain.CompilationInputs, path MeshRouteInput
 	if path.ReplaceMeshPaths {
 		data.Mesh = nil
 	}
-	exit := path.Request.Exit.Scope
-	for _, terminal := range data.OpenWrt {
-		if terminal.PFRetirement == nil || terminal.PFRetirement.Peer.Scope != exit {
-			continue
-		}
-		retired := terminal.PFRetirement.Retired
+	if path.Rebind != nil {
 		data.Mesh = slices.DeleteFunc(data.Mesh, func(prior MeshRouteInput) bool {
-			return prior.Request.Origin.Scope == retired && prior.Request.Exit.Scope == exit
+			return slices.Contains(path.Rebind.WithdrawnPaths, MeshPathIdentity(prior))
 		})
 	}
 	// Two expired preparations cannot be refreshed one at a time while
@@ -653,6 +649,7 @@ func PrepareMixedMeshInputs(inputs domain.CompilationInputs, path MeshRouteInput
 		if err == nil && prior.BaseRevision == path.BaseRevision && prior.EgressID == path.EgressID && prior.EgressRevision == path.EgressRevision &&
 			now.Before(priorPin.VerifiedUntil) && reflect.DeepEqual(priorPin.Choice, newPin.Choice) &&
 			slices.Equal(priorPin.ForwardNative, newPin.ForwardNative) && slices.Equal(priorPin.ReturnNative, newPin.ReturnNative) &&
+			reflect.DeepEqual(prior.Rebind, path.Rebind) &&
 			reflect.DeepEqual(prior.Reports, path.Reports) && !openWrtChanged && !pfChanged {
 			return inputs, nil
 		}

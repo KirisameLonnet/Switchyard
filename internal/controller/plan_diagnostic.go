@@ -39,7 +39,8 @@ func RejectCompilation(cause error) error {
 	switch diagnostic.Code {
 	case "invalid-intent", "unsupported-capability", "ambiguous-identity", "unreachable-path",
 		"ownership-conflict", "stale-input", "unknown-egress", "native-preparation-required",
-		PlanDiagnosticMeshTargetInUse, domain.PolicyPreparationOpenWrtForwarding, compiler.OPNsenseDNSAliasExpiryUnsupported:
+		PlanDiagnosticMeshTargetInUse, domain.PolicyPreparationOpenWrtForwarding, compiler.OPNsenseDNSAliasExpiryUnsupported,
+		compiler.MeshRetiredRole, compiler.MeshRebindRequired, compiler.MeshRetirementUnverified:
 		return planRejection{PlanDiagnostic{
 			Code:   diagnostic.Code,
 			Field:  publicDiagnosticLocation(diagnostic.Field),

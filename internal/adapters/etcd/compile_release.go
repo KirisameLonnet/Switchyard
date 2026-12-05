@@ -343,6 +343,10 @@ func (s *Store) PreviewCompilation(ctx context.Context, request controller.Atomi
 		}
 		return continuation.hash, nil
 	}
+	rebindPins, err := s.meshRebindPublicationGuards(ctx, request, inputs)
+	if err != nil {
+		return "", err
+	}
 	meshGuards, err := s.meshPublicationGuards(ctx, inputs, &request.ExpectedRevision)
 	if err != nil {
 		return "", err
@@ -368,6 +372,7 @@ func (s *Store) PreviewCompilation(ctx context.Context, request controller.Atomi
 		return "", err
 	}
 	guards := append(preparedPins, meshGuards...)
+	guards = append(guards, rebindPins...)
 	if request.ExpectedInputGeneration != 0 {
 		guards = append(guards, inputGuards...)
 	}
@@ -445,6 +450,11 @@ func (s *Store) prepareRelease(ctx context.Context, request controller.AtomicCom
 		}
 	}
 	result.inputWrites = writes
+	rebindPins, err := s.meshRebindPublicationGuards(ctx, request, inputs)
+	if err != nil {
+		return result, err
+	}
+	result.conditions = append(result.conditions, rebindPins...)
 	meshGuards, err := s.meshPublicationGuards(ctx, inputs, &request.ExpectedRevision)
 	if err != nil {
 		return result, err

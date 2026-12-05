@@ -39,6 +39,9 @@ export async function previewMeshDeviceWithdrawal(subject: DevicePolicySubject, 
     signal.throwIfAborted();
     const { data, response, error } = await devicePolicy.POST('/v1/topology-path:prepareWithdrawal', { body, signal });
     requireSuccess(response, error);
+    if (data?.path?.state === 'withdrawn' && data.retirementWorkId) {
+      throw new ControlError(412, { code: 'mesh-retired-role' });
+    }
     if (data?.path?.state === 'preparing') {
       const remaining = Date.parse(data.path.verifiedUntil ?? '') - Date.now();
       if (!(remaining > 0)) throw new ControlError(504);
