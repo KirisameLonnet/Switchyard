@@ -143,6 +143,19 @@ scenarios:
       kind: numeric
       direction: lower_is_better
       decisionRule: 真实浏览器截图评审中违反 icsm-1159 硬约束的计数为 0
+    priority:
+      importance: high
+      difficulty: medium
+      rank: 1
+    utility:
+      direction: lower_is_better
+      points:
+        - [ 0, 1 ]
+        - [ 1, 0 ]
+    workshop:
+      owner: icsm-62
+      participants:
+        - icsm-62
 options:
   - id: icsm-1303
     title: 复用 AntD、CSS 合成及原生 View Transitions

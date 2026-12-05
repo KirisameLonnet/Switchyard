@@ -14375,7 +14375,7 @@ tasks:
       epoch: 1
   - id: icsm-1164
     title: Assign stakeholder ownership and quality attribute for icsm-1161
-    status: ready
+    status: done
     source:
       - icsm-1161
     question: Assign stakeholder ownership and quality attribute for icsm-1161
@@ -14387,9 +14387,19 @@ tasks:
       - scn.qualityAttribute grouping the scenario in the utility tree
     necessity: required
     originKey: qaw:icsm-1161:workshop
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 98716185@swy-1325-rebind#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1325-rebind
+      since: 2026-12-05T05:01:03.027Z
+      until: 2026-12-05T17:01:03.027Z
+      epoch: 1
   - id: icsm-1165
     title: Rank icsm-1161 and record its utility curve
-    status: ready
+    status: done
     source:
       - icsm-1161
     question: Rank icsm-1161 and record its utility curve
@@ -14401,9 +14411,19 @@ tasks:
       - "scn.utility: direction and at least two ordered points"
     necessity: required
     originKey: qaw:icsm-1161:priority
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 92d629df@swy-1325-rebind#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1325-rebind
+      since: 2026-12-05T05:01:19.650Z
+      until: 2026-12-05T17:01:19.650Z
+      epoch: 1
   - id: icsm-1167
     title: Accept icsm-1161 as an evaluable quality scenario
-    status: ready
+    status: done
     source:
       - icsm-1161
     question: Accept icsm-1161 as an evaluable quality scenario
@@ -14419,6 +14439,16 @@ tasks:
       kind: quality-scenario
     resultSubject: icsm-1161
     originKey: qaw:icsm-1161:accept
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 27761d79@swy-1325-rebind#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: swy-1325-rebind
+      since: 2026-12-05T05:01:38.272Z
+      until: 2026-12-05T17:01:38.272Z
+      epoch: 1
   - id: icsm-1168
     title: Define verification method for requirement icsm-1160
     status: done
