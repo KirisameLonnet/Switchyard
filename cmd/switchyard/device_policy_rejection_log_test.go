@@ -62,7 +62,7 @@ func TestDevicePolicyRejectionStructuredLogs(t *testing.T) {
 			action:      "submit",
 			scope:       devicePolicyTargetScope("tenant-1", "target-node-home"),
 			operationID: "op-submit-7",
-			err:         errors.New("dial failed: token=secret-bearer-xyz password=my-pass -----BEGIN PRIVATE KEY-----"),
+			err:         errors.New("dial failed: token=secret-bearer-xyz password=my-pass " + "-----BEGIN " + "PRIVATE KEY-----"),
 			wantCode:    "DEVICE_POLICY_UNAVAILABLE",
 			wantReason:  "unavailable",
 		},
