@@ -16,7 +16,7 @@ import { WorkRecord } from '../components/work-record';
 import { TrafficDiagnosticDrawer, type TrafficContext } from '../components/traffic-diagnostic';
 
 export type InstallationEmptyAction = { label: string; href?: string; kind?: 'find-record' };
-export type InstallationEmptyState = { description: string; actions: InstallationEmptyAction[] };
+export type InstallationEmptyState = { title: string; hint?: string; actions: InstallationEmptyAction[] };
 
 export function describeInstallationEmptyState(input: {
   mode: 'no-commits' | 'no-resources' | 'lookup-only';
@@ -28,13 +28,14 @@ export function describeInstallationEmptyState(input: {
   const subjectsHref = `/subjects?${tenantParams}`;
   if (input.mode === 'lookup-only') {
     return {
-      description: '当前权限仅支持按编号查看记录',
+      title: '当前权限仅支持按编号查看记录',
       actions: [{ label: '按编号查找', kind: 'find-record' }],
     };
   }
   if (input.mode === 'no-resources') {
     return {
-      description: '暂无可查看的对象。请先在「策略包」发布策略或在「接入角色」为设备设置上网策略，提交变更后即可在此查看生效记录。',
+      title: '暂无可查看的对象',
+      hint: '请先在「策略包」发布策略或在「接入角色」为设备设置上网策略，提交变更后即可在此查看生效记录。',
       actions: [
         { label: '前往策略包', href: policiesHref },
         { label: '前往接入角色', href: subjectsHref },
@@ -44,7 +45,8 @@ export function describeInstallationEmptyState(input: {
   if (input.selected?.kind === 'policy') {
     const params = new URLSearchParams({ tenantId: input.tenantId, resourceId: input.selected.resourceId });
     return {
-      description: '这个策略包还没有提交过变更。请先在「策略包」编辑规则并预览下发，或在「接入角色」为设备设置上网策略后查看安装记录。',
+      title: '这个对象还没有提交过变更',
+      hint: '请先在「策略包」编辑规则并预览下发，或在「接入角色」为设备设置上网策略后查看安装记录。',
       actions: [
         { label: '前往策略包', href: `/policies?${params}` },
         { label: '前往接入角色', href: subjectsHref },
@@ -54,19 +56,22 @@ export function describeInstallationEmptyState(input: {
   if (input.selected?.kind === 'object-library') {
     const params = new URLSearchParams({ tenantId: input.tenantId, ...(input.selected.libraryId ? { libraryId: input.selected.libraryId } : {}) });
     return {
-      description: '这个对象库还没有提交过变更。请先在「对象库」保存配置后再查看记录。',
+      title: '这个对象还没有提交过变更',
+      hint: '请先在「对象库」保存配置后再查看记录。',
       actions: [{ label: '前往对象库', href: `/objects?${params}` }],
     };
   }
   if (input.selected?.kind === 'egress-target') {
     const params = new URLSearchParams({ tenantId: input.tenantId, ...(input.selected.egressId ? { egressId: input.selected.egressId } : {}) });
     return {
-      description: '这个稳定出口还没有提交过变更。请先在「稳定出口」保存配置后再查看记录。',
+      title: '这个对象还没有提交过变更',
+      hint: '请先在「稳定出口」保存配置后再查看记录。',
       actions: [{ label: '前往稳定出口', href: `/egresses?${params}` }],
     };
   }
   return {
-    description: '这个对象还没有提交过变更。请先在「策略包」或「接入角色」提交策略变更后查看安装记录。',
+    title: '这个对象还没有提交过变更',
+    hint: '请先在「策略包」或「接入角色」提交策略变更后查看安装记录。',
     actions: [
       { label: '前往接入角色', href: subjectsHref },
       { label: '前往策略包', href: policiesHref },
@@ -270,19 +275,21 @@ export default function InstallationsPage() {
       </>}
       {!busy && problem === undefined && history?.items.length === 0 && (() => {
         const empty = describeInstallationEmptyState({ mode: 'no-commits', tenantId: directory.tenantId, selected });
-        return <Empty className="sy-install-empty" image={Empty.PRESENTED_IMAGE_SIMPLE} description={empty.description}>
+        return <Empty className="sy-install-empty" image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description={<><div>{empty.title}</div>{empty.hint && <div>{empty.hint}</div>}</>}>
           <Space wrap>{empty.actions.map(action => <Button key={action.label} href={action.href}>{action.label}</Button>)}</Space>
         </Empty>;
       })()}
       {!busy && !resources.length && !directory.loading && (() => {
         const empty = describeInstallationEmptyState({ mode: 'no-resources', tenantId: directory.tenantId });
-        return <Empty className="sy-install-empty" image={Empty.PRESENTED_IMAGE_SIMPLE} description={empty.description}>
+        return <Empty className="sy-install-empty" image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description={<><div>{empty.title}</div>{empty.hint && <div>{empty.hint}</div>}</>}>
           <Space wrap>{empty.actions.map(action => <Button key={action.label} href={action.href}>{action.label}</Button>)}</Space>
         </Empty>;
       })()}
       {!busy && selected && !selected.operations.includes('operation.list-commit-work') && !work && problem === undefined && (() => {
         const empty = describeInstallationEmptyState({ mode: 'lookup-only', tenantId: directory.tenantId, selected });
-        return <Empty className="sy-install-empty" image={Empty.PRESENTED_IMAGE_SIMPLE} description={empty.description}>
+        return <Empty className="sy-install-empty" image={Empty.PRESENTED_IMAGE_SIMPLE} description={empty.title}>
           <Button onClick={() => window.dispatchEvent(new Event('switchyard:find-record'))}>{empty.actions[0].label}</Button>
         </Empty>;
       })()}</SyEmptyDataSwap>

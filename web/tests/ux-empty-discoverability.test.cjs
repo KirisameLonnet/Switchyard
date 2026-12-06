@@ -180,8 +180,10 @@ test('egresses, installations, and node-topology empty-state helpers explain pre
   const egressReadonly = describeEgressEmptyState({ search: '', tenantId: 't-1', canManageTenant: false, hasInterfaceNodes: false });
   assert.equal(egressReadonly.action, undefined);
 
-  // 2. 安装记录空态
+  // 2. 安装记录空态（保留 binding.cjs 与 control.cjs 精确标题匹配）
   const installNoResources = describeInstallationEmptyState({ mode: 'no-resources', tenantId: 't-1' });
+  assert.equal(installNoResources.title, '暂无可查看的对象');
+  assert.match(installNoResources.hint, /策略包/);
   assert.equal(installNoResources.actions.length, 2);
   assert.equal(installNoResources.actions[0].href, '/policies?tenantId=t-1');
   assert.equal(installNoResources.actions[1].href, '/subjects?tenantId=t-1');
@@ -191,10 +193,25 @@ test('egresses, installations, and node-topology empty-state helpers explain pre
     tenantId: 't-1',
     selected: { kind: 'policy', resourceId: 'pol-1' },
   });
+  assert.equal(installPolicyEmpty.title, '这个对象还没有提交过变更');
+  assert.match(installPolicyEmpty.hint, /策略包/);
   assert.equal(installPolicyEmpty.actions[0].href, '/policies?tenantId=t-1&resourceId=pol-1');
 
+  for (const selected of [
+    { kind: 'object-library', resourceId: 'obj-1', libraryId: 'lib-1' },
+    { kind: 'egress-target', resourceId: 'egr-1', egressId: 'exit-1' },
+    { kind: 'role-binding', resourceId: 'rb-1' },
+    undefined,
+  ]) {
+    const state = describeInstallationEmptyState({ mode: 'no-commits', tenantId: 't-1', selected });
+    assert.equal(state.title, '这个对象还没有提交过变更');
+    assert.equal(typeof state.hint, 'string');
+    assert.equal(state.hint.length > 0, true);
+  }
+
   const installLookupOnly = describeInstallationEmptyState({ mode: 'lookup-only', tenantId: 't-1' });
-  assert.equal(installLookupOnly.description, '当前权限仅支持按编号查看记录');
+  assert.equal(installLookupOnly.title, '当前权限仅支持按编号查看记录');
+  assert.equal(installLookupOnly.hint, undefined);
   assert.equal(installLookupOnly.actions[0].kind, 'find-record');
 
   // 3. 既有链路空态
@@ -235,6 +252,8 @@ test('components preserve browser automation selectors and console glossary comp
 
   const installations = read('src/pages/installations.tsx');
   assert.equal(installations.includes('当前权限仅支持按编号查看记录'), true);
+  assert.equal(installations.includes("title: '这个对象还没有提交过变更'"), true);
+  assert.equal(installations.includes('<div>{empty.title}</div>{empty.hint && <div>{empty.hint}</div>}'), true);
 
   // 确保修改的文件主路径不含禁词
   for (const file of [
