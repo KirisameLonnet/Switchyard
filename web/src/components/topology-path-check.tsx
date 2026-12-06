@@ -23,8 +23,8 @@ const api = createClient<paths>({ fetch: request => fetch(request, {
 const reasons: Record<string, string> = {
   'source-identity-unverified': '无法核对设备地址',
   'egress-identity-unverified': '出口接口需要重新确认',
-  'forward-path-unverified': '缺少去程路由回报',
-  'return-path-unverified': '缺少回程路由回报',
+  'forward-path-unverified': '缺少去程路由核对结果',
+  'return-path-unverified': '缺少回程路由核对结果',
   'native-path-unverified': '现有路由记录不足以核对完整路径',
   'egress-path-changed': '出口路由已变化，请先核对出口',
   'native-observation-unavailable': '所选节点暂不支持此项路径核对',
@@ -157,18 +157,18 @@ export function TopologyPathCheck({ tenantId, resources, initialNode, initialSub
     {problem !== undefined && <InlineStateBanner status="unknown" title={problem instanceof ControlError && problem.status === 400 ?
       '请检查目的 IP 与设备地址是否为同一 IP 类型，以及端口是否有效' : controlMessage(problem)} />}
     {finding?.state === 'unavailable' && <InlineStateBanner status="unknown" title={reasons[finding.reason ?? ''] || '暂时无法核对路径'} />}
-    {hasPath && expired && <InlineStateBanner status="stale" title="路由回报已过期，请重新核对" />}
+    {hasPath && expired && <InlineStateBanner status="stale" title="路由核对已过期，请重新核对" />}
     {hasPath && !expired && <div className="sy-binding-flow">
       <InlineStateBanner status={finding.state === 'observed' ? 'confirmed' : 'pending'}
         title={needsPreparation ? '已确认隧道链路，待核对节点配置' : finding.state === 'proposed' ? '已核对拟用路径' : '已核对当前路由'}
         actions={checkedFlow && editablePolicies.length > 0 ? <Button onClick={() => setPreparing(true)}>为策略准备路径</Button> : undefined}>
         {needsPreparation && (finding.reason === 'ingress-preparation-required' ?
-          '下一步会核对设备所在路由器的转发和回程。' : '下一步会核对出口设备的路由配置。')}
+          '下一步会核对设备所在节点的转发和回程。' : '下一步会核对出口节点的路由配置。')}
       </InlineStateBanner>
       <dl className="sy-detail-list">
         <div><dt>去程</dt><dd>{path(finding.forward)}</dd></div>
         <div><dt>回程</dt><dd>{path(finding.reply)}</dd></div>
-        {finding.verifiedUntil && <div><dt>回报有效至</dt><dd>{new Date(finding.verifiedUntil).toLocaleTimeString('zh-CN')}</dd></div>}
+        {finding.verifiedUntil && <div><dt>核对有效至</dt><dd>{new Date(finding.verifiedUntil).toLocaleTimeString('zh-CN')}</dd></div>}
       </dl>
     </div>}
     <SyDrawerPresence>{preparing && checkedFlow && <TopologyPathPreparation flow={checkedFlow} expired={expired} policies={owner ? [owner] : editablePolicies}
@@ -273,16 +273,16 @@ function TopologyPathPreparation({ flow, expired, policies, resources, initialPo
     </Space></div>}>
     <div className="sy-binding-flow">
       {!ready && <Steps size="small" current={review ? 1 : 0} items={[{ title: '选择策略' }, { title: '确认路径' }]} />}
-      {busy && <InlineStateBanner status="in_progress" title="正在向设备核对路由配置…">
-        仅执行只读检查，不会改动设备配置。
+      {busy && <InlineStateBanner status="in_progress" title="正在向节点核对路由配置…">
+        仅执行只读检查，不会改动节点配置。
       </InlineStateBanner>}
-      {stale && <InlineStateBanner status="stale" title="路径回报或策略已更新，请重新核对" />}
+      {stale && <InlineStateBanner status="stale" title="路径核对或策略已更新，请重新核对" />}
       {!stale && problem !== undefined && <ControlProblemBanner error={problem} resources={resources} status="unknown"
-        title={timeout ? '等待设备回复超时' : missingDNSForwarding ? '域名转发未通过核对' : status === 412 && !blockedByFirewall && !occupied && !retiredPath ? '设备未通过路径核对' : undefined}>
-        {timeout ? '未对设备做任何修改，请检查节点连接后重试。' :
+        title={timeout ? '等待节点回复超时' : missingDNSForwarding ? '域名转发未通过核对' : status === 412 && !blockedByFirewall && !occupied && !retiredPath ? '节点未通过路径核对' : undefined}>
+        {timeout ? '未对节点做任何修改，请检查节点连接后重试。' :
           missingDNSForwarding ? controlMessage(problem) :
-          blockedByFirewall ? '请在设备防火墙中将隧道接口加入允许转发至出口的区域，再点击「重新核对」。' :
-          status === 412 && !occupied && !retiredPath ? '请核对出口设备的连接和回程路由，再重试。' : undefined}
+          blockedByFirewall ? '请在节点防火墙中将隧道接口加入允许转发至出口的区域，再点击「重新核对」。' :
+          status === 412 && !occupied && !retiredPath ? '请核对出口节点的连接和回程路由，再重试。' : undefined}
       </ControlProblemBanner>}
       <SyStepSlide step={ready ? 'ready' : review ? 'review' : 'config'} index={ready ? 2 : Number(review)}>{ready ? <InlineStateBanner status="confirmed" title="路径已准备，可以预览策略" /> : review ?
         <>

@@ -37,7 +37,7 @@ export function RoleAliasEditor({ subject, onClose, onAccessLost }: {
   }
 
   const stale = problem instanceof ControlError && problem.status === 409;
-  return <SyDrawer rootClassName="sy-drawer" open title="修改角色名称" width={520}
+  return <SyDrawer rootClassName="sy-drawer" open title="修改设备名称" width={520}
     onClose={busy || unknown ? undefined : () => onClose(false)} maskClosable={!busy && !unknown} keyboard={!busy && !unknown} closable={!busy && !unknown}
     footer={<div className="sy-binding-footer"><Space>
       {unknown ? <Popconfirm title="关闭后无法继续重试本次提交，名称可能已经更新。" onConfirm={() => onClose(true)}
@@ -59,7 +59,7 @@ export function RoleAliasEditor({ subject, onClose, onAccessLost }: {
         <div><dt>当前名称</dt><dd>{subject.alias || visibleName}</dd></div>
         <div><dt>修改后</dt><dd>{request.alias || visibleName}</dd></div>
       </dl> : <Form layout="vertical">
-        <Form.Item label="角色名称"><Input value={alias} maxLength={128} onChange={event => setAlias(event.target.value)} allowClear /></Form.Item>
+        <Form.Item label="设备名称"><Input value={alias} maxLength={128} onChange={event => setAlias(event.target.value)} allowClear /></Form.Item>
       </Form>}
     </div>
   </SyDrawer>;

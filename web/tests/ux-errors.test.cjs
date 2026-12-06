@@ -36,7 +36,7 @@ test('control message keeps raw node and field diagnostics out of the primary ba
     failure = error;
   }
   const message = control.controlMessage(failure);
-  assert.equal(message, '这条策略包含已随退役撤下的路径。请显式确认用当前角色替换旧角色。');
+  assert.equal(message, '这条策略包含已随节点停用撤下的路径。请显式确认用当前设备替换旧路径。');
   assert.equal(message.includes('node-secret'), false);
   assert.equal(message.includes('meshReplacement'), false);
 });

@@ -143,8 +143,8 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
       if (signal.aborted) return;
       verificationOperation.current = undefined;
       if (result?.state === 'registered') await load(signal, true);
-      else setTargetFailure(result?.failureCode === 'occupied' ? '设备已有下发配置，无法从空白开始。' :
-        result?.state === 'rejected' ? result.failureSummary || '设备未通过配置核对，请检查防火墙及出口。' : '设备未及时回复，请检查连接后重试。');
+      else setTargetFailure(result?.failureCode === 'occupied' ? '节点已有下发配置，无法从空白开始。' :
+        result?.state === 'rejected' ? result.failureSummary || '节点未通过配置核对，请检查防火墙及出口。' : '节点未及时回复，请检查连接后重试。');
     } catch (error) {
       if (!signal.aborted) fail(error);
     } finally { if (!signal.aborted) setVerifying(false); }
@@ -257,18 +257,18 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
     withdraw && planState === 'conflict409' ? <div className="sy-binding-footer">
       <Button type="primary" onClick={mesh?.canWithdraw ? () => void prepareWithdrawal() : onClose}>{mesh?.canWithdraw ? '重新预览' : '关闭'}</Button>
     </div> : withdraw ? <PlanHashFooter state={planState} stage={withdrawalReview ? 'confirm' : 'configure'} previewDisabled={locked}
-      previewLoading={busy === 'preview'} submitLabel="确认并撤下" onPreview={() => void prepareWithdrawal()} onSubmit={() => void submitWithdrawal()}
+      previewLoading={busy === 'preview'} submitLabel="确认恢复直连" onPreview={() => void prepareWithdrawal()} onSubmit={() => void submitWithdrawal()}
       onBack={() => { setWithdrawalReview(undefined); resetReview(); }} onCancel={closeWithdrawal}
       onRetrySameKey={() => void submitWithdrawal()} onAbandon={onClose} /> :
     state?.meshManaged ? <div className="sy-binding-footer">
-      {mesh?.canWithdraw && <Button onClick={() => setWithdraw(true)}>撤下此设备策略</Button>}
+      {mesh?.canWithdraw && <Button onClick={() => setWithdraw(true)}>恢复直连（撤下策略）</Button>}
       <Space size={8}>
         <Button onClick={onClose}>关闭</Button>
         {meshPathURL && <Button type="primary" href={meshPathURL}>配置跨站路径</Button>}
       </Space>
     </div> :
     <PlanHashFooter state={planState} stage={review ? 'confirm' : 'configure'} previewDisabled={locked || !canPreview}
-      previewLoading={busy === 'preview'} submitLabel="确认并下发" onPreview={() => { setReview(undefined); void prepare(); }}
+      previewLoading={busy === 'preview'} submitLabel={managed ? '确认并下发' : '确认恢复直连'} onPreview={() => { setReview(undefined); void prepare(); }}
       onSubmit={() => void submit()} onBack={resetReview} onCancel={onClose} onRetrySameKey={() => void submit()} onAbandon={onClose} />;
   return <SyDrawer rootClassName="sy-drawer" open width={720} title="设置上网策略" footer={footer}
     onClose={locked ? undefined : onClose} closable={!locked} maskClosable={!locked} keyboard={!locked}>
@@ -283,7 +283,7 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
         status={planState === 'conflict409' ? 'stale' : 'unknown'}
         title={planState === 'conflict409' ? '配置已更新，你的选择已保留。请重新预览。' : undefined} />}
       <SyStepSlide step={withdraw ? (withdrawalReview ? 'withdraw-review' : 'withdraw-config') : review ? 'review' : 'config'} index={Number(!!(withdraw ? withdrawalReview : review))}>{withdraw && released ? <InlineStateBanner status={work?.installation?.phase === 'confirmed' ? 'confirmed' : 'pending'}
-        title={work?.installation?.phase === 'confirmed' ? '设备已确认撤下' : '已提交撤下，等待设备确认'} /> : withdraw ? <>
+        title={work?.installation?.phase === 'confirmed' ? '节点已确认恢复直连' : '已提交恢复直连，等待节点确认'} /> : withdraw ? <>
         <Steps size="small" current={withdrawalReview ? 1 : 0} items={[{ title: '确认范围' }, { title: '确认变更' }]} />
         {withdrawalReview ? <div className="sy-binding-compare">
           <section><span>变更前</span><strong>{policyName} · 版本 {mesh?.revision}</strong>
@@ -299,18 +299,18 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
         <div className="sy-binding-impact"><InfoCircleOutlined /><span>{otherDevices
           ? `撤下后，仅「${title}」恢复设备原有规则，其余设备继续各自现有路径。`
           : '这是当前策略最后一台设备，确认后将恢复设备原有规则并收回对应转发规则。'}</span></div>
-        {busy === 'preview' && <InlineStateBanner status="in_progress" title="正在准备撤下预览…">仅执行只读核对，尚未改动设备配置。</InlineStateBanner>}
+        {busy === 'preview' && <InlineStateBanner status="in_progress" title="正在准备撤下预览…">仅执行只读核对，尚未改动节点配置。</InlineStateBanner>}
         {withdrawalReview && <Collapse className="sy-technical" items={[{ key: 'technical', label: '技术详情', children: <dl className="sy-detail-list">
           <div><dt>PlanHash</dt><dd><HashChip label="PlanHash" value={withdrawalReview.planHash} /></dd></div>
           <div><dt>策略资源</dt><dd><HashChip label="策略资源" value={withdrawalReview.current.resourceId} /></dd></div>
           <div><dt>排障请求号</dt><dd><HashChip label="排障请求号" value={withdrawalReview.requestId} /></dd></div>
           {withdrawalReview.preview.difference?.rules?.filter(rule => rule.kind !== 'unchanged' && rule.ruleId).map(rule =>
             <div key={rule.ruleId}><dt>{rule.kind === 'removed' ? '移除规则' : '调整规则'}</dt>
-              <dd><HashChip label="Rule ID" value={rule.ruleId!} /></dd></div>)}
+              <dd><HashChip label="规则 ID" value={rule.ruleId!} /></dd></div>)}
         </dl> }]} />}
       </> : state?.meshManaged ? <>
         {publishedPaths.length === 0 && <InlineStateBanner status={mesh?.paths ? 'pending' : 'unknown'}
-          title={mesh?.paths ? '已提交撤下，等待设备确认' : '暂时无法读取这台设备的跨站路径'} />}
+          title={mesh?.paths ? '已提交恢复直连，等待节点确认' : '暂时无法读取这台设备的跨站路径'} />}
         {mesh && <dl className="sy-detail-list">
           <div><dt>{publishedPaths.length ? '已发布策略' : '节点策略'}</dt><dd>
             {meshPolicyURL ? <a href={meshPolicyURL}>{mesh.name || '跨站路径策略'}</a> : mesh.name || '跨站路径策略'} · 版本 {mesh.revision}
@@ -330,7 +330,7 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
           <section><span>变更后</span><strong>{review.config.managed ?
             `${wanted?.alias || '已选策略'} · 版本 ${review.config.policy?.revision}` : '设备原有规则'}</strong></section>
         </div>
-        <div className="sy-binding-impact"><InfoCircleOutlined /><span>{review.config.managed ? '此次下发只更新这台设备的策略。' : '解绑后，这台设备恢复使用原有规则。'}</span></div>
+        <div className="sy-binding-impact"><InfoCircleOutlined /><span>{review.config.managed ? '此次下发只更新这台设备的策略。' : '解绑后，这台设备将恢复直连（使用原有规则）。'}</span></div>
         <Collapse className="sy-technical" items={[{ key: 'technical', label: '技术详情', children: <HashChip label="PlanHash" value={review.result.planHash} /> }]} />
       </> : state && <>
         {!state.preparationAvailable && <InlineStateBanner status={verifying ? 'in_progress' : 'unsupported'}
@@ -341,7 +341,7 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
         {state.preparationAvailable && <Form layout="vertical" requiredMark={false}>
           {state.binding?.managed && <Form.Item><SySegmented value={managed ? 'bind' : 'unbind'} onChange={value => {
             setManaged(value === 'bind'); resetReview();
-          }} options={[{ value: 'bind', label: '绑定策略' }, { value: 'unbind', label: '解绑策略' }]} disabled={locked} /></Form.Item>}
+          }} options={[{ value: 'bind', label: '绑定策略' }, { value: 'unbind', label: '恢复直连（解绑策略）' }]} disabled={locked} /></Form.Item>}
           {managed && <>
             <Form.Item label="策略包"><Select value={policyId} onChange={value => { setPolicyId(value); resetReview(); }}
               options={availablePolicies.map(policy => ({ value: policy.resourceId, label: policy.alias || policy.resourceId }))} disabled={locked} /></Form.Item>

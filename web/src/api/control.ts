@@ -94,12 +94,12 @@ const compileMessages = new Map([
   ['unreachable-path', '缺少完整的去程或回程路径信息，请核对链路后重试。'],
   ['ownership-conflict', '节点上的接口或出口配置已被其他策略占用，请检查冲突后重试。'],
   ['stale-input', '策略依赖的节点或对象信息已过期，请刷新后重新预览。'],
-  ['native-preparation-required', '需要重新核对设备配置。'],
-  ['native-preflight-failed', '设备未通过变更预检，请检查接口和出口状态。'],
+  ['native-preparation-required', '需要重新核对节点配置。'],
+  ['native-preflight-failed', '节点未通过变更预检，请检查接口和出口状态。'],
   ['mesh-native-target-in-use', '出口节点已由其他策略管理'],
   ['mesh-device-withdrawal-unavailable', '暂时无法单独撤下这台设备。'],
-  ['mesh-retired-role', '策略仍引用已退役角色。请移除旧引用并选择新节点上已登记的角色。'],
-  ['mesh-rebind-required', '这条策略包含已随退役撤下的路径。请显式确认用当前角色替换旧角色。'],
+  ['mesh-retired-role', '策略仍引用已停用节点上的设备。请移除旧引用并选择新节点上已登记的设备。'],
+  ['mesh-rebind-required', '这条策略包含已随节点停用撤下的路径。请显式确认用当前设备替换旧路径。'],
   ['mesh-retirement-unverified', '旧节点停用收尾尚未完成，请等待对端路由器完成清理后再试。'],
   ['openwrt-forwarding-zone-unavailable', '节点防火墙未放行此隧道的转发流量'],
   [resolverForwardingMissing, '请在 OPNsense 的 Unbound 中将托管域名转发到接入接口的 Dnsmasq。'],
@@ -170,7 +170,7 @@ export function controlMessage(error: unknown): string {
         return message;
       }
       case 429: return '请求过多，请稍后重试。';
-      case 504: return '设备未在预检期限内响应，请检查节点连接后重试。';
+      case 504: return '节点未在预检期限内响应，请检查节点连接后重试。';
     }
   }
   return '结果暂时无法确认，请稍后重试。';

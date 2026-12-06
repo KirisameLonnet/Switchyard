@@ -79,7 +79,7 @@ export function ObjectSelectionGroups({ tenantId, resources, disabled }: { tenan
   const exits = registeredEgresses(resources).map(row => ({ value: row.egressId!, label: row.alias || '未命名稳定出口' }));
   return <Collapse className="sy-binding-details" onChange={setExpanded} items={(['role', 'egress'] as const).map(kind => {
     const role = kind === 'role';
-    const label = role ? '角色分组' : '出口分组';
+    const label = role ? '设备分组' : '出口分组';
     return { key: kind, label, forceRender: true, children: <>
       {role && problem !== undefined && <InlineStateBanner status="unknown" title={controlMessage(problem)} />}
       <Form.List name={role ? 'roleGroups' : 'egressGroups'}>{(groups, {add,remove}) => <>

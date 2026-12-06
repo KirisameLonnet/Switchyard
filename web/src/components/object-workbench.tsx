@@ -141,12 +141,12 @@ export function ObjectWorkbench({ scope, title, section, resources, published, e
       { key: 'raw', label: '原始请求', children: <Typography.Paragraph className="sy-request-json" copyable={{ text: JSON.stringify(reviewed.request, null, 2) }}><pre>{JSON.stringify(reviewed.request, null, 2)}</pre></Typography.Paragraph> },
     ] : []),
     ...(sources ? [{ key: 'sources', label: '外部地址源', children: <Typography.Paragraph className="sy-request-json" copyable={{ text: JSON.stringify(sources, null, 2) }}><pre>{JSON.stringify(sources, null, 2)}</pre></Typography.Paragraph> }] : []),
-    ...(saved ? [{ key: 'work', label: 'Work ID', children: <HashChip value={saved.workId} label="Work ID" /> }] : []),
+    ...(saved ? [{ key: 'work', label: '提交编号', children: <HashChip value={saved.workId} label="提交编号" /> }] : []),
   ]} /> }]} />;
   const summary = (library?: LibraryConfig) => <dl className="sy-binding-facts">{serviceMode
     ? <div><dt>服务组</dt><dd>{library?.serviceGroups?.length ?? 0} 组</dd></div>
     : <><div><dt>地址组</dt><dd>{library?.addressGroups?.length ?? 0} 组</dd></div><div><dt>来源</dt><dd>{library?.ruleSources?.length ?? 0} 项</dd></div>
-      {!!library?.roleGroups?.length && <div><dt>角色分组</dt><dd>{library.roleGroups.length} 组</dd></div>}
+      {!!library?.roleGroups?.length && <div><dt>设备分组</dt><dd>{library.roleGroups.length} 组</dd></div>}
       {!!library?.egressGroups?.length && <div><dt>出口分组</dt><dd>{library.egressGroups.length} 组</dd></div>}</>}</dl>;
   const groupSummary = (library: LibraryConfig | undefined, change: NonNullable<LibraryPreview['changes']>[number]) => {
     const role = library?.roleGroups?.find(group => group.id === change.groupId);

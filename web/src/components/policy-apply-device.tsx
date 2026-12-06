@@ -117,22 +117,22 @@ export function PolicyApplyDevice({ tenantId, policy, resources, roleGroups, onC
     <div className="sy-binding-flow">
       <div className="sy-binding-identity"><div><strong>{policy.alias || '策略包'}</strong><span>版本 {policy.revision}</span></div></div>
       {problem !== undefined && <InlineStateBanner status="unknown" title={controlMessage(problem)} />}
-      <SySegmented<'single' | 'group'> value={mode} onChange={setMode} options={[{ value: 'single', label: '单选设备' }, { value: 'group', label: '按角色分组' }]} />
+      <SySegmented<'single' | 'group'> value={mode} onChange={setMode} options={[{ value: 'single', label: '单选设备' }, { value: 'group', label: '按设备分组' }]} />
       {mode === 'group' ? <>
-        <Form layout="vertical"><Form.Item label="角色分组" htmlFor="apply-role-group">
+        <Form layout="vertical"><Form.Item label="设备分组" htmlFor="apply-role-group">
           <Select id="apply-role-group" showSearch optionFilterProp="label" value={groupId} onChange={setGroupId}
-            options={roleGroups.map(row => ({ value: row.value, label: row.label }))} placeholder="选择已发布的角色分组" />
+            options={roleGroups.map(row => ({ value: row.value, label: row.label }))} placeholder="选择已发布的设备分组" />
         </Form.Item></Form>
         {group && <>
           {hasUnavailableMembers && <InlineStateBanner status="unsupported" title="有设备暂不能下发，请查看下方状态" />}
-          {exceedsBatchLimit && <InlineStateBanner status="unsupported" title="同一节点的单个网络范围最多支持选中 64 台设备" />}
+          {exceedsBatchLimit && <InlineStateBanner status="unsupported" title="同一节点的单个命名空间最多支持选中 64 台设备" />}
           <Table className="sy-table" size="small" rowKey="key" dataSource={members} loading={!checked} pagination={false} columns={[
             { title: '设备', render: (_, row) => row.subject ? summary(row.subject) : '不可用成员' },
             { title: '所在节点', render: (_, row) => nodes.some(node => node.resourceId === row.scope.nodeId) ? nodeName(row.scope.nodeId) : '—' },
             { title: '状态', render: (_, row) => row.verify && row.subject ? <a href={configureLink(row.subject)}>{row.issue}</a> :
               row.issue || (submitted.includes(JSON.stringify([row.scope.nodeId, row.namespace])) ? '已提交' : '待配置') },
           ]} />
-          {batches.size > 1 && <div className="sy-binding-impact">设备分属不同节点或网络范围。每批单独核对并确认下发。</div>}
+          {batches.size > 1 && <div className="sy-binding-impact">设备分属不同节点或命名空间。每批单独核对并确认下发。</div>}
         </>}
       </> :
       <Form layout="vertical" requiredMark={false}>

@@ -187,7 +187,7 @@ export function EgressRegistrationDrawer({ tenantId, selected, resources, editab
   }
 
   const nodeName = nodes.find(resource => resource.resourceId === nodeId)?.alias || nodeId;
-  return <SyDrawer rootClassName="sy-drawer" open width={580} title={selected ? '稳定出口详情' : '登记稳定出口'}
+  return <SyDrawer rootClassName="sy-drawer" open width={580} title={selected ? '稳定出口详情' : '新建稳定出口'}
     onClose={busy || unconfirmed ? undefined : () => onClose(false)} closable={!busy && !unconfirmed} maskClosable={!busy && !unconfirmed} keyboard={!busy && !unconfirmed}
     footer={<div className="sy-binding-footer"><Space>
       {unconfirmed ? <Popconfirm title="关闭后无法继续重试本次提交，出口可能已经更新。" onConfirm={() => onClose(true)} okText="关闭" cancelText="继续查看">
