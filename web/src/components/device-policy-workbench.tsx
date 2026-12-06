@@ -39,6 +39,7 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
   const [busy, setBusy] = useState<'load' | 'preview' | 'submit'>();
   const [verifying, setVerifying] = useState(false);
   const [targetFailure, setTargetFailure] = useState<string>();
+  const [crossEgressId, setCrossEgressId] = useState<string>();
   const scope = useRef<AbortController>();
   const active = useRef(false);
   const verificationOperation = useRef<string>();
@@ -201,6 +202,12 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
   const meshPathURL = mesh?.canPrepare && mesh.resourceId ? '/nodes?' + new URLSearchParams({ tenantId: subject.tenantId,
     view: 'links', nodeId: subject.nodeId, subjectId: subject.subjectId, policyId: mesh.resourceId,
     source: item.observedAddresses?.[0]?.split('/')[0] ?? '' }) + '#device-exit-path' : undefined;
+  const crossEgressOptions = resources.filter(resource => resource.kind === 'egress-target' && resource.availability === 'registered' &&
+    resource.egressId && resource.operations.includes('intent.get-current'))
+    .map(resource => ({ value: resource.egressId!, label: resource.alias || resource.egressId! }));
+  const crossSiteURL = crossEgressId ? '/nodes?' + new URLSearchParams({ tenantId: subject.tenantId,
+    view: 'links', nodeId: subject.nodeId, subjectId: subject.subjectId,
+    source: item.observedAddresses?.[0]?.split('/')[0] ?? '', egressId: crossEgressId }) + '#device-exit-path' : undefined;
   async function prepareWithdrawal() {
     const signal = scope.current?.signal;
     if (!signal || !mesh?.canWithdraw || !mesh.resourceId || !mesh.revision || active.current) return;
@@ -344,6 +351,16 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
             </Form.Item>
           </>}
         </Form>}
+        <Form layout="vertical" requiredMark={false}>
+          <Form.Item label="经其他站点出口" extra="让这台设备经其他站点的稳定出口上网。选择目标出口后核对跨站路径，准备完成即可回到策略包确认规则。">
+            <Space.Compact block>
+              <Select aria-label="跨站目标出口" value={crossEgressId} onChange={setCrossEgressId}
+                options={crossEgressOptions} placeholder="选择目标出口" notFoundContent="暂无已登记的稳定出口"
+                style={{ flex: 1, minWidth: 0 }} />
+              <Button disabled={!crossSiteURL} href={crossSiteURL}>配置跨站出口</Button>
+            </Space.Compact>
+          </Form.Item>
+        </Form>
       </>}</SyStepSlide>
       {(!withdraw || released) && !!installation?.workId && !!installation.resourceId && !!installation.revision && <section>
         <h3>{released ? '安装进度' : '最近一次下发'}</h3>

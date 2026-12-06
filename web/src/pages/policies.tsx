@@ -9,8 +9,12 @@ import { listEgressCandidates } from '../api/egress-target';
 import { domainGroupKey, readDomainGroups } from '../api/domain-groups';
 import { getLibrary } from '../api/object-library';
 import { serviceGroupKey } from '../api/service-group';
-import { egressGroupKey, registeredEgresses, type EgressGroupOption, type RoleGroupOption } from '../api/object-selection-group';
+import { egressGroupKey, registeredEgresses, registeredSubjectName, type EgressGroupOption, type RoleGroupOption } from '../api/object-selection-group';
 import { createPolicyPackage, getPolicyPackage, updatePolicyPackage, type DraftPackage } from '../api/policy-package';
+import { matchPreparedRules, preparedEgressApplied, routePreparedRules, type PreparedPathTarget } from '../api/prepared-path';
+import { readInventoryRows } from '../api/inventory';
+import { nodeLabel } from '../api/resource-label';
+import { getBindings, roleSubject } from '../api/role-binding';
 import { ConsoleLayout } from '../components/console-layout';
 import { ResourceSelect } from '../components/resource-select';
 import { PolicyRuleEditor, type DomainChoice, type RuleChoice, type ServiceChoice } from '../components/policy-rule-editor';
@@ -38,6 +42,10 @@ export default function PoliciesPage() {
   const [historyScope, setHistoryScope] = useState<Scope>();
   const [nativeImportNode] = useState(() => new URLSearchParams(location.search).get('nativeNodeId') ?? undefined);
   const [preparedPath, setPreparedPath] = useState(false);
+  const [prepared, setPrepared] = useState<PreparedPathTarget>();
+  const [preparedPreview, setPreparedPreview] = useState<Intent>();
+  const [preparedEditor, setPreparedEditor] = useState(false);
+  const [boundDevices, setBoundDevices] = useState<{ name: string; node: string }[]>();
   const [selectedId, setSelectedId] = useState('');
   const [editor, setEditor] = useState<{ rule?: Rule; defaultAction?: Rule['action'] }>();
   const [reviewed, setReviewed] = useState<Reviewed>();
@@ -124,11 +132,37 @@ export default function PoliciesPage() {
     });
     return () => abort.abort();
   }, [directory]);
+  useEffect(() => {
+    if (!preparedPreview || locked || !current) return;
+    const proposed = preparedPreview;
+    setPreparedPreview(undefined);
+    void inspectDraft(proposed);
+  }, [preparedPreview, locked, current]);
+  useEffect(() => {
+    if (!selectedId || !current || current.revision === '0' || viewingArchive) { setBoundDevices(undefined); return; }
+    const abort = new AbortController();
+    const nodes = directory.resources.filter(resource => resource.kind === 'node' && resource.operations.includes('inventory.list-subjects'));
+    void Promise.allSettled(nodes.map(async node => {
+      const rows = (await readInventoryRows({ kind: 'subjects', tenantId: directory.tenantId, nodeId: node.resourceId }, abort.signal))
+        .filter(({ subject }) => subject?.registeredClient);
+      const summaries = await getBindings(rows.map(roleSubject), abort.signal, true);
+      return summaries.flatMap((summary, index) => {
+        const row = rows[index].subject;
+        const bound = summary.devicePolicy ? summary.devicePolicy.managed && summary.devicePolicy.policyResourceId === selectedId :
+          summary.current?.binding?.managed && summary.current.binding.policy?.resourceId === selectedId;
+        return bound && row?.subjectId ? [{ name: registeredSubjectName(row), node: nodeLabel(directory.resources, row.nodeId!) }] : [];
+      });
+    })).then(results => {
+      if (!abort.signal.aborted) setBoundDevices(results.flatMap(result => result.status === 'fulfilled' ? result.value : []));
+    }).catch(() => undefined);
+    return () => abort.abort();
+  }, [selectedId, current?.revision, viewingArchive, directory.resources, directory.tenantId]);
   function fail(error: unknown) {
     setProblem(error);
     if (error instanceof ControlError && [401, 403, 404].includes(error.status)) {
       setCurrent(undefined); setDraft(undefined); setSavedPackage(undefined); setPackageAction(undefined); setNativeImportOpen(false);
       setReviewed(undefined); setEditor(undefined); setSubmission(undefined); setReviewOpen(false); setExits([]); setPreparedPath(false);
+      setPrepared(undefined); setPreparedPreview(undefined); setPreparedEditor(false);
       setHistoryScope(undefined);
       if (error.status === 401) location.replace('/login');
     }
@@ -136,6 +170,7 @@ export default function PoliciesPage() {
   async function load(scope: Scope) {
     request.current?.abort(); const abort = new AbortController(); request.current = abort;
     setBusy('load'); setProblem(undefined); setSelectedId(scope.resourceId); setCurrent(undefined); setDraft(undefined); setSavedPackage(undefined); setSubmission(undefined); setReviewed(undefined); setReviewOpen(false); setState('none'); setExits([]); setPreparedPath(false);
+    setPrepared(undefined); setPreparedPreview(undefined); setPreparedEditor(false);
     setHistoryScope(undefined);
     try {
       const item = directory.resources.find(resource => resource.resourceId === scope.resourceId);
@@ -152,9 +187,19 @@ export default function PoliciesPage() {
       if (abort.signal.aborted) return;
       setCurrent(result); setSavedPackage(metadata);
       if (metadata?.archived) return;
-      setDraft(result?.intent.openWrtDnsWithdrawn ? result.intent : metadata?.intent ?? result?.intent);
+      const baseDraft = result?.intent.openWrtDnsWithdrawn ? result.intent : metadata?.intent ?? result?.intent;
       const link = new URLSearchParams(location.search);
-      setPreparedPath(link.get('resourceId') === scope.resourceId && /^[1-9][0-9]{0,19}$/.test(link.get('preparedPath') ?? ''));
+      const hasPreparedPath = link.get('resourceId') === scope.resourceId && /^[1-9][0-9]{0,19}$/.test(link.get('preparedPath') ?? '');
+      const target: PreparedPathTarget | undefined = hasPreparedPath ? {
+        nodeId: link.get('preparedNode') || undefined, subjectId: link.get('preparedSubject') || undefined,
+        source: link.get('preparedSource') || undefined, egressId: link.get('preparedEgress') || undefined,
+      } : undefined;
+      setPrepared(target); setPreparedPath(hasPreparedPath);
+      const routed = target ? routePreparedRules(baseDraft, target) : baseDraft;
+      setDraft(routed);
+      const matched = matchPreparedRules(routed.rules, target?.source);
+      if (target && matched.length) setPreparedPreview(routed);
+      else if (target?.source && !matched.length) setPreparedEditor(true);
       if (item?.operations.includes('inventory.list-egresses')) {
         const catalog = await listEgressCandidates(scope.tenantId, scope.resourceId, abort.signal).catch(error => {
           if (error instanceof ControlError && [403, 404].includes(error.status)) return undefined;
@@ -220,9 +265,9 @@ export default function PoliciesPage() {
       const work = await submitIntent(original.baseline, original.candidate, original.requestId, original.preview.planHash);
       if (preparedPath) {
         const url = new URL(location.href);
-        url.searchParams.delete('preparedPath');
+        for (const key of ['preparedPath', 'preparedNode', 'preparedSubject', 'preparedSource', 'preparedEgress']) url.searchParams.delete(key);
         history.replaceState(history.state, '', url);
-        setPreparedPath(false);
+        setPreparedPath(false); setPrepared(undefined); setPreparedPreview(undefined); setPreparedEditor(false);
       }
       setCurrent({ ...original.baseline, intent: original.draft, revision: work.revision, sha256: original.candidate.digest }); setDraft(original.draft);
       setState('none'); setReviewOpen(false); setReviewed(undefined); setSubmission({ work });
@@ -313,6 +358,13 @@ export default function PoliciesPage() {
     .map(row => ({ value: row.egressId!, label: row.alias || '未命名出口' }));
   const actionText = (action: Rule['action']) => action.kind === 'block' ? '阻断' :
     ([...exits, ...registeredExits].find(exit => exit.value === action.egress)?.label || '出口暂不可用');
+  const preparedRules = prepared ? matchPreparedRules(rules, prepared.source) : [];
+  const preparedEgressId = prepared?.egressId;
+  const preparedEgressLabel = preparedEgressId ? [...exits, ...registeredExits].find(exit => exit.value === preparedEgressId)?.label || preparedEgressId : undefined;
+  const preparedPending = preparedPath && !!prepared && !!prepared.source && !!prepared.egressId && !preparedEgressApplied(rules, prepared);
+  const deviceRosterList = boundDevices?.length ? boundDevices.slice(0, 12).map(device => `${device.name}（${device.node}）`).join('、') +
+    (boundDevices.length > 12 ? ` 等共 ${boundDevices.length} 台` : '') : '';
+  const deviceRosterText = boundDevices?.length ? `当前共 ${boundDevices.length} 台受影响设备：${deviceRosterList}。` : '';
   function closeReview() { setReviewOpen(false); }
   return <ConsoleLayout directory={directory} page="policies" context={[directory.tenantId, ...(current && selectedPolicy?.alias ? [selectedPolicy.alias] : [])]} busy={locked} onLogout={() => void logout().then(() => location.assign('/login')).catch(fail)}>
     <h1>策略包</h1>
@@ -324,6 +376,7 @@ export default function PoliciesPage() {
       <div className="sy-toolbar sy-role-filters"><ResourceSelect label="策略包" resources={viewingArchive && selectedPolicy ? [...policies, selectedPolicy] : policies} value={selectedId || undefined} onChange={id => { if (!locked) void load({ tenantId: directory.tenantId, resourceId: id }); }} />
         <Button disabled={locked || !selectedId} loading={busy === 'load'} onClick={() => void load({ tenantId: directory.tenantId, resourceId: selectedId })}>刷新</Button>
         {current && !firstPublication && <span>版本 <span data-testid="intent-revision">{current.revision}</span></span>}
+        {boundDevices && boundDevices.length > 0 && <span data-testid="bound-device-count">{boundDevices.length} 台设备使用中</span>}
         {withdrawn && <span>已撤下</span>}
         {viewingArchive ? <span>已归档</span> : firstPublication && <span>未发布</span>}
         {current && !firstPublication && selectedPolicy?.operations.includes('operation.list-commit-work') &&
@@ -345,10 +398,17 @@ export default function PoliciesPage() {
         {canCreate && <Button type={!draft ? 'primary' : 'default'} disabled={locked || dirty} onClick={() => openPackageAction('create')}>新建策略包</Button>}
       </div>
       <SyEmptyDataSwap hasData={!!draft}>{draft ? <>
-        <SyPresenceBar kind="draft" visible={dirty || changedFromPublished || preparedPath}><span>{dirty ? '有未保存的修改' : firstPublication ? '草稿' : changedFromPublished ? '有未应用的修改' : '路径待预览'}</span><Space>
+        <SyPresenceBar kind="draft" visible={dirty || changedFromPublished || preparedPath}><span>{preparedPending ?
+          `新出口路径已核对就绪，请${preparedRules.length ? '编辑对应规则' : '为设备添加规则'}并将出口设为「${preparedEgressLabel}」，再预览变更。` :
+          preparedPath && prepared ? '已通过跨站路径核对，请确认下方规则中的来源设备与出口后预览变更。' :
+          dirty ? '有未保存的修改' : firstPublication ? '草稿' : changedFromPublished ? '有未应用的修改' : '路径待预览'}</span><Space>
           {dirty && <Button disabled={locked} onClick={() => { setDraft(savedIntent); setState('none'); }}>放弃修改</Button>}
           {dirty && editable && <Button type={current ? 'default' : 'primary'} disabled={locked} loading={busy === 'draft'} onClick={() => void saveDraft()}>保存草稿</Button>}
-          {(changedFromPublished || preparedPath) && editable && <Button type="primary" disabled={locked} loading={busy === 'preview'} onClick={() => void inspectDraft()}>{firstPublication ? '预览首个版本' : preparedPath && !changedFromPublished ? '预览路径' : '预览变更'}</Button>}
+          {preparedPending && editable && <Button disabled={locked} onClick={() => {
+            const matched = preparedRules[0];
+            if (matched) setEditor({ rule: matched }); else setPreparedEditor(true);
+          }}>{preparedRules.length ? '编辑对应规则' : '为设备添加规则'}</Button>}
+          {!preparedPending && (changedFromPublished || preparedPath) && editable && <Button type="primary" disabled={locked} loading={busy === 'preview'} onClick={() => void inspectDraft()}>{firstPublication ? '预览首个版本' : preparedPath && !changedFromPublished ? '预览路径' : '预览变更'}</Button>}
         </Space></SyPresenceBar>
         <div className="sy-toolbar sy-policy-actions"><span>{withdrawn ? '按设备原有规则转发' : `默认：${actionText(draft.defaultAction)}`}</span>{editable && !withdrawn && <Space>
           <Button type="link" disabled={locked} onClick={() => setEditor({ defaultAction: draft.defaultAction })}>编辑默认动作</Button>
@@ -376,16 +436,18 @@ export default function PoliciesPage() {
       } />}</SyEmptyDataSwap>
     </div>
     {current && submission && <section className="sy-surface sy-install-detail"><div className="sy-install-detail-heading"><h2>提交结果</h2><Button disabled={locked} onClick={() => void checkWork()}>刷新状态</Button></div><WorkRecord work={submission.verified ?? submission.work} verified={!!submission.verified} stale={submission.stale} resourceId={current.resourceId} resources={directory.resources} /><Button type="link" href={`/installations?${new URLSearchParams({ tenantId: current.tenantId, resourceId: current.resourceId, workId: submission.work.workId, revision: submission.work.revision, ...(submission.work.planHash ? { planHash: submission.work.planHash } : {}) })}`}>查看安装记录</Button></section>}
-    <SyDrawerPresence>{editor && draft && <PolicyRuleEditor rule={editor.rule} defaultAction={editor.defaultAction} tenantId={draft.tenantId} groups={groups} domains={domains} services={services} nodes={policyNodes} exits={exits} egressGroups={egressGroups}
-      registeredExits={registeredExits} onClose={() => setEditor(undefined)} onSave={rule => {
-      if (editor.defaultAction && draft) {
+    <SyDrawerPresence>{(editor || preparedEditor) && draft && <PolicyRuleEditor rule={editor?.rule} defaultAction={editor?.defaultAction}
+      prefill={editor ? undefined : prepared ? { nodeId: prepared.nodeId, subjectId: prepared.subjectId, egressId: prepared.egressId } : undefined}
+      tenantId={draft.tenantId} groups={groups} domains={domains} services={services} nodes={policyNodes} exits={exits} egressGroups={egressGroups}
+      registeredExits={registeredExits} onClose={() => { setEditor(undefined); setPreparedEditor(false); }} onSave={rule => {
+      if (editor?.defaultAction && draft) {
         setDraft({ ...draft, defaultAction: rule.action });
         setState('expired');
         setReviewed(undefined);
       } else {
-        updateRules(editor.rule ? rules.map(r => r.id === rule.id ? rule : r) : [...rules, { ...rule, order: (rules.length + 1) * 10 }]);
+        updateRules(editor?.rule ? rules.map(r => r.id === rule.id ? rule : r) : [...rules, { ...rule, order: (rules.length + 1) * 10 }]);
       }
-      setEditor(undefined);
+      setEditor(undefined); setPreparedEditor(false);
     }} />}</SyDrawerPresence>
     <SyDrawerPresence>{applying && selectedPolicy && <PolicyApplyDevice tenantId={directory.tenantId} policy={selectedPolicy}
       resources={directory.resources} roleGroups={roleGroups} onClose={() => setApplying(false)} />}</SyDrawerPresence>
@@ -444,8 +506,10 @@ export default function PoliciesPage() {
         {problem !== undefined && <InlineStateBanner status="unknown" title={state === 'conflict409' ? '最新策略读取失败，请重试。' : controlMessage(problem)} />}
         <div className="sy-policy-confirm-main">
           {reviewed.draft.openWrtDnsWithdrawn ? <div className="sy-binding-impact"><InfoCircleOutlined />
-            <span>撤下后，受此策略管理的设备将按路由器原有规则上网。</span>
+            <span>撤下后，使用「{savedPackage?.name || selectedPolicy?.alias || '此策略包'}」的设备将停止域名分流，恢复按路由器默认规则上网。{deviceRosterText}</span>
           </div> : reviewed.preview.difference ? <>
+            {boundDevices && boundDevices.length > 0 && <div className="sy-binding-impact"><InfoCircleOutlined />
+              <span>当前有 {boundDevices.length} 台设备使用此策略包，确认下发后将同时影响：{deviceRosterList}</span></div>}
             {(reviewed.preview.difference.rules ?? []).some(change => change.fields?.includes('match.destinationDomainGroups')) &&
               <dl className="sy-detail-list">
                 <div><dt>当前域名组</dt><dd>{reviewed.baseline.intent.rules.flatMap(rule => rule.match.destinationDomainGroups ?? [])

@@ -79,7 +79,7 @@ export default function InventoryPage() {
   const openFromLink = useRef(new URLSearchParams(location.search).get('show') === 'policy');
   const [initial] = useState(() => {
     const params = new URLSearchParams(location.search);
-    return Object.fromEntries(['tenantId', 'nodeId', 'roleId', 'ingressPointId', 'applyPolicyId', 'subjectId', 'source', 'policyId']
+    return Object.fromEntries(['tenantId', 'nodeId', 'roleId', 'ingressPointId', 'applyPolicyId', 'subjectId', 'source', 'policyId', 'egressId']
       .map(key => [key, params.get(key)?.slice(0, 1024) ?? '']));
   });
   useEffect(() => {
@@ -384,7 +384,8 @@ export default function InventoryPage() {
           initialNode={!initial.tenantId || directory.tenantId === initial.tenantId ? initial.nodeId : undefined}
           initialSubject={directory.tenantId === initial.tenantId ? initial.subjectId : undefined}
           initialSource={directory.tenantId === initial.tenantId ? initial.source : undefined}
-          initialPolicy={directory.tenantId === initial.tenantId ? initial.policyId : undefined} />
+          initialPolicy={directory.tenantId === initial.tenantId ? initial.policyId : undefined}
+          initialEgress={directory.tenantId === initial.tenantId ? initial.egressId : undefined} />
       </div> :
       <DNSDiagnostic key={directory.tenantId} tenantId={directory.tenantId} resources={directory.resources} initialNode={initial.nodeId} />)}
     {(!auxiliary || roles) && <>
