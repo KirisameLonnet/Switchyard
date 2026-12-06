@@ -193,12 +193,12 @@ export function EgressRegistrationDrawer({ tenantId, selected, initialNodeId, re
   return <SyDrawer rootClassName="sy-drawer" open width={580} title={selected ? '稳定出口详情' : '新建稳定出口'}
     onClose={busy || unconfirmed ? undefined : () => onClose(false)} closable={!busy && !unconfirmed} maskClosable={!busy && !unconfirmed} keyboard={!busy && !unconfirmed}
     footer={<div className="sy-binding-footer"><Space>
-      {unconfirmed ? <Popconfirm title="关闭后无法继续重试本次提交，出口可能已经更新。" onConfirm={() => onClose(true)} okText="关闭" cancelText="继续查看">
+      {unconfirmed ? <Popconfirm title="关闭后无法继续重试本次提交（不会撤回可能已生效的变更）" onConfirm={() => onClose(true)} okText="放弃并关闭" cancelText="继续核对">
         <Button disabled={busy}>放弃并关闭</Button>
       </Popconfirm> : <Button disabled={busy} onClick={review ? () => {
         setReview(undefined); setProblem(undefined); setOperationId(crypto.randomUUID());
       } : () => onClose(false)}>{review ? '返回修改' : '关闭'}</Button>}
-      {editable && <Button type="primary" loading={busy} disabled={loading || (!review && !canReview)} onClick={() => {
+      {editable && <Button type="primary" danger={!!review?.archive} loading={busy} disabled={loading || (!review && !canReview)} onClick={() => {
         if (review) void save(); else reviewDraft();
       }}>{unconfirmed ? '重试本次提交' : review?.archive ? '确认归档' : review ? '保存配置' : '预览变更'}</Button>}
     </Space></div>}>
@@ -213,7 +213,9 @@ export function EgressRegistrationDrawer({ tenantId, selected, initialNodeId, re
           {review.selection && <div><dt>来源</dt><dd>{nodeName} · {current?.interface?.nativeName}</dd></div>}
           {review.selection && <div><dt>地址族</dt><dd>{selectedPaths.map(path => familyName(path.family)).join(' / ')}</dd></div>}
         </dl>
-        <div className="sy-binding-impact">{review.archive ? '此出口将从目录隐藏。' : '保存出口配置，设备当前的上网路径保持原样。'}</div>
+        <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden="true" /><span>{review.archive
+          ? `归档后将从稳定出口列表隐藏「${review.name || existing?.name || '此出口'}」，新策略无法再选用此出口。历史版本与审计记录仍可查询，设备现有连接不受影响。`
+          : '保存出口配置，设备当前的上网路径保持原样。'}</span></div>
       </> : <Form layout="vertical">
         <Form.Item label="出口名称"><Input value={name} onChange={event => setName(event.target.value)} disabled={!editable || loading} maxLength={128} /></Form.Item>
         {!selectSource && existing && <>

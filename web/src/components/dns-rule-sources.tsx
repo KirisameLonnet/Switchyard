@@ -1,5 +1,6 @@
 import { SyDrawer, SyDrawerPresence, SyStepSlide, syMotionTable } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
+import { InfoCircleOutlined } from '@ant-design/icons';
 import { Button, Collapse, Form, Input, Radio, Select, Space, Steps, Table } from 'antd';
 import { SyPopconfirm as Popconfirm } from './popup-motion';
 import createClient from 'openapi-fetch';
@@ -133,9 +134,9 @@ export function DNSRuleSources({ tenantId, libraryId, editable, onAccessLost }: 
     <SyDrawerPresence>{drawer && <SyDrawer rootClassName="sy-drawer" open width={620} title={drawer.existing ? '更新规则源' : '导入规则源'}
       onClose={busy || retry ? undefined : close} closable={!busy && !retry} keyboard={!busy && !retry} maskClosable={!busy && !retry}
       footer={<div className="sy-binding-footer"><Space>
-        {retry ? <Popconfirm title="关闭后无法继续重试本次保存，规则源可能已经更新。" onConfirm={() => {
+        {retry ? <Popconfirm title="关闭后无法继续重试本次提交（不会撤回可能已生效的变更）" onConfirm={() => {
           close(); if (lifetime.current) void load(lifetime.current.signal);
-        }} okText="关闭" cancelText="继续查看"><Button disabled={busy}>放弃并关闭</Button></Popconfirm> :
+        }} okText="放弃并关闭" cancelText="继续核对"><Button disabled={busy}>放弃并关闭</Button></Popconfirm> :
           <Button disabled={busy} onClick={preview ? () => { setPreview(undefined); setChangeProblem(undefined); } : close}>{preview ? '返回修改' : '取消'}</Button>}
         <Button type="primary" loading={busy} disabled={!preview && (!snapshot || loading || sourceMode === 'upload' && !file)}
           onClick={() => void submit()}>{retry ? '重试本次保存' : preview ? '保存新版本' : '预览差异'}</Button>
@@ -155,23 +156,23 @@ export function DNSRuleSources({ tenantId, libraryId, editable, onAccessLost }: 
             .filter(group => group.items?.length).map(group => <section key={group.key}><h3>{group.title}</h3>
               <ul>{group.items!.map(item => <li key={`${item.kind}/${item.name}/${item.excluded}`}>{item.name}{item.excluded ? ' · 例外' : ''}</li>)}</ul>
             </section>)}
-          <div className="sy-binding-impact">保存新版本后，设备继续使用已应用的规则。</div>
+          <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden="true" /><span>保存新版本后，设备继续使用已应用的规则。</span></div>
           <Collapse className="sy-technical" items={[{ key: 'technical', label: '技术详情',
             children: <HashChip label="更新内容摘要" value={preview.after?.sha256 ?? ''} /> }]} />
         </> : <Form form={form} layout="vertical" initialValues={{ sourceId: drawer.existing?.sourceId ?? '', format: drawer.existing?.format ?? formats[0].value }}>
-          <Form.Item name="sourceId" label="规则源名称" rules={[{ required: true, whitespace: true }]}>
-            <Input disabled={!!drawer.existing || busy} maxLength={128} />
+          <Form.Item name="sourceId" label="规则源名称" rules={[{ required: true, whitespace: true, message: '请输入规则源名称' }]}>
+            <Input disabled={!!drawer.existing || busy} maxLength={128} placeholder="例如：常用域名列表" />
           </Form.Item>
-          <Form.Item name="format" label="文件格式" rules={[{ required: true }]}><Select options={formats} disabled={busy} /></Form.Item>
-          <Form.Item name="upstreamVersion" label="上游版本" rules={[{ required: true, whitespace: true }]}><Input maxLength={128} disabled={busy} /></Form.Item>
+          <Form.Item name="format" label="文件格式" rules={[{ required: true, message: '请选择文件格式' }]}><Select options={formats} disabled={busy} placeholder="选择文件格式" /></Form.Item>
+          <Form.Item name="upstreamVersion" label="上游版本" rules={[{ required: true, whitespace: true, message: '请填写上游版本号（如发布日期）' }]}><Input maxLength={128} disabled={busy} placeholder="例如：2026-12-01" /></Form.Item>
           {snapshot?.httpsImportAvailable && <Form.Item label="导入方式">
             <Radio.Group value={sourceMode} disabled={busy} onChange={event => setSourceMode(event.target.value)} options={[
               { value: 'upload', label: '上传文件' }, { value: 'url', label: 'HTTPS 地址' },
             ]} />
           </Form.Item>}
-          {sourceMode === 'url' ? <Form.Item name="url" label="HTTPS 地址" rules={[{ required: true, type: 'url' }]}>
-            <Input type="url" disabled={busy} placeholder="https://" />
-          </Form.Item> : <Form.Item label="规则文件">
+          {sourceMode === 'url' ? <Form.Item name="url" label="HTTPS 地址" rules={[{ required: true, type: 'url', message: '请输入以 https:// 开头的有效地址' }]}>
+            <Input type="url" disabled={busy} placeholder="请输入 https:// 开头的地址" />
+          </Form.Item> : <Form.Item label="规则文件" extra="支持 .txt、.list、.gz 格式，文件大小不超过 1 MB（1024 KB）。">
             <Input type="file" accept=".txt,.list,.gz,text/plain,application/gzip" disabled={busy}
               onChange={event => {
                 const selected = event.target.files?.[0];
@@ -179,7 +180,7 @@ export function DNSRuleSources({ tenantId, libraryId, editable, onAccessLost }: 
                   const sizeError = dnsRuleFileSizeError(selected.size);
                   if (sizeError) {
                     event.target.value = '';
-                    setFile(undefined); setChangeProblem(new Error(sizeError));
+                    setFile(undefined); setChangeProblem(new Error('规则文件超过 1 MB（1024 KB）上限，请压缩（支持 .gz）或精简后重新选择。'));
                     return;
                   }
                 }

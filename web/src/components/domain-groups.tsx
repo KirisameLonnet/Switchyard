@@ -1,5 +1,6 @@
 import { SyDrawer, SyDrawerPresence, SyStepPanels, syMotionTable } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
+import { InfoCircleOutlined } from '@ant-design/icons';
 import { Button, Collapse, Form, Input, Select, Space, Steps, Table } from 'antd';
 import { SyPopconfirm as Popconfirm } from './popup-motion';
 import { ControlError, controlMessage } from '../api/control';
@@ -140,8 +141,8 @@ export function DomainGroups({ tenantId, libraryId, editable, onSessionExpired }
     <SyDrawerPresence>{editor && <SyDrawer rootClassName="sy-drawer" width={620} open title={current ? editable ? '编辑域名组' : '查看域名组' : '新建域名组'}
       onClose={busy || retry ? undefined : close} closable={!busy && !retry} keyboard={!busy && !retry} maskClosable={!busy && !retry}
       footer={<div className="sy-binding-footer"><Space>
-        {retry ? <Popconfirm title="域名组可能已经保存，关闭后请刷新核对。" onConfirm={() => { close(); if (lifetime.current) void load(lifetime.current.signal); }}
-          okText="关闭" cancelText="继续查看"><Button disabled={busy}>放弃并关闭</Button></Popconfirm> :
+        {retry ? <Popconfirm title="关闭后无法继续重试本次提交（不会撤回可能已生效的变更）" onConfirm={() => { close(); if (lifetime.current) void load(lifetime.current.signal); }}
+          okText="放弃并关闭" cancelText="继续核对"><Button disabled={busy}>放弃并关闭</Button></Popconfirm> :
           <Button disabled={busy} onClick={pending ? () => { setPending(undefined); setProblem(undefined); } : close}>
             {pending ? '返回修改' : editable ? '取消' : '关闭'}</Button>}
         {editable && <Button type="primary" loading={busy} onClick={() => void (pending ? commit() : propose())}>
@@ -164,7 +165,7 @@ export function DomainGroups({ tenantId, libraryId, editable, onSessionExpired }
           <div><dt>域名</dt><dd>{pending.patterns?.filter(pattern => !pattern.excluded).length ?? 0} 项</dd></div>
           <div><dt>例外</dt><dd>{pending.patterns?.filter(pattern => pattern.excluded).length ?? 0} 项</dd></div>
           <div><dt>外部规则源</dt><dd>{pending.sources?.map(source => source.sourceId).join('、') || '—'}</dd></div>
-        </dl><div className="sy-binding-impact">新版本可在策略规则中选用。</div></div>} />
+        </dl><div className="sy-binding-impact"><InfoCircleOutlined aria-hidden="true" /><span>新版本可在策略规则中选用。</span></div></div>} />
         {!!current?.summary?.reference && <Collapse className="sy-binding-details" size="small" items={[{ key: 'technical', label: '技术详情',
           children: <HashChip label="版本摘要" value={current.summary.reference.sha256} /> }]} />}
       </div>

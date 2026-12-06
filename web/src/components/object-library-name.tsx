@@ -1,5 +1,6 @@
 import { SyDrawer } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
+import { InfoCircleOutlined } from '@ant-design/icons';
 import { Button, Form, Input, Space, Steps } from 'antd';
 import { SyPopconfirm as Popconfirm } from './popup-motion';
 import createClient from 'openapi-fetch';
@@ -85,7 +86,7 @@ export function ObjectLibraryName({ tenantId, libraryId, archive, resources, onC
   return <SyDrawer rootClassName="sy-drawer" width={archive ? 540 : 520} open title={archive ? '归档对象库' : libraryId ? '重命名对象库' : '新建对象库'}
     onClose={busy || unknown ? undefined : () => onClose()} closable={!busy && !unknown} keyboard={!busy && !unknown} maskClosable={!busy && !unknown}
     footer={<div className="sy-binding-footer"><Space>
-      {unknown ? <Popconfirm title="关闭后无法继续重试本次提交，对象库可能已更新。" onConfirm={() => onClose()} okText="关闭" cancelText="继续查看">
+      {unknown ? <Popconfirm title="关闭后无法继续重试本次提交（不会撤回可能已生效的变更）" onConfirm={() => onClose()} okText="放弃并关闭" cancelText="继续核对">
         <Button disabled={busy}>放弃并关闭</Button>
       </Popconfirm> : <Button disabled={busy} onClick={change && !stale ? () => { setChange(undefined); setProblem(undefined); } : () => onClose()}>
         {change && !stale ? '返回修改' : '关闭'}
@@ -99,9 +100,9 @@ export function ObjectLibraryName({ tenantId, libraryId, archive, resources, onC
       <Steps size="small" current={change ? 1 : 0} items={[{ title: '配置' }, { title: '确认变更' }]} />
       {blocked ? <InlineStateBanner status="unsupported" title="仍有策略或设备正在引用此对象库，请先移除引用后再归档。" /> : problem !== undefined && <InlineStateBanner status={unknown ? 'ack_unknown' : stale ? 'stale' : 'unknown'}
         title={unknown ? '未收到服务器确认' : stale ? '对象库已更新，请关闭并刷新后重试。' : controlMessage(problem)} />}
-      {archive ? before && <div className="sy-binding-impact">{change
+      {archive ? before && <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden="true" /><span>{change
         ? `归档后将从对象库列表隐藏「${before.name}」，其分组和外部规则源将无法再被新策略选用。历史版本与审计记录仍可查询，设备当前配置保持原样。`
-        : `请确认是否归档「${before.name}」。归档后，该对象库将无法再用于新策略。`}</div> : change ? <dl className="sy-detail-list">
+        : `请确认是否归档「${before.name}」。归档后，该对象库将无法再用于新策略。`}</span></div> : change ? <dl className="sy-detail-list">
         {before && <div><dt>当前名称</dt><dd>{before.name}</dd></div>}
         <div><dt>{before ? '修改后' : '对象库名称'}</dt><dd>{change.name}</dd></div>
       </dl> : <Form layout="vertical"><Form.Item label="对象库名称" htmlFor="object-library-name">

@@ -1,5 +1,6 @@
 import { SyDrawer, SySegmented, SyStepPanels } from './motion-primitives';
 import { useEffect, useState } from 'react';
+import { InfoCircleOutlined } from '@ant-design/icons';
 import { Button, Checkbox, Collapse, Form, Input, Select, Space, Steps } from 'antd';
 import { ControlError, controlMessage, type Rule } from '../api/control';
 import { domainGroupKey, type DomainGroupReference } from '../api/domain-groups';
@@ -187,6 +188,7 @@ export function PolicyRuleEditor({ rule, defaultAction, prefill, tenantId, group
         devices: prefill?.subjectId ? [prefill.subjectId] : undefined,
       }}>
         {!defaultAction && <>
+          <div className="sy-binding-impact" style={{ marginBottom: 16 }}><InfoCircleOutlined aria-hidden="true" /><span>同时填写来源、目的、协议或端口时，需所有已填条件同时满足（AND）才会命中；留空表示不限。</span></div>
           {!!nodes.length && <Form.Item label="来源设备" extra="使用所选设备当前登记的地址。">
             <Space.Compact block>
               <Select aria-label="设备所在节点" value={node} options={nodes}
@@ -215,7 +217,7 @@ export function PolicyRuleEditor({ rule, defaultAction, prefill, tenantId, group
           </Form.Item>}
           {activeGroup && (activeGroup.unavailable.length ? <InlineStateBanner status="unsupported" title="所选分组含不可用出口">
             {activeGroup.unavailable.join('、')}。请更新分组或改选出口。
-          </InlineStateBanner> : <div className="sy-binding-impact">已按「{activeGroup.label}」填入主出口与备选。更新分组后，此规则继续使用该版本。</div>)}
+          </InlineStateBanner> : <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden="true" /><span>已按「{activeGroup.label}」填入主出口与备选。更新分组后，此规则继续使用该版本。</span></div>)}
           {!activeGroup && !!nodes.length && <Form.Item label="出口所在节点"><Select value={egressNode} options={nodes} onChange={value => {
             setEgressNode(value);
             form.setFieldsValue({ egress: undefined, alternatives: [] });
@@ -228,9 +230,9 @@ export function PolicyRuleEditor({ rule, defaultAction, prefill, tenantId, group
         {action === 'route' && <Form.Item name="alternatives" label="备选出口"><Select mode="multiple" disabled={!!activeGroup}
           options={activeGroup ? activeGroup.egressIds.map((id,index) => ({ value:id, label:activeGroup.names[index] })) : choices} /></Form.Item>}
         {!defaultAction && <Collapse className="sy-binding-details" size="small" items={[{ key: 'optional', label: '更多匹配条件', forceRender: true, children: <>
-          <Form.Item name="sourceGroups" label="来源地址组"><Select mode="multiple" options={groups} /></Form.Item>
+          <Form.Item name="sourceGroups" label="来源地址组"><Select mode="multiple" options={groups} placeholder="留空表示不限" /></Form.Item>
           <Form.Item name="negateSources" valuePropName="checked"><Checkbox>排除以上来源</Checkbox></Form.Item>
-          <Form.Item name="destinationGroups" label="目的地址组"><Select mode="multiple" options={groups} /></Form.Item>
+          <Form.Item name="destinationGroups" label="目的地址组"><Select mode="multiple" options={groups} placeholder="留空表示不限" /></Form.Item>
           <Form.Item name="negateDestinations" valuePropName="checked"><Checkbox>排除以上目的地址</Checkbox></Form.Item>
           <Form.Item name="protocols" label="协议">
             <Select disabled={!!selectedService} mode="multiple" placeholder="不限协议" maxTagCount="responsive" options={

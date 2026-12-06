@@ -59,8 +59,8 @@ export function ConsoleLayout({ context, busy, loggingOut, onLogout, children, d
         location.assign(`/installations?${new URLSearchParams(fields)}`);
       }}>
         <Form.Item name="tenantId" hidden rules={[{ required: true, whitespace: true, max: 1024 }]}><Input /></Form.Item>
-        <Form.Item name="resourceId" label="对象" rules={[{ required: true }]}><ResourceSelect resources={directory?.resources.filter(r => r.operations.includes('operation.get-commit-work')) ?? []} /></Form.Item>
-        <Form.Item name="workId" label="提交编号" rules={[{ required: true, pattern: /^work-[a-f0-9]{64}$/, message: '请粘贴完整的提交编号。' }]}><Input /></Form.Item>
+        <Form.Item name="resourceId" label="对象" rules={[{ required: true, message: '请选择对象' }]}><ResourceSelect resources={directory?.resources.filter(r => r.operations.includes('operation.get-commit-work')) ?? []} /></Form.Item>
+        <Form.Item name="workId" label="提交编号" extra="可在提交结果或安装记录的「技术详情」中复制。" rules={[{ required: true, pattern: /^work-[a-f0-9]{64}$/, message: '请粘贴完整的提交编号。' }]}><Input placeholder="粘贴以 work- 开头的提交编号" /></Form.Item>
       </Form>
     </Modal>
   </SwitchyardProvider>;

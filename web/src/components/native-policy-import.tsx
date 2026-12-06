@@ -1,5 +1,6 @@
 import { SyDrawer, SyStepSlide } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
+import { InfoCircleOutlined } from '@ant-design/icons';
 import { Button, Form, Select, Space, Steps, Table } from 'antd';
 import createClient from 'openapi-fetch';
 import { ControlError, controlMessage, decodeIntent, type Scope } from '../api/control';
@@ -223,7 +224,7 @@ export function NativePolicyImport({ tenantId, target, resources, preferredNode,
           ]} />}
         {!!catalog?.unavailableCount && <InlineStateBanner status="unsupported" title={`${catalog.unavailableCount} 条规则无法转换`} />}
       </> : <Form layout="vertical" requiredMark={false}>
-        <div className="sy-binding-impact">将 {selectedRules.length} 条原有规则复制到草稿，设备继续使用现有配置。</div>
+        <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden="true" /><span>将 {selectedRules.length} 条原有规则复制到草稿，设备继续使用现有配置。</span></div>
         <Form.Item label="对应设备"><Select mode="multiple" value={selectedSubjects} onChange={setSelectedSubjects}
           aria-label="对应设备" placeholder="选择已登记设备" loading={loading} optionFilterProp="label" maxTagCount="responsive"
           disabled={loading || busy} options={subjects.map(subject => ({
