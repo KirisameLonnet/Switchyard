@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"math"
 	"time"
@@ -55,23 +54,33 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 
 func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStageAssignment, stage domain.NativeStage,
 	operationID string, lifetime time.Duration, scheduled bool,
-) (domain.RouteStagePermit, error) {
+) (issued domain.RouteStagePermit, resultErr error) {
 	var empty domain.RouteStagePermit
+	started := time.Now()
+	branch := "input-validation"
+	defer func() {
+		if resultErr != nil {
+			logRouteStagePermitRejection(ctx, "route stage permit issue rejected", branch, assignment.Scope, stage,
+				operationID, assignment.Release.WorkID, resultErr, time.Since(started))
+		}
+	}()
 	if s == nil || s.writer == nil || ctx == nil || !activeRouteStageAssignment(s.writer.head, assignment) ||
 		!sandboxNodeID(operationID) || lifetime <= 0 || lifetime > domain.RouteStagePermitLifetime {
 		return empty, domain.ErrRouteStagePermit
 	}
-	started := time.Now()
 	release, scope := assignment.Release, assignment.Scope
+	branch = "pin-release"
 	publication, err := s.pinRoutedRelease(ctx, stagedReleaseKeys(s.root, scope.TenantID, release), release.Revision, release.InputGeneration,
 		scope.TenantID, release.ResourceID, release.WorkID, release.PlanHash, release.ArtifactDigest)
 	if err != nil {
 		return empty, err
 	}
+	branch = "pin-assignment"
 	base, err := s.pinRouteStageAssignment(ctx, assignment)
 	if err != nil {
 		return empty, err
 	}
+	branch = "verify-operation"
 	artifact, operation, err := compiler.VerifyAssignedStagedRouteOperation(base.record.Projection, assignment, stage)
 	if err != nil {
 		return empty, domain.ErrRouteStagePermit
@@ -80,10 +89,12 @@ func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStag
 		(artifact.OPNsense.Native.Policy.WithdrawFrom != nil || artifact.OPNsense.Native.Policy.Removal != nil)
 	target := operation.Local.Identity(scope.TenantID)
 	localWindow := scheduled && stage == domain.ActivateIngress && assignment.Platform == string(compiler.RoutePlatformOpenWrt)
+	branch = "pin-prerequisites"
 	pins, deps, err := s.pinRouteStagePrerequisitesForDecision(ctx, assignment, operation.Prerequisites, localWindow)
 	if err != nil {
 		return empty, err
 	}
+	branch = "pin-withdrawal-protection"
 	withdrawal, err := s.pinWithdrawalProtection(ctx, publication.raw, assignment, target)
 	if err != nil {
 		return empty, err
@@ -92,6 +103,7 @@ func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStag
 	scopedPF := assignment.PFContinuation != (domain.PFRouteContinuation{})
 	scopedPFProtection := scopedPF && stage == domain.ProtectIngress
 	if scopedPF && !scopedPFProtection {
+		branch = "pin-pf-continuation"
 		continued, err := s.pinPFContinuationExecution(ctx, assignment)
 		if err != nil {
 			return empty, err
@@ -105,6 +117,7 @@ func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStag
 	observationKey := routeStageObservationKey(s.root, target, assignment.Fence)
 	waitKey := routeStageWaitingKey(s.root, target, assignment.Fence)
 	names := []string{currentKey, historyKey, readyKey, observationKey, waitKey}
+	branch = "read-stage-state"
 	view, err := s.txn(ctx).Then(routedDependencyReads(names)...).Commit()
 	if err != nil {
 		return empty, domain.ErrRouteStagePermit
@@ -121,6 +134,7 @@ func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStag
 		conditions = append(conditions, recordCondition(key, rows[i]))
 	}
 	if rows[1] != nil {
+		branch = "replay-validation"
 		if scopedPFProtection {
 			continued, err := s.pinPFContinuationExecution(ctx, assignment)
 			if err != nil {
@@ -150,6 +164,7 @@ func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStag
 		return known.Permit, nil
 	}
 	if rows[0] != nil {
+		branch = "previous-stage-validation"
 		old, ok := s.readPreviousRouteStage(ctx, assignment, rows[0])
 		expiry, _ := time.Parse(time.RFC3339Nano, old.Permit.ExpiresAt)
 		replacing := s.newerRouteStage(ctx, assignment, target, old.Permit)
@@ -293,13 +308,16 @@ func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStag
 	activationFloor := pfActivation || openWrtActivation
 	end := now.Add(lifetime)
 	if code := routeStageWindowCode(end, now, minimumActivation, localBound); activationFloor && code != "" {
+		branch = "activation-window-insufficient"
 		s.recordRouteStageWindow(ctx, permit, waitKey, code, end, now, minimumActivation, rows[4], conditions)
 		return empty, ErrRoutedDependency
 	}
 	permit.IssuedAt, permit.ExpiresAt = now.UTC().Format(time.RFC3339Nano), end.UTC().Format(time.RFC3339Nano)
 	if !protectionReadiness.fresh() {
+		branch = "protection-readiness-expired"
 		return empty, ErrRoutedDependency
 	}
+	branch = "verify-permit"
 	if _, _, err := compiler.VerifyAssignedStagedRoutePermit(base.record.Projection, permit, time.Now()); err != nil || !deps.fresh() {
 		return empty, domain.ErrRouteStagePermit
 	}
@@ -308,6 +326,7 @@ func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStag
 	if err != nil || len(raw) > routeStageRecordLimit {
 		return empty, domain.ErrRouteStagePermit
 	}
+	branch = "compare-guards"
 	conditions, err = compactGuardComparisons(conditions)
 	if err != nil {
 		return empty, err
@@ -319,9 +338,11 @@ func (s *Store) issueRouteStage(ctx context.Context, assignment domain.RouteStag
 	}
 	beforeWrite := time.Now()
 	if code := routeStageWindowCode(end, beforeWrite, minimumActivation, localBound); activationFloor && code != "" {
+		branch = "activation-window-insufficient"
 		s.recordRouteStageWindow(ctx, permit, waitKey, code, end, beforeWrite, minimumActivation, rows[4], conditions)
 		return empty, ErrRoutedDependency
 	}
+	branch = "issue-transaction"
 	written, err := s.txn(ctx).If(conditions...).Then(writes...).Commit()
 	if err != nil || !written.Succeeded {
 		return empty, domain.ErrRouteStagePermit
@@ -410,6 +431,8 @@ const routeStageCompareAttempts = 3
 
 func (s *Store) ClaimRouteStage(ctx context.Context, permit domain.RouteStagePermit) ([]byte, error) {
 	if s == nil || s.writer == nil || ctx == nil || !activeRouteStageAssignment(s.writer.head, permit.Assignment) || !permit.ValidAt(time.Now()) {
+		logRouteStagePermitRejection(ctx, "route stage authority claim not granted", "permit-precheck",
+			permit.Target.Scope, permit.Target.Stage, permit.OperationID, permit.Assignment.Release.WorkID, domain.ErrRouteStagePermit, 0)
 		return nil, domain.ErrRouteStagePermit
 	}
 	for range routeStageCompareAttempts {
@@ -426,8 +449,8 @@ func (s *Store) claimRouteStage(ctx context.Context, permit domain.RouteStagePer
 	branch := "permit-lifetime"
 	defer func() {
 		if projection == nil {
-			slog.WarnContext(ctx, "route stage authority claim not granted", "branch", branch,
-				"error_type", fmt.Sprintf("%T", resultErr), "duration_ms", time.Since(start).Milliseconds())
+			logRouteStagePermitRejection(ctx, "route stage authority claim not granted", branch,
+				permit.Target.Scope, permit.Target.Stage, permit.OperationID, permit.Assignment.Release.WorkID, resultErr, time.Since(start))
 		}
 	}()
 	if !permit.ValidAt(time.Now()) {

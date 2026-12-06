@@ -6,7 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
@@ -71,17 +74,59 @@ func routeStageAdmissionError(err error) error {
 	}
 }
 
+func sanitizeWorkLogValue(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" || !utf8.ValidString(value) || strings.ContainsFunc(value, unicode.IsControl) {
+		return ""
+	}
+	if len(value) > 128 {
+		return value[:128]
+	}
+	return value
+}
+
+func formatWorkStageScope(scope domain.NodeRecoveryScope, stage domain.NativeStage) string {
+	var parts []string
+	if tenant := sanitizeWorkLogValue(scope.TenantID); tenant != "" {
+		parts = append(parts, "tenant="+tenant)
+	}
+	if node := sanitizeWorkLogValue(scope.NodeID); node != "" {
+		parts = append(parts, "node="+node)
+	}
+	if ns := sanitizeWorkLogValue(scope.NamespaceID); ns != "" {
+		parts = append(parts, "namespace="+ns)
+	}
+	if st := sanitizeWorkLogValue(string(stage)); st != "" {
+		parts = append(parts, "stage="+st)
+	}
+	if len(parts) == 0 {
+		return "unknown"
+	}
+	return strings.Join(parts, "/")
+}
+
 func (s *RoutedReceiptService) ClaimRouteStage(ctx context.Context, request *v1.ClaimRouteStageRequest) (response *v1.ClaimRouteStageResponse, resultErr error) {
 	start := time.Now()
 	branch := "node-admission"
+	var logScope domain.NodeRecoveryScope
+	var logStage domain.NativeStage
+	var logOperationID string
 	defer func() {
 		if resultErr != nil {
-			slog.WarnContext(ctx, "route stage authorization rejected", "branch", branch,
-				"error_type", fmt.Sprintf("%T", resultErr), "grpc_code", status.Code(resultErr).String(),
+			grpcCode := status.Code(resultErr).String()
+			slog.WarnContext(ctx, "route stage authorization rejected",
+				"code", grpcCode,
+				"reason", branch,
+				"branch", branch,
+				"scope", formatWorkStageScope(logScope, logStage),
+				"operationId", sanitizeWorkLogValue(logOperationID),
+				"error_type", fmt.Sprintf("%T", resultErr),
+				"grpc_code", grpcCode,
 				"duration_ms", time.Since(start).Milliseconds())
 		}
 	}()
 	scope, writer, err := s.routeStageContext(ctx)
+	logScope = scope
 	if err != nil {
 		return nil, err
 	}
@@ -90,6 +135,8 @@ func (s *RoutedReceiptService) ClaimRouteStage(ctx context.Context, request *v1.
 	if !decodeCanonicalNodeMessage(request.GetPermit(), &permit, routeStageMessageLimit) || !permit.Valid() {
 		return nil, status.Error(codes.InvalidArgument, "invalid route stage permit")
 	}
+	logStage = permit.Target.Stage
+	logOperationID = permit.OperationID
 	branch = "authenticated-scope"
 	if permit.Target.Scope != scope {
 		return nil, status.Error(codes.PermissionDenied, "route stage scope is not authorized")

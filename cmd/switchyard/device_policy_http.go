@@ -8,7 +8,10 @@ import (
 	"net/netip"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	kerrors "github.com/go-kratos/kratos/v2/errors"
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
@@ -172,30 +175,32 @@ func (s devicePolicyBrowser) findTarget(ctx context.Context, actor string, scope
 func (s devicePolicyBrowser) open(ctx khttp.Context) error {
 	var in v1.OpenDevicePolicyRequest
 	if err := bindPolicyPackageHTTP(ctx, &in, 12<<10); err != nil {
-		return err
-	}
-	actor, err := tenantMemberActor(ctx, s.auth)
-	if err != nil {
-		return err
+		return logDevicePolicyMappedError(ctx, "open", "http", "", err, "invalid-http-body")
 	}
 	subject := deviceSubject(in.Subject)
+	scopeLabel := devicePolicySubjectScope(subject, "")
+	actor, err := tenantMemberActor(ctx, s.auth)
+	if err != nil {
+		return logDevicePolicyMappedError(ctx, "open", scopeLabel, "", err, "authentication-failed")
+	}
 	scope, err := s.roleScope(ctx, actor, subject, true)
 	if err != nil {
-		return devicePolicyError(err)
+		return devicePolicyRejection(ctx, "open", scopeLabel, "", err)
 	}
+	scopeLabel = devicePolicySubjectScope(subject, scope.NamespaceID)
 	current, found, err := s.store.LookupDevicePolicyRoleDeployment(ctx, actor, scope, subject, s.authz)
 	if err != nil {
-		return devicePolicyError(err)
+		return devicePolicyRejection(ctx, "open", scopeLabel, "", err)
 	}
 	meshManaged, mesh, installation, err := s.deviceMeshContext(ctx, actor, scope, subject, nil)
 	if err != nil {
-		return devicePolicyError(err)
+		return devicePolicyRejection(ctx, "open", scopeLabel, "", err)
 	}
 	var destinations *domain.LinuxBlockScope
 	if !meshManaged {
 		_, destinations, err = s.findTarget(ctx, actor, scope, subject)
 		if err != nil {
-			return devicePolicyError(err)
+			return devicePolicyRejection(ctx, "open", scopeLabel, "", err)
 		}
 		if _, err := s.authz.AuthorizeCommit(ctx, actor, subject.TenantID, domain.RoleBindingResourceID(subject)); err != nil {
 			destinations = nil
@@ -471,33 +476,37 @@ func (s devicePolicyBrowser) newDeviceSummaryReader() binding.DeviceSummaryReade
 func (s devicePolicyBrowser) prepare(ctx khttp.Context) error {
 	var in v1.PrepareDevicePolicyRequest
 	if err := bindPolicyPackageHTTP(ctx, &in, 48<<10); err != nil {
-		return err
-	}
-	actor, err := tenantMemberActor(ctx, s.auth)
-	if err != nil {
-		return err
+		return logDevicePolicyMappedError(ctx, "prepare", "http", "", err, "invalid-http-body")
 	}
 	subject := deviceSubject(in.Subject)
+	scopeLabel := devicePolicySubjectScope(subject, "")
+	actor, err := tenantMemberActor(ctx, s.auth)
+	if err != nil {
+		return logDevicePolicyMappedError(ctx, "prepare", scopeLabel, in.OperationId, err, "authentication-failed")
+	}
 	intent, err := binding.ParseDevicePolicyBinding(subject, in.Binding)
 	if err != nil || in.ExpectedNodeRevision == nil || in.ExpectedRoleRevision == nil || in.OperationId == "" {
-		return devicePolicyError(controller.ErrInvalidRequest)
+		return devicePolicyRejection(ctx, "prepare", scopeLabel, in.OperationId, controller.ErrInvalidRequest)
 	}
 	scope, err := s.roleScope(ctx, actor, subject, false)
 	if err != nil {
-		return devicePolicyError(err)
+		return devicePolicyRejection(ctx, "prepare", scopeLabel, in.OperationId, err)
 	}
+	scopeLabel = devicePolicySubjectScope(subject, scope.NamespaceID)
 	target, destinations, err := s.findTarget(ctx, actor, scope, subject)
 	if err != nil {
-		return devicePolicyError(err)
+		return devicePolicyRejection(ctx, "prepare", scopeLabel, in.OperationId, err)
 	}
 	if destinations == nil {
-		return kerrors.New(http.StatusPreconditionFailed, "DEVICE_POLICY_UNAVAILABLE", "No verified native deployment target is available")
+		return logDevicePolicyMappedError(ctx, "prepare", scopeLabel, in.OperationId,
+			kerrors.New(http.StatusPreconditionFailed, "DEVICE_POLICY_UNAVAILABLE", "No verified native deployment target is available"),
+			"target-unavailable")
 	}
 	view, err := s.store.StartDevicePolicyPreparation(ctx, target, in.OperationId, domain.DevicePolicyDeploymentChange{
 		Scope: scope, Binding: intent, ExpectedNodeRevision: *in.ExpectedNodeRevision, ExpectedRoleRevision: *in.ExpectedRoleRevision,
 	}, s.authz)
 	if err != nil {
-		return devicePolicyError(err)
+		return devicePolicyRejection(ctx, "prepare", scopeLabel, in.OperationId, err)
 	}
 	return ctx.Result(http.StatusOK, devicePolicyPreviewMessage(view, target.ResourceID, ""))
 }
@@ -513,21 +522,23 @@ func devicePolicyPrefixes(raw []netip.Prefix) []string {
 func (s devicePolicyBrowser) preview(ctx khttp.Context) error {
 	actor, err := tenantMemberActor(ctx, s.auth)
 	if err != nil {
-		return err
+		return logDevicePolicyMappedError(ctx, "preview", "http", "", err, "authentication-failed")
 	}
 	r := ctx.Request()
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil || r.ContentLength != 0 || len(r.URL.RawQuery) > 4096 || len(query) != 3 ||
 		len(query["tenantId"]) != 1 || len(query["targetResourceId"]) != 1 || len(query["preparationId"]) != 1 {
-		return devicePolicyError(controller.ErrInvalidRequest)
+		return devicePolicyRejection(ctx, "preview", "http", "", controller.ErrInvalidRequest)
 	}
+	prepID := query.Get("preparationId")
+	scopeLabel := devicePolicyTargetScope(query.Get("tenantId"), query.Get("targetResourceId"))
 	target, err := s.authorizedTarget(ctx, actor, query.Get("tenantId"), query.Get("targetResourceId"))
 	if err != nil {
-		return devicePolicyError(err)
+		return devicePolicyRejection(ctx, "preview", scopeLabel, prepID, err)
 	}
-	view, err := s.store.GetDevicePolicyPreparation(ctx, target, query.Get("preparationId"), s.authz)
+	view, err := s.store.GetDevicePolicyPreparation(ctx, target, prepID, s.authz)
 	if err != nil {
-		return devicePolicyError(err)
+		return devicePolicyRejection(ctx, "preview", scopeLabel, prepID, err)
 	}
 	planHash := ""
 	if view.State == "ready" && len(view.Candidate) != 0 {
@@ -536,10 +547,10 @@ func (s devicePolicyBrowser) preview(ctx khttp.Context) error {
 			Candidate: view.Candidate, ExpectedRevision: view.BaseRevision, CreateIfAbsent: view.BaseRevision == 0,
 		})
 		if err != nil {
-			return devicePolicyError(err)
+			return devicePolicyRejection(ctx, "preview", scopeLabel, prepID, err)
 		}
 		if planHash == "" {
-			return devicePolicyError(controller.ErrOutcomeUnknown)
+			return devicePolicyRejection(ctx, "preview", scopeLabel, prepID, controller.ErrOutcomeUnknown)
 		}
 	}
 	return ctx.Result(http.StatusOK, devicePolicyPreviewMessage(view, target.ResourceID, planHash))
@@ -548,19 +559,24 @@ func (s devicePolicyBrowser) preview(ctx khttp.Context) error {
 func (s devicePolicyBrowser) submit(ctx khttp.Context) error {
 	var in v1.SubmitDevicePolicyRequest
 	if err := bindPolicyPackageHTTP(ctx, &in, 12<<10); err != nil {
-		return err
+		return logDevicePolicyMappedError(ctx, "submit", "http", "", err, "invalid-http-body")
+	}
+	scopeLabel := devicePolicyTargetScope(in.TenantId, in.TargetResourceId)
+	opID := in.OperationId
+	if opID == "" {
+		opID = in.PreparationId
 	}
 	actor, err := tenantMemberActor(ctx, s.auth)
 	if err != nil {
-		return err
+		return logDevicePolicyMappedError(ctx, "submit", scopeLabel, opID, err, "authentication-failed")
 	}
 	target, err := s.authorizedTarget(ctx, actor, in.TenantId, in.TargetResourceId)
 	if err != nil {
-		return devicePolicyError(err)
+		return devicePolicyRejection(ctx, "submit", scopeLabel, opID, err)
 	}
 	original, err := s.store.ReadDevicePolicyPublicationCandidate(ctx, target, in.PreparationId, s.authz)
 	if err != nil {
-		return devicePolicyError(err)
+		return devicePolicyRejection(ctx, "submit", scopeLabel, opID, err)
 	}
 	precondition := controller.UpdateRevision
 	if original.BaseRevision == 0 {
@@ -571,7 +587,7 @@ func (s devicePolicyBrowser) submit(ctx khttp.Context) error {
 		ExpectedRevision: original.BaseRevision, Content: original.Candidate,
 	})
 	if err != nil {
-		return devicePolicyError(err)
+		return devicePolicyRejection(ctx, "submit", scopeLabel, opID, err)
 	}
 	return ctx.Result(http.StatusOK, &v1.DevicePolicyInstallation{ResourceId: target.ResourceID, WorkId: work.WorkID,
 		Revision: work.Revision, PlanHash: in.PlanHash})
@@ -580,6 +596,111 @@ func (s devicePolicyBrowser) submit(ctx khttp.Context) error {
 func devicePolicyPreviewMessage(view etcd.DevicePolicyPreparationView, target, planHash string) *v1.DevicePolicyPreview {
 	return &v1.DevicePolicyPreview{PreparationId: view.JobID, TargetResourceId: target, State: view.State,
 		ExpiresAt: view.ExpiresAt, FailureCode: view.FailureCode, PlanHash: planHash}
+}
+
+func sanitizeControllerLogValue(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" || !utf8.ValidString(value) || strings.ContainsFunc(value, unicode.IsControl) {
+		return ""
+	}
+	if len(value) > 128 {
+		return value[:128]
+	}
+	return value
+}
+
+func devicePolicySubjectScope(subject domain.RoleBindingSubject, namespaceID string) string {
+	var parts []string
+	if tenant := sanitizeControllerLogValue(subject.TenantID); tenant != "" {
+		parts = append(parts, "tenant="+tenant)
+	}
+	if node := sanitizeControllerLogValue(subject.NodeID); node != "" {
+		parts = append(parts, "node="+node)
+	}
+	if ns := sanitizeControllerLogValue(namespaceID); ns != "" {
+		parts = append(parts, "namespace="+ns)
+	}
+	if subj := sanitizeControllerLogValue(subject.SubjectID); subj != "" {
+		parts = append(parts, "subject="+subj)
+	}
+	if len(parts) == 0 {
+		return "unknown"
+	}
+	return strings.Join(parts, "/")
+}
+
+func devicePolicyTargetScope(tenantID, targetResourceID string) string {
+	var parts []string
+	if tenant := sanitizeControllerLogValue(tenantID); tenant != "" {
+		parts = append(parts, "tenant="+tenant)
+	}
+	if target := sanitizeControllerLogValue(targetResourceID); target != "" {
+		parts = append(parts, "target="+target)
+	}
+	if len(parts) == 0 {
+		return "unknown"
+	}
+	return strings.Join(parts, "/")
+}
+
+func devicePolicyRejectionReason(err error) string {
+	if _, known := etcd.DevicePolicyConflictSource(err); known {
+		return "target-occupied"
+	}
+	if diagnostic, ok := controller.CompilationRejectionDiagnostic(err); ok && diagnostic.Code != "" {
+		return diagnostic.Code
+	}
+	switch {
+	case errors.Is(err, controller.ErrInvalidRequest):
+		return "invalid-request"
+	case errors.Is(err, controller.ErrForbidden):
+		return "forbidden"
+	case errors.Is(err, controller.ErrIntentNotFound):
+		return "intent-not-found"
+	case errors.Is(err, etcd.ErrPreparationNotFound):
+		return "preparation-not-found"
+	case errors.Is(err, controller.ErrRevisionConflict):
+		return "revision-conflict"
+	case errors.Is(err, controller.ErrPlanConflict):
+		return "plan-conflict"
+	case errors.Is(err, controller.ErrAuthorizationChanged):
+		return "authorization-changed"
+	case errors.Is(err, controller.ErrIdempotencyConflict):
+		return "idempotency-conflict"
+	case errors.Is(err, etcd.ErrPreparationBusy):
+		return "preparation-busy"
+	case errors.Is(err, grantadmin.ErrConflict):
+		return "grant-conflict"
+	case errors.Is(err, controller.ErrPlanRejected):
+		return "plan-rejected"
+	case errors.Is(err, domain.ErrRoleBindingFacts):
+		return "device-source-unverified"
+	default:
+		return "unavailable"
+	}
+}
+
+func logDevicePolicyMappedError(ctx context.Context, action, scope, operationID string, mapped error, reason string) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	code := "DEVICE_POLICY_UNAVAILABLE"
+	if ke := kerrors.FromError(mapped); ke != nil && ke.Reason != "" {
+		code = ke.Reason
+	}
+	slog.WarnContext(ctx, "device policy rejected",
+		"action", action,
+		"code", code,
+		"reason", reason,
+		"scope", scope,
+		"operationId", sanitizeControllerLogValue(operationID),
+	)
+	return mapped
+}
+
+func devicePolicyRejection(ctx context.Context, action, scope, operationID string, err error) error {
+	mapped := devicePolicyError(err)
+	return logDevicePolicyMappedError(ctx, action, scope, operationID, mapped, devicePolicyRejectionReason(err))
 }
 
 func devicePolicyError(err error) error {
@@ -602,7 +723,6 @@ func devicePolicyError(err error) error {
 	case errors.Is(err, domain.ErrRoleBindingFacts):
 		return planerror.Rejected(controller.RejectCompilation(compiler.CompileDiagnostic{Code: "device-source-unverified"}))
 	default:
-		slog.Warn("device policy operation unavailable", "error", err)
 		return kerrors.ServiceUnavailable("DEVICE_POLICY_UNAVAILABLE", "Device policy is temporarily unavailable")
 	}
 }
