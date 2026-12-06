@@ -16955,7 +16955,7 @@ tasks:
       epoch: 3
   - id: icsm-1335
     title: 完善新设备接管与首次节点核对引导
-    status: ready
+    status: done
     priority: medium
     intent: build
     deferUntil: 2026-12-10T08:00:00Z
@@ -16964,6 +16964,16 @@ tasks:
     source:
       - icsm-1159
       - icsm-1161
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-delivery-coordinator@main#main
+      host: gpu-desktop
+      worktree: main
+      branch: main
+      since: 2026-12-06T16:17:50.484Z
+      until: 2026-12-07T04:18:18.599Z
+      epoch: 2
   - id: icsm-1336
     title: 串联节点接入、接口确认与稳定出口登记
     status: ready
@@ -16977,7 +16987,7 @@ tasks:
       - icsm-1161
   - id: icsm-1337
     title: 补齐退役、冲突与等待状态的排障和修复入口
-    status: ready
+    status: done
     priority: medium
     intent: build
     deferUntil: 2026-12-10T08:00:00Z
@@ -16986,6 +16996,16 @@ tasks:
     source:
       - icsm-1159
       - icsm-1160
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-delivery-coordinator@main#main
+      host: gpu-desktop
+      worktree: main
+      branch: main
+      since: 2026-12-06T16:18:44.142Z
+      until: 2026-12-07T04:19:09.724Z
+      epoch: 2
   - id: icsm-1338
     title: 为列表空态与首次使用补充真实下一步入口
     status: ready
