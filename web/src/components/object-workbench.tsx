@@ -1,7 +1,7 @@
 import { SyDrawer, SyLayoutItem, SyLayoutList, SyStepPanels } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRightOutlined, InfoCircleOutlined, MinusCircleOutlined, PlusOutlined } from '@ant-design/icons';
-import { Button, Collapse, Descriptions, Form, Input, Select, Spin, Steps, Table, Typography } from 'antd';
+import { Button, Collapse, Descriptions, Form, Input, Select, Space, Spin, Steps, Table, Typography } from 'antd';
 import { ControlError } from '../api/control';
 import { emptyLibrary, getLibrary, getLibrarySources, libraryAccessLost, previewLibrary, sourceKey, submitLibrary,
   type LibraryConfig, type LibraryCurrent, type LibraryPreview, type LibrarySaved, type LibraryScope, type LibrarySource, type LibrarySources, type LibrarySubmission } from '../api/object-library';
@@ -12,12 +12,26 @@ import type { ConsoleResource } from '../api/console-directory';
 import { roleMemberKey, roleMemberFromKey } from '../api/object-selection-group';
 import { ObjectSelectionGroups, type SelectionGroupFields } from './object-selection-groups';
 
+export type ObjectWorkbenchFocus = 'address' | 'sources' | 'roleGroups' | 'egressGroups';
+export const OBJECT_LIBRARY_SECTIONS: readonly { key: ObjectWorkbenchFocus; label: string }[] = [
+  { key: 'address', label: '地址组' },
+  { key: 'sources', label: '外部地址源' },
+  { key: 'roleGroups', label: '设备分组' },
+  { key: 'egressGroups', label: '出口分组' },
+];
+
+export function normalizeObjectWorkbenchFocus(section: 'address' | 'service', focus?: string | null): ObjectWorkbenchFocus {
+  if (section === 'service') return 'address';
+  if (focus === 'sources' || focus === 'roleGroups' || focus === 'egressGroups') return focus;
+  return 'address';
+}
+
 type Member = { id: string; kind: 'prefix' | 'group'; value: string };
 type ServiceFields = { id: string; name: string; protocols: number[]; ports: string };
 type Fields = { groups: { id: string; members: Member[] }[]; sources: string[]; services: ServiceFields[];
   roleGroups: SelectionGroupFields[]; egressGroups: SelectionGroupFields[] };
 type Reviewed = { preview: LibraryPreview; request: LibrarySubmission };
-type Props = { scope: LibraryScope; title: string; section: 'address' | 'service'; resources: ConsoleResource[]; published: boolean; editable: boolean; onClose: () => void; onAccessLost: (error: unknown) => void; onLocked: (locked: boolean) => void };
+type Props = { scope: LibraryScope; title: string; section: 'address' | 'service'; focusSection?: ObjectWorkbenchFocus; resources: ConsoleResource[]; published: boolean; editable: boolean; onClose: () => void; onAccessLost: (error: unknown) => void; onLocked: (locked: boolean) => void };
 const required = [{ required: true, whitespace: true, message: '请填写此项' }];
 const changes: Record<string, string> = { OBJECT_LIBRARY_CHANGE_KIND_ADDED: '新增', OBJECT_LIBRARY_CHANGE_KIND_UPDATED: '修改', OBJECT_LIBRARY_CHANGE_KIND_REMOVED: '删除' };
 const newMember = (): Member => ({ id: crypto.randomUUID(), kind: 'prefix', value: '' });
@@ -26,7 +40,7 @@ const serviceSummary = (group?: ServiceGroup) => group ? <>
   {!!group.destinationPorts?.length && <div>{group.destinationPorts.map(portRangeText).join('、')}</div>}
 </> : '—';
 
-export function ObjectWorkbench({ scope, title, section, resources, published, editable, onClose, onAccessLost, onLocked }: Props) {
+export function ObjectWorkbench({ scope, title, section, focusSection, resources, published, editable, onClose, onAccessLost, onLocked }: Props) {
   const [form] = Form.useForm<Fields>();
   const [baseline, setBaseline] = useState<LibraryCurrent>();
   const [sources, setSources] = useState<LibrarySources>();
@@ -38,8 +52,43 @@ export function ObjectWorkbench({ scope, title, section, resources, published, e
   const [saved, setSaved] = useState<LibrarySaved>();
   const [target, setTarget] = useState<LibraryCurrent>();
   const lifetime = useRef(new AbortController());
+  const addressRef = useRef<HTMLDivElement>(null);
+  const sourcesRef = useRef<HTMLDivElement>(null);
+  const groupsRef = useRef<HTMLDivElement>(null);
+  const appliedFocus = useRef<string>();
   const locked = !!busy || state === 'ack_unknown';
   const serviceMode = section === 'service';
+  const resolvedFocus = normalizeObjectWorkbenchFocus(section, focusSection);
+
+  function jumpToSection(targetSection: ObjectWorkbenchFocus) {
+    if (serviceMode) return;
+    if (targetSection === 'address') {
+      addressRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+    if (targetSection === 'sources') {
+      sourcesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+    const container = groupsRef.current;
+    if (!container) return;
+    const panelIndex = targetSection === 'roleGroups' ? 0 : 1;
+    const item = container.querySelectorAll('.ant-collapse-item')[panelIndex];
+    if (item && !item.classList.contains('ant-collapse-item-active')) {
+      const header = item.querySelector<HTMLElement>('.ant-collapse-header');
+      header?.click();
+    }
+    container.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  useEffect(() => {
+    if (serviceMode || busy === 'load' || step !== 'configure' || resolvedFocus === 'address') return;
+    const focusKey = `${scope.resourceId}:${resolvedFocus}`;
+    if (appliedFocus.current === focusKey) return;
+    appliedFocus.current = focusKey;
+    const frame = requestAnimationFrame(() => jumpToSection(resolvedFocus));
+    return () => cancelAnimationFrame(frame);
+  }, [serviceMode, busy, step, resolvedFocus, scope.resourceId]);
   const references = new Map<string, LibrarySource>();
   for (const source of baseline?.library.ruleSources ?? []) references.set(sourceKey(source), source);
   for (const source of sources?.sources ?? []) references.set(sourceKey(source.reference!), source.reference!);
@@ -188,6 +237,13 @@ export function ObjectWorkbench({ scope, title, section, resources, published, e
               {editable && <Button icon={<PlusOutlined />} disabled={locked || services.length >= 64}
                 onClick={() => add({ id: crypto.randomUUID(), name: '', protocols: [], ports: '' })}>添加服务组</Button>}
             </>}</Form.List> : <>
+            <div ref={addressRef} data-object-section="address">
+            <Form.Item label="分区直达" style={{ marginBottom: 12 }}>
+              <Space size={[8, 6]} wrap>
+                {OBJECT_LIBRARY_SECTIONS.map(item => <Button key={item.key} size="small" type="default" disabled={false}
+                  onClick={() => jumpToSection(item.key)}>{item.label}</Button>)}
+              </Space>
+            </Form.Item>
             <Form.List name="groups">{(groups, { add, remove }) => <>
               {groups.map(group => <div className="sy-object-group" key={group.key}>
                 <div className="sy-object-group-heading"><Form.Item name={[group.name, 'id']} label="地址组名称" rules={required}><Input /></Form.Item><Button type="text" aria-label="删除地址组" icon={<MinusCircleOutlined />} disabled={locked || !editable} onClick={() => remove(group.name)} /></div>
@@ -205,11 +261,18 @@ export function ObjectWorkbench({ scope, title, section, resources, published, e
               </div>)}
               {editable && <Button icon={<PlusOutlined />} disabled={locked} onClick={() => add({ id: '', members: [newMember()] })}>添加地址组</Button>}
             </>}</Form.List>
+            </div>
+            <div ref={sourcesRef} data-object-section="sources">
             <Form.Item name="sources" label="外部地址源" className="sy-object-sources"><Select mode="multiple" placeholder="选择外部地址源" options={[...references].map(([key, ref]) => {
               const option = sources?.sources.find(s => sourceKey(s.reference!) === key);
               return { value: key, label: `${ref.sourceId} · ${ref.groupId}${option ? ` · ${option.prefixCount} 条地址` : ' · 版本已更新'}`, disabled: !option };
             })} /></Form.Item>
-            <ObjectSelectionGroups tenantId={scope.tenantId} resources={resources} disabled={locked || !editable} />
+            </div>
+            <div ref={groupsRef} data-object-section="groups">
+            <Form.Item label="设备分组与出口分组" style={{ marginBottom: 0 }}>
+              <ObjectSelectionGroups tenantId={scope.tenantId} resources={resources} disabled={locked || !editable} />
+            </Form.Item>
+            </div>
             </>}
           </Form>
           {details}
