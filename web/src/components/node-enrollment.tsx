@@ -1,6 +1,7 @@
 import { SyDrawer, SySegmented, SyStepSlide } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Collapse, Form, Input, Space, Steps } from 'antd';
+import { InfoCircleOutlined } from '@ant-design/icons';
 import { SyPopconfirm as Popconfirm } from './popup-motion';
 import createClient from 'openapi-fetch';
 import type { components, paths } from '../api/schema.gen';
@@ -192,15 +193,16 @@ export function NodeEnrollment({ tenantId, onClose, onAccessLost }: {
   return <SyDrawer rootClassName="sy-drawer" title="接入节点" width={720} open onClose={() => onClose(step >= 2)}
     footer={<div className="sy-binding-footer"><Space>
       <Button onClick={() => onClose(step >= 2)}>{step === 3 ? '返回节点列表' : '关闭'}</Button>
-      {step === 0 && <Button type="primary" loading={busy} disabled={!alias.trim()} onClick={() => void create()}>{request ? '重新获取接入信息' : '生成接入命令'}</Button>}
-      {record?.state === 'waiting' && <Popconfirm title="撤销后，这份接入命令将无法使用。" onConfirm={() => void cancel()}>
+      {step === 0 && <Button type="primary" loading={busy} disabled={!alias.trim()} onClick={() => void create()}>{request ? '重新获取接入脚本' : '生成接入脚本'}</Button>}
+      {record?.state === 'waiting' && <Popconfirm title="撤销后，这份接入脚本将无法使用。" onConfirm={() => void cancel()}>
         <Button loading={busy}>撤销接入凭据</Button>
       </Popconfirm>}
+      {step === 3 && record?.nodeId && <Button href={`/egresses?${new URLSearchParams({ tenantId, nodeId: record.nodeId, create: '1' })}`}>设为稳定出口</Button>}
       {step === 3 && record?.nodeId && <Button type="primary" href={`/nodes?${new URLSearchParams({ tenantId, nodeId: record.nodeId })}`}>查看节点接口</Button>}
       {canReset && <Button type="primary" onClick={() => { setRecord(undefined); setRequest(undefined); setProblem(undefined); }}>重新接入</Button>}
     </Space></div>}>
     <div className="sy-binding-flow">
-      <Steps size="small" current={step} items={['节点信息', '安装', '设备核对', '完成'].map(title => ({ title }))} />
+      <Steps size="small" current={step} items={['节点信息', '下载并运行脚本', '节点核对', '完成'].map(title => ({ title }))} />
       {problem !== undefined && <InlineStateBanner status="unknown" title={controlMessage(problem)} />}
       <SyStepSlide step={String(step)} index={step}>{step === 0 && <Form layout="vertical" requiredMark={false}>
         <Form.Item label="节点名称"><Input value={alias} placeholder="例如：宿舍路由器" disabled={!!request} maxLength={100} onChange={event => setAlias(event.target.value)} /></Form.Item>
@@ -210,20 +212,20 @@ export function NodeEnrollment({ tenantId, onClose, onAccessLost }: {
       </Form>}
       {record?.state === 'waiting' && <>
         {credential && packages.length ? <>
-          <div className="sy-binding-impact">下载接入脚本并上传到节点。在节点终端以管理员身份运行 <code>sh switchyard-join.sh</code>。</div>
-          <Space><Button onClick={() => saveInstaller(args, credential, controllerURL, controllerCA, packages)}>下载接入脚本</Button>
+          <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden /><span>下载接入脚本并上传到节点（例如 <code>scp switchyard-join.sh root@&lt;节点 IP&gt;:/tmp/</code>），然后在节点终端以管理员身份运行 <code>sh /tmp/switchyard-join.sh</code>。</span></div>
+          <Space><Button type="primary" onClick={() => saveInstaller(args, credential, controllerURL, controllerCA, packages)}>下载接入脚本</Button>
             {record.expiresAt && <span>有效至 {new Date(record.expiresAt).toLocaleTimeString()}</span>}
           </Space>
         </> : <InlineStateBanner status="unsupported" title={credential ? '控制器未提供此系统的安装包' : '本次接入脚本无法再次下载'}>
           {credential ? '请联系平台管理员提供节点安装包。' : '请撤销本次接入后重新生成。'}
         </InlineStateBanner>}
-        <InlineStateBanner status="pending" title="等待设备连接" />
+        <InlineStateBanner status="pending" title="等待节点连接" />
       </>}
-      {record?.state === 'connected' && <InlineStateBanner status="in_progress" title="设备已连接，正在读取接口" />}
+      {record?.state === 'connected' && <InlineStateBanner status="in_progress" title="节点已连接，正在读取接口" />}
       {record?.state === 'ready' && <InlineStateBanner status="confirmed" title={`${record.nodeAlias || alias} 已接入`}>
-        可继续查看和确认接口，也可以<a href={`/subjects?${new URLSearchParams({ tenantId, nodeId: record.nodeId! })}`}>查看接入设备</a>。
+        请先查看并确认节点接口，确认后可将其<a href={`/egresses?${new URLSearchParams({ tenantId, nodeId: record.nodeId!, create: '1' })}`}>设为稳定出口</a>，也可以<a href={`/subjects?${new URLSearchParams({ tenantId, nodeId: record.nodeId! })}`}>查看接入设备</a>。
       </InlineStateBanner>}
-      {record?.state === 'credential-expired' && <InlineStateBanner status="stale" title="设备证书已过期" />}
+      {record?.state === 'credential-expired' && <InlineStateBanner status="stale" title="节点证书已过期" />}
       {canReset && <InlineStateBanner status="stale" title={record?.state === 'expired' ? '接入凭据已过期' : '本次接入已结束'} />}
       {record && <Collapse className="sy-technical" items={[{ key: 'details', label: '技术详情', children: <dl className="sy-detail-list">
         <div><dt>节点标识</dt><dd>{record.nodeId}</dd></div>

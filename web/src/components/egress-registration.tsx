@@ -1,6 +1,7 @@
 import { SyDrawer, SyStepSlide } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Form, Input, Select, Space, Steps } from 'antd';
+import { InfoCircleOutlined } from '@ant-design/icons';
 import { SyPopconfirm as Popconfirm } from './popup-motion';
 import createClient from 'openapi-fetch';
 import { ControlError, controlMessage } from '../api/control';
@@ -37,15 +38,16 @@ const familyName = (family?: string) => family === 'ipv4' ? 'IPv4' : family === 
 const confirmed = (row: ObservedInterface) => row.identityResolution?.state === 'INVENTORY_IDENTITY_STATE_CONFIRMED' &&
   row.freshness === 'INVENTORY_FRESHNESS_FRESH';
 
-export function EgressRegistrationDrawer({ tenantId, selected, resources, editable, onClose, onAccessLost }: {
-  tenantId: string; selected?: ConsoleResource; resources: ConsoleResource[]; editable: boolean;
+export function EgressRegistrationDrawer({ tenantId, selected, initialNodeId, resources, editable, onClose, onAccessLost }: {
+  tenantId: string; selected?: ConsoleResource; initialNodeId?: string; resources: ConsoleResource[]; editable: boolean;
   onClose: (updated: boolean) => void; onAccessLost: (error: ControlError) => void;
 }) {
   const [existing, setExisting] = useState<Registration>();
   const [name, setName] = useState('');
   const [selectSource, setSelectSource] = useState(!selected);
   const nodes = resources.filter(resource => resource.operations.includes('inventory.list-interfaces'));
-  const [nodeId, setNodeId] = useState(nodes[0]?.resourceId ?? '');
+  const [nodeId, setNodeId] = useState(() =>
+    initialNodeId && nodes.some(resource => resource.resourceId === initialNodeId) ? initialNodeId : nodes[0]?.resourceId ?? '');
   const [interfaceKey, setInterfaceKey] = useState<string>();
   const [interfaces, setInterfaces] = useState<ObservedInterface[]>([]);
   const [pathIds, setPathIds] = useState<string[]>([]);
@@ -218,7 +220,9 @@ export function EgressRegistrationDrawer({ tenantId, selected, resources, editab
             <div><dt>所在节点</dt><dd>{nodes.find(resource => resource.resourceId === existing.selection?.interface?.nodeId)?.alias || existing.selection?.interface?.nodeId}</dd></div>
             <div><dt>出口接口</dt><dd>{existing.nativeName}</dd></div>
             <div><dt>地址族</dt><dd>{existing.observedPaths?.map(path => familyName(path.family)).join(' / ')}</dd></div>
-            <div><dt>策略可用性</dt><dd>{usable === true ? '可用于该节点的策略' : usable === false ? '该节点暂无可用的安装路径' : '尚未核对'}</dd></div>
+            <div><dt>策略可用性</dt><dd>{usable === true ? '可用于该节点的策略' : usable === false ? <>
+              暂不能在本节点策略中直接选用：若用于本节点设备，请先确认节点已完成首次配置核对（<a href={'/subjects?' + new URLSearchParams({ tenantId, ...(existing.selection?.interface?.nodeId ? { nodeId: existing.selection.interface.nodeId } : {}) })}>前往设备策略核对</a>）；若用于其他节点经此出口上网，请使用<a href={'/nodes?' + new URLSearchParams({ tenantId, view: 'links', ...(existing.egressId ? { egressId: existing.egressId } : {}) }) + '#device-exit-path'}>跨站路径核对</a>。
+            </> : '尚未核对'}</dd></div>
           </dl>
           {editable && <Space><Button disabled={!references || !!references.inUse} onClick={() => setSelectSource(true)}>更换来源</Button>
             <Button disabled={!references || !!references.inUse} onClick={() => setReview({ archive: true })}>归档</Button></Space>}
@@ -229,9 +233,13 @@ export function EgressRegistrationDrawer({ tenantId, selected, resources, editab
           <Form.Item label="出口接口"><Select value={interfaceKey} loading={loadingSource} onChange={value => choose(interfaces.find(row => keyFor(row) === value))}
             options={interfaces.map(row => {
               const label = row.interface?.nativeDescription || row.interface?.nativeName || '未命名接口';
-              return { value: keyFor(row), label: confirmed(row) ? label : `${label} · 待核对`, disabled: !confirmed(row) };
+              return { value: keyFor(row), label: confirmed(row) ? label : `${label} · 待确认`, disabled: !confirmed(row) };
             })} /></Form.Item>
-          {nodeId && !loadingSource && !interfaces.some(confirmed) && <Button type="link" href={'/nodes?' + new URLSearchParams({ tenantId, nodeId })}>查看并确认接口</Button>}
+          {nodeId && !loadingSource && !interfaces.some(confirmed) && <div className="sy-binding-impact">
+            <InfoCircleOutlined aria-hidden />
+            <span>{interfaces.length ? '该节点的出口接口尚未确认，确认后才可登记为稳定出口。' : '该节点暂未采集到可用出口接口，请先检查节点采集状态并确认接口。'}
+              {' '}<a href={'/nodes?' + new URLSearchParams({ tenantId, nodeId })}>查看并确认接口</a></span>
+          </div>}
           {current && <Form.Item label="可用地址族"><Select mode="multiple" value={pathIds} onChange={values => {
             const kept = new Map<string, string>();
             for (const id of values) {

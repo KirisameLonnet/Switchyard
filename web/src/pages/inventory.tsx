@@ -63,6 +63,7 @@ export default function InventoryPage() {
   const [selected, setSelected] = useState<ObservedInterface>();
   const [consent, setConsent] = useState<Consent>();
   const [notice, setNotice] = useState<string>();
+  const [confirmedNodeId, setConfirmedNodeId] = useState<string>();
   const [bindings, setBindings] = useState<BindingSummary[]>([]);
   const [selectedRoles, setSelectedRoles] = useState<CatalogItem[]>([]);
   const [workbench, setWorkbench] = useState<CatalogItem[]>();
@@ -119,7 +120,7 @@ export default function InventoryPage() {
     sequence.current++;
     request.current?.abort();
     setBindings([]); setSelectedRoles([]); setWorkbench(undefined); setDevicePolicy(undefined); setDeviceBatch(undefined); setRenaming(undefined); setTraffic(undefined);
-    setResult(undefined); setSelected(undefined); setConsent(undefined); setProblem(undefined); setNotice(undefined); setBusy(undefined); setEnrolling(false); setNativeNode(undefined); setRetiring(undefined);
+    setResult(undefined); setSelected(undefined); setConsent(undefined); setProblem(undefined); setNotice(undefined); setConfirmedNodeId(undefined); setBusy(undefined); setEnrolling(false); setNativeNode(undefined); setRetiring(undefined);
   }
 
   function nextRequest() {
@@ -175,6 +176,7 @@ export default function InventoryPage() {
       ...(kind === 'subjects' && (fields.query ?? roleSearch).trim() ? { search: (fields.query ?? roleSearch).trim() } : {}),
     };
     setNotice(undefined);
+    setConfirmedNodeId(undefined);
     return load(query);
   }
 
@@ -243,6 +245,7 @@ export default function InventoryPage() {
       if (current !== sequence.current) return;
       setConsent(undefined); setSelected(undefined);
       setNotice('已保存接口确认');
+      setConfirmedNodeId(original.request.nodeId);
       await load(previous.query);
     } catch (error) {
       if (current !== sequence.current) return;
@@ -390,7 +393,8 @@ export default function InventoryPage() {
       <DNSDiagnostic key={directory.tenantId} tenantId={directory.tenantId} resources={directory.resources} initialNode={initial.nodeId} />)}
     {(!auxiliary || roles) && <>
     {problem !== undefined && <div className="policy-alert"><InlineStateBanner status={problem instanceof ControlError && problem.status === 403 ? 'forbidden' : 'unknown'} title={inventoryMessage(problem)} actions={problem instanceof ControlError && problem.status === 401 ? <Button type="link" href="/login">重新登录</Button> : undefined} /></div>}
-    {notice && <div className="policy-alert"><InlineStateBanner status="confirmed" title={notice} /></div>}
+    {notice && <div className="policy-alert"><InlineStateBanner status="confirmed" title={notice}
+      actions={confirmedNodeId ? <Button type="link" href={`/egresses?${new URLSearchParams({ tenantId: directory.tenantId, nodeId: confirmedNodeId, create: '1' })}`}>设为稳定出口</Button> : undefined} /></div>}
     <div className="sy-surface"><div className="sy-toolbar">
       {roles ? <div className="sy-role-filters">
         <Select aria-label="节点" value={roleNode || undefined} disabled={!!workbench} options={directory.resources.filter(resource => resource.operations.includes('inventory.list-subjects')).map(resource => ({ value: resource.resourceId, label: resource.alias || resource.resourceId }))}
@@ -459,7 +463,11 @@ export default function InventoryPage() {
     <SyDrawerPresence>{deviceBatch && <DevicePolicyBatch items={deviceBatch} resources={directory.resources} onClose={closeRoleEditor} />}</SyDrawerPresence>
     <SyDrawerPresence>{devicePolicy && <DevicePolicyWorkbench item={devicePolicy} preferredPolicyId={initial.applyPolicyId || undefined} resources={directory.resources} onClose={closeRoleEditor} onAccessLost={roleEditorAccessLost} />}</SyDrawerPresence>
     <SyDrawerPresence>{traffic && <TrafficDiagnosticDrawer context={traffic} resources={directory.resources} onClose={() => setTraffic(undefined)} onAccessLost={roleEditorAccessLost} />}</SyDrawerPresence>
-    <SyDrawer rootClassName="sy-drawer" title="接口详情" width={620} open={!!selected} onClose={() => setSelected(undefined)} extra={selected && <Button type="primary" disabled={!!busy || !canConfirm(selected)} onClick={() => review(selected)}>确认此接口</Button>}>
+    <SyDrawer rootClassName="sy-drawer" title="接口详情" width={620} open={!!selected} onClose={() => setSelected(undefined)} extra={selected && <Space>
+      {selected.identityResolution?.state === 'INVENTORY_IDENTITY_STATE_CONFIRMED' && !rowExpired(selected) && selected.observation?.nodeId &&
+        <Button href={`/egresses?${new URLSearchParams({ tenantId: directory.tenantId, nodeId: selected.observation.nodeId, create: '1' })}`}>设为稳定出口</Button>}
+      <Button type="primary" disabled={!!busy || !canConfirm(selected)} onClick={() => review(selected)}>确认此接口</Button>
+    </Space>}>
       {selected && <div className="sy-binding-flow">
         <div className="sy-binding-identity">
           <strong>{selected.interface?.nativeName}</strong>
@@ -496,7 +504,7 @@ export default function InventoryPage() {
           <div><dt>采集时间</dt><dd>{consent.row.observation?.observedAt ? new Date(consent.row.observation.observedAt).toLocaleString('zh-CN', { hour12: false }) : '未知'}</dd></div>
           <div><dt>确认版本</dt><dd>{consent.request.expectedRevision === '0' ? '首次确认' : `版本 ${consent.request.expectedRevision}`}</dd></div>
         </dl>
-        <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden /><span>仅记录平台与设备接口的对应关系，不会绑定策略或修改设备配置；接口重建、重启或版本变化后需重新确认。</span></div>
+        <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden /><span>确认后，系统才会信任此接口标识，允许将其登记为稳定出口或用于设备策略绑定。此操作仅记录接口对应关系，不会修改路由器配置；接口重建、重启或版本变化后需重新确认。</span></div>
         {consent.state === 'unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">网络可能中断，本次确认也许已经生效。重试会沿用原请求，不会重复确认。</InlineStateBanner>}
         {consent.problem !== undefined && <InlineStateBanner status="unknown" title={inventoryMessage(consent.problem)} />}
         <Collapse className="sy-binding-details" size="small" items={[{ key: 'technical', label: '技术详情', children: <Descriptions column={1} size="small" items={[{ key: 'id', label: '接口 ID', children: <HashChip value={consent.request.interfaceId} label="接口 ID" /> }]} /> }]} />
