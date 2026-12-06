@@ -282,30 +282,58 @@ func openWrtRouteStageFollowConfig(scope domain.NodeRecoveryScope,
 			return reply.Artifact, nil
 		}
 		// Take or refresh the shared measurement once, then finalize every
-		// recorded stage against that single sample.
-		sample, err := readiness.Measure(ctx, permits[0], key, claim)
+		// recorded stage against that single sample. A hung controller
+		// connection must not stall the follow loop, so Measure and the
+		// record uploads each carry their own bounded phase like discover
+		// and finalize already do.
+		measure, cancelMeasure := context.WithTimeout(ctx, 7*time.Second)
+		defer cancelMeasure()
+		sample, err := readiness.Measure(measure, permits[0], key, claim)
 		if err != nil {
 			return err
 		}
 		finish, cancel := context.WithTimeout(ctx, 7*time.Second)
 		defer cancel()
 		observations, errs := agent.RefreshOpenWrtReadinessBurst(finish, permits, sample, key, claim)
-		for i, observation := range observations {
-			if errs[i] != nil {
-				event := nodeStageEvent{Stage: order[i], OperationID: permits[i].OperationID, State: "unavailable", reason: errs[i].Error()}
-				if err := emit(order[i], event); err != nil {
-					return err
-				}
-				continue
-			}
-			if err := reportSignedNodeRouteStageObservation(ctx, receiver, io.Discard, observation); err != nil {
-				return err
-			}
-			if err := emit(order[i], nodeStageEvent{Stage: order[i], State: "observed", OperationID: observation.Observation.OperationID}); err != nil {
-				return err
-			}
-		}
-		return nil
+		upload, cancelUpload := context.WithTimeout(ctx, 7*time.Second)
+		defer cancelUpload()
+		return recordNodeRouteStageBurstObservations(upload, receiver, order, permits, observations, errs, emit)
 	}
 	return result
+}
+
+// recordNodeRouteStageBurstObservations uploads the signed burst observations
+// in order. One failed upload only removes that stage: it emits an
+// unavailable event and the remaining keys still land, matching the
+// per-handler isolation of the replaced sequential chain. The first upload
+// error is returned after the whole loop.
+func recordNodeRouteStageBurstObservations(ctx context.Context, receiver v1.RoutedReceiptServiceClient,
+	order []domain.NativeStage, permits []domain.RouteStagePermit,
+	observations []domain.SignedRouteStageObservation, errs []error,
+	emit func(domain.NativeStage, nodeStageEvent) error,
+) error {
+	var firstErr error
+	for i, observation := range observations {
+		if errs[i] != nil {
+			event := nodeStageEvent{Stage: order[i], OperationID: permits[i].OperationID, State: "unavailable", reason: errs[i].Error()}
+			if err := emit(order[i], event); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := reportSignedNodeRouteStageObservation(ctx, receiver, io.Discard, observation); err != nil {
+			event := nodeStageEvent{Stage: order[i], OperationID: permits[i].OperationID, State: "unavailable", reason: err.Error()}
+			if err := emit(order[i], event); err != nil {
+				return err
+			}
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		if err := emit(order[i], nodeStageEvent{Stage: order[i], State: "observed", OperationID: observation.Observation.OperationID}); err != nil {
+			return err
+		}
+	}
+	return firstErr
 }

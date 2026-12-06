@@ -220,9 +220,9 @@ func TestOpenWrtReadinessBurstSignsOneSharedMeasurementTime(t *testing.T) {
 	assignment := burstAssignment(raw, planHash)
 	receiptAt := time.Now().UTC().Add(-3 * time.Second)
 	permits, proofs := burstPermits(t, key, dir, assignment, localDigest, receiptAt)
-	// The measurement completed two seconds ago; signing happens later, so
+	// The measurement completed one second ago; signing happens later, so
 	// every observation must carry the original time, never the signing time.
-	sample := OpenWrtReadinessSample{assignment: assignment, digest: burstRepeatedDigest('5'), at: receiptAt.Add(time.Second)}
+	sample := OpenWrtReadinessSample{assignment: assignment, digest: burstRepeatedDigest('5'), at: time.Now().UTC().Add(-time.Second)}
 	observations, errs := refreshOpenWrtReadinessBurst(ctx, dir, permits, sample, key, burstAuthorize(raw, nil))
 	if len(observations) != len(permits) {
 		t.Fatalf("burst returned %d observations for %d permits", len(observations), len(permits))
