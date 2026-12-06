@@ -32,10 +32,12 @@ func NewHTTPHandler(origin string, service *Service) (http.Handler, error) {
 	server.Route("/").POST("/v1/intent:preview", func(ctx khttp.Context) error {
 		r := ctx.Request()
 		if r == nil || r.URL == nil || r.URL.RawQuery != "" || r.URL.ForceQuery || r.Body == nil || r.ContentLength > MaxHTTPBody || r.Header.Get("Content-Encoding") != "" {
+			logPreviewRejection(ctx, "INVALID_REQUEST", "invalid-http-envelope", "http", "")
 			return invalid()
 		}
 		media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if err != nil || media != "application/json" {
+			logPreviewRejection(ctx, "INVALID_REQUEST", "invalid-content-type", "http", "")
 			return invalid()
 		}
 		deadline := time.Now().Add(5 * time.Second)
@@ -44,15 +46,18 @@ func NewHTTPHandler(origin string, service *Service) (http.Handler, error) {
 		}
 		rc := http.NewResponseController(ctx.Response())
 		if rc.SetReadDeadline(deadline) != nil {
+			logPreviewRejection(ctx, "INVALID_REQUEST", "deadline-failed", "http", "")
 			return invalid()
 		}
 		defer func() { _ = rc.SetReadDeadline(time.Time{}) }()
 		body, err := io.ReadAll(io.LimitReader(r.Body, MaxHTTPBody+1))
 		if err != nil || len(body) > MaxHTTPBody || !validBody(body) {
+			logPreviewRejection(ctx, "INVALID_REQUEST", "invalid-body", "http", "")
 			return invalid()
 		}
 		var in v1.PreviewIntentRequest
 		if (protojson.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(body, &in) != nil {
+			logPreviewRejection(ctx, "INVALID_REQUEST", "unmarshal-failed", "http", "")
 			return invalid()
 		}
 		khttp.SetOperation(ctx, v1.OperationPreviewServicePreviewIntent)

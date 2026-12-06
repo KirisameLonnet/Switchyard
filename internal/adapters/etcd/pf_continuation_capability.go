@@ -22,6 +22,7 @@ func (s *Store) pinPFContinuationCapability(ctx context.Context, scope domain.No
 		return empty, nil, err
 	}
 	if role.Discovery.Source.Kind != domain.InventoryOPNsenseConfigd {
+		logPFContinuationRejection(ctx, "non-opnsense-source", formatEtcdNodeScope(scope, "subject", subject.SubjectID), "", domain.ErrPFContinuationCapability)
 		return empty, nil, domain.ErrPFContinuationCapability
 	}
 	signer, signerPins, err := s.activeInventorySigner(ctx, scope)
@@ -36,6 +37,7 @@ func (s *Store) pinPFContinuationCapability(ctx context.Context, scope domain.No
 	}
 	head := s.writer.head
 	if err := domain.CheckPFContinuationCapability(stream.last, signer, head.AuthorityID, head.Epoch, head.Generation, time.Now()); err != nil {
+		logPFContinuationRejection(ctx, "capability-check-failed", formatEtcdNodeScope(scope, "subject", subject.SubjectID), "", err)
 		return empty, nil, err
 	}
 	pins = append(pins, signerPins...)

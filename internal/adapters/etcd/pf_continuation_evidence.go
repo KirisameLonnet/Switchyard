@@ -38,11 +38,14 @@ func (s *Store) readPFContinuationBasis(ctx context.Context, scope domain.NodeRe
 	if err != nil {
 		return empty, err
 	}
+	scopeLabel := formatEtcdNodeScope(scope)
 	if !view.Succeeded {
+		logPFContinuationRejection(ctx, "scope-retired", scopeLabel, "", domain.ErrPFContinuationScopeRetired)
 		return empty, domain.ErrPFContinuationScopeRetired
 	}
 	rows, err := transactionReads(view.Responses, 2)
 	if err != nil || rows[0] == nil || rows[1] == nil {
+		logPFContinuationRejection(ctx, "missing-assignment-or-watermark", scopeLabel, "", domain.ErrPFContinuationInactive)
 		return empty, domain.ErrPFContinuationInactive
 	}
 	pf := stageProjectionScope(scope, string(compiler.RoutePlatformOPNsense))
@@ -52,6 +55,7 @@ func (s *Store) readPFContinuationBasis(ctx context.Context, scope domain.NodeRe
 	}
 	assignment, err := worker.readStagedRouteAssignment(rows[0], scope)
 	if err != nil || assignment.Assignment.Platform != string(pf.Platform) {
+		logPFContinuationRejection(ctx, "assignment-platform-mismatch", scopeLabel, "", domain.ErrPFContinuationInactive)
 		return empty, domain.ErrPFContinuationInactive
 	}
 	a := assignment.Assignment
@@ -59,10 +63,12 @@ func (s *Store) readPFContinuationBasis(ctx context.Context, scope domain.NodeRe
 	publication, err := s.pinRoutedRelease(ctx, stagedReleaseKeys(s.root, scope.TenantID, anchor), anchor.Revision,
 		anchor.InputGeneration, scope.TenantID, anchor.ResourceID, anchor.WorkID, anchor.PlanHash, anchor.ArtifactDigest)
 	if err != nil {
+		logPFContinuationRejection(ctx, "release-not-pinned", scopeLabel, anchor.WorkID, domain.ErrPFContinuationInactive)
 		return empty, domain.ErrPFContinuationInactive
 	}
 	steps, err := compiler.StagedRouteReleaseActivations(publication.raw, scope.TenantID, anchor.PlanHash)
 	if err != nil || !slices.Contains(stagedActivationScopes(steps), pf) {
+		logPFContinuationRejection(ctx, "activation-scope-missing", scopeLabel, anchor.WorkID, domain.ErrPFRetainedMeshChanged)
 		return empty, domain.ErrPFRetainedMeshChanged
 	}
 	worker, err = s.enrolledStageSigners(ctx, scope.TenantID, stagedActivationScopes(steps), false)
@@ -74,6 +80,7 @@ func (s *Store) readPFContinuationBasis(ctx context.Context, scope domain.NodeRe
 		return empty, err
 	}
 	if artifact.OPNsense == nil || artifact.OPNsense.Native.Policy == nil {
+		logPFContinuationRejection(ctx, "opnsense-policy-missing", scopeLabel, anchor.WorkID, domain.ErrPFRetainedMeshChanged)
 		return empty, domain.ErrPFRetainedMeshChanged
 	}
 	policy := artifact.OPNsense.Native.Policy
@@ -88,6 +95,7 @@ func (s *Store) readPFContinuationBasis(ctx context.Context, scope domain.NodeRe
 		rollback, rollbackErr := worker.pinPFContinuationRollback(ctx, scope)
 		state := rollback.observation
 		if rollbackErr != nil || rollback.head != a || !sameDurableAssignment(rows[1], state.confirmed) {
+			logPFContinuationRejection(ctx, "rollback-mismatch", scopeLabel, anchor.WorkID, domain.ErrPFContinuationInactive)
 			return empty, domain.ErrPFContinuationInactive
 		}
 		active, checks, err = worker.readPFContinuationRollbackObservation(ctx, state)
@@ -95,6 +103,7 @@ func (s *Store) readPFContinuationBasis(ctx context.Context, scope domain.NodeRe
 	}
 	if err != nil || !signed || active.Receipt.Receipt.Permit.Assignment != predecessor.Receipt.Permit.Assignment ||
 		active.Ready.ReadyRevision != rows[1].ModRevision || digestBytes(rows[1].Value) != active.Ready.ReceiptDigest {
+		logPFContinuationRejection(ctx, "watermark-mismatch", scopeLabel, anchor.WorkID, domain.ErrPFContinuationInactive)
 		return empty, domain.ErrPFContinuationInactive
 	}
 	checks.conditions = append(checks.conditions, publication.conditions...)
@@ -109,6 +118,7 @@ func (s *Store) readPFContinuationBasis(ctx context.Context, scope domain.NodeRe
 		}
 		peer, pins, err := worker.readRetainedStageActivation(ctx, anchor, step.Identity(scope.TenantID))
 		if err != nil {
+			logPFContinuationRejection(ctx, "peer-activation-not-ready", scopeLabel, anchor.WorkID, domain.ErrPFRetainedPeerNotReady)
 			return empty, domain.ErrPFRetainedPeerNotReady
 		}
 		out.evidence.Peers = append(out.evidence.Peers, peer)
@@ -253,6 +263,8 @@ func (s *Store) pinDevicePolicyContinuation(ctx context.Context, request control
 		return nil, nil, err
 	}
 	if basis.assignment.Assignment.Release.ResourceID != resource {
+		logPFContinuationRejection(ctx, "mesh-owner-mismatch", formatEtcdNodeScope(scope, "resource", request.ResourceID, "subject", subject.SubjectID),
+			basis.assignment.Assignment.Release.WorkID, domain.ErrPFRetainedMeshChanged)
 		return nil, nil, domain.ErrPFRetainedMeshChanged
 	}
 	basis.evidence.Capability = capability
