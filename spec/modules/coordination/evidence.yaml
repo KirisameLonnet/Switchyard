@@ -113,3 +113,52 @@ evidence:
     limitations:
       - 固定精确双栈主机/TCP、内联混合 v2、既有接口与网关，先封存及准备源挑战再停止旧库。独立恢复权威为同一持久集群的单调新代次，旧/新意图权威是不同集群及 TLS 身份；未迁移恢复权威集群。
       - 不是三成员多数派丢失、接管中断电、S3 故障或任意拓扑验收。两节点 Work mTLS 和签名身份不同，独立权威及恢复意图库的只读节点证书共享，仅授本测试所需精确键。
+  - id: icsm-1355
+    title: 失联 OPNsense PF 受控退役、密码二次验证、原子吊销与对端签名收尾 GNS3 验收
+    kind: test
+    result: supports
+    coverage: applicable
+    configuration: verification/delivery-b-retire-rebind-2026-12-06.json；隔离 GNS3 2.2.61，OPNsense 26.1 / FreeBSD 14.3-RELEASE-p16 与 ImmortalWrt 24.10.4（amd64 IPv4）。
+    scenario: 在候选 0d73aa2a46507d7b435d13b613033e420c937d33 上复验失联 PF 受控退役（pf-scope-retirement-581df6c9...）：未二次验证返回 403、密码 step-up 与作用域确认后返回 200，原子生效 PF 退役 fencing 与节点 enrollment 吊销，OpenWrt 对端完成签名收尾并区分公开修订与签名确认水位。
+    version: 0d73aa2a46507d7b435d13b613033e420c937d33，2026-12-06。
+    strength: strong
+    activity: verification
+    method: 隔离 GNS3 拓扑真实浏览器操作与签名节点回执，核对退役 Work、fencing 状态及对端签名收尾。
+    provenance:
+      producedBy: delivery-b-main-0d73aa2 predecessor-rebind-fix2
+      tool: GNS3 2.2.61、Chromium、签名节点回执
+      run: verification/delivery-b-retire-rebind-2026-12-06.json
+      commit: 0d73aa2a46507d7b435d13b613033e420c937d33
+      at: "2026-12-06T00:00:00Z"
+    covers:
+      - icsm-1317
+      - icsm-1318
+      - icsm-1319
+      - icsm-1320
+      - icsm-1321
+    limitations:
+      - 仅适用于所记录的隔离 GNS3 IPv4 拓扑及候选 0d73aa2（宿主机 load1 ≤ 15.35 条件下通过）。
+      - 不覆盖跨代次整库恢复保留 PF 退役标记（icsm-1322 另行登记跟进任务 icsm-1350）或 PF 保护窗口内的整机断电与磁盘故障恢复（见 icsm-1349）。
+  - id: icsm-1356
+    title: 既有跨站策略按精确退役签报显式改绑至新 OPNsense 节点 GNS3 验收
+    kind: test
+    result: supports
+    coverage: applicable
+    configuration: verification/delivery-b-retire-rebind-2026-12-06.json；隔离 GNS3 2.2.61，OPNsense 26.1 / FreeBSD 14.3-RELEASE-p16 与 ImmortalWrt 24.10.4（amd64 IPv4）。
+    scenario: 承接上述失联 PF 受控退役，在未显式确认替换前返回 412（mesh-retired-role / mesh-rebind-required）；接入替换节点 company-router-replacement 后按精确退役 Work 签报显式替换旧路径，沿用签名首装与双侧激活边界完成确认，实流量探测返回 200。
+    version: 0d73aa2a46507d7b435d13b613033e420c937d33，2026-12-06。
+    strength: strong
+    activity: verification
+    method: 隔离 GNS3 拓扑真实浏览器操作、412 负例验证、双侧签名确认及独立端点实流量探测。
+    provenance:
+      producedBy: delivery-b-main-0d73aa2 predecessor-rebind-fix2
+      tool: GNS3 2.2.61、Chromium、签名节点回执
+      run: verification/delivery-b-retire-rebind-2026-12-06.json
+      commit: 0d73aa2a46507d7b435d13b613033e420c937d33
+      at: "2026-12-06T00:00:00Z"
+    covers:
+      - icsm-1326
+      - icsm-1327
+      - icsm-1328
+    limitations:
+      - 适用于单站 OPNsense 替换场景的 IPv4 隔离 GNS3 复验（宿主机 load1 ≤ 15.35）；高负载下 OpenWrt 阶段回报余量另由 icsm-1351 跟踪。

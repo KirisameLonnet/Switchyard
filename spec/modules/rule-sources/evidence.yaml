@@ -1,0 +1,23 @@
+apiVersion: icsm/v1
+evidence:
+  - id: icsm-1353
+    title: 三平台双栈域名匹配能力与解析器一致性实测（含 412 不兼容拒绝）
+    kind: test
+    result: supports
+    coverage: applicable
+    configuration: verification/delivery-b-full-2026-12-06.json（联合已入库记录 verification/opnsense-dns-subhour-2026-12-04.json、verification/opnsense-dns-browser-2026-12-03.json、verification/openwrt-ordered-dns-browser-2026-12-03.json）；GNS3 2.2.61 隔离拓扑，OPNsense 26.1（Unbound/Dnsmasq）与 ImmortalWrt 24.10.4（mosdns/fw4）。
+    scenario: 在隔离 GNS3 拓扑与真实浏览器中验证双栈域名分流、共享 IP 按首条匹配出口转发、域名例外与超出口 MTU 阻断；并在 OPNsense DNS 别名空闲清理时限小于 3600 秒时返回 412 opnsense-dns-alias-expiry-unsupported 拒绝预检，修正后全量通过。
+    version: bd433a6513f3652e3dd69555b53528decad645af，2026-12-06。
+    strength: strong
+    activity: verification
+    method: 真实浏览器发布域名组策略，结合真实 DNS A/AAAA 解析、签名节点采集与独立端点双栈报文验证。
+    provenance:
+      producedBy: delivery-b-full-14-stages
+      tool: GNS3 2.2.61、Chromium、mosdns、Unbound/Dnsmasq
+      run: verification/delivery-b-full-2026-12-06.json
+      commit: bd433a6513f3652e3dd69555b53528decad645af
+      at: "2026-12-06T15:29:00Z"
+    covers:
+      - icsm-103
+    limitations:
+      - 适用于已验证的 OPNsense Unbound/Dnsmasq、OpenWrt mosdns 与 Linux dnsmasq 解析器版本及隔离拓扑；未验证其他第三方解析器或公网任意上游规则源拉取。

@@ -127,3 +127,14 @@ requirements:
     source:
       - icsm-136
       - icsm-62
+  - id: icsm-1347
+    title: 全量验收夹具在仓库内版本化，可从干净 checkout 复现
+    statement: |
+      交付 B 及后续全量验收所需的隔离夹具、编排脚本与拓扑配置必须在仓库内版本化管理，支持从干净 checkout 独立复现，不依赖 `/var/tmp` 中的一次性未入库脚本。
+    priority: medium
+    characteristic: maintainability
+    verificationMethod: test
+    acceptance: 从仓库干净 checkout 可直接定位并执行版本化的全量验收夹具入口，记录所测提交、镜像版本、脱敏配置与验证边界，不依赖仓库外的临时手写脚本。
+    source:
+      - icsm-136
+      - icsm-62

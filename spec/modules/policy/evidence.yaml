@@ -222,3 +222,27 @@ evidence:
       - 两租户使用同一明确获授权的真实会话主体，mTLS 为另外登记的机器身份；来源内容为测试归一化数据，不代表真实上游下载或第三方签名验证联测。
       - 公开 Work 关联的是对象库本身修订；完整策略对库修订的消费、稳定出口编辑及对象界面尚未交付，1060 及总体目标保持 active。
       - 配置效果为 configuration-only-no-native-change，不含原生安装许可；本轮没有浏览器界面操作、数据面报文、性能或跨代次恢复验收。
+  - id: icsm-1354
+    title: 交付 B 全量验收中的角色独立选路、ACL 边界保持与有界连接变更
+    kind: test
+    result: supports
+    coverage: applicable
+    configuration: verification/delivery-b-full-2026-12-06.json；GNS3 2.2.61 隔离拓扑，OPNsense 26.1 / FreeBSD 14.3、ImmortalWrt 24.10.4 与 Linux amd64 双栈节点。
+    scenario: 在主干候选 bd433a6513f3652e3dd69555b53528decad645af 的交付 B 14 阶段实测中，通过真实浏览器为多类接入设备独立配置本地策略、跨站家宽与多跳出口（含绑定、解绑、再绑定 3 轮 Work 及原有规则复制导入），独立端点验证各角色互不干扰、不扩大原生 ACL 访问权限，且未参与变更的设备连接保持原有路径。
+    version: bd433a6513f3652e3dd69555b53528decad645af，2026-12-06。
+    strength: strong
+    activity: verification
+    method: 隔离 GNS3 拓扑真实浏览器配置提交、签名节点回执与独立双栈报文端点核对。
+    provenance:
+      producedBy: delivery-b-full-14-stages
+      tool: GNS3 2.2.61、Chromium、签名节点回执
+      run: verification/delivery-b-full-2026-12-06.json
+      commit: bd433a6513f3652e3dd69555b53528decad645af
+      at: "2026-12-06T15:29:00Z"
+    covers:
+      - icsm-70
+      - icsm-71
+      - icsm-72
+    limitations:
+      - 适用于隔离 GNS3 拓扑下经设备策略工作台与跨站策略下发的逐客户端路由场景；独立 RoleBindingService 聚合编译器仍保持 Linux 整接口 all-block 边界。
+      - 不代表生产广域网流量或极端宿主高负载下的并发吞吐。

@@ -354,3 +354,10 @@ gates:
     scope:
       - icsm-1296
     waiver: 场景 1296 的六段、结构化度量、负责人、优先级和 utility 齐备。18 项全过为合格，证据为 verification/personal-network-1188-acceptance-12522d3.json 的验收映射。
+  - id: icsm-1360
+    title: Reuse and COTS survey for icsm-1348 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1348
+    contract: reuse-survey

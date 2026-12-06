@@ -123,3 +123,70 @@ evidence:
       at: "2026-12-04T05:54:16.615615+00:00"
     limitations:
       - 人工截图评审限于所录页面、状态与构建。评审记录给出总判定和修正摘要，未单列每项计数。动效门槛第 11、12 条不属于本次评审范围。
+  - id: icsm-1357
+    title: 交付 B 控制台最终 UI/UX 评审（T5，89 张真实 API 截图抽检与源码走查）
+    kind: review
+    result: supports
+    covers:
+      - icsm-116
+      - icsm-1160
+    coverage: applicable
+    configuration: verification/console-delivery-b-review-2026-12-06.json；候选 9ba465edb15b4ae8e426c84165880623ee483ca3，覆盖交付 B 实时环境（37 张）、离线隔离夹具 real-API（39 张）与开发控制台（13 张），桌面 1440×900/1280×800 与移动 390×844。
+    scenario: 基于全站 89 张真实 API 截图索引抽查 22 张桌面与移动端实图，结合 HEAD 源码核验用词、文字指引、用户目标导向、新用户引导、五大核心用户任务、无站点硬编码与 icsm-1159 十条硬门槛及预审 10 项 P0 闭环；终审结论 PASS，主路径违规计数 0，新增 P0 为 0。
+    version: 9ba465edb15b4ae8e426c84165880623ee483ca3，2026-12-06。
+    strength: strong
+    activity: verification
+    method: 真实 API 浏览器截图人工抽检与 HEAD 全量前端源码走查。
+    provenance:
+      producedBy: dedicated-ux-reviewer-t5
+      tool: Chromium、真实控制面 API 截图索引
+      run: verification/console-delivery-b-review-2026-12-06.json
+      commit: 9ba465edb15b4ae8e426c84165880623ee483ca3
+      at: "2026-12-06T16:16:00Z"
+    limitations:
+      - 域名组非空编辑弹窗与归档阻断、离线过期停用确认横幅及失联 OPNsense 强制停用未在 T3 夹具中单独触发实图，已通过 HEAD 源码走读核验其逻辑与两步确认闭环。
+      - 评审基线为 9ba465e；其后合入的 UX P1 改动（icsm-1335 至 icsm-1341）仅经单元测试与代码审阅，未重新全站截图。
+  - id: icsm-1358
+    title: 晴轨动效一期五项定向浏览器验收（亮色主题）
+    kind: test
+    result: supports
+    covers:
+      - icsm-114
+      - icsm-1160
+    coverage: partial
+    configuration: verification/console-motion-phase-one-2026-12-05.json；候选 82188a8dc6db1692865d606bd793da6a56aba5c3，桌面 1440×900 亮色主题。
+    scenario: 覆盖规则表上下移/拖放/增删与中途连续打断、对象库与批量页签底条切换、两步抽屉与空态互换、断点静默及减弱动态降级；CSS 审计无重排属性关键帧或过渡，重排终点与 200ms 后边界框偏差 ≤0.5px。
+    version: 82188a8dc6db1692865d606bd793da6a56aba5c3，2026-12-05。
+    strength: moderate
+    activity: verification
+    method: Chromium 自动断言、CSS 动画属性静态审计与关键帧截图。
+    provenance:
+      producedBy: icsm-1263 phase-one review-r1
+      tool: Chromium、CSS 审计脚本
+      run: verification/console-motion-phase-one-2026-12-05.json
+      commit: 82188a8dc6db1692865d606bd793da6a56aba5c3
+      at: "2026-12-05T00:00:00Z"
+    limitations:
+      - 仅覆盖动效一期定向场景与亮色主题，结论注明待 agy 独立视觉复核；不替代全量功能或暗色主题验收。
+  - id: icsm-1359
+    title: 晴轨动效二期桌面与模拟移动端 PWA 定向浏览器验收（亮色主题）
+    kind: test
+    result: supports
+    covers:
+      - icsm-114
+      - icsm-1160
+    coverage: partial
+    configuration: verification/console-motion-phase-two-2026-12-05.json；候选 0872475d7b5973f56af6dd420e0c0ad8187238f2，Chromium 153.0.8010.12，正式 Umi 构建与隔离环回 API 夹具，视口 1440×900 与模拟 standalone 安全区 390×844。
+    scenario: 覆盖吸顶副标题、安装详情版本切换、批量岛与草稿条入退场、模拟 standalone 移动底层缩放 0.94 及按编号查找弹层动效时序，三项定向复测与既有场景全部通过。
+    version: 0872475d7b5973f56af6dd420e0c0ad8187238f2，2026-12-05。
+    strength: moderate
+    activity: verification
+    method: Chromium 自动断言、CDP 安全区模拟与关键帧截图。
+    provenance:
+      producedBy: icsm-1263 phase-two review-r1
+      tool: Chromium 153.0.8010.12、CDP
+      run: verification/console-motion-phase-two-2026-12-05.json
+      commit: 0872475d7b5973f56af6dd420e0c0ad8187238f2
+      at: "2026-12-05T00:00:00Z"
+    limitations:
+      - 使用隔离环回 API 夹具回放已保存 Work 状态，非真实控制面 API；仅覆盖亮色主题与模拟 standalone 安全区，结论注明待 agy 独立视觉复核。
