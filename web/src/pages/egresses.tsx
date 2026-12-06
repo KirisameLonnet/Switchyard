@@ -4,6 +4,7 @@ import { Button, Input, Table, Typography } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
 import { readConsoleDirectory, type ConsoleDirectory, type ConsoleResource } from '../api/console-directory';
 import { ControlError, controlMessage, logout } from '../api/control';
+import { parseEgressPageIntent } from '../api/egress-onboarding';
 import { ConsoleLayout } from '../components/console-layout';
 import { InlineStateBanner, StatusBadge } from '../components/clear-track';
 import { EgressWorkbench } from '../components/egress-workbench';
@@ -14,23 +15,32 @@ export default function EgressesPage() {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<ConsoleResource>();
   const [creating, setCreating] = useState(false);
+  const [prefillNodeId, setPrefillNodeId] = useState<string>();
   const [locked, setLocked] = useState(false);
   const [problem, setProblem] = useState<unknown>();
   const request = useRef<AbortController>();
-  const initialEgress = useRef(new URLSearchParams(location.search).get('egressId'));
+  const initialIntent = useRef(parseEgressPageIntent(location.search));
   useEffect(() => { void refresh(); return () => request.current?.abort(); }, []);
   async function refresh() {
     request.current?.abort(); const abort = new AbortController(); request.current = abort;
-    setSelected(undefined); setCreating(false); setProblem(undefined); setDirectory(old => ({ ...old, resources: [], loading: true }));
+    setSelected(undefined); setCreating(false); setPrefillNodeId(undefined); setProblem(undefined); setDirectory(old => ({ ...old, resources: [], loading: true }));
     try {
       const tenant = new URLSearchParams(location.search).get('tenantId') ?? '';
       const result = await readConsoleDirectory(tenant, abort.signal);
       if (!abort.signal.aborted) {
         setDirectory(result);
-        const id = initialEgress.current;
-        initialEgress.current = null;
-        if (id && result.tenantId === tenant) setSelected(result.resources.find(resource => resource.kind === 'egress-target' &&
-          resource.egressId === id && ['ready', 'unpublished', 'registered'].includes(resource.availability ?? '')));
+        const intent = initialIntent.current;
+        initialIntent.current = {};
+        if (intent.egressId && result.tenantId === tenant) setSelected(result.resources.find(resource => resource.kind === 'egress-target' &&
+          resource.egressId === intent.egressId && ['ready', 'unpublished', 'registered'].includes(resource.availability ?? '')));
+        else if (intent.create && (!tenant || result.tenantId === tenant)) {
+          const allowed = result.resources.some(r => r.resourceId === result.tenantId && r.operations.includes('manage-tenant')) &&
+            result.resources.some(r => r.operations.includes('inventory.list-interfaces'));
+          if (allowed) {
+            setPrefillNodeId(intent.create.nodeId);
+            setCreating(true);
+          }
+        }
       }
     } catch (error) {
       if (abort.signal.aborted) return;
@@ -56,7 +66,7 @@ export default function EgressesPage() {
     <div className="sy-surface">
       <div className="sy-toolbar sy-role-filters"><Input aria-label="搜索稳定出口" placeholder="搜索稳定出口…" prefix={<SearchOutlined />} value={search} disabled={locked} onChange={event => { setSearch(event.target.value); setSelected(undefined); }} style={{ width: 260 }} />
         <Button disabled={locked} onClick={() => void refresh()}>刷新</Button>
-        {canCreate && <Button type="primary" disabled={locked || !!selected} onClick={() => setCreating(true)}>新建稳定出口</Button>}
+        {canCreate && <Button type="primary" disabled={locked || !!selected} onClick={() => { setPrefillNodeId(undefined); setCreating(true); }}>新建稳定出口</Button>}
       </div>
       <SyEmptyDataSwap hasData={entries.length > 0}><Table className="sy-table" size="small" rowKey="resourceId" pagination={false} dataSource={entries} loading={directory.loading}
         locale={{ emptyText: search ? '没有匹配的稳定出口' : '当前租户暂无可访问的稳定出口' }}
@@ -72,10 +82,10 @@ export default function EgressesPage() {
     <SyDrawerPresence>{selected?.egressId && !isRegistration && <EgressWorkbench key={selected.resourceId} scope={{ tenantId: directory.tenantId, egressId: selected.egressId, resourceId: selected.resourceId }}
       resources={directory.resources} editable={selected.operations.includes('commit-intent')} onLocked={setLocked} onAccessLost={accessLost}
       onClose={() => { setSelected(undefined); setLocked(false); void refresh(); }} />}</SyDrawerPresence>
-    <SyDrawerPresence>{(creating || isRegistration) && <EgressRegistrationDrawer key={selected?.resourceId ?? 'new'} selected={creating ? undefined : selected}
-      tenantId={directory.tenantId} resources={directory.resources} editable={creating || !!selected?.operations.includes('commit-intent')}
+    <SyDrawerPresence>{(creating || isRegistration) && <EgressRegistrationDrawer key={selected?.resourceId ?? (prefillNodeId ? `new:${prefillNodeId}` : 'new')} selected={creating ? undefined : selected}
+      initialNodeId={creating ? prefillNodeId : undefined} tenantId={directory.tenantId} resources={directory.resources} editable={creating || !!selected?.operations.includes('commit-intent')}
       onAccessLost={accessLost} onClose={updated => {
-        setCreating(false); setSelected(undefined);
+        setCreating(false); setPrefillNodeId(undefined); setSelected(undefined);
         if (updated) void refresh();
       }} />}</SyDrawerPresence>
   </ConsoleLayout>;

@@ -187,7 +187,7 @@ async function main() {
     await enrollment.getByPlaceholder('例如：宿舍路由器').fill('中转 C');
     await enrollment.getByText('Linux', { exact: true }).click();
     const enrolling = page.waitForResponse(r => new URL(r.url()).pathname === '/v1/node-enrollments');
-    await enrollment.getByRole('button', { name: '生成接入命令' }).click();
+    await enrollment.getByRole('button', { name: '生成接入脚本' }).click();
     const reply = await enrolling;
     assert.equal(reply.status(), 200, 'create Linux enrollment');
     const { credential, enrollment: node } = await reply.json();
