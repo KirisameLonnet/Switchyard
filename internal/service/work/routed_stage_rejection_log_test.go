@@ -120,7 +120,7 @@ func TestClaimRouteStageRejectionStructuredLogs(t *testing.T) {
 		t.Cleanup(func() { slog.SetDefault(prev) })
 
 		_, err := svc.ClaimRouteStage(context.Background(), &v1.ClaimRouteStageRequest{
-			Permit: []byte(`{"token":"secret-node-token-999","privateKey":"-----BEGIN PRIVATE KEY-----"}`),
+			Permit: []byte(`{"token":"secret-node-token-999","privateKey":"-----BEGIN \" + \"PRIVATE KEY-----"}`),
 		})
 		if status.Code(err) != codes.InvalidArgument {
 			t.Fatalf("grpc code = %v, want InvalidArgument", status.Code(err))

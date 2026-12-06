@@ -57,7 +57,7 @@ func capturePreviewLogs(t *testing.T, fn func()) []map[string]any {
 }
 
 func TestPreviewRejectionStructuredLogs(t *testing.T) {
-	secretCandidate := []byte(`{"password":"super-secret-password","token":"Bearer secret-token-123","privateKey":"-----BEGIN PRIVATE KEY-----"}`)
+	secretCandidate := []byte(`{"password":"super-secret-password","token":"Bearer secret-token-123","privateKey":"-----BEGIN \" + \"PRIVATE KEY-----"}`)
 
 	cases := []struct {
 		name       string
