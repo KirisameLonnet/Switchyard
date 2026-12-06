@@ -79,10 +79,75 @@ test('all requested acknowledgement banners use the complete shared copy', () =>
     'src/components/device-policy-batch.tsx',
     'src/components/tenant-members.tsx',
     'src/components/local-accounts.tsx',
+    'src/components/node-retirement.tsx',
+    'src/components/egress-registration.tsx',
+    'src/components/domain-groups.tsx',
+    'src/components/role-alias-editor.tsx',
+    'src/components/dns-rule-sources.tsx',
+    'src/components/object-library-name.tsx',
+    'src/components/client-registration.tsx',
+    'src/components/password-change.tsx',
+    'src/pages/policies.tsx',
   ]) {
     const source = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
     assert.equal(source.includes('ACK_UNKNOWN_MESSAGE'), true, file);
     assert.equal(source.includes('重试会沿用本次提交。'), false, file);
     assert.equal(source.includes('重试会沿用原请求。'), false, file);
   }
+});
+
+test('icsm-1346: clear-track removes dead formatInterfaceIdentityStatus export and forbidden copy', () => {
+  const clearTrack = fs.readFileSync(path.join(__dirname, '..', 'src/components/clear-track.tsx'), 'utf8');
+  assert.equal(clearTrack.includes('formatInterfaceIdentityStatus'), false);
+  assert.equal(clearTrack.includes('接口身份'), false);
+  assert.equal(clearTrack.includes('身份已确认'), false);
+});
+
+test('icsm-1346: work-record hides namespace column for single root deployments and keeps multi/non-root namespaces visible', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src/components/work-record.tsx'), 'utf8');
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const mod = new Module('src/components/work-record.tsx');
+  const stub = new Proxy(function () { return null; }, {
+    get: (_target, prop) => (prop === '__esModule' ? true : stub),
+  });
+  mod.require = name => (name === 'react/jsx-runtime'
+    ? { jsx: () => null, jsxs: () => null, Fragment: Symbol.for('react.fragment') }
+    : stub);
+  mod._compile(compiled, 'src/components/work-record.tsx');
+
+  const { shouldShowWorkNamespaceColumn } = mod.exports;
+  assert.equal(shouldShowWorkNamespaceColumn([]), false);
+  assert.equal(shouldShowWorkNamespaceColumn([{ namespaceId: 'root' }]), false);
+  assert.equal(shouldShowWorkNamespaceColumn([{ namespaceId: 'root' }, { namespaceId: 'root' }]), false);
+  assert.equal(shouldShowWorkNamespaceColumn([{ namespaceId: '' }, { namespaceId: 'root' }]), false);
+  assert.equal(shouldShowWorkNamespaceColumn([{ namespaceId: 'guest' }]), true);
+  assert.equal(shouldShowWorkNamespaceColumn([{ namespaceId: 'root' }, { namespaceId: 'guest' }]), true);
+
+  assert.equal(source.includes('showNamespaceColumn ? [{ title: \'命名空间\''), true);
+  assert.equal(source.includes('!showNamespaceColumn && rowNamespaces.length > 0'), true);
+});
+
+test('icsm-1346: low-frequency boundary states keep expected guards and copy', () => {
+  // 1) 域名组非空编辑两步抽屉与对象库归档引用阻断
+  const domainGroups = fs.readFileSync(path.join(__dirname, '..', 'src/components/domain-groups.tsx'), 'utf8');
+  assert.equal(domainGroups.includes('编辑域名组'), true);
+  assert.equal(domainGroups.includes('新建域名组'), true);
+  assert.equal(domainGroups.includes("title: '配置'"), true);
+  assert.equal(domainGroups.includes("title: '确认变更'"), true);
+  const objectLibraryName = fs.readFileSync(path.join(__dirname, '..', 'src/components/object-library-name.tsx'), 'utf8');
+  assert.equal(objectLibraryName.includes('仍有策略或设备正在引用此对象库，请先移除引用后再归档。'), true);
+
+  // 2) 接口离线过期横幅与禁用确认按钮
+  const inventory = fs.readFileSync(path.join(__dirname, '..', 'src/pages/inventory.tsx'), 'utf8');
+  assert.equal(inventory.includes('接口采集信息已过期，当前显示上次结果，刷新后才能确认接口。'), true);
+  assert.equal(inventory.includes('disabled={!!busy || !canConfirm(selected)}'), true);
+
+  // 3) 失联 OPNsense 强制停用两步抽屉
+  const nodeRetirement = fs.readFileSync(path.join(__dirname, '..', 'src/components/node-retirement.tsx'), 'utf8');
+  const pfScopeRetirement = fs.readFileSync(path.join(__dirname, '..', 'src/components/pf-scope-retirement.tsx'), 'utf8');
+  assert.equal(nodeRetirement.includes("title: '填写隔离声明'"), true);
+  assert.equal(nodeRetirement.includes("title: '确认永久停用'"), true);
+  assert.equal(pfScopeRetirement.includes('强制停用失联 OPNsense 节点'), true);
 });

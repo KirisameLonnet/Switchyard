@@ -2,6 +2,7 @@ import { SyDrawer, SyStepPanels } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Form, Input, Space, Steps } from 'antd';
 import { SyPopconfirm as Popconfirm } from './popup-motion';
+import { ACK_UNKNOWN_MESSAGE } from './ack-unknown';
 import { InlineStateBanner } from './clear-track';
 
 const settingsPath = '/self-service/settings';
@@ -118,7 +119,7 @@ export function PasswordChange({ onClose }: { onClose: () => void }) {
         </Form.Item>
       </Form></div>}
       </>} confirmation={<>{step === 'confirm' && <div className="sy-governance-review"><h3>确认修改密码</h3><p>密码修改后，你需要在所有设备上重新登录。</p></div>}
-      {step === 'recover' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">请先核对本次修改是否已生效。</InlineStateBanner>}</>} />
+      {step === 'recover' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">{ACK_UNKNOWN_MESSAGE}</InlineStateBanner>}</>} />
     </div>
   </SyDrawer>;
 }

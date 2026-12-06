@@ -7,6 +7,7 @@ import createClient from 'openapi-fetch';
 import { ControlError, controlMessage } from '../api/control';
 import type { components, paths } from '../api/schema.gen';
 import type { ConsoleResource } from '../api/console-directory';
+import { ACK_UNKNOWN_MESSAGE } from './ack-unknown';
 import { InlineStateBanner } from './clear-track';
 import { ObjectLibraryReferenceList } from './object-library-references';
 
@@ -99,7 +100,9 @@ export function ObjectLibraryName({ tenantId, libraryId, archive, resources, onC
     <div className="sy-binding-flow">
       <Steps size="small" current={change ? 1 : 0} items={[{ title: '配置' }, { title: '确认变更' }]} />
       {blocked ? <InlineStateBanner status="unsupported" title="仍有策略或设备正在引用此对象库，请先移除引用后再归档。" /> : problem !== undefined && <InlineStateBanner status={unknown ? 'ack_unknown' : stale ? 'stale' : 'unknown'}
-        title={unknown ? '未收到服务器确认' : stale ? '对象库已更新，请关闭并刷新后重试。' : controlMessage(problem)} />}
+        title={unknown ? '未收到服务器确认' : stale ? '对象库已更新，请关闭并刷新后重试。' : controlMessage(problem)}>
+        {unknown && ACK_UNKNOWN_MESSAGE}
+      </InlineStateBanner>}
       {archive ? before && <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden="true" /><span>{change
         ? `归档后将从对象库列表隐藏「${before.name}」，其分组和外部规则源将无法再被新策略选用。历史版本与审计记录仍可查询，设备当前配置保持原样。`
         : `请确认是否归档「${before.name}」。归档后，该对象库将无法再用于新策略。`}</span></div> : change ? <dl className="sy-detail-list">

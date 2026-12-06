@@ -4,6 +4,7 @@ import { Button, Form, Input, Space, Steps } from 'antd';
 import { SyPopconfirm as Popconfirm } from './popup-motion';
 import { ControlError, controlMessage } from '../api/control';
 import { updateSubjectAlias, type CatalogItem, type SubjectAliasRequest } from '../api/inventory';
+import { ACK_UNKNOWN_MESSAGE } from './ack-unknown';
 import { InlineStateBanner } from './clear-track';
 
 export function RoleAliasEditor({ subject, onClose, onAccessLost }: {
@@ -54,7 +55,9 @@ export function RoleAliasEditor({ subject, onClose, onAccessLost }: {
     <div className="sy-binding-flow">
       <Steps size="small" current={request ? 1 : 0} items={[{ title: '配置' }, { title: '确认变更' }]} />
       {problem !== undefined && <InlineStateBanner status={unknown ? 'ack_unknown' : stale ? 'stale' : 'unknown'} title={unknown ?
-        '未收到服务器确认' : stale ? '名称已被修改，请重新打开后再试。' : controlMessage(problem)} />}
+        '未收到服务器确认' : stale ? '名称已被修改，请重新打开后再试。' : controlMessage(problem)}>
+        {unknown && ACK_UNKNOWN_MESSAGE}
+      </InlineStateBanner>}
       {request ? <dl className="sy-detail-list">
         <div><dt>当前名称</dt><dd>{subject.alias || visibleName}</dd></div>
         <div><dt>修改后</dt><dd>{request.alias || visibleName}</dd></div>

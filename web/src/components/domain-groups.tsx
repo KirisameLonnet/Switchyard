@@ -6,6 +6,7 @@ import { SyPopconfirm as Popconfirm } from './popup-motion';
 import { ControlError, controlMessage } from '../api/control';
 import { domainGroupKey, readDomainGroups, readDomainSources, saveDomainGroup, type DomainGroup, type DomainGroupReference, type DomainGroupRequest, type DomainGroupSummary } from '../api/domain-groups';
 import type { components } from '../api/schema.gen';
+import { ACK_UNKNOWN_MESSAGE } from './ack-unknown';
 import { HashChip, InlineStateBanner } from './clear-track';
 
 type Snapshot = components['schemas']['switchyard.v1.DnsRuleSourceSnapshot'];
@@ -125,7 +126,9 @@ export function DomainGroups({ tenantId, libraryId, editable, onSessionExpired }
 
   const banner = problem !== undefined && <InlineStateBanner status={retry ? 'ack_unknown' : 'unknown'}
     title={retry ? '未收到服务器确认' : problem instanceof ControlError && problem.status === 409 ?
-      '此域名组已更新，请刷新后查看最新版本。' : controlMessage(problem)} />;
+      '此域名组已更新，请刷新后查看最新版本。' : controlMessage(problem)}>
+    {retry && ACK_UNKNOWN_MESSAGE}
+  </InlineStateBanner>;
   return <section className="sy-surface sy-install-detail" aria-label="域名组">
     <div className="sy-members-toolbar"><h2>域名组</h2><Space>
       <Button disabled={loading || busy || !!editor} onClick={() => lifetime.current && void load(lifetime.current.signal)}>刷新</Button>

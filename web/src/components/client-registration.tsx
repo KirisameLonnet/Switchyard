@@ -6,6 +6,7 @@ import { SyPopconfirm as Popconfirm } from './popup-motion';
 import { ControlError } from '../api/control';
 import { clientRegistrationRequest, registerDiscoveredClient, registeredRoleURL } from '../api/inventory';
 import type { DiscoveredClient, IngressSubject, RegisterClientRequest } from '../api/inventory';
+import { ACK_UNKNOWN_MESSAGE } from './ack-unknown';
 import { HashChip, InlineStateBanner } from './clear-track';
 
 type Entry = {
@@ -113,7 +114,7 @@ export function ClientRegistration({ clients, onClose, onAccessLost, onConfigure
           </Form.Item>)}
         </Form>
       </> : <>
-        {retry && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">重试会沿用原请求，已登记的设备不会重复创建。</InlineStateBanner>}
+        {retry && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">{ACK_UNKNOWN_MESSAGE}</InlineStateBanner>}
         <dl className="sy-detail-list">
           {entries.map(entry => <div key={entry.client.candidate?.candidateId}>
             <dt>{entry.alias.trim()}</dt>
