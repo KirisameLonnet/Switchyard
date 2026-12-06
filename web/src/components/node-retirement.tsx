@@ -1,5 +1,6 @@
 import { SyDrawer } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
+import { InfoCircleOutlined } from '@ant-design/icons';
 import { Button, Collapse, Space, Steps } from 'antd';
 import { SyPopconfirm as Popconfirm } from './popup-motion';
 import createClient from 'openapi-fetch';
@@ -7,7 +8,8 @@ import { ControlError, controlMessage } from '../api/control';
 import type { CatalogItem } from '../api/inventory';
 import type { components, paths } from '../api/schema.gen';
 import { HashChip, InlineStateBanner, StatusBadge } from './clear-track';
-import { PFScopeRetirement } from './pf-scope-retirement';
+import { ACK_UNKNOWN_MESSAGE } from './ack-unknown';
+import { PFScopeRetirement, type PFScopeRetirementHandle, type PFScopePhase } from './pf-scope-retirement';
 
 type Node = NonNullable<CatalogItem['node']>;
 type Preview = components['schemas']['switchyard.v1.NodeRetirementPreview'];
@@ -37,6 +39,8 @@ export function NodeRetirement({ node, fresh, onClose, onSessionExpired }: {
   const [retry, setRetry] = useState(false);
   const [done, setDone] = useState(false);
   const [problem, setProblem] = useState<unknown>();
+  const [pfPhase, setPfPhase] = useState<PFScopePhase>('inactive');
+  const pfRef = useRef<PFScopeRetirementHandle>(null);
   const session = useRef<AbortController>();
   useEffect(() => {
     const controller = new AbortController();
@@ -98,29 +102,49 @@ export function NodeRetirement({ node, fresh, onClose, onSessionExpired }: {
   const system = blockers.filter(item => item.reason && blockerText[item.reason]);
   const step = preview?.canRetire || done ? 2 : cleanup && !references.length && !system.length ? 1 : 0;
   const allowRecheck = !system.some(item => item.reason === 'operator-managed' || item.reason === 'already-disabled' || item.reason === 'not-enrolled');
+  const pfActive = !!pfPreview && pfPhase !== 'inactive' && pfPhase !== 'done';
+  const pfDone = !!pfPreview && pfPhase === 'done';
+  const pfLocked = pfPhase === 'submitting' || pfPhase === 'ack_unknown';
+  const pfStep = pfPhase === 'configure' ? 0 : 1;
   const installation = '/installations?' + new URLSearchParams({ tenantId: scope.tenantId });
   return <SyDrawer rootClassName="sy-drawer" open width={620} title="退出节点管理" onClose={() => onClose(done || !!pfPreview?.work)}
-    closable={!busy && !retry} keyboard={!busy && !retry} maskClosable={!busy && !retry}
-    footer={<div className="sy-binding-footer"><Space>
-      {retry ? <Popconfirm title="节点可能已经停用，关闭后请刷新核对。" onConfirm={() => onClose(true)} okText="关闭" cancelText="继续查看">
-        <Button disabled={busy}>放弃并关闭</Button></Popconfirm> : <Button disabled={busy} onClick={() => onClose(done)}>
-        {done ? '返回节点列表' : '取消'}</Button>}
+    closable={!busy && !retry && !pfLocked} keyboard={!busy && !retry && !pfLocked} maskClosable={!busy && !retry && !pfLocked}
+  footer={<div className="sy-binding-footer"><Space>
+    {pfDone ? <Button type="primary" onClick={() => onClose(true)}>完成</Button> :
+    pfActive ? <>
+      {pfPhase === 'ack_unknown' ? <Popconfirm title="关闭后无法继续重试本次提交（不会撤回可能已生效的变更）"
+        onConfirm={() => onClose(true)} okText="放弃并关闭" cancelText="继续核对">
+        <Button>放弃并关闭</Button></Popconfirm> :
+        <Button disabled={busy || pfPhase === 'submitting'} onClick={() => onClose(done || !!pfPreview?.work)}>取消</Button>}
+      {pfPhase === 'confirm' && <Button disabled={busy} onClick={() => pfRef.current?.back()}>返回修改</Button>}
+      <Button type="primary" danger disabled={busy} loading={pfPhase === 'submitting'}
+        onClick={() => pfPhase === 'configure' ? pfRef.current?.advance() : pfRef.current?.submit()}>
+        {pfPhase === 'configure' ? '下一步' : pfPhase === 'ack_unknown' ? '重试本次提交' : '确认永久停用'}</Button>
+    </> : <>
+      {retry ? <Popconfirm title="关闭后无法继续重试本次提交（不会撤回可能已生效的变更）"
+        onConfirm={() => onClose(true)} okText="放弃并关闭" cancelText="继续核对">
+        <Button disabled={busy}>放弃并关闭</Button></Popconfirm> :
+        <Button disabled={busy} onClick={() => onClose(done || !!pfPreview?.work)}>
+          {done ? '返回节点列表' : '取消'}</Button>}
       {!done && preview?.canRetire &&
         <Button type="primary" danger loading={busy} onClick={() => void confirm()}>{retry ? '重试本次提交' : '确认退出管理'}</Button>}
       {!done && !preview?.canRetire && step === 0 && allowRecheck &&
         <Button type="primary" loading={busy} onClick={() => void check()}>重新检查引用</Button>}
       {!done && step === 1 && <Button type="primary" href={installation}>查看安装记录</Button>}
-    </Space></div>}>
+    </>}
+  </Space></div>}>
     <div className="sy-binding-flow">
       <div className="sy-binding-identity"><div><strong>{node.alias || node.nodeId}</strong>
         {node.platform && <span>{platforms[node.platform] ?? node.platform}</span>}</div>
         {fresh !== undefined && <StatusBadge status={fresh ? 'confirmed' : 'stale'} label={fresh ? '在线' : '采集已过期'} />}</div>
-      <Steps size="small" current={step} items={[{ title: '解除业务引用' }, { title: '收回设备规则' }, { title: '确认退出' }]} />
+      {pfActive ? <Steps size="small" current={pfStep} items={[{ title: '填写隔离声明' }, { title: '确认永久停用' }]} /> :
+      !pfDone ? <Steps size="small" current={step} items={[{ title: '解除业务引用' }, { title: '收回设备规则' }, { title: '确认退出' }]} /> : null}
       {busy && !preview && <InlineStateBanner status="in_progress" title="正在检查节点引用" />}
       {problem !== undefined && <InlineStateBanner status={retry ? 'ack_unknown' : 'unknown'} title={retry ? '未收到服务器确认' :
-        problem instanceof ControlError && problem.status === 409 ? '节点或引用已变化，请重新检查。' : controlMessage(problem)} />}
-      {done ? <InlineStateBanner status="stale" title="已停用 · 设备侧清理未核对" /> : preview?.canRetire ?
-        <div className="sy-binding-impact">撤销节点连接身份后，节点将停止上报和接收策略。历史记录仍可查看。</div> : <>
+        problem instanceof ControlError && problem.status === 409 ? '节点或引用已变化，请重新检查。' : controlMessage(problem)}>
+        {retry && ACK_UNKNOWN_MESSAGE}</InlineStateBanner>}
+      {pfActive || pfDone ? null : done ? <InlineStateBanner status="stale" title="已停用 · 设备侧清理未核对" /> : preview?.canRetire ?
+        <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden="true" /><span>撤销节点连接身份后，节点将停止上报和接收策略。历史记录仍可查看。</span></div> : <>
           {system.map(item => <InlineStateBanner key={item.reason} status="unsupported" title={blockerText[item.reason ?? '']} />)}
           {references.map(group => <section key={group.reason}>
             <h3>{group.reason === 'registered-roles' ? '已登记设备' : '策略、出口和对象引用'}</h3>
@@ -132,13 +156,17 @@ export function NodeRetirement({ node, fresh, onClose, onSessionExpired }: {
                 target="_blank" rel="noreferrer">查看该节点的设备</Button>}
           </section>)}
           {step === 1 && <InlineStateBanner status="stale" title={fresh === false ? '节点采集已过期，暂时无法核对设备规则' : '收回设备规则后才能退出'}>
-            可在安装记录中核对设备当前仍在使用的策略。
+            请先在「接入角色」或「策略包」中解绑或撤下仍下发到该节点的策略，并在安装记录中确认节点已清空规则，再返回重新检查。
           </InlineStateBanner>}
         </>}
-      {pfPreview && session.current && <PFScopeRetirement preview={pfPreview} signal={session.current.signal} onSessionExpired={onSessionExpired}
+      {pfPreview && session.current && <PFScopeRetirement ref={pfRef} preview={pfPreview} signal={session.current.signal} onSessionExpired={onSessionExpired}
+        onPhaseChange={setPfPhase}
         onChange={work => work ? setPFPreview({ ...pfPreview, work }) : void check()} />}
       <Collapse className="sy-binding-details" size="small" items={[{ key: 'details', label: '技术详情',
-        children: <HashChip label="节点标识" value={scope.nodeId} /> }]} />
+        children: <Space direction="vertical" size={8}>
+          <HashChip label="节点标识" value={scope.nodeId} />
+          {pfPreview?.work?.workId && <HashChip label="退役记录编号" value={pfPreview.work.workId} />}
+        </Space> }]} />
     </div>
   </SyDrawer>;
 }
