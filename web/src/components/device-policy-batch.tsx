@@ -7,6 +7,7 @@ import { attachedDeviceInterface, deviceBindingConfig, devicePolicy, deviceSubje
   submitDevicePolicy, waitForDevicePolicyPreview, type DevicePolicyInstallation, type DevicePolicyState, type ReviewedDevicePolicy } from '../api/device-policy';
 import { readInventoryRows, type CatalogItem, type ObservedInterface } from '../api/inventory';
 import { InlineStateBanner, PlanHashFooter, type PlanState } from './clear-track';
+import { ACK_UNKNOWN_MESSAGE } from './ack-unknown';
 
 type Subject = NonNullable<CatalogItem['subject']>;
 type Row = { device: Subject; state?: DevicePolicyState; attached?: ObservedInterface; issue?: string };
@@ -149,7 +150,7 @@ export function DevicePolicyBatch({ items, resources, preferredPolicy, onClose, 
     <div className="sy-binding-flow">
       <div className="sy-binding-identity"><div><strong>{nodeName}</strong><span>已选 {items.length} 台设备</span></div></div>
       {!installation && <Steps size="small" current={review ? 1 : 0} items={[{ title: '配置' }, { title: '确认变更' }]} />}
-      {phase === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">重试会沿用本次提交。</InlineStateBanner>}
+      {phase === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">{ACK_UNKNOWN_MESSAGE}</InlineStateBanner>}
       {problem && <InlineStateBanner status={phase === 'conflict409' ? 'stale' : 'unknown'} title={problem}
         actions={phase === 'conflict409' && !busy ? <Button onClick={() => { reset(); if (request.current) void load(request.current.signal); }}>刷新设备策略</Button> : undefined} />}
       {!sameNodeRevision && <InlineStateBanner status="stale" title="节点配置已更新"

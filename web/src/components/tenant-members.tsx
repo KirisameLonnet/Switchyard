@@ -8,6 +8,7 @@ import { controlMessage, ControlError } from '../api/control';
 import { resourceLabel } from '../api/resource-label';
 import type { components, paths } from '../api/schema.gen';
 import { HashChip, InlineStateBanner } from './clear-track';
+import { ACK_UNKNOWN_MESSAGE } from './ack-unknown';
 
 type Schema = components['schemas'];
 type Grant = Schema['switchyard.v1.TenantMemberGrant'];
@@ -300,7 +301,7 @@ export function TenantMembers({ tenantId, resources }: { tenantId: string; resou
       </Space></div>}>
       <div className="sy-binding-flow">
         <Steps size="small" current={submission ? 1 : 0} items={[{ title: '配置' }, { title: '确认变更' }]} />
-        {needsRetry && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">重试会沿用原请求。</InlineStateBanner>}
+        {needsRetry && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">{ACK_UNKNOWN_MESSAGE}</InlineStateBanner>}
         {editProblem !== undefined && <InlineStateBanner status="stale" title={errorMessage(editProblem)}>
           {editProblem instanceof ControlError && editProblem.status === 409 && !submission && <Button size="small" onClick={() => {
             const signal = lifetime.current?.signal;

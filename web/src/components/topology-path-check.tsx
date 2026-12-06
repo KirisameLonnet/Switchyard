@@ -7,6 +7,7 @@ import type { ConsoleResource } from '../api/console-directory';
 import { readInventoryRows, type CatalogItem } from '../api/inventory';
 import type { components, paths } from '../api/schema.gen';
 import { InlineStateBanner } from './clear-track';
+import { ControlProblemBanner } from './control-problem-banner';
 
 type Subject = NonNullable<CatalogItem['subject']>;
 type Finding = components['schemas']['switchyard.v1.ObservedTopologyPath'];
@@ -168,14 +169,14 @@ export function TopologyPathCheck({ tenantId, resources, initialNode, initialSub
       </dl>
     </div>}
     <SyDrawerPresence>{preparing && checkedFlow && <TopologyPathPreparation flow={checkedFlow} expired={expired} policies={owner ? [owner] : editablePolicies}
-      initialPolicy={owner?.resourceId}
+      initialPolicy={owner?.resourceId} resources={resources}
       forward={path(finding?.forward)} reply={path(finding?.reply)} onClose={() => setPreparing(false)}
       onRecheck={() => void check()} />}</SyDrawerPresence>
   </section>;
 }
 
-function TopologyPathPreparation({ flow, expired, policies, initialPolicy, forward, reply, onClose, onRecheck }: {
-  flow: PathQuery; expired: boolean; policies: ConsoleResource[]; forward: string; reply: string;
+function TopologyPathPreparation({ flow, expired, policies, resources, initialPolicy, forward, reply, onClose, onRecheck }: {
+  flow: PathQuery; expired: boolean; policies: ConsoleResource[]; resources: ConsoleResource[]; forward: string; reply: string;
   initialPolicy?: string; onClose: () => void; onRecheck: () => void;
 }) {
   const [policyId, setPolicyId] = useState(initialPolicy);
@@ -254,13 +255,13 @@ function TopologyPathPreparation({ flow, expired, policies, initialPolicy, forwa
         仅执行只读检查，不会改动设备配置。
       </InlineStateBanner>}
       {stale && <InlineStateBanner status="stale" title="路径回报或策略已更新，请重新核对" />}
-      {!stale && problem !== undefined && <InlineStateBanner status="unknown"
-        title={timeout ? '等待设备回复超时' : missingDNSForwarding ? '域名转发未通过核对' : status === 412 && !blockedByFirewall && !occupied && !retiredPath ? '设备未通过路径核对' : controlMessage(problem)}>
+      {!stale && problem !== undefined && <ControlProblemBanner error={problem} resources={resources} status="unknown"
+        title={timeout ? '等待设备回复超时' : missingDNSForwarding ? '域名转发未通过核对' : status === 412 && !blockedByFirewall && !occupied && !retiredPath ? '设备未通过路径核对' : undefined}>
         {timeout ? '未对设备做任何修改，请检查节点连接后重试。' :
           missingDNSForwarding ? controlMessage(problem) :
           blockedByFirewall ? '请在设备防火墙中将隧道接口加入允许转发至出口的区域，再点击「重新核对」。' :
           status === 412 && !occupied && !retiredPath ? '请核对出口设备的连接和回程路由，再重试。' : undefined}
-      </InlineStateBanner>}
+      </ControlProblemBanner>}
       <SyStepSlide step={ready ? 'ready' : review ? 'review' : 'config'} index={ready ? 2 : Number(review)}>{ready ? <InlineStateBanner status="confirmed" title="路径已准备，可以预览策略" /> : review ?
         <dl className="sy-detail-list">
           <div><dt>策略</dt><dd>{policy?.alias || policy?.resourceId}</dd></div>

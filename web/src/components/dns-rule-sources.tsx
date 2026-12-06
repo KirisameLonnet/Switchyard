@@ -4,6 +4,7 @@ import { Button, Collapse, Form, Input, Radio, Select, Space, Steps, Table } fro
 import { SyPopconfirm as Popconfirm } from './popup-motion';
 import createClient from 'openapi-fetch';
 import { ControlError, controlMessage } from '../api/control';
+import { dnsRuleFileSizeError } from '../api/local-validation';
 import type { components, paths } from '../api/schema.gen';
 import { HashChip, InlineStateBanner } from './clear-track';
 
@@ -142,7 +143,8 @@ export function DNSRuleSources({ tenantId, libraryId, editable, onAccessLost }: 
       <div className="sy-binding-flow">
         <Steps current={preview ? 1 : 0} size="small" items={[{ title: '配置' }, { title: '确认变更' }]} />
         {changeProblem !== undefined && <InlineStateBanner status={retry ? 'ack_unknown' : 'unknown'} title={retry ? '未收到服务器确认' :
-          changeProblem instanceof ControlError && changeProblem.status === 409 ? '规则源已更新，请重新预览。' : controlMessage(changeProblem)} />}
+          changeProblem instanceof ControlError && changeProblem.status === 409 ? '规则源已更新，请重新预览。' :
+          changeProblem instanceof Error ? changeProblem.message : controlMessage(changeProblem)} />}
         <SyStepSlide step={preview ? 'review' : 'config'} index={Number(!!preview)}>{preview ? <>
           <dl className="sy-detail-list">
             <div><dt>名称</dt><dd>{preview.after?.sourceId}</dd></div>
@@ -173,10 +175,13 @@ export function DNSRuleSources({ tenantId, libraryId, editable, onAccessLost }: 
             <Input type="file" accept=".txt,.list,.gz,text/plain,application/gzip" disabled={busy}
               onChange={event => {
                 const selected = event.target.files?.[0];
-                if (selected && selected.size > 1024 * 1024) {
-                  event.target.value = '';
-                  setFile(undefined); setChangeProblem(new Error('规则文件需小于 1 MiB。'));
-                  return;
+                if (selected) {
+                  const sizeError = dnsRuleFileSizeError(selected.size);
+                  if (sizeError) {
+                    event.target.value = '';
+                    setFile(undefined); setChangeProblem(new Error(sizeError));
+                    return;
+                  }
                 }
                 setFile(selected);
                 setChangeProblem(undefined);

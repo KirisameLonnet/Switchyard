@@ -167,8 +167,7 @@ export function controlMessage(error: unknown): string {
         if (diagnostic.code === 'stale-input' && diagnostic.field === 'libraryGroup') return '无法核对所选对象分组，请重新选择版本。';
         if (diagnostic.code === 'stale-input' && diagnostic.field === 'roleGroup') return '所选设备已不可用，请重新选择分组成员。';
         if (diagnostic.code === 'stale-input' && diagnostic.field === 'egressGroup') return '所选出口已不可用，请重新选择分组成员。';
-        const fields = [diagnostic.nodeId && `节点 ${diagnostic.nodeId}`, diagnostic.field].filter(Boolean);
-        return fields.length ? `${message}（${fields.join('，')}）` : message;
+        return message;
       }
       case 429: return '请求过多，请稍后重试。';
       case 504: return '设备未在预检期限内响应，请检查节点连接后重试。';

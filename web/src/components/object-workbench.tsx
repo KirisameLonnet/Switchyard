@@ -2,11 +2,12 @@ import { SyDrawer, SyLayoutItem, SyLayoutList, SyStepPanels } from './motion-pri
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRightOutlined, InfoCircleOutlined, MinusCircleOutlined, PlusOutlined } from '@ant-design/icons';
 import { Button, Collapse, Descriptions, Form, Input, Select, Spin, Steps, Table, Typography } from 'antd';
-import { ControlError, controlMessage } from '../api/control';
+import { ControlError } from '../api/control';
 import { emptyLibrary, getLibrary, getLibrarySources, libraryAccessLost, previewLibrary, sourceKey, submitLibrary,
   type LibraryConfig, type LibraryCurrent, type LibraryPreview, type LibrarySaved, type LibraryScope, type LibrarySource, type LibrarySources, type LibrarySubmission } from '../api/object-library';
 import { hasICMP, portRangeText, readServicePorts, serviceProtocols, serviceProtocolText, validServiceGroup, type ServiceGroup } from '../api/service-group';
 import { HashChip, InlineStateBanner, PlanHashFooter, StatusBadge, VersionTruthRail, type PlanState } from './clear-track';
+import { ControlProblemBanner } from './control-problem-banner';
 import type { ConsoleResource } from '../api/console-directory';
 import { roleMemberKey, roleMemberFromKey } from '../api/object-selection-group';
 import { ObjectSelectionGroups, type SelectionGroupFields } from './object-selection-groups';
@@ -157,7 +158,7 @@ export function ObjectWorkbench({ scope, title, section, resources, published, e
     footer={saved || !editable ? <div className="sy-binding-footer"><span /><Button onClick={onClose}>关闭</Button></div> : <PlanHashFooter state={state} stage={step} submitLabel="确认保存" previewDisabled={locked || (!serviceMode && !sources)} previewLoading={busy === 'preview'} onPreview={() => void preview()} onSubmit={() => void submit()} onRetrySameKey={() => void submit()} onCancel={onClose} onBack={() => setStep('configure')} onAbandon={onClose} />}>
     {busy === 'load' ? <Spin><div style={{ minHeight: 160 }} /></Spin> : <div className="sy-binding-flow">
       <div className="sy-binding-identity"><strong>{title}</strong><StatusBadge status={saved || baseline ? 'config_only' : 'unbound_rev0'} label={saved ? '已保存' : baseline ? `版本 ${baseline.revision}` : '尚未保存'} /></div>
-      {problem !== undefined && <InlineStateBanner status="unknown" title={controlMessage(problem)} />}
+      {problem !== undefined && <ControlProblemBanner error={problem} resources={resources} />}
       {saved ? <>{<VersionTruthRail mode="config_only" stations={[{ key: 'committed', status: 'config_only', rev: saved.revision }, { key: 'target', status: target ? 'config_only' : 'unknown', rev: target?.revision }]} links={[{ kind: target ? 'continuous' : 'broken', tone: target ? 'config' : 'unknown' }]} />}{details}</> : <>
         {editable && <Steps size="small" current={step === 'configure' ? 0 : 1} items={[{ title: '配置' }, { title: '确认变更' }]} />}
         {state === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">网络可能中断，本次提交也许已经生效。重试会沿用原请求，不会重复下发。</InlineStateBanner>}
