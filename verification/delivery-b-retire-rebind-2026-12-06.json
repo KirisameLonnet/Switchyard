@@ -1,0 +1,140 @@
+{
+  "task": "icsm-1316/icsm-1325",
+  "date": "2026-12-06",
+  "candidate": "0d73aa2a46507d7b435d13b613033e420c937d33",
+  "tag": "delivery-b-main-0d73aa2",
+  "mode": "predecessor-rebind-fix2",
+  "entry": "bash /var/tmp/swy1325-fixture.3kq35mlc/run-replacement-only.sh <checkout> predecessor-rebind-fix2",
+  "scope": "Isolated GNS3 2.2.61, OPNsense 26.1 branch / FreeBSD 14.3-RELEASE-p16 and ImmortalWrt 24.10.4, amd64 IPv4",
+  "environment": {
+    "host": "GNS3 测试主机；8445 开发控制台经 switchyard-dev-control.service 常驻（验收前后均 200）。",
+    "checkout": "worktree swy-1325-run，detached main @ 0d73aa2；web/dist（gitignored）取自同 commit 的 swy-main-check worktree。",
+    "gns3": "lab 独立 gns3server 127.0.0.1:3081；UDP 31000–31999 保留段；运行前交付 B 遗留 gns3server 已停止释放 3081。",
+    "standingVMs": "22 台常驻 qemu VM 不在实验拓扑内；实验拆除后计数回到 22。"
+  },
+  "testEnvironment": "/var/tmp/swy1325-run.kWKykW",
+  "steps": {
+    "retireAndWithdraw": {
+      "workId": "pf-scope-retirement-581df6c92cc9807059971824689d17f2f51883041a1ec63131e1a33b4e1b89f0",
+      "fault": {
+        "failedWorkId": "work-0540bef64af262427a37d5f5389749f1f642d991331901f0bfdb8b5543a54b60",
+        "state": "stopped",
+        "nativePhaseAtRequest": "activating"
+      },
+      "stepUp": [
+        {"path": "/v1/node-enrollment:previewPFScopeRetirement", "status": 200},
+        {"path": "/v1/node-enrollment:retirePFScope", "status": 403, "reason": "RETIREMENT_STEP_UP_REQUIRED"},
+        {"path": "/self-service/retirement-step-up/start", "status": 200},
+        {"path": "/self-service/retirement-step-up/finish", "status": 204},
+        {"path": "/v1/node-enrollment:retirePFScope", "status": 200}
+      ],
+      "peerStates": "pending → protected（07:20:56Z）→ confirmed（07:20:58Z）；peerCleanupState = confirmed；result.state = disabled；isolation.method = PF_ISOLATION_METHOD_POWERED_OFF。",
+      "traffic": {
+        "oldScopeOpen": {"path": "/v1/device-policy:open", "status": 412, "reason": "pf-continuation-scope-retired"},
+        "traffic": [
+          {"node": "lan-pf-3", "destination": "203.0.113.90", "path": "/1316-retired-1796541697544", "ok": false},
+          {"node": "lan-wrt-1", "destination": "203.0.113.90", "path": "/1316-unrelated-1796541702176", "ok": true, "witness": "198.18.1.30"}
+        ],
+        "openWrtDropPackets": [0, 0],
+        "publicRevision": "1"
+      },
+      "evidence": ["retirement-fault.json", "retirement-retire.json", "retirement-verify-traffic.json", "retirement-etcd-final.json", "proof-after-retire.json"],
+      "state": "pass"
+    },
+    "rejectRetiredReference": {
+      "retiredRole": {"status": 412, "code": "mesh-retired-role"},
+      "missingExplicitChoice": {"status": 412, "code": "mesh-rebind-required"},
+      "withdrawnRole": {
+        "status": 200,
+        "state": "withdrawn",
+        "workId": "pf-scope-retirement-581df6c92cc9807059971824689d17f2f51883041a1ec63131e1a33b4e1b89f0"
+      },
+      "publicRevision": "1",
+      "evidence": ["browser-mesh.json（mesh-replacement 结果）", "browser-mesh-before-replacement.json"],
+      "state": "pass"
+    },
+    "rebindToSamePeer": {
+      "newNodes": {
+        "retiredPFAssignmentAndWatermarkUnchanged": true,
+        "oldPF": "node-7a88c98a4f38e76bd5c8d317450b47e5ba55da8ae169a6d5822c27f010142a24",
+        "newPF": "node-a7c67c88ca887a384fb5f109f2aaeae57419723f38411dde909fc9d0eacec3dd",
+        "openWrt": "node-9b4617ef74d21dcee2051d756eef9a3f014fca2cf62c3e7655e802dbfbe7c85d",
+        "confirmed": true
+      },
+      "policy": {"resourceId": "policy-package-2a75eb9030062b4f80ab1af00a2b01efcf08392b1ad0f76eeb255aff7b44c008", "revision": "1"},
+      "submission": {"status": 200, "workID": "work-8e2ae487c719f679cd60421f4478c2a0b4f3f7a703e8483f9262bd160fd5b90a"},
+      "revision": "2",
+      "candidateRule": {
+        "source": ["10.64.20.13/32"],
+        "destination": ["203.0.113.90/32"],
+        "protocols": [6],
+        "destinationPorts": [{"first": 80, "last": 80}],
+        "action": "route",
+        "egress": "registered-7cdb7194502364300e70342e05a836112e3319ab9e2d1bb96e446aba67d5f875"
+      },
+      "preview": {"status": 200},
+      "replayedSubmit": {"status": 200, "workId": "work-8e2ae487c719f679cd60421f4478c2a0b4f3f7a703e8483f9262bd160fd5b90a"},
+      "installationPhase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+      "bothSideSignatures": {
+        "proofs": ["proof-after-rebind-old.json", "proof-after-rebind-new.json"],
+        "readbackAt": ["2026-12-06T07:26:00.639032452Z", "2026-12-06T07:26:01.046911408Z"],
+        "rows": "/assignments/2/observations/… 改绑世代 revision 333–335，sha256 0e5db96565a169c9…、f62dcc5e0e40484f…、d6ea8122317b7718…，operationId stage-auto-35d6482b…/eb659180…/1bd95b06…，observedAt 2026-12-06T07:25:42.431226165Z",
+        "etcdPermit": "retirement-etcd-final.json 含 switchyard.pf-retirement-peer-permit.v1 记录"
+      },
+      "replacementTraffic": {"http": [200], "exitAddress": "198.18.1.30", "path": "/1188-ab-after-1796541951267", "probeExit": 0},
+      "unrelatedTraffic": {"http": [200], "exitAddress": "198.18.1.30", "probeExit": 0},
+      "evidence": ["retirement-replacement.json", "browser-mesh.json", "proof-after-rebind-old.json", "proof-after-rebind-new.json"],
+      "state": "pass"
+    }
+  },
+  "replacementEnrollment": {
+    "alias": "company-router-replacement",
+    "enrolled": true,
+    "nodeId": "node-a7c67c88ca887a384fb5f109f2aaeae57419723f38411dde909fc9d0eacec3dd",
+    "installedDigestCode": 0,
+    "nativeTargetVerification": "acceptance-replacement-target.json：inventory GET 200、interface:confirm POST 200",
+    "evidence": ["browser-progress.json", "opnsense-replacement-installed.json", "acceptance-replacement-target.json"]
+  },
+  "baselineMesh": {
+    "state": "pass",
+    "failure": null,
+    "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+    "evidence": ["browser-mesh-before-replacement.json"],
+    "guestTiming": "PF guest syslog 有 routed PF stage timing 行（替换 PF switchyard_node_a7c67c88ca887a38，07:25:28Z），见 pf-stage-timing.json。"
+  },
+  "builtDigests": {
+    "switchyard-freebsd-amd64": "4cbca669775d63df4bdb6615a4cc64d10bdf7b977974922cf32b6d1ee3d6015e",
+    "switchyard-linux-amd64": "56544b9c45f8ac39262589fa352bb8fe54cb1b250b7ba4627938d2b01566708b"
+  },
+  "cleanup": {
+    "projectId": "a8a80ef2-352f-4f1b-876c-2cae1154c91b",
+    "projectHTTP": "404",
+    "controllerRemoved": true,
+    "projectVMsRemaining": 0,
+    "qemuStandingAfter": 22,
+    "tapRemoved": true
+  },
+  "runHistory": {
+    "attempts": 5,
+    "failed": [
+      {"lab": "/var/tmp/swy1325-run.n0z3CK", "log": "run-replacement-only-20261206.log", "failure": "基线 mesh 停 AwaitingConfirmation：dorm-router prepare-egress 许可证 stale、prepare-return 窗口无效（receipt rejected ×2）；load1 35–48。", "exit": 1},
+      {"lab": "/var/tmp/swy1325-run.Rgoqwn", "log": "run-replacement-only-20261206-retry1.log", "failure": "同一位置：dorm-router prepare-egress 停留 running，无 receipt rejected；load1 13→30，峰值 48。", "exit": 1},
+      {"lab": "/var/tmp/swy1325-run.uzdzao", "log": "run-replacement-only-20261206-retry2.log", "failure": "走得更远（prepare-egress/prepare-return 双节点 confirmed）后 dorm-router protect-ingress 停留 running；load1 12–17。", "exit": 1},
+      {"lab": "/var/tmp/swy1325-run.V1XQCl", "log": "run-replacement-only-20261206-retry3.log", "failure": "prepare.exit=1：browser-onboarding.cjs 抛 opnsense guest command failed（underlay 全部 CONFIGURED）；load1 21–32。", "exit": 1}
+    ],
+    "pass": {"lab": "/var/tmp/swy1325-run.kWKykW", "log": "run-replacement-only-20261206-retry4.log", "gate": "load1 7.19 启动，运行中峰值 15.35", "exit": 0, "wallClockMinutes": 16}
+  },
+  "loadJudgement": {
+    "statement": "四次失败均与同机代理争用 CPU（运行窗口 load1 12–48）下 OpenWrt/OPNsense guest 阶段回报超出阶段窗口一致；2026-12-05 fix2 通过运行（/var/tmp/swy1325-run.5Rlnl4）窗口负载约 3.5。6444260..0d73aa2 的 Go 差异仅撤下类 PF 保护窗口（pf_continuation_schedule.go、routed_stage_permit.go），基线路径无代码变化。",
+    "status": "仅为判断，非已定位根因；正由 OpenWrt 就绪并发回报修复处理。",
+    "assertionDrift": "无脚本断言与主干不符；timing 标记文件与 3081 端口遗留按环境遗留处理。"
+  },
+  "acceptance": "pass",
+  "coverage": "只覆盖 icsm-1316 受控退役（含 step-up 与 verify-traffic）与 icsm-1325 显式改绑（含 replacement 入册、双侧签名与实流量）及其故障注入链；交付 B 全量 rehearsal-stages 主流程未在本记录重跑，不代表交付 B 全量通过。",
+  "priorEvidence": [
+    "verification/pf-scope-retirement-2026-12-05.json",
+    "verification/pf-scope-retirement-replacement-2026-12-05.json",
+    "verification/pf-scope-retirement-local-2026-12-05.json",
+    "verification/pf-retired-scope-rebind-2026-12-05.json"
+  ]
+}
