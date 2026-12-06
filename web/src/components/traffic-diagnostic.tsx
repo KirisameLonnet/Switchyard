@@ -23,7 +23,7 @@ const why: Record<string, string> = {
   'source-not-managed': '这个版本没有可核对的设备地址。', 'destination-not-managed': '这个目的地址由设备原有规则处理。',
   'no-published-policy': '这个版本没有可用于查询的已发布策略。', 'unsupported-policy-version': '这个历史版本没有可查询的流量说明。',
   'native-conflict': '设备规则已被外部修改，请先核对安装记录。', 'dns-membership-unobserved': '此规则依赖域名解析，当前未核对到该地址归属。',
-  'observation-expired': '设备核对已过期。', 'not-observed': '设备尚未回读确认此版本。',
+  'observation-expired': '节点核对已过期。', 'not-observed': '节点尚未核对确认此版本。',
   superseded: '设备已有更新目标，结果对应所选历史版本。',
 };
 function family(value: string) {

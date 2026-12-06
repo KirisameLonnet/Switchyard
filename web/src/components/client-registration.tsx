@@ -92,13 +92,13 @@ export function ClientRegistration({ clients, onClose, onAccessLost }: Props) {
     </Space>
   </div>;
 
-  return <SyDrawer rootClassName="sy-drawer" open width={720} title="登记为角色" footer={footer}
+  return <SyDrawer rootClassName="sy-drawer" open width={720} title="登记设备" footer={footer}
     onClose={busy || retry ? undefined : close} closable={!busy && !retry} maskClosable={!busy && !retry} keyboard={!busy && !retry}>
     <div className="sy-binding-flow">
       {step !== 'result' && <Steps size="small" current={step === 'configure' ? 0 : 1} items={[{ title: '配置' }, { title: '确认登记' }]} />}
       {step === 'configure' ? <Form layout="vertical" requiredMark={false}>
         {entries.map((entry, index) => <Form.Item key={entry.client.candidate?.candidateId}
-          label={entries.length === 1 ? '角色名称' : `角色名称 · ${entry.client.candidate?.addresses?.[0]}`}
+          label={entries.length === 1 ? '设备名称' : `设备名称 · ${entry.client.candidate?.addresses?.[0]}`}
           extra={`${entry.client.interface?.nativeName} · ${entry.client.candidate?.addresses?.join('、')}`}>
           <Input value={entry.alias} placeholder="填写便于辨认的名称" maxLength={128} onChange={event => {
             const alias = event.target.value;
@@ -106,7 +106,7 @@ export function ClientRegistration({ clients, onClose, onAccessLost }: Props) {
           }} />
         </Form.Item>)}
       </Form> : <>
-        {retry && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">重试会沿用原请求，已登记的角色不会重复创建。</InlineStateBanner>}
+        {retry && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">重试会沿用原请求，已登记的设备不会重复创建。</InlineStateBanner>}
         <dl className="sy-detail-list">
           {entries.map(entry => <div key={entry.client.candidate?.candidateId}>
             <dt>{entry.alias.trim()}</dt>

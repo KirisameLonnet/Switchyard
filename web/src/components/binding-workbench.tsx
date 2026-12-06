@@ -214,7 +214,7 @@ function BindingEditor({ role, resources, onClose, onAbandon, onAccessLost, onSt
       { key: 'candidate', label: '原始请求', children: <Typography.Paragraph className="sy-request-json" copyable={{ text: JSON.stringify(reviewed.request, null, 2) }}><pre>{JSON.stringify(reviewed.request, null, 2)}</pre></Typography.Paragraph> },
       { key: 'native', label: '原生变更', children: reviewed.preview.nativeChanges?.map((change, index) => <div key={index}><strong>{change.nodeId} · {change.namespaceId}</strong><pre className="sy-request-json">{change.nativeJson ? new TextDecoder().decode(Uint8Array.from(atob(change.nativeJson), ch => ch.charCodeAt(0))) : '无变更内容'}</pre></div>) },
     ] : []),
-    ...(saved ? [{ key: 'work', label: 'Work ID', children: <HashChip value={saved.workId} label="Work ID" /> }] : []),
+    ...(saved ? [{ key: 'work', label: '提交编号', children: <HashChip value={saved.workId} label="提交编号" /> }] : []),
   ]} />;
   const technicalCollapse = <Collapse className="sy-binding-details" size="small" items={[{ key: 'technical', label: '技术详情', children: technicalDetails }]} />;
 
@@ -229,7 +229,7 @@ function BindingEditor({ role, resources, onClose, onAbandon, onAccessLost, onSt
       <SyStepPanels reviewing={step === 'confirm'} configuration={<div className="sy-binding-configure">
         <Form name={formId} form={form} requiredMark={false} layout="vertical" disabled={locked || !!saved} onValuesChange={changed}>
           <Form.Item name="managed" getValueProps={value => ({ value: value ? 'bind' : 'unbind' })} getValueFromEvent={value => value === 'bind'}>
-            <SySegmented block options={[{ label: '绑定策略', value: 'bind' }, { label: '解绑策略', value: 'unbind', disabled: !current.binding.managed }]} />
+            <SySegmented block options={[{ label: '绑定策略', value: 'bind' }, { label: '恢复直连（解绑策略）', value: 'unbind', disabled: !current.binding.managed }]} />
           </Form.Item>
           {managed ? <>
             <Form.Item name="policyId" label="策略包" rules={[{ required: true, message: '请选择策略包' }]}>
@@ -254,9 +254,9 @@ function BindingEditor({ role, resources, onClose, onAbandon, onAccessLost, onSt
               <div className="sy-binding-scope"><div className="sy-binding-scope-copy"><strong>{scopeLabel(cidrs(internet))}</strong><span>排除 {cidrs(internal).length} 条内网、{cidrs(management).length} 条管理地址</span></div><Button type="link" size="small" disabled={locked} onClick={() => setScopeOpen(value => !value)}>{scopeOpen ? '收起范围' : '修改范围'}</Button></div>
             </Form.Item>
             <div hidden={!scopeOpen} className="sy-binding-scope-fields">
-              <Form.Item name="internet" label="目的地址范围" rules={[{ required: true, whitespace: true, message: '请输入要管理的地址范围' }]}><Input.TextArea autoSize={{ minRows: 2, maxRows: 5 }} placeholder="每行一个 CIDR" /></Form.Item>
-              <div className="sy-binding-exclusions"><Form.Item name="internal" label="排除内网"><Input.TextArea autoSize={{ minRows: 1, maxRows: 4 }} placeholder="每行一个 CIDR" /></Form.Item>
-              <Form.Item name="management" label="排除管理地址"><Input.TextArea autoSize={{ minRows: 1, maxRows: 4 }} placeholder="每行一个 CIDR" /></Form.Item></div>
+              <Form.Item name="internet" label="目的地址范围" rules={[{ required: true, whitespace: true, message: '请输入要管理的地址范围' }]}><Input.TextArea autoSize={{ minRows: 2, maxRows: 5 }} placeholder="每行一个 IP 地址或网段，例如 192.0.2.0/24" /></Form.Item>
+              <div className="sy-binding-exclusions"><Form.Item name="internal" label="排除内网"><Input.TextArea autoSize={{ minRows: 1, maxRows: 4 }} placeholder="每行一个 IP 地址或网段，例如 192.0.2.0/24" /></Form.Item>
+              <Form.Item name="management" label="排除管理地址"><Input.TextArea autoSize={{ minRows: 1, maxRows: 4 }} placeholder="每行一个 IP 地址或网段，例如 192.0.2.0/24" /></Form.Item></div>
             </div>
           </> : <p className="sy-binding-unbind">解绑后，这个角色将使用设备原有规则。</p>}
         </Form>

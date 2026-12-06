@@ -301,7 +301,7 @@ export default function InventoryPage() {
       </Space>;
     } },
   ] : kind === 'subjects' ? [
-    { title: '接入角色', key: 'identity', render: (_, row) => <span className="sy-ident__alias">
+    { title: '设备', key: 'identity', render: (_, row) => <span className="sy-ident__alias">
       {row.subject?.alias || row.subject?.observedName || row.subject?.observedAddresses?.[0] || '未设置名称'}
     </span> },
     { title: 'IP 地址', key: 'addresses', render: (_, row) => {
@@ -361,7 +361,7 @@ export default function InventoryPage() {
     if (batchUsesNewPolicy) setDeviceBatch(selectedRoles.flatMap(({ subject }) => subject ? [subject] : []));
     else setWorkbench(selectedRoles);
   }
-  const roleTabs = roles && <SyTabs activeKey={subjectTab} onChange={key => { clear(); setSubjectTab(key); }} items={[{ key: 'registered', label: '已登记角色' }, { key: 'discovered', label: '发现的设备' }]} />;
+  const roleTabs = roles && <SyTabs activeKey={subjectTab} onChange={key => { clear(); setSubjectTab(key); }} items={[{ key: 'registered', label: '已登记设备' }, { key: 'discovered', label: '发现的设备' }]} />;
   const discovered = roles && subjectTab === 'discovered';
   const activeTab = roles ? subjectTab : auxiliary || kind;
   const tabIndex = (roles ? ['registered', 'discovered'] : ['nodes', 'interfaces', 'links', 'dns']).indexOf(activeTab);
@@ -395,7 +395,7 @@ export default function InventoryPage() {
       {roles ? <div className="sy-role-filters">
         <Select aria-label="节点" value={roleNode || undefined} disabled={!!workbench} options={directory.resources.filter(resource => resource.operations.includes('inventory.list-subjects')).map(resource => ({ value: resource.resourceId, label: resource.alias || resource.resourceId }))}
           onChange={nodeId => { clear(); setRoleNode(nodeId); setNodeFilter(nodeId); setRoleSearch(''); void search({ tenantId: directory.tenantId, nodeId, query: '' }); }} />
-        <Input aria-label="搜索角色名称或 IP" placeholder="搜索角色名称或 IP" prefix={<SearchOutlined />} allowClear value={roleSearch} disabled={!!workbench || !!renaming}
+        <Input aria-label="搜索设备名称或 IP" placeholder="搜索设备名称或 IP" prefix={<SearchOutlined />} allowClear value={roleSearch} disabled={!!workbench || !!renaming}
           onChange={event => {
             const query = event.target.value;
             if (query.trim() !== roleSearch.trim()) {

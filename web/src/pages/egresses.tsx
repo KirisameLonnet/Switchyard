@@ -56,7 +56,7 @@ export default function EgressesPage() {
     <div className="sy-surface">
       <div className="sy-toolbar sy-role-filters"><Input aria-label="搜索稳定出口" placeholder="搜索稳定出口…" prefix={<SearchOutlined />} value={search} disabled={locked} onChange={event => { setSearch(event.target.value); setSelected(undefined); }} style={{ width: 260 }} />
         <Button disabled={locked} onClick={() => void refresh()}>刷新</Button>
-        {canCreate && <Button type="primary" disabled={locked || !!selected} onClick={() => setCreating(true)}>新建出口</Button>}
+        {canCreate && <Button type="primary" disabled={locked || !!selected} onClick={() => setCreating(true)}>新建稳定出口</Button>}
       </div>
       <SyEmptyDataSwap hasData={entries.length > 0}><Table className="sy-table" size="small" rowKey="resourceId" pagination={false} dataSource={entries} loading={directory.loading}
         locale={{ emptyText: search ? '没有匹配的稳定出口' : '当前租户暂无可访问的稳定出口' }}

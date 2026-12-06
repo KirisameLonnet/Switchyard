@@ -138,12 +138,12 @@ export function NodeRetirement({ node, fresh, onClose, onSessionExpired }: {
         {node.platform && <span>{platforms[node.platform] ?? node.platform}</span>}</div>
         {fresh !== undefined && <StatusBadge status={fresh ? 'confirmed' : 'stale'} label={fresh ? '在线' : '采集已过期'} />}</div>
       {pfActive ? <Steps size="small" current={pfStep} items={[{ title: '填写隔离声明' }, { title: '确认永久停用' }]} /> :
-      !pfDone ? <Steps size="small" current={step} items={[{ title: '解除业务引用' }, { title: '收回设备规则' }, { title: '确认退出' }]} /> : null}
+      !pfDone ? <Steps size="small" current={step} items={[{ title: '解除业务引用' }, { title: '收回节点规则' }, { title: '确认退出' }]} /> : null}
       {busy && !preview && <InlineStateBanner status="in_progress" title="正在检查节点引用" />}
       {problem !== undefined && <InlineStateBanner status={retry ? 'ack_unknown' : 'unknown'} title={retry ? '未收到服务器确认' :
         problem instanceof ControlError && problem.status === 409 ? '节点或引用已变化，请重新检查。' : controlMessage(problem)}>
         {retry && ACK_UNKNOWN_MESSAGE}</InlineStateBanner>}
-      {pfActive || pfDone ? null : done ? <InlineStateBanner status="stale" title="已停用 · 设备侧清理未核对" /> : preview?.canRetire ?
+      {pfActive || pfDone ? null : done ? <InlineStateBanner status="stale" title="已停用 · 节点侧清理未核对" /> : preview?.canRetire ?
         <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden="true" /><span>撤销节点连接身份后，节点将停止上报和接收策略。历史记录仍可查看。</span></div> : <>
           {system.map(item => <InlineStateBanner key={item.reason} status="unsupported" title={blockerText[item.reason ?? '']} />)}
           {references.map(group => <section key={group.reason}>
@@ -155,7 +155,7 @@ export function NodeRetirement({ node, fresh, onClose, onSessionExpired }: {
               <Button type="link" href={'/subjects?' + new URLSearchParams({ tenantId: scope.tenantId, nodeId: scope.nodeId })}
                 target="_blank" rel="noreferrer">查看该节点的设备</Button>}
           </section>)}
-          {step === 1 && <InlineStateBanner status="stale" title={fresh === false ? '节点采集已过期，暂时无法核对设备规则' : '收回设备规则后才能退出'}>
+          {step === 1 && <InlineStateBanner status="stale" title={fresh === false ? '节点采集已过期，暂时无法核对节点规则' : '收回节点规则后才能退出'}>
             请先在「接入角色」或「策略包」中解绑或撤下仍下发到该节点的策略，并在安装记录中确认节点已清空规则，再返回重新检查。
           </InlineStateBanner>}
         </>}

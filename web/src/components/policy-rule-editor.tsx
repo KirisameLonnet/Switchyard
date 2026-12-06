@@ -221,7 +221,7 @@ export function PolicyRuleEditor({ rule, defaultAction, prefill, tenantId, group
             form.setFieldsValue({ egress: undefined, alternatives: [] });
           }} /></Form.Item>}
           {!activeGroup && egressProblem !== undefined && <InlineStateBanner status="unknown" title={controlMessage(egressProblem)} />}
-          <Form.Item name="egress" label="出口" rules={[{ required: true, message: '请选择出口' }]}><Select showSearch optionFilterProp="label"
+          <Form.Item name="egress" label="稳定出口" rules={[{ required: true, message: '请选择稳定出口' }]}><Select showSearch optionFilterProp="label"
             disabled={!!activeGroup} loading={!activeGroup && loadingEgresses} options={activeGroup ? activeGroup.egressIds.map((id,index) => ({ value:id, label:activeGroup.names[index] })) : choices}
             notFoundContent="此节点暂无可用于策略的稳定出口" /></Form.Item>
         </>}
@@ -265,7 +265,7 @@ export function PolicyRuleEditor({ rule, defaultAction, prefill, tenantId, group
         {!!candidate.action.alternatives?.length && <div><dt>备选出口</dt><dd>{candidate.action.alternatives.map(id => choices.find(c => c.value === id)?.label ?? staleExitLabel(id)).join(' → ')}</dd></div>}
       </dl></div>} />
       {(candidate || rule) && <Collapse className="sy-binding-details" size="small" items={[{ key: 'technical', label: '技术详情', children: <>
-        {rule && <HashChip label="Rule ID" value={rule.id} />}<pre className="sy-request-json">{JSON.stringify(candidate || rule, null, 2)}</pre></> }]} />}
+        {rule && <HashChip label="规则 ID" value={rule.id} />}<pre className="sy-request-json">{JSON.stringify(candidate || rule, null, 2)}</pre></> }]} />}
     </div>
   </SyDrawer>;
 }

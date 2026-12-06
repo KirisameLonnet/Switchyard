@@ -18,13 +18,13 @@ const api = createClient<paths>({ fetch: request => fetch(request, {
   signal: AbortSignal.any([request.signal, AbortSignal.timeout(12000)]),
 }) });
 const reason: Record<string, string> = {
-  'no-inventory-observation': '此接入点暂无设备回报',
-  'no-runtime-observation': '该接口尚未报告解析器状态',
-  'native-binding-unavailable': '设备目前没有可核对的 DNS 配置',
-  'native-runtime-unverified': '设备 DNS 地址集合暂时无法核对',
+  'no-inventory-observation': '此接入点暂无节点采集结果',
+  'no-runtime-observation': '该接口尚未采集解析器状态',
+  'native-binding-unavailable': '节点目前没有可核对的 DNS 配置',
+  'native-runtime-unverified': '节点 DNS 地址集合暂时无法核对',
   'native-capability-unavailable': '节点解析器暂不支持此类地址集合',
-  'observation-expired': '设备回报已过期，请刷新后重试',
-  'group-not-reported': '解析器尚未回报此域名组版本',
+  'observation-expired': '节点采集已过期，请刷新后重试',
+  'group-not-reported': '解析器尚未核对此域名组版本',
   'resolver-selection-required': '请选择要核对的解析器',
 };
 const backendName: Record<string, string> = {
@@ -161,10 +161,10 @@ export function DNSDiagnostic({ tenantId, resources, initialNode }: { tenantId: 
       <Form.Item label="节点"><Select aria-label="节点" value={nodeId} onChange={value => { reset(); setNodeId(value); }}
         options={nodes.map(node => ({ value: node.resourceId, label: node.alias || node.resourceId }))} /></Form.Item>
       <Form.Item label="接入点"><Select aria-label="接入点" value={selected} loading={loading} onChange={value => { reset(); setSelected(value); }}
-        placeholder="选择接入点" notFoundContent="暂无设备回报" options={interfaces.map(item => ({ value: interfaceKey(item),
+        placeholder="选择接入点" notFoundContent="暂无节点采集结果" options={interfaces.map(item => ({ value: interfaceKey(item),
           label: item.observation?.ingressPointId || item.interface?.nativeName }))} /></Form.Item>
       <Form.Item label="解析器"><Select aria-label="解析器" value={resolverId} loading={loadingResolvers} onChange={value => { reset(); setResolverId(value); }}
-        placeholder="选择设备回报的解析器" notFoundContent="暂无解析器回报" options={resolverCatalog?.items?.map(item => ({ value: item.resolverId,
+        placeholder="选择节点采集的解析器" notFoundContent="暂无解析器采集结果" options={resolverCatalog?.items?.map(item => ({ value: item.resolverId,
           label: `${backendName[item.backend ?? ''] || '解析器'} · ${item.resolverId}`, }))} /></Form.Item>
       <Form.Item label="域名组"><Select aria-label="域名组" value={groupKey} onChange={value => { reset(); setGroupKey(value); }}
         placeholder="选择域名组" notFoundContent="暂无可访问的域名组" optionFilterProp="label" showSearch options={groups.map(item => ({
@@ -178,16 +178,16 @@ export function DNSDiagnostic({ tenantId, resources, initialNode }: { tenantId: 
     {resolverProblem !== undefined && <InlineStateBanner status="unknown" title={controlMessage(resolverProblem)} />}
     {!result && (resolver || resolverCatalog?.reason) && <InlineStateBanner
       status={resolver?.state === 'observed' ? 'confirmed' : (resolver?.state ?? resolverCatalog?.state) === 'stale' ? 'stale' : 'unknown'}
-      title={resolver?.state === 'observed' ? '上次核对时解析器已回报地址集合' : reason[resolver?.reason ?? resolverCatalog?.reason ?? ''] || '当前无法核对解析器'}>
-      {resolver?.observedAt && <span>回报时间 {new Date(resolver.observedAt).toLocaleString('zh-CN')}</span>}
+      title={resolver?.state === 'observed' ? '上次核对时解析器已采集地址集合' : reason[resolver?.reason ?? resolverCatalog?.reason ?? ''] || '当前无法核对解析器'}>
+      {resolver?.observedAt && <span>采集时间 {new Date(resolver.observedAt).toLocaleString('zh-CN')}</span>}
     </InlineStateBanner>}
     {problem !== undefined && <InlineStateBanner status="unknown" title={controlMessage(problem)} />}
     {result && <div className="sy-binding-flow">
       {result.name && <div className="sy-binding-impact">{result.name} · {nameLabels[result.nameMatch ?? ''] || '无法确认是否符合该组配置'}</div>}
       <InlineStateBanner status={expired || result.state === 'stale' ? 'stale' : result.state === 'observed' ? 'confirmed' : 'unknown'} title={
-        expired || result.state === 'stale' ? '设备回报已过期' : result.state === 'observed' ? '已读取设备地址集合' :
-          reason[result.reason ?? ''] || '当前无法核对设备的 DNS 配置'}>
-        {result.observedAt && <span>回报时间 {new Date(result.observedAt).toLocaleString('zh-CN')}</span>}
+        expired || result.state === 'stale' ? '节点采集已过期' : result.state === 'observed' ? '已采集节点地址集合' :
+          reason[result.reason ?? ''] || '当前无法核对节点的 DNS 配置'}>
+        {result.observedAt && <span>采集时间 {new Date(result.observedAt).toLocaleString('zh-CN')}</span>}
       </InlineStateBanner>
       {result.state === 'observed' && !expired && <Table<AddressFamily> className="sy-table" rowKey={row => row.family!} size="small" pagination={false}
         dataSource={result.addressFamilies ?? []} columns={[

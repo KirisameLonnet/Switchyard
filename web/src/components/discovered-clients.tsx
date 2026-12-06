@@ -13,7 +13,7 @@ import { ClientRegistration } from './client-registration';
 type Props = { tenantId: string; nodes: { resourceId: string; alias?: string; operations: string[] }[] };
 type Page = { data: CatalogPage; token?: string; previous: (string | undefined)[] };
 const sourceNames: Record<string, string> = { 'dhcp-v4': 'DHCP 租约', 'neighbor-v4': 'IPv4 邻居记录', 'neighbor-v6': 'IPv6 邻居记录', 'wireguard-allowed-ips': '隧道配置', 'wireguard-handshake': '近期握手' };
-const deviceName = (row: DiscoveredClient) => row.candidate?.nativeName || (row.candidate?.kind === 'wireguard' ? `WireGuard 客户端 · ${row.candidate.localKey?.slice(-6)}` : '未命名终端');
+const deviceName = (row: DiscoveredClient) => row.candidate?.nativeName || (row.candidate?.kind === 'wireguard' ? `WireGuard 客户端 · ${row.candidate.localKey?.slice(-6)}` : '未命名设备');
 const sourceText = (row: DiscoveredClient) => row.candidate?.sources?.map(source => sourceNames[source] || source).join(' · ') || '未知';
 
 export function DiscoveredClients({ tenantId, nodes }: Props) {
@@ -72,7 +72,7 @@ export function DiscoveredClients({ tenantId, nodes }: Props) {
     { title: '状态', key: 'state', render: (_, row) => stale(row) ? <StatusBadge status="stale" label="采集已过期" /> :
       <StatusBadge status={row.registeredSubject ? 'confirmed' : row.candidate?.state === 'conflict' ? 'unknown' : 'unmanaged'} label={row.candidate?.state === 'conflict' ? '地址冲突' : row.candidate?.visibility === 'INVENTORY_VISIBILITY_AGGREGATE' ? '聚合接入' : row.registeredSubject ? '已登记' : '未接管'} /> },
     { title: '', key: 'action', width: 120, render: (_, row) => eligible(row)
-      ? <Button type="link" onClick={() => setRegistration([row])}>登记为角色</Button>
+      ? <Button type="link" onClick={() => setRegistration([row])}>登记设备</Button>
       : <Button type="link" onClick={() => setSelected(row)}>查看</Button> },
   ];
   const interfaces = [...new Map(page?.data.clientSources?.flatMap(source => source.interfaces || []).map(row => [row.interfaceId, row])).values()];
@@ -97,12 +97,12 @@ export function DiscoveredClients({ tenantId, nodes }: Props) {
       <Table<DiscoveredClient> className="sy-table" size="small" rowKey={row => row.candidate!.candidateId!} loading={busy} dataSource={rows} columns={columns} pagination={false} scroll={{ x: 900 }}
         rowSelection={canRegister ? { selectedRowKeys: checked, onChange: keys => setChecked(keys.map(String)), getCheckboxProps: row => ({ disabled: !eligible(row) }) } : undefined}
         onRow={row => ({ onDoubleClick: () => setSelected(row) })}
-        locale={{ emptyText: !nodeId ? '暂无可查询的节点' : page?.data.complete ? '没有发现设备' : '尚未收到设备清单' }} />
+        locale={{ emptyText: !nodeId ? '暂无可查询的节点' : page?.data.complete ? '没有发现设备' : '尚未收到设备采集结果' }} />
       {page && <CursorPager pageSize={8} pageSizeOptions={[8]} onPageSize={() => {}} sortHint={`本页 ${page.data.items.length} 条`} hasPrev={!busy && page.previous.length > 0} hasNext={!busy && !!page.data.nextPageToken}
         onPrev={() => void load(page.previous.at(-1), page.previous.slice(0, -1))} onNext={() => void load(page.data.nextPageToken, [...page.previous, page.token])} />}
     </div>
     <FloatingBatchBar count={registration ? 0 : batch.length} onClear={() => setChecked([])}>
-      <Button type="primary" onClick={() => setRegistration(batch)}>登记为角色</Button>
+      <Button type="primary" onClick={() => setRegistration(batch)}>登记设备</Button>
     </FloatingBatchBar>
     <SyDrawerPresence>{registration && <ClientRegistration clients={registration}
       onClose={refresh => { setRegistration(undefined); if (refresh) void load(); }}
@@ -119,8 +119,8 @@ export function DiscoveredClients({ tenantId, nodes }: Props) {
           <div><dt>发现依据</dt><dd>{sourceText(selected)}</dd></div>
           <div><dt>活动记录</dt><dd>{selected.candidate?.state === 'recent-handshake' ? '最近有 WireGuard 握手' : selected.candidate?.kind === 'wireguard' ? '暂无近期握手记录' : '已采集到设备记录'}</dd></div>
           <div><dt>采集时间</dt><dd>{new Date(selected.observation?.observedAt || '').toLocaleString()}</dd></div>
-          {selected.registeredSubject && <div><dt>接入角色</dt><dd><a href={registeredRoleURL(selected.registeredSubject, selected.candidate?.addresses?.[0])}>
-            {selected.registeredSubject.alias || '查看已登记角色'}</a></dd></div>}
+          {selected.registeredSubject && <div><dt>已登记设备</dt><dd><a href={registeredRoleURL(selected.registeredSubject, selected.candidate?.addresses?.[0])}>
+            {selected.registeredSubject.alias || '查看已登记设备'}</a></dd></div>}
         </dl>
         {selected.candidate?.visibility === 'INVENTORY_VISIBILITY_AGGREGATE' && <InlineStateBanner status="unknown" title="此接入包含一个网段，无法区分其中的单个设备" />}
         <Collapse className="sy-technical" items={[{ key: 'technical', label: '技术详情', children: <dl className="sy-detail-list">

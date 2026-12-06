@@ -56,7 +56,7 @@ export function DevicePolicyBatch({ items, resources, preferredPolicy, onClose, 
         ]);
         for (const row of output) row.attached = attachedDeviceInterface(deviceSubject(row.device), interfaces, clients);
         if (output.some(row => row.state && row.state.namespaceId !== namespace)) {
-          for (const row of output) if (row.state?.namespaceId !== namespace) row.issue = '设备不在此次下发的网络范围内';
+          for (const row of output) if (row.state?.namespaceId !== namespace) row.issue = '设备不在此次下发的命名空间内';
         }
       }
     } catch (error) {
@@ -148,14 +148,14 @@ export function DevicePolicyBatch({ items, resources, preferredPolicy, onClose, 
     closable={!locked} keyboard={!locked} maskClosable={!locked}
     footer={installation ? <div className="sy-binding-footer"><Button type="primary" onClick={onClose}>完成</Button></div> :
       <PlanHashFooter state={phase} stage={review ? 'confirm' : 'configure'} previewDisabled={!canPreview}
-        previewLoading={busy === 'preview'} submitLabel="确认并下发" onPreview={() => void prepare()} onSubmit={() => void submit()}
+        previewLoading={busy === 'preview'} submitLabel={mode === 'unbind' ? '确认恢复直连' : '确认并下发'} onPreview={() => void prepare()} onSubmit={() => void submit()}
         onRetrySameKey={() => void submit()} onCancel={onClose} onBack={reset} onAbandon={onClose} />}>
     <div className="sy-binding-flow">
       <div className="sy-binding-identity"><div><strong>{nodeName}</strong><span>已选 {items.length} 台设备</span></div></div>
       {!installation && <Steps size="small" current={review ? 1 : 0} items={[{ title: '配置' }, { title: '确认变更' }]} />}
       {phase === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">{ACK_UNKNOWN_MESSAGE}</InlineStateBanner>}
       {meshManagedRows.length > 0 && <div className="sy-binding-impact"><InfoCircleOutlined /><span>
-        以下 {meshManagedRows.length} 台设备已加入跨站策略，不能在本次批量解绑中撤下。请逐台打开「设置上网策略」，选择「撤下此设备策略」。
+        以下 {meshManagedRows.length} 台设备已加入跨站策略，不能在本次批量解绑中撤下。请逐台打开「设置上网策略」，选择「恢复直连（撤下策略）」。
         <span className="sy-binding-facts">{meshManagedRows.map(row => <div key={row.device.subjectId}><dt>设备</dt><dd>
           <a href={registeredRoleURL(row.device, row.device.observedAddresses?.[0], true)}>{name(row.device)}</a>
         </dd></div>)}</span>
@@ -168,9 +168,9 @@ export function DevicePolicyBatch({ items, resources, preferredPolicy, onClose, 
       {installation ? <InlineStateBanner status="pending" title={`已提交 ${review?.changed.size ?? 0} 台设备的变更`} actions={
         <Button type="link" href={`/installations?${new URLSearchParams({ tenantId, resourceId: installation.resourceId,
           workId: installation.workId, revision: installation.revision, planHash: installation.planHash })}`}>查看安装进度</Button>} /> :
-        review ? <div className="sy-binding-impact">{mode === 'unbind' ? '解绑策略' : `应用 ${policyName(wanted)} · 版本 ${wanted?.revision}`} · {review.changed.size} 台设备</div> :
+        review ? <div className="sy-binding-impact">{mode === 'unbind' ? '恢复直连（解绑策略）' : `应用 ${policyName(wanted)} · 版本 ${wanted?.revision}`} · {review.changed.size} 台设备</div> :
         <Form layout="vertical" requiredMark={false} disabled={!!busy}>
-          {!preferredPolicy && <Form.Item label="操作"><SySegmented<'bind' | 'unbind'> value={mode} options={[{ value: 'bind', label: '绑定策略' }, { value: 'unbind', label: '解绑策略' }]}
+          {!preferredPolicy && <Form.Item label="操作"><SySegmented<'bind' | 'unbind'> value={mode} options={[{ value: 'bind', label: '绑定策略' }, { value: 'unbind', label: '恢复直连（解绑策略）' }]}
             onChange={value => { setMode(value); reset(); }} /></Form.Item>}
           {preferredPolicy ? <div className="sy-binding-impact">应用 {policyName(preferredPolicy)} · 版本 {preferredPolicy.revision}</div> : mode === 'bind' && <Form.Item label="策略包"><Select value={policyId} onChange={value => { setPolicyId(value); reset(); }}
             options={policies.map(policy => ({ value: policy.resourceId, label: policyName(policy) }))} placeholder="选择已发布的策略" /></Form.Item>}
