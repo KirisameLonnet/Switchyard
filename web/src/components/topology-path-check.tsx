@@ -8,6 +8,8 @@ import { readInventoryRows, type CatalogItem } from '../api/inventory';
 import type { components, paths } from '../api/schema.gen';
 import { InlineStateBanner } from './clear-track';
 import { ControlProblemBanner } from './control-problem-banner';
+import { ArrowRightOutlined, InfoCircleOutlined } from '@ant-design/icons';
+import { nodeLabel } from '../api/resource-label';
 
 type Subject = NonNullable<CatalogItem['subject']>;
 type Finding = components['schemas']['switchyard.v1.ObservedTopologyPath'];
@@ -30,8 +32,8 @@ const reasons: Record<string, string> = {
 const protocols = [{ label: 'TCP', value: 6 }, { label: 'UDP', value: 17 },
   { label: 'ICMP', value: 1 }, { label: 'ICMPv6', value: 58 }];
 
-export function TopologyPathCheck({ tenantId, resources, initialNode, initialSubject, initialSource, initialPolicy }: {
-  tenantId: string; resources: ConsoleResource[]; initialNode?: string; initialSubject?: string; initialSource?: string; initialPolicy?: string;
+export function TopologyPathCheck({ tenantId, resources, initialNode, initialSubject, initialSource, initialPolicy, initialEgress }: {
+  tenantId: string; resources: ConsoleResource[]; initialNode?: string; initialSubject?: string; initialSource?: string; initialPolicy?: string; initialEgress?: string;
 }) {
   const nodes = resources.filter(resource => resource.kind === 'node' && resource.operations.includes('inventory.list-subjects'));
   const exits = resources.filter(resource => resource.kind === 'egress-target' && resource.availability === 'registered' &&
@@ -39,7 +41,7 @@ export function TopologyPathCheck({ tenantId, resources, initialNode, initialSub
   const [nodeId, setNodeId] = useState(nodes.find(node => node.resourceId === initialNode)?.resourceId ?? nodes[0]?.resourceId);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [subjectId, setSubjectId] = useState<string>();
-  const [egressId, setEgressId] = useState<string>();
+  const [egressId, setEgressId] = useState(exits.find(exit => exit.egressId === initialEgress)?.egressId);
   const [source, setSource] = useState<string>();
   const [destination, setDestination] = useState('');
   const [protocol, setProtocol] = useState(6);
@@ -130,6 +132,7 @@ export function TopologyPathCheck({ tenantId, resources, initialNode, initialSub
 
   return <section id="device-exit-path" className="sy-surface sy-install-detail">
     <h2>核对设备出口路径</h2>
+    <p className="sy-section-intro">在为设备配置跨站出口前，先通过一条示例流量向路由器核对去程与回程是否连通。</p>
     <SyEmptyDataSwap hasData={!!exits.length && !!nodes.length}>
     {!exits.length || !nodes.length ? <InlineStateBanner status="pending" title={exits.length ? '暂无可查询设备的节点' : '暂无可核对的稳定出口'} /> :
       <Form layout="vertical" requiredMark={false} className="sy-dns-query" onFinish={() => void check()}>
@@ -144,7 +147,7 @@ export function TopologyPathCheck({ tenantId, resources, initialNode, initialSub
         <Form.Item label="稳定出口" htmlFor="path-check-exit"><Select id="path-check-exit" showSearch optionFilterProp="label" value={egressId} placeholder="选择出口"
           options={exits.map(exit => ({ value: exit.egressId, label: exit.alias || exit.egressId }))}
           onChange={value => { reset(); setEgressId(value); }} /></Form.Item>
-        <Form.Item label="目的 IP" htmlFor="path-check-destination"><Input id="path-check-destination" value={destination} maxLength={64} onChange={event => { reset(); setDestination(event.target.value); }} /></Form.Item>
+        <Form.Item label="目的 IP" htmlFor="path-check-destination" extra="向路由器验证去程和回程路由是否连通，不限制设备后续实际访问的地址。"><Input id="path-check-destination" value={destination} maxLength={64} placeholder="例如 1.1.1.1" onChange={event => { reset(); setDestination(event.target.value); }} /></Form.Item>
         <Form.Item label="协议" htmlFor="path-check-protocol"><Select id="path-check-protocol" value={protocol} options={protocols} onChange={value => { reset(); setProtocol(value); }} /></Form.Item>
         {needsPort && <Form.Item label="目的端口" htmlFor="path-check-port"><InputNumber id="path-check-port" min={1} max={65535} precision={0} value={port} onChange={value => { reset(); setPort(value); }} /></Form.Item>}
         <Form.Item><Button type="primary" htmlType="submit" loading={busy}
@@ -169,15 +172,16 @@ export function TopologyPathCheck({ tenantId, resources, initialNode, initialSub
       </dl>
     </div>}
     <SyDrawerPresence>{preparing && checkedFlow && <TopologyPathPreparation flow={checkedFlow} expired={expired} policies={owner ? [owner] : editablePolicies}
-      initialPolicy={owner?.resourceId} resources={resources}
+      initialPolicy={owner?.resourceId} resources={resources} nodeId={nodeId}
+      context={{ device: subject?.alias || subject?.observedName || checkedFlow.source || subjectId || '', node: nodeLabel(resources, nodeId), egress: exits.find(exit => exit.egressId === egressId)?.alias || egressId || '' }}
       forward={path(finding?.forward)} reply={path(finding?.reply)} onClose={() => setPreparing(false)}
       onRecheck={() => void check()} />}</SyDrawerPresence>
   </section>;
 }
 
-function TopologyPathPreparation({ flow, expired, policies, resources, initialPolicy, forward, reply, onClose, onRecheck }: {
+function TopologyPathPreparation({ flow, expired, policies, resources, initialPolicy, nodeId, context, forward, reply, onClose, onRecheck }: {
   flow: PathQuery; expired: boolean; policies: ConsoleResource[]; resources: ConsoleResource[]; forward: string; reply: string;
-  initialPolicy?: string; onClose: () => void; onRecheck: () => void;
+  initialPolicy?: string; nodeId?: string; context: { device: string; node: string; egress: string }; onClose: () => void; onRecheck: () => void;
 }) {
   const [policyId, setPolicyId] = useState(initialPolicy);
   const [review, setReview] = useState(false);
@@ -234,6 +238,23 @@ function TopologyPathPreparation({ flow, expired, policies, resources, initialPo
   const blockedByFirewall = diagnostic === 'openwrt-forwarding-zone-unavailable';
   const occupied = diagnostic === 'mesh-native-target-in-use';
   const missingDNSForwarding = diagnostic === 'resolver-forwarding-missing';
+  const [retiredRole, setRetiredRole] = useState<{ device: string; node: string }>();
+  const retiredScanned = useRef(false);
+  useEffect(() => {
+    if (!replacePath || retiredScanned.current) return;
+    retiredScanned.current = true;
+    const abort = new AbortController();
+    const scanNodes = resources.filter(resource => resource.kind === 'node' && resource.operations.includes('inventory.list-subjects'));
+    void Promise.allSettled(scanNodes.map(node => readInventoryRows({ kind: 'subjects', tenantId: flow.tenantId!, nodeId: node.resourceId }, abort.signal)
+      .then(rows => rows.flatMap(({ subject }) => subject?.registeredClient && subject.subjectId !== flow.subjectId &&
+        subject.observedAddresses?.some(address => address.split('/')[0] === flow.source) ? [subject] : []))))
+      .then(results => {
+        if (abort.signal.aborted) return;
+        const found = results.flatMap(result => result.status === 'fulfilled' ? result.value : [])[0];
+        if (found) setRetiredRole({ device: found.alias || found.observedName || flow.source!, node: nodeLabel(resources, found.nodeId!) });
+      }).catch(() => undefined);
+    return () => abort.abort();
+  }, [replacePath]);
 
   return <SyDrawer rootClassName="sy-drawer" title="为策略准备路径" width={620} open onClose={onClose}
     footer={<div className="sy-binding-footer"><Space>
@@ -243,9 +264,10 @@ function TopologyPathPreparation({ flow, expired, policies, resources, initialPo
           if (!review || ready || busy) onClose();
           else { setReview(false); setProblem(undefined); operation.current = undefined; replacement.current = undefined; }
         }}>{review && !ready && !busy ? '返回修改' : ready ? '关闭' : '取消'}</Button>
-        {ready && policy ? <Button key="preview" type="primary" href={'/policies?' + new URLSearchParams({ tenantId: flow.tenantId!, resourceId: policy.resourceId, preparedPath: ready })}>打开策略预览</Button> :
+        {ready && policy ? <Button key="preview" type="primary" href={'/policies?' + new URLSearchParams({ tenantId: flow.tenantId!, resourceId: policy.resourceId, preparedPath: ready,
+          preparedNode: nodeId ?? '', preparedSubject: flow.subjectId ?? '', preparedSource: flow.source ?? '', preparedEgress: flow.egressId ?? '' })}>打开策略预览</Button> :
           <Button key="prepare" type="primary" disabled={!policy} loading={busy} onClick={() => review ? void prepare(replacePath) : setReview(true)}>
-            {replacePath ? '替换已退役角色' : review ? timeout ? '重试核对' : problem !== undefined ? '重新核对' : '准备预览' : '下一步'}
+            {replacePath ? '确认替换并准备预览' : review ? timeout ? '重试核对' : problem !== undefined ? '重新核对' : '准备预览' : '下一步'}
           </Button>}
       </>}
     </Space></div>}>
@@ -263,11 +285,26 @@ function TopologyPathPreparation({ flow, expired, policies, resources, initialPo
           status === 412 && !occupied && !retiredPath ? '请核对出口设备的连接和回程路由，再重试。' : undefined}
       </ControlProblemBanner>}
       <SyStepSlide step={ready ? 'ready' : review ? 'review' : 'config'} index={ready ? 2 : Number(review)}>{ready ? <InlineStateBanner status="confirmed" title="路径已准备，可以预览策略" /> : review ?
-        <dl className="sy-detail-list">
-          <div><dt>策略</dt><dd>{policy?.alias || policy?.resourceId}</dd></div>
-          <div><dt>去程</dt><dd>{forward}</dd></div>
-          <div><dt>回程</dt><dd>{reply}</dd></div>
-        </dl> : <Form layout="vertical" requiredMark={false}><Form.Item label="策略包" htmlFor="path-release-policy">
+        <>
+          <dl className="sy-detail-list">
+            <div><dt>设备</dt><dd>{context.device}</dd></div>
+            <div><dt>接入节点</dt><dd>{context.node}</dd></div>
+            <div><dt>稳定出口</dt><dd>{context.egress}</dd></div>
+            <div><dt>策略</dt><dd>{policy?.alias || policy?.resourceId}</dd></div>
+            <div><dt>去程</dt><dd>{forward}</dd></div>
+            <div><dt>回程</dt><dd>{reply}</dd></div>
+          </dl>
+          {replacePath && <>
+            <div className="sy-binding-compare">
+              <section><span>被替换的旧路径</span><strong>{retiredRole ? `${retiredRole.device} · ${retiredRole.node}` : '已停用节点上的旧角色'}</strong>
+                <span>来自已停用节点的跨站路径</span></section>
+              <span className="sy-binding-compare-arrow" aria-hidden="true"><ArrowRightOutlined /></span>
+              <section><span>替换为</span><strong>{context.device} · {context.node}</strong><span>经 {context.egress}</span></section>
+            </div>
+            <div className="sy-binding-impact"><InfoCircleOutlined /><span>确认后将用当前选中的设备替换旧路径；此步仅做预检准备，尚未下发到路由器，随后需在策略包中预览并确认下发才会生效。</span></div>
+          </>}
+        </>
+        : <Form layout="vertical" requiredMark={false}><Form.Item label="策略包" htmlFor="path-release-policy">
           <Select id="path-release-policy" value={policyId} onChange={setPolicyId} placeholder="选择已有策略"
             showSearch optionFilterProp="label" options={policies.map(item => ({ value: item.resourceId, label: item.alias || item.resourceId }))} />
         </Form.Item></Form>}</SyStepSlide>

@@ -40,8 +40,9 @@ function parsePort(text: string) {
   if (first <= last && last <= 65535) return { first, last };
 }
 const rangeText = ({ first, last }: { first: number; last: number }) => first === last ? String(first) : `${first}–${last}`;
-export function PolicyRuleEditor({ rule, defaultAction, tenantId, groups, domains, services, nodes, exits, egressGroups, registeredExits, onSave, onClose }: {
-  rule?: Rule; defaultAction?: Rule['action']; tenantId: string; groups: RuleChoice[]; domains: DomainChoice[]; services: ServiceChoice[];
+export function PolicyRuleEditor({ rule, defaultAction, prefill, tenantId, groups, domains, services, nodes, exits, egressGroups, registeredExits, onSave, onClose }: {
+  rule?: Rule; defaultAction?: Rule['action']; prefill?: { nodeId?: string; subjectId?: string; egressId?: string };
+  tenantId: string; groups: RuleChoice[]; domains: DomainChoice[]; services: ServiceChoice[];
   nodes: RuleChoice[]; exits: RuleChoice[]; egressGroups: EgressGroupOption[]; registeredExits: RuleChoice[]; onSave: (rule: Rule) => void; onClose: () => void;
 }) {
   const [form] = Form.useForm<Fields>();
@@ -49,7 +50,8 @@ export function PolicyRuleEditor({ rule, defaultAction, tenantId, groups, domain
   const selectedService = Form.useWatch('serviceGroup', form);
   const selectedEgressGroup = Form.useWatch('egressGroup', form);
   const [candidate, setCandidate] = useState<Rule>();
-  const [node, setNode] = useState(nodes[0]?.value);
+  const prefillNodeId = prefill?.nodeId;
+  const [node, setNode] = useState(prefillNodeId && nodes.some(item => item.value === prefillNodeId) ? prefillNodeId : nodes[0]?.value);
   const [devices, setDevices] = useState<(RuleChoice & { addresses: string[] })[]>([]);
   const [loading, setLoading] = useState(false);
   const [deviceProblem, setDeviceProblem] = useState<unknown>();
@@ -122,8 +124,11 @@ export function PolicyRuleEditor({ rule, defaultAction, tenantId, groups, domain
   // A draft may reference an authorized named exit. Native suitability
   // remains a condition of previewing and applying the policy.
   const availableExits = [...registeredExits, ...exits, ...nodeEgresses];
+  const prefillEgressId = prefill?.egressId;
+  const prefillExits = prefillEgressId && !availableExits.some(choice => choice.value === prefillEgressId) ?
+    [{ value: prefillEgressId, label: registeredExits.find(exit => exit.value === prefillEgressId)?.label || prefillEgressId }] : [];
   const choices = [...new Map([...availableExits, ...oldExits.flatMap(id => id && !availableExits.some(c => c.value === id) ?
-    [{ value: id, label: registeredExits.find(exit => exit.value === id)?.label || id }] : [])].map(row => [row.value,row])).values()];
+    [{ value: id, label: registeredExits.find(exit => exit.value === id)?.label || id }] : []), ...prefillExits].map(row => [row.value,row])).values()];
   async function next() {
     const fields = await form.validateFields().catch(() => undefined);
     if (!fields) return;
@@ -177,7 +182,8 @@ export function PolicyRuleEditor({ rule, defaultAction, tenantId, groups, domain
         protocols: rule?.match.protocols ?? [], ports: rule?.match.destinationPorts?.map(p => p.first === p.last ? p.first : `${p.first}-${p.last}`).join(', '),
         negateSources: rule?.match.negateSources, negateDestinations: rule?.match.negateDestinations,
         negateProtocols: rule?.match.negateProtocols, negateDestinationPorts: rule?.match.negateDestinationPorts,
-        action: originalAction?.kind || 'block', egress: oldExit, alternatives: originalAction?.alternatives, egressGroup: originalGroupKey,
+        action: prefill?.egressId ? 'route' : originalAction?.kind || 'block', egress: prefill?.egressId ?? oldExit, alternatives: originalAction?.alternatives, egressGroup: originalGroupKey,
+        devices: prefill?.subjectId ? [prefill.subjectId] : undefined,
       }}>
         {!defaultAction && <>
           {!!nodes.length && <Form.Item label="来源设备" extra="使用所选设备当前登记的地址。">
