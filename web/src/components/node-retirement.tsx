@@ -107,6 +107,8 @@ export function NodeRetirement({ node, fresh, onClose, onSessionExpired }: {
   const pfLocked = pfPhase === 'submitting' || pfPhase === 'ack_unknown';
   const pfStep = pfPhase === 'configure' ? 0 : 1;
   const installation = '/installations?' + new URLSearchParams({ tenantId: scope.tenantId });
+  const subjectsURL = '/subjects?' + new URLSearchParams({ tenantId: scope.tenantId, nodeId: scope.nodeId });
+  const policiesURL = '/policies?' + new URLSearchParams({ tenantId: scope.tenantId });
   return <SyDrawer rootClassName="sy-drawer" open width={620} title="退出节点管理" onClose={() => onClose(done || !!pfPreview?.work)}
     closable={!busy && !retry && !pfLocked} keyboard={!busy && !retry && !pfLocked} maskClosable={!busy && !retry && !pfLocked}
   footer={<div className="sy-binding-footer"><Space>
@@ -130,7 +132,10 @@ export function NodeRetirement({ node, fresh, onClose, onSessionExpired }: {
         <Button type="primary" danger loading={busy} onClick={() => void confirm()}>{retry ? '重试本次提交' : '确认退出管理'}</Button>}
       {!done && !preview?.canRetire && step === 0 && allowRecheck &&
         <Button type="primary" loading={busy} onClick={() => void check()}>重新检查引用</Button>}
-      {!done && step === 1 && <Button type="primary" href={installation}>查看安装记录</Button>}
+      {!done && step === 1 && <>
+        {allowRecheck && <Button loading={busy} onClick={() => void check()}>重新检查</Button>}
+        <Button type="primary" href={installation}>查看安装记录</Button>
+      </>}
     </>}
   </Space></div>}>
     <div className="sy-binding-flow">
@@ -155,8 +160,17 @@ export function NodeRetirement({ node, fresh, onClose, onSessionExpired }: {
               <Button type="link" href={'/subjects?' + new URLSearchParams({ tenantId: scope.tenantId, nodeId: scope.nodeId })}
                 target="_blank" rel="noreferrer">查看该节点的设备</Button>}
           </section>)}
-          {step === 1 && <InlineStateBanner status="stale" title={fresh === false ? '节点采集已过期，暂时无法核对节点规则' : '收回节点规则后才能退出'}>
-            请先在「接入角色」或「策略包」中解绑或撤下仍下发到该节点的策略，并在安装记录中确认节点已清空规则，再返回重新检查。
+          {step === 1 && <InlineStateBanner status="stale" title={fresh === false ? '节点采集已过期，暂时无法核对节点规则' : '收回节点规则后才能退出'}
+            actions={<Space size={8}>
+              <Button size="small" href={subjectsURL} target="_blank" rel="noreferrer">前往接入角色解绑/撤下</Button>
+              <Button size="small" href={policiesURL} target="_blank" rel="noreferrer">前往策略包撤下</Button>
+            </Space>}>
+            <div>请先在「接入角色」或「策略包」中解绑或撤下仍下发到该节点的策略，并在安装记录中确认节点已清空规则，再返回重新检查。</div>
+            <ol style={{ margin: '8px 0 0', paddingLeft: 18 }}>
+              <li>在<a href={subjectsURL} target="_blank" rel="noreferrer">接入角色</a>为该节点设备执行「恢复直连（解绑策略）」或「恢复直连（撤下策略）」，或在<a href={policiesURL} target="_blank" rel="noreferrer">策略包</a>移除该节点规则并重新发布。</li>
+              <li>打开<a href={installation} target="_blank" rel="noreferrer">安装记录</a>，核对最新撤下或变更已由该节点确认、规则已清空。</li>
+              <li>返回此处点击「重新检查」确认可退出。</li>
+            </ol>
           </InlineStateBanner>}
         </>}
       {pfPreview && session.current && <PFScopeRetirement ref={pfRef} preview={pfPreview} signal={session.current.signal} onSessionExpired={onSessionExpired}

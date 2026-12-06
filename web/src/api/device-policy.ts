@@ -22,6 +22,15 @@ export function publishedExitName(id: string | undefined, resources: { egressId?
   return resources.find(resource => resource.egressId === id && id)?.alias || '已选出口';
 }
 
+export function isMeshRetiredRoleError(error: unknown): boolean {
+  return error instanceof ControlError && error.compilation?.code === 'mesh-retired-role';
+}
+
+export function meshPolicyFixURL(tenantId: string, resourceId?: string): string | undefined {
+  if (!tenantId || !resourceId) return undefined;
+  return '/policies?' + new URLSearchParams({ tenantId, resourceId });
+}
+
 export async function openDevicePolicy(subject: DevicePolicySubject, signal: AbortSignal) {
   const { data, response, error } = await devicePolicy.POST('/v1/device-policy:open', { body: { subject }, signal });
   requireSuccess(response, error);
@@ -40,7 +49,7 @@ export async function previewMeshDeviceWithdrawal(subject: DevicePolicySubject, 
     const { data, response, error } = await devicePolicy.POST('/v1/topology-path:prepareWithdrawal', { body, signal });
     requireSuccess(response, error);
     if (data?.path?.state === 'withdrawn' && data.retirementWorkId) {
-      throw new ControlError(412, { code: 'mesh-retired-role' });
+      throw new ControlError(412, { code: 'mesh-retired-role', nodeId: subject.nodeId });
     }
     if (data?.path?.state === 'preparing') {
       const remaining = Date.parse(data.path.verifiedUntil ?? '') - Date.now();
