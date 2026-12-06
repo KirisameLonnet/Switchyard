@@ -1,5 +1,6 @@
+import { SyDrawer } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Drawer, Form, Input, Space } from 'antd';
+import { Button, Form, Input, Space, Steps } from 'antd';
 import { SyPopconfirm as Popconfirm } from './popup-motion';
 import createClient from 'openapi-fetch';
 import { ControlError, controlMessage } from '../api/control';
@@ -49,7 +50,6 @@ export function ObjectLibraryName({ tenantId, libraryId, archive, resources, onC
       const data = readName(result.data, result.response, tenantId, libraryId);
       if (!abort.signal.aborted) {
         setBefore(data); setName(data.name!);
-        if (archive) setChange({ name: data.name!, operationId: crypto.randomUUID() });
       }
     }).catch(error => { if (!abort.signal.aborted) fail(error); }).finally(() => { if (!abort.signal.aborted) setLoading(false); });
     return () => abort.abort();
@@ -82,23 +82,26 @@ export function ObjectLibraryName({ tenantId, libraryId, archive, resources, onC
   const blocked = reason === 'OBJECT_LIBRARY_IN_USE';
   const stale = problem instanceof ControlError && problem.status === 409 && !blocked;
   const valid = !!name.trim() && name.trim() !== before?.name && new TextEncoder().encode(name.trim()).length <= 240;
-  return <Drawer rootClassName="sy-drawer" width={archive ? 540 : 520} open title={archive ? '归档对象库' : libraryId ? '重命名对象库' : '新建对象库'}
+  return <SyDrawer rootClassName="sy-drawer" width={archive ? 540 : 520} open title={archive ? '归档对象库' : libraryId ? '重命名对象库' : '新建对象库'}
     onClose={busy || unknown ? undefined : () => onClose()} closable={!busy && !unknown} keyboard={!busy && !unknown} maskClosable={!busy && !unknown}
     footer={<div className="sy-binding-footer"><Space>
       {unknown ? <Popconfirm title="关闭后无法继续重试本次提交，对象库可能已更新。" onConfirm={() => onClose()} okText="关闭" cancelText="继续查看">
         <Button disabled={busy}>放弃并关闭</Button>
-      </Popconfirm> : <Button disabled={busy} onClick={change && !stale && !archive ? () => { setChange(undefined); setProblem(undefined); } : () => onClose()}>
-        {archive && !stale && !blocked ? '取消' : change && !stale && !archive ? '返回修改' : '关闭'}
+      </Popconfirm> : <Button disabled={busy} onClick={change && !stale ? () => { setChange(undefined); setProblem(undefined); } : () => onClose()}>
+        {change && !stale ? '返回修改' : '关闭'}
       </Button>}
-      <Button type="primary" danger={!!archive} loading={busy} disabled={loading || !!libraryId && !before || (!change && !valid) || stale}
-        onClick={() => { if (change) void save(); else setChange({ name: name.trim(), operationId: crypto.randomUUID() }); }}>
-        {unknown ? '重试本次提交' : archive ? '确认归档' : change ? libraryId ? '保存名称' : '创建对象库' : '下一步'}
+      <Button type="primary" danger={!!archive} loading={busy} disabled={loading || !!libraryId && !before || (!change && !valid && !archive) || stale}
+        onClick={() => { if (change) void save(); else setChange({ name: archive ? before?.name ?? name.trim() : name.trim(), operationId: crypto.randomUUID() }); }}>
+        {unknown ? '重试本次提交' : archive ? change ? '确认归档' : '下一步' : change ? libraryId ? '保存名称' : '创建对象库' : '下一步'}
       </Button>
     </Space></div>}>
     <div className="sy-binding-flow">
+      <Steps size="small" current={change ? 1 : 0} items={[{ title: '配置' }, { title: '确认变更' }]} />
       {blocked ? <InlineStateBanner status="unsupported" title="仍有策略或设备正在引用此对象库，请先移除引用后再归档。" /> : problem !== undefined && <InlineStateBanner status={unknown ? 'ack_unknown' : stale ? 'stale' : 'unknown'}
         title={unknown ? '未收到服务器确认' : stale ? '对象库已更新，请关闭并刷新后重试。' : controlMessage(problem)} />}
-      {archive ? before && <div className="sy-binding-impact">归档后将从对象库列表隐藏「{before.name}」，其分组和外部规则源将无法再被新策略选用。历史版本与审计记录仍可查询，设备当前配置保持原样。</div> : change ? <dl className="sy-detail-list">
+      {archive ? before && <div className="sy-binding-impact">{change
+        ? `归档后将从对象库列表隐藏「${before.name}」，其分组和外部规则源将无法再被新策略选用。历史版本与审计记录仍可查询，设备当前配置保持原样。`
+        : `请确认是否归档「${before.name}」。归档后，该对象库将无法再用于新策略。`}</div> : change ? <dl className="sy-detail-list">
         {before && <div><dt>当前名称</dt><dd>{before.name}</dd></div>}
         <div><dt>{before ? '修改后' : '对象库名称'}</dt><dd>{change.name}</dd></div>
       </dl> : <Form layout="vertical"><Form.Item label="对象库名称" htmlFor="object-library-name">
@@ -107,5 +110,5 @@ export function ObjectLibraryName({ tenantId, libraryId, archive, resources, onC
       {archive && libraryId && <ObjectLibraryReferenceList tenantId={tenantId} libraryId={libraryId} resources={resources}
         refreshKey={referenceRefresh} onAccessLost={onAccessLost} />}
     </div>
-  </Drawer>;
+  </SyDrawer>;
 }

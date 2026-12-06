@@ -1,4 +1,4 @@
-import { SyDrawer } from './motion-primitives';
+import { SyDrawer, SyDrawerPresence } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Collapse, Input, Select, Table } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
@@ -103,12 +103,12 @@ export function DiscoveredClients({ tenantId, nodes }: Props) {
     <FloatingBatchBar count={registration ? 0 : batch.length} onClear={() => setChecked([])}>
       <Button type="primary" onClick={() => setRegistration(batch)}>登记为角色</Button>
     </FloatingBatchBar>
-    {registration && <ClientRegistration clients={registration}
+    <SyDrawerPresence>{registration && <ClientRegistration clients={registration}
       onClose={refresh => { setRegistration(undefined); if (refresh) void load(); }}
       onAccessLost={error => {
         setRegistration(undefined); setPage(undefined); setChecked([]); setProblem(error);
         if (error.status === 401) location.assign('/login');
-      }} />}
+      }} />}</SyDrawerPresence>
     <SyDrawer rootClassName="sy-drawer" title="设备详情" width={560} open={!!selected} onClose={() => setSelected(undefined)}>
       {selected && <div className="sy-binding-flow"><strong>{deviceName(selected)}</strong>
         <dl className="sy-detail-list">

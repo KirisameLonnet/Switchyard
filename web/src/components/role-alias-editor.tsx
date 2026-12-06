@@ -1,5 +1,6 @@
+import { SyDrawer } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Drawer, Form, Input, Space } from 'antd';
+import { Button, Form, Input, Space, Steps } from 'antd';
 import { SyPopconfirm as Popconfirm } from './popup-motion';
 import { ControlError, controlMessage } from '../api/control';
 import { updateSubjectAlias, type CatalogItem, type SubjectAliasRequest } from '../api/inventory';
@@ -36,7 +37,7 @@ export function RoleAliasEditor({ subject, onClose, onAccessLost }: {
   }
 
   const stale = problem instanceof ControlError && problem.status === 409;
-  return <Drawer rootClassName="sy-drawer" open title="修改角色名称" width={520}
+  return <SyDrawer rootClassName="sy-drawer" open title="修改角色名称" width={520}
     onClose={busy || unknown ? undefined : () => onClose(false)} maskClosable={!busy && !unknown} keyboard={!busy && !unknown} closable={!busy && !unknown}
     footer={<div className="sy-binding-footer"><Space>
       {unknown ? <Popconfirm title="关闭后无法继续重试本次提交，名称可能已经更新。" onConfirm={() => onClose(true)}
@@ -51,6 +52,7 @@ export function RoleAliasEditor({ subject, onClose, onAccessLost }: {
       }}>{unknown ? '重试本次提交' : request ? '保存名称' : '下一步'}</Button>
     </Space></div>}>
     <div className="sy-binding-flow">
+      <Steps size="small" current={request ? 1 : 0} items={[{ title: '配置' }, { title: '确认变更' }]} />
       {problem !== undefined && <InlineStateBanner status={unknown ? 'ack_unknown' : stale ? 'stale' : 'unknown'} title={unknown ?
         '未收到服务器确认' : stale ? '名称已被修改，请重新打开后再试。' : controlMessage(problem)} />}
       {request ? <dl className="sy-detail-list">
@@ -60,5 +62,5 @@ export function RoleAliasEditor({ subject, onClose, onAccessLost }: {
         <Form.Item label="角色名称"><Input value={alias} maxLength={128} onChange={event => setAlias(event.target.value)} allowClear /></Form.Item>
       </Form>}
     </div>
-  </Drawer>;
+  </SyDrawer>;
 }

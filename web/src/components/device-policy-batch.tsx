@@ -1,12 +1,14 @@
 import { SyDrawer, SySegmented, SyStepSlide } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Form, Select, Steps, Table } from 'antd';
+import { InfoCircleOutlined } from '@ant-design/icons';
 import { ControlError, controlMessage, getIntent, requireSuccess } from '../api/control';
 import type { ConsoleResource } from '../api/console-directory';
 import { attachedDeviceInterface, deviceBindingConfig, devicePolicy, deviceSubject, openDevicePolicy,
   submitDevicePolicy, waitForDevicePolicyPreview, type DevicePolicyInstallation, type DevicePolicyState, type ReviewedDevicePolicy } from '../api/device-policy';
-import { readInventoryRows, type CatalogItem, type ObservedInterface } from '../api/inventory';
+import { readInventoryRows, registeredRoleURL, type CatalogItem, type ObservedInterface } from '../api/inventory';
 import { InlineStateBanner, PlanHashFooter, type PlanState } from './clear-track';
+import { batchDeviceAction } from './device-policy-batch-state';
 
 type Subject = NonNullable<CatalogItem['subject']>;
 type Row = { device: Subject; state?: DevicePolicyState; attached?: ObservedInterface; issue?: string };
@@ -75,7 +77,8 @@ export function DevicePolicyBatch({ items, resources, preferredPolicy, onClose, 
 
   const existingRevision = rows[0]?.state?.nodeRevision ?? '0';
   const sameNodeRevision = rows.every(row => (row.state?.nodeRevision ?? '0') === existingRevision);
-  const changes = rows.filter(row => mode === 'unbind' ? row.state?.binding?.managed :
+  const meshManagedRows = mode === 'unbind' ? rows.filter(row => row.state?.meshManaged) : [];
+  const changes = rows.filter(row => mode === 'unbind' ? row.state?.binding?.managed && !row.state?.meshManaged :
     wanted && (!row.state?.binding?.managed || row.state.binding.policy?.resourceId !== wanted.resourceId ||
       row.state.binding.policy?.revision !== wanted.revision));
   const canPreview = !busy && rows.length === items.length && sameNodeRevision &&
@@ -150,6 +153,12 @@ export function DevicePolicyBatch({ items, resources, preferredPolicy, onClose, 
       <div className="sy-binding-identity"><div><strong>{nodeName}</strong><span>已选 {items.length} 台设备</span></div></div>
       {!installation && <Steps size="small" current={review ? 1 : 0} items={[{ title: '配置' }, { title: '确认变更' }]} />}
       {phase === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">重试会沿用本次提交。</InlineStateBanner>}
+      {meshManagedRows.length > 0 && <div className="sy-binding-impact"><InfoCircleOutlined /><span>
+        以下 {meshManagedRows.length} 台设备已加入跨站策略，不能在本次批量解绑中撤下。请逐台打开「设置上网策略」，选择「撤下此设备策略」。
+        <span className="sy-binding-facts">{meshManagedRows.map(row => <div key={row.device.subjectId}><dt>设备</dt><dd>
+          <a href={registeredRoleURL(row.device, row.device.observedAddresses?.[0], true)}>{name(row.device)}</a>
+        </dd></div>)}</span>
+      </span></div>}
       {problem && <InlineStateBanner status={phase === 'conflict409' ? 'stale' : 'unknown'} title={problem}
         actions={phase === 'conflict409' && !busy ? <Button onClick={() => { reset(); if (request.current) void load(request.current.signal); }}>刷新设备策略</Button> : undefined} />}
       {!sameNodeRevision && <InlineStateBanner status="stale" title="节点配置已更新"
@@ -167,10 +176,13 @@ export function DevicePolicyBatch({ items, resources, preferredPolicy, onClose, 
         </Form>}</SyStepSlide>
       <Table<Row> className="sy-table" size="small" loading={busy === 'load'} rowKey={row => row.device.subjectId!}
         pagination={false} dataSource={rows} columns={[
-          { title: '设备', render: (_, row) => name(row.device) },
+          { title: '设备', render: (_, row) => <div className="sy-binding-scope-copy"><strong>{name(row.device)}</strong>
+            {mode === 'unbind' && row.state?.meshManaged && <span>已加入跨站策略，需单独撤下</span>}</div> },
           { title: '接入接口', render: (_, row) => row.attached?.interface?.nativeName || '—' },
-          { title: '变更', render: (_, row) => row.issue ? row.issue : review ? review.changed.has(row.device.subjectId!) ? '将更新' : '保持当前策略' :
-            changes.includes(row) ? mode === 'bind' && !row.attached ? '接口待确认' : '将更新' : '保持当前策略' },
+          { title: '变更', render: (_, row) => row.issue ? row.issue : review ? review.changed.has(row.device.subjectId!) ? '将更新' :
+            batchDeviceAction(row.state ?? {}, mode, wanted) === 'mesh-withdraw' ? '需单独撤下跨站策略' : '保持当前策略' :
+            batchDeviceAction(row.state ?? {}, mode, wanted) === 'mesh-withdraw' ? '需单独撤下跨站策略' :
+            batchDeviceAction(row.state ?? {}, mode, wanted) === 'update' ? mode === 'bind' && !row.attached ? '接口待确认' : '将更新' : '保持当前策略' },
         ]} />
     </div>
   </SyDrawer>;
