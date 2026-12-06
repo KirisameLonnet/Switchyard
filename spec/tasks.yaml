@@ -16934,7 +16934,7 @@ tasks:
       epoch: 1
   - id: icsm-1334
     title: 统一控制台核心概念、状态与英文残留文案
-    status: ready
+    status: done
     priority: medium
     intent: build
     deferUntil: 2026-12-10T08:00:00Z
@@ -16943,6 +16943,16 @@ tasks:
     source:
       - icsm-1159
       - icsm-1160
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-delivery-coordinator@main#main
+      host: gpu-desktop
+      worktree: main
+      branch: main
+      since: 2026-12-06T15:37:02.132Z
+      until: 2026-12-07T03:39:15.436Z
+      epoch: 3
   - id: icsm-1335
     title: 完善新设备接管与首次节点核对引导
     status: ready
@@ -17021,3 +17031,21 @@ tasks:
     source:
       - icsm-1159
       - icsm-1161
+  - id: icsm-1343
+    title: Research mature COTS for icsm-1342
+    status: ready
+    source:
+      - icsm-1342
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1342, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1342
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1342
+    originKey: issue:icsm-7:icsm-1342

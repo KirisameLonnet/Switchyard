@@ -860,3 +860,18 @@ options:
     related:
       - icsm-1323
       - icsm-1316
+  - id: icsm-1342
+    title: 复用现有 Ant Design 5 与 Switchyard 晴轨控制台组件完成 UX P1 改进
+    status: open
+    description: 复用现有 React 18、Ant Design 5 与仓库既有晴轨控制台组件（SyDrawer、Steps、StatusBadge、InlineStateBanner），不引入新第三方依赖；MIT 许可。
+    kind: cots
+    catalog: antd 5 / web/package.json（仓库已锁定依赖）
+    related:
+      - icsm-1334
+      - icsm-1335
+      - icsm-1336
+      - icsm-1337
+      - icsm-1338
+      - icsm-1339
+      - icsm-1340
+      - icsm-1341
