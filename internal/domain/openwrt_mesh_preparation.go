@@ -24,7 +24,7 @@ const (
 func OpenWrtTerminalFailureSummary(code string) string {
 	switch code {
 	case OpenWrtTerminalCheckpoint:
-		return "出口节点的已安装规则与上次签名确认不一致，请核对当前配置。"
+		return "出口节点上已安装的规则与上次确认的记录不一致，请核对当前配置后重试。"
 	case OpenWrtTerminalInterface:
 		return "出口节点无法核实已选隧道和出口接口均在线，请检查接口状态。"
 	case OpenWrtTerminalPeer:

@@ -9,6 +9,7 @@ import { ControlError, getIntent, type CurrentIntent } from '../api/control';
 import { listInventory, type CatalogItem, type CatalogPage, type ObservedInterface } from '../api/inventory';
 import { getBinding, previewBinding, roleSubject, subjectKey, submitBinding,
   type BindingConfig, type BindingCurrent, type BindingPreview, type BindingSubmission, type BindingSaved } from '../api/role-binding';
+import { nodeLabel } from '../api/resource-label';
 import { HashChip, InlineStateBanner, PlanHashFooter, StatusBadge, type PlanState } from './clear-track';
 import { ControlProblemBanner } from './control-problem-banner';
 
@@ -19,8 +20,8 @@ const cidrs = (value: string) => value.split(/[\n,]+/).map(s => s.trim()).filter
 const interfaceKey = (row: ObservedInterface) => JSON.stringify([row.observation?.namespaceId, row.observation?.sourceKind, row.observation?.sourceKey, row.interface?.interfaceId]);
 function interfaceReason(row: ObservedInterface, now: number) {
   if (row.observation?.sourceKind !== 'INVENTORY_SOURCE_KIND_LINUX_NETLINK') return '暂不支持此平台绑定';
-  if (row.freshness !== 'INVENTORY_FRESHNESS_FRESH' || now - Date.parse(row.observation?.observedAt ?? '') >= 120000) return '接口观察已过期，请刷新接口';
-  if (row.identityResolution?.state !== 'INVENTORY_IDENTITY_STATE_CONFIRMED') return '接口身份未确认';
+  if (row.freshness !== 'INVENTORY_FRESHNESS_FRESH' || now - Date.parse(row.observation?.observedAt ?? '') >= 120000) return '接口采集信息已过期，请刷新后重试';
+  if (row.identityResolution?.state !== 'INVENTORY_IDENTITY_STATE_CONFIRMED') return '接口尚未确认';
   return '';
 }
 export function BindingWorkbench({ roles, resources, onClose, onAccessLost }: Props) {
@@ -222,7 +223,7 @@ function BindingEditor({ role, resources, onClose, onAbandon, onAccessLost, onSt
     {problem !== undefined && planState !== 'conflict409' && <ControlProblemBanner error={problem} resources={resources}
       status={problem instanceof ControlError && problem.status === 412 ? 'unsupported' : 'unknown'} />}
     {current && <div className="sy-binding-flow">
-      <div className="sy-binding-identity"><div><strong>{role.subject?.alias || subject.subjectId}</strong><span>{subject.nodeId} · {subject.ingressPointId}</span></div>
+      <div className="sy-binding-identity"><div><strong>{role.subject?.alias || subject.subjectId}</strong><span>{nodeLabel(resources, subject.nodeId ?? '')} · {subject.ingressPointId}</span></div>
         <StatusBadge status={current.binding.managed ? 'pending' : 'unbound_rev0'} label={current.binding.managed ? '已绑定' : '未绑定'} /></div>
       <Steps size="small" current={step === 'configure' ? 0 : 1} items={[{ title: '配置' }, { title: '确认变更' }]} />
       <SyStepPanels reviewing={step === 'confirm'} configuration={<div className="sy-binding-configure">

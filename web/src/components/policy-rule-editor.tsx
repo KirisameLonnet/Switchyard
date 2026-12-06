@@ -112,6 +112,7 @@ export function PolicyRuleEditor({ rule, defaultAction, tenantId, groups, domain
   const originalGroup = originalAction?.egressGroup;
   const originalGroupKey = originalGroup && egressGroupKey(originalGroup);
   const exitLabel = (id: string) => registeredExits.find(row => row.value === id)?.label || '不可用出口';
+  const staleExitLabel = (id?: string) => id ? `已失效出口 · …${id.slice(-6)}` : undefined;
   const groupChoices = [...egressGroups];
   if (originalGroup && originalGroupKey && oldExit && !groupChoices.some(row => row.value === originalGroupKey)) {
     const egressIds = [oldExit, ...(originalAction?.alternatives ?? [])];
@@ -123,7 +124,7 @@ export function PolicyRuleEditor({ rule, defaultAction, tenantId, groups, domain
   // remains a condition of previewing and applying the policy.
   const availableExits = [...registeredExits, ...exits, ...nodeEgresses];
   const choices = [...new Map([...availableExits, ...oldExits.flatMap(id => id && !availableExits.some(c => c.value === id) ?
-    [{ value: id, label: registeredExits.find(exit => exit.value === id)?.label || id }] : [])].map(row => [row.value,row])).values()];
+    [{ value: id, label: registeredExits.find(exit => exit.value === id)?.label || staleExitLabel(id) }] : [])].map(row => [row.value,row])).values()];
   async function next() {
     const fields = await form.validateFields().catch(() => undefined);
     if (!fields) return;
@@ -254,8 +255,8 @@ export function PolicyRuleEditor({ rule, defaultAction, tenantId, groups, domain
         </>}
         <div><dt>处理方式</dt><dd>{candidate.action.kind === 'block' ? '阻断' : candidate.action.egressGroup ?
           groupChoices.find(row => row.value === egressGroupKey(candidate.action.egressGroup!))?.label :
-          choices.find(c => c.value === candidate.action.egress)?.label || candidate.action.egress}</dd></div>
-        {!!candidate.action.alternatives?.length && <div><dt>备选出口</dt><dd>{candidate.action.alternatives.map(id => choices.find(c => c.value === id)?.label ?? id).join(' → ')}</dd></div>}
+          choices.find(c => c.value === candidate.action.egress)?.label || staleExitLabel(candidate.action.egress)}</dd></div>
+        {!!candidate.action.alternatives?.length && <div><dt>备选出口</dt><dd>{candidate.action.alternatives.map(id => choices.find(c => c.value === id)?.label ?? staleExitLabel(id)).join(' → ')}</dd></div>}
       </dl></div>} />
       {(candidate || rule) && <Collapse className="sy-binding-details" size="small" items={[{ key: 'technical', label: '技术详情', children: <>
         {rule && <HashChip label="Rule ID" value={rule.id} />}<pre className="sy-request-json">{JSON.stringify(candidate || rule, null, 2)}</pre></> }]} />}

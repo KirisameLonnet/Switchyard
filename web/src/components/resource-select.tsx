@@ -7,5 +7,5 @@ export function ResourceSelect({ resources, value, onChange, label = '对象' }:
 }) {
   const groups = [...new Set(resources.map(resourceGroup))];
   return <Select className="sy-resource-select" aria-label={label} placeholder={`选择${label}`} showSearch optionFilterProp="label" value={value} onChange={onChange}
-    options={groups.map(group => ({ label: group, options: resources.filter(r => resourceGroup(r) === group).map(r => ({ label: resourceLabel(r), value: r.resourceId, title: r.resourceId })) }))} />;
+    options={groups.map(group => ({ label: group, options: resources.filter(r => resourceGroup(r) === group).map(r => ({ label: resourceLabel(r, resources), value: r.resourceId, title: r.resourceId })) }))} />;
 }

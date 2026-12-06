@@ -5,6 +5,7 @@ import { Button, Collapse, Descriptions, Form, Input, Select, Spin, Steps, Typog
 import type { ConsoleResource } from '../api/console-directory';
 import { ControlError } from '../api/control';
 import { listInventory, type ObservedInterface } from '../api/inventory';
+import { nodeLabel } from '../api/resource-label';
 import { candidateKey, getEgress, listEgressCandidates, previewEgress, submitEgress, type EgressCatalog, type EgressConfig, type EgressCurrent, type EgressPreview, type EgressScope, type EgressSubmission } from '../api/egress-target';
 import { HashChip, InlineStateBanner, PlanHashFooter, StatusBadge, VersionTruthRail, type PlanState } from './clear-track';
 import { ControlProblemBanner } from './control-problem-banner';
@@ -149,8 +150,8 @@ export function EgressWorkbench({ scope, resources, editable, onClose, onAccessL
         {state === 'conflict409' && <InlineStateBanner status="stale" title="配置已更新，请重新预览">你的修改已保留。</InlineStateBanner>}
         <SyStepPanels reviewing={step === 'confirm'} configuration={<div className="sy-binding-configure"><Form form={form} layout="vertical" requiredMark={false} disabled={locked} onValuesChange={expire}>
           <Form.Item name="alias" label="出口名称"><Input maxLength={256} /></Form.Item>
-          <Form.Item name="source" label="候选来源" rules={[{ required: true }]}><Select onChange={id => void readSource(id)} options={resources.filter(r => r.operations.includes('inventory.list-egresses')).map(r => ({ value: r.resourceId, label: r.alias || r.resourceId }))} /></Form.Item>
-          <Form.Item name="candidates" label="出口候选" rules={[{ required: true, message: '选择一个或两个 IP 类型候选' }]}><Select mode="multiple" maxCount={2} onChange={keys => void chooseCandidates(keys)} options={catalog?.candidates.map(c => ({ value: candidateKey(c), label: `${c.nodeId} · ${c.nativeInterfaceReference} · ${c.gateway || '无网关'} · ${c.addressFamily === 'ipv4' ? 'IPv4' : 'IPv6'}${c.platform === 'openwrt' ? ' · 不支持' : ''}`, disabled: c.platform === 'openwrt' }))} /></Form.Item>
+          <Form.Item name="source" label="候选来源" rules={[{ required: true }]}><Select onChange={id => void readSource(id)} options={resources.filter(r => r.operations.includes('inventory.list-egresses')).map(r => ({ value: r.resourceId, label: r.alias || `已失效出口 · …${r.resourceId.slice(-6)}` }))} /></Form.Item>
+          <Form.Item name="candidates" label="出口候选" rules={[{ required: true, message: '选择一个或两个 IP 类型候选' }]}><Select mode="multiple" maxCount={2} onChange={keys => void chooseCandidates(keys)} options={catalog?.candidates.map(c => ({ value: candidateKey(c), label: `${nodeLabel(resources, c.nodeId ?? '')} · ${c.nativeInterfaceReference} · ${c.gateway || '无网关'} · ${c.addressFamily === 'ipv4' ? 'IPv4' : 'IPv6'}${c.platform === 'openwrt' ? ' · 不支持' : ''}`, disabled: c.platform === 'openwrt' }))} /></Form.Item>
           <div className="sy-binding-interface-row">
             <Form.Item name="interfaceId" label="接入接口" rules={[{ required: true, message: '请选择已确认的接口' }]}><Select options={interfaces.map(i => ({ value: i.interface!.interfaceId, label: `${i.interface!.nativeName} · ${usable(i) ? '已确认' : '需确认或与候选不匹配'}`, disabled: !usable(i) }))} /></Form.Item>
             <div className="sy-binding-interface-tools"><a href={`/nodes?${new URLSearchParams({ tenantId: scope.tenantId, nodeId: selectedCandidates[0]?.nodeId || '' })}`}>去确认接口 ↗</a></div>

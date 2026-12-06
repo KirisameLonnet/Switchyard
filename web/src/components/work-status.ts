@@ -1,14 +1,15 @@
-import type { NodeInstallation, VerifiedWork } from '../api/control';
+import type { InstallationStage, NodeInstallation, VerifiedWork } from '../api/control';
 import type { RailLink, RailStation, SyStatus } from './clear-track';
 
 export type InstallationRow = NodeInstallation & {
   status: SyStatus; label: string; nativeDigest?: string; nativeObservedAt?: string;
+  failure?: InstallationStage['failure'];
 };
 const reasons = {
   'nftables-attachment-changed': '防火墙挂载位置被外部改动',
   'nftables-owned-chain-changed': '防火墙规则被外部改动',
   'routed-dependency-held': '等待下游恢复',
-  'opnsense-owned-gateway-changed': 'PF 规则被外部改动',
+  'opnsense-owned-gateway-changed': 'OPNsense 防火墙规则被外部改动',
 };
 export function nodeStatus(node: NodeInstallation): { status: SyStatus; label: string } {
   if (node.conflictReason === 'routed-dependency-held') return { status: 'pending', label: reasons[node.conflictReason] };
@@ -24,12 +25,13 @@ export function workPresentation(work: VerifiedWork, resourceId: string, stale =
   const configOnly = /^(object-library|egress-target)-[a-f0-9]{64}$/.test(resourceId) || !work.planHash;
   const binding = work.bindingInstallation, routed = work.installation;
   const desired = configOnly ? work.configurationRevision : binding?.desiredRevision ?? routed?.desiredRevision;
-  const failed = new Set((routed?.phase === 'superseded' ? [] : routed?.stages ?? [])
-    .filter(stage => stage.state === 'failed' && stage.failure).map(stage => JSON.stringify([stage.nodeId, stage.namespaceId])));
-  let rows: InstallationRow[] = (routed?.nodes ?? []).map(node => ({
-    ...node, ...(failed.has(JSON.stringify([node.nodeId, node.namespaceId]))
-      ? { status: 'partial_failed', label: '下发失败' } : nodeStatus(node)),
-  }));
+  const failedStages = new Map<string, InstallationStage['failure']>();
+  for (const stage of routed?.phase === 'superseded' ? [] : routed?.stages ?? [])
+    if (stage.state === 'failed' && stage.failure) failedStages.set(JSON.stringify([stage.nodeId, stage.namespaceId]), stage.failure);
+  let rows: InstallationRow[] = (routed?.nodes ?? []).map(node => {
+    const failure = failedStages.get(JSON.stringify([node.nodeId, node.namespaceId]));
+    return failure ? { ...node, status: 'partial_failed' as SyStatus, label: '下发失败', failure } : { ...node, ...nodeStatus(node) };
+  });
   const failureCount = rows.filter(row => row.status === 'partial_failed').length;
   if (binding?.nodeId && binding.namespaceId) {
     const status: SyStatus = binding.nativeHealth === 'conflicted' ? 'conflict' : binding.nativeHealth === 'unknown' || binding.phase === 'unknown' ? 'unknown' : binding.nativeHealth === 'stale' ? 'stale' : binding.phase === 'confirmed' ? 'confirmed' : 'pending';

@@ -79,28 +79,28 @@ const revision = /^[1-9][0-9]{0,19}$/;
 const maxRevision = (1n << 64n) - 1n;
 const workPageSize = 4;
 const pfContinuationMessages = new Map([
-  ['pf-continuation-capability-required', '请更新 OPNsense 节点代理，并等待它上报续代能力。'],
+  ['pf-continuation-capability-required', 'OPNsense 节点版本过旧，请先升级节点代理，再重新预览。'],
   ['pf-continuation-retained-mesh-changed', '无法确认跨站路径可以原样保留，请刷新策略后重新预览。'],
   ['pf-continuation-predecessor-inactive', '请等待 OPNsense 确认当前跨站配置，再重试。'],
-  ['pf-continuation-scope-retired', '此 OPNsense 作用域已退役。更换设备后请注册新节点，再重新绑定并发布。'],
+  ['pf-continuation-scope-retired', '这台 OPNsense 节点已停用。请先接入新节点，再重新绑定并发布。'],
   ['pf-continuation-retained-peer-not-ready', '请等待跨站对端重新确认转发状态，再重试。'],
   ['pf-continuation-peer-refresh-timeout', '跨站对端未及时确认转发状态，请检查 OpenWrt 节点连接。'],
 ]);
 const compileMessages = new Map([
   ...pfContinuationMessages,
-  ['invalid-intent', '候选规则无法编译。'],
+  ['invalid-intent', '规则配置有误，无法生成下发方案，请检查规则字段。'],
   ['unsupported-capability', '节点缺少这条策略所需的能力。'],
   ['ambiguous-identity', '同一入口存在无法区分的源身份。'],
-  ['unreachable-path', '缺少完整的转发或回程证明。'],
-  ['ownership-conflict', '原生资源的归属或租约冲突。'],
-  ['stale-input', '编译依据无效或不完整。'],
+  ['unreachable-path', '缺少完整的去程或回程路径信息，请核对链路后重试。'],
+  ['ownership-conflict', '节点上的接口或出口配置已被其他策略占用，请检查冲突后重试。'],
+  ['stale-input', '策略依赖的节点或对象信息已过期，请刷新后重新预览。'],
   ['native-preparation-required', '需要重新核对设备配置。'],
   ['native-preflight-failed', '设备未通过变更预检，请检查接口和出口状态。'],
   ['mesh-native-target-in-use', '出口节点已由其他策略管理'],
   ['mesh-device-withdrawal-unavailable', '暂时无法单独撤下这台设备。'],
   ['mesh-retired-role', '策略仍引用已退役角色。请移除旧引用并选择新节点上已登记的角色。'],
   ['mesh-rebind-required', '这条策略包含已随退役撤下的路径。请显式确认用当前角色替换旧角色。'],
-  ['mesh-retirement-unverified', '缺少退役工作记录中对端的阻断或撤下签报。请等退役收尾完成后重试。'],
+  ['mesh-retirement-unverified', '旧节点停用收尾尚未完成，请等待对端路由器完成清理后再试。'],
   ['openwrt-forwarding-zone-unavailable', '节点防火墙未放行此隧道的转发流量'],
   [resolverForwardingMissing, '请在 OPNsense 的 Unbound 中将托管域名转发到接入接口的 Dnsmasq。'],
   ['opnsense-dns-alias-expiry-unsupported', '请将 OPNsense DNS 别名的空闲清理时限设为至少 3600 秒，再重新预览。'],
@@ -160,7 +160,7 @@ export function controlMessage(error: unknown): string {
       case 412: {
         const diagnostic = error.compilation;
         const message = diagnostic && compileMessages.get(diagnostic.code);
-        if (!diagnostic || !message) return '候选策略无法使用当前编译依据生成计划。';
+        if (!diagnostic || !message) return '无法根据当前配置生成下发方案，请刷新后重新预览。';
         if (diagnostic.nativeSummary) return diagnostic.nativeSummary;
         if (diagnostic.code === resolverForwardingMissing && diagnostic.missingSuffixes) return `${message}未核实的域名后缀包括 ${diagnostic.missingSuffixes}。`;
         if (diagnostic.code === 'stale-input' && diagnostic.field === 'serviceGroup') return '无法核对所选服务组，请重新选择版本。';

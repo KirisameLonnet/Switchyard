@@ -14,17 +14,17 @@ const (
 func OpenWrtActivationFailureSummary(code string) string {
 	switch code {
 	case OpenWrtActivationAuthorization:
-		return "设备无法核对本次下发许可。"
+		return "节点未能校验本次下发授权，请检查节点连接后重试。"
 	case OpenWrtActivationReauthorization:
-		return "设备执行期间未能再次核对下发许可。"
+		return "节点在执行期间未能再次确认下发授权，请检查节点连接后重试。"
 	case OpenWrtActivationCheckpoint:
-		return "设备无法核对上一版的安装记录或本次执行前的核查结果。"
+		return "节点缺少上一版本的安装记录或执行前的核查结果，请重新核对该节点配置。"
 	case OpenWrtActivationManagement:
-		return "设备无法核对管理连接。"
+		return "节点未能连通管理连接，请检查节点的网络与管理地址后重试。"
 	case OpenWrtActivationDeadline:
-		return "设备未在许可有效期内完成安装核对。"
+		return "节点未能在有效期内完成安装核对，请检查节点是否在线、负载是否过高后重试。"
 	case OpenWrtActivationNative:
-		return "设备未能应用或核对防火墙规则和路由。"
+		return "节点未能应用或核对防火墙规则与路由，请检查节点防火墙状态后重试。"
 	default:
 		return ""
 	}

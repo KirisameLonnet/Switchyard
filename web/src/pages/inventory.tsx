@@ -421,7 +421,7 @@ export default function InventoryPage() {
       </div>}
     </div>
     <SyEmptyDataSwap hasData={!!result?.page.items.length}>{result && <>
-      {kind === 'interfaces' && expired && <div className="sy-install-message"><InlineStateBanner status="stale" title="清单已过期，以下为上次查询结果；已停用接口确认。" /></div>}
+      {kind === 'interfaces' && expired && <div className="sy-install-message"><InlineStateBanner status="stale" title="接口采集信息已过期，当前显示上次结果，刷新后才能确认接口。" /></div>}
       {!result.page.complete && <div className="sy-install-message"><InlineStateBanner status="unknown" title="采集尚不完整，当前列表不代表全部范围。" /></div>}
       <Table<CatalogItem> className="sy-table" size="small" rowKey="id" dataSource={result.page.items.filter(row => kind !== 'nodes' || !nodeSearch.trim() || [row.node?.alias, row.node?.nodeId, row.node?.namespaceId].some(value => value?.toLocaleLowerCase().includes(nodeSearch.trim().toLocaleLowerCase())))} columns={columns} pagination={false} scroll={{ x: 850 }} loading={busy === 'load'}
         rowClassName={roles || kind === 'nodes' ? 'sy-role-row' : undefined} onRow={roles || kind === 'nodes' ? row => ({ tabIndex: 0, onClick: event => { if (!busy && event.currentTarget.contains(event.target as Node) && !(event.target as HTMLElement).closest('button,a,input,.ant-checkbox-wrapper')) roles ? openRole(row) : openNode(row); }, onKeyDown: event => { if (!busy && event.target === event.currentTarget && event.key === 'Enter') roles ? openRole(row) : openNode(row); } }) : undefined}
@@ -466,7 +466,7 @@ export default function InventoryPage() {
         </div>
         <dl className="sy-detail-list">
           <div><dt>说明</dt><dd>{selected.interface?.nativeDescription || '未设置'}</dd></div>
-          <div><dt>所属节点</dt><dd>{selected.observation?.nodeId || '未知'}</dd></div>
+          <div><dt>所属节点</dt><dd>{selected.observation?.nodeId ? nodeLabel(directory.resources, selected.observation.nodeId) : '未知'}</dd></div>
           <div><dt>命名空间</dt><dd>{selected.observation?.namespaceId || '未知'}</dd></div>
           <div><dt>接入点</dt><dd>{selected.observation?.ingressPointId || '未知'}</dd></div>
           <div><dt>IP 类型</dt><dd>{formatFamilies(selected.interface?.addressFamilies)}</dd></div>

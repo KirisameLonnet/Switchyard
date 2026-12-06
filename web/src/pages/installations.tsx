@@ -180,7 +180,7 @@ export default function InstallationsPage() {
   }
   const historyBusy = busy && !switchingDetail;
   const status = problem instanceof ControlError && problem.status === 403 ? 'forbidden' : problem instanceof ControlError && problem.status === 404 ? 'not_found' : 'unknown';
-  return <ConsoleLayout directory={directory} page="installations" context={[directory.tenantId, ...(selected ? [resourceLabel(selected)] : [])]}
+  return <ConsoleLayout directory={directory} page="installations" context={[directory.tenantId, ...(selected ? [resourceLabel(selected, directory.resources)] : [])]}
     jumpResourceId={resourceId} busy={busy} onLogout={exitSession}>
     <h1>安装记录</h1>
     <div className="sy-surface">

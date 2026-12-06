@@ -45,19 +45,19 @@ func (d PFReadbackDiagnostics) String() string {
 func OPNsenseActivationFailureSummary(code string) string {
 	switch code {
 	case OPNsenseActivationScopedRule:
-		return "设备上的受管规则配置与预期不一致。"
+		return "节点上的受管规则与预期不一致，请核对该节点的防火墙配置后重试。"
 	case OPNsenseActivationActivePF:
-		return "设备未能核对正在生效的 PF 规则。"
+		return "节点未能读取当前生效的防火墙规则，请检查 OPNsense 防火墙状态。"
 	case OPNsenseActivationDeadline:
-		return "设备未在许可有效期内完成安装核对。"
+		return "节点未能在有效期内完成安装核对，请检查节点是否在线、负载是否过高后重试。"
 	case OPNsenseActivationManagement:
-		return "设备无法核对管理连接。"
+		return "节点未能连通管理连接，请检查节点的网络与管理地址后重试。"
 	case OPNsenseActivationCheckpoint:
-		return "设备无法核对下发许可或本次安装的前置状态。"
+		return "节点未能校验本次下发授权或安装前置状态，请检查节点连接后重试。"
 	case OPNsenseActivationInterrupted:
-		return "设备在入口激活完成前中断，恢复后已核对前一版本的原生规则。"
+		return "节点在规则切换完成前中断，恢复后已自动保持上一版本规则生效。"
 	case OPNsenseActivationNative:
-		return "设备未能应用或核对防火墙规则和路由。"
+		return "节点未能应用或核对防火墙规则与路由，请检查节点防火墙状态后重试。"
 	default:
 		return ""
 	}

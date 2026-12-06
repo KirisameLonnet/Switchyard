@@ -6,6 +6,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { ControlError } from '../api/control';
 import { inventoryMessage, listInventory, registeredRoleURL } from '../api/inventory';
 import type { CatalogPage, DiscoveredClient } from '../api/inventory';
+import { nodeLabel } from '../api/resource-label';
 import { CursorPager, FloatingBatchBar, HashChip, InlineStateBanner, StatusBadge } from './clear-track';
 import { ClientRegistration } from './client-registration';
 
@@ -112,7 +113,7 @@ export function DiscoveredClients({ tenantId, nodes }: Props) {
     <SyDrawer rootClassName="sy-drawer" title="设备详情" width={560} open={!!selected} onClose={() => setSelected(undefined)}>
       {selected && <div className="sy-binding-flow"><strong>{deviceName(selected)}</strong>
         <dl className="sy-detail-list">
-          <div><dt>节点</dt><dd>{selected.observation?.nodeId}</dd></div>
+          <div><dt>节点</dt><dd>{nodeLabel(nodes, selected.observation?.nodeId ?? '') || '未知'}</dd></div>
           <div><dt>接入接口</dt><dd>{selected.interface?.nativeName}</dd></div>
           <div><dt>地址</dt><dd>{selected.candidate?.addresses?.map(address => <div key={address}>{address}</div>)}</dd></div>
           <div><dt>发现依据</dt><dd>{sourceText(selected)}</dd></div>

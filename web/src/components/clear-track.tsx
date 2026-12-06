@@ -657,7 +657,7 @@ export function CursorPager({
           options={pageSizeOptions.map(v => ({ value: v, label: v }))}
         />
         <span>条</span></>}
-        {snapshotStale && <span className="sy-pager__stale">快照已变化</span>}
+        {snapshotStale && <span className="sy-pager__stale">列表已更新</span>}
       </span>
       <Space size={4}>
         {snapshotStale && onResetFirstPage ? (

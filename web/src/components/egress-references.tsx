@@ -26,11 +26,11 @@ export function EgressReferenceList({ tenantId, resources, references, loading, 
         {references.policies?.map(row => <div key={row.resourceId}>
           <dt>{[revisionLabel('已发布版本', row.publishedRevision), revisionLabel('草稿版本', row.draftRevision)].filter(Boolean).join(' · ')}</dt>
           <dd><Button type="link" href={'/policies?' + new URLSearchParams({ tenantId, resourceId: row.resourceId ?? '' })}>
-            {resourceName(row.resourceId) || row.name || row.resourceId}
+            {resourceName(row.resourceId) || row.name || (row.resourceId ? `未命名策略 · …${row.resourceId.slice(-6)}` : '未命名策略')}
           </Button></dd>
         </div>)}
         {references.devices?.map(row => <div key={`${row.nodeId}/${row.ingressPointId}/${row.subjectId}`}>
-          <dt>{resourceName(row.nodeId) || row.nodeId} · {row.ingressPointId}</dt>
+          <dt>{resourceName(row.nodeId) || (row.nodeId ? `节点 · …${row.nodeId.slice(-8)}` : '未知节点')} · {row.ingressPointId}</dt>
           <dd><Button type="link" href={'/subjects?' + new URLSearchParams({ tenantId, nodeId: row.nodeId ?? '', roleId: row.subjectId ?? '',
             show: 'policy', ...(row.name && { search: row.name }) })}>
             {row.name || '查看设备策略'}
