@@ -17049,3 +17049,12 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1342
     originKey: issue:icsm-7:icsm-1342
+  - id: icsm-1344
+    title: 定位复杂现场下撤下预览收敛慢问题（Q1）
+    status: ready
+    priority: medium
+    intent: explore
+    notes: 证据见 switchyard-handoff-2026-12-06/refs/b-rerun-bd433a6.md 疑点一节；规范 45s 保护窗口（spec/modules/compiler/design.yaml:162）无法解释 9 分钟离群。因干净现场在 2 分钟内收敛，按授权裁定不阻塞当前交付，延后至 2026-12-20 处理。
+    description: 在 lab 1qWCeb（复杂现场）中 home-v2 发布后约 9 分钟撤下预览才可用，期间提示无法根据当前配置生成下发方案；干净现场 Fh28Ci 仅需 1 分 46 秒。需为 /v1/intent:preview 拒绝原因补充结构化日志并在干净与复杂 lab 中测量收敛耗时。
+    source:
+      - icsm-1188

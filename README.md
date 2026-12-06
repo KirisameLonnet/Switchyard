@@ -22,7 +22,8 @@ Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一�
 - 新独立权威下的双平台原生接管、旧实例隔离及接管后发布已验证：[双平台接管](verification/mixed-native-takeover-2026-12-01.json) · [旧意图库源证明](verification/mixed-native-recovery-source-2026-12-01.json) · [接管后发布](verification/mixed-recovered-publication-2026-12-01.json)。
 - OPNsense 发布可携带经授权的 DNS 策略投影：[DNS 策略投影](verification/opnsense-dns-policy-projection-2026-12-03.json)。
 - PF 续代节点已验证本地受控退役恢复与激活失败后的签报补报：[PF 本地退役恢复](verification/pf-scope-retirement-local-2026-12-05.json) · [PF 激活失败补报](verification/pf-activation-failure-replay-2026-12-05.json)。
-- PF 退役后的跨站策略改绑已通过验收：退役作用域引用被拒绝，显式选择后新 PF 可绑定到同一对端，原生安装确认且实际流量使用新 PF；[PF 退役后改绑](verification/pf-retired-scope-rebind-2026-12-05.json)。
+- PF 退役后的跨站策略改绑已通过验收：退役作用域引用被拒绝，显式选择后新 PF 可绑定到同一对端，原生安装确认且实际流量使用新 PF；[PF 退役后改绑](verification/pf-retired-scope-rebind-2026-12-05.json) · [交付 B 退役改绑复验](verification/delivery-b-retire-rebind-2026-12-06.json)。
+- 交付 B 全量 14 阶段已在主干 `bd433a6` 上通过 GNS3 隔离环境验收（含本地绑定、原生导入、跨站家宽与 DNS、mesh 入册/策略/流量恢复、账号周期、生命周期归档及原生恢复，以及最终态官方截图）：[交付 B 全量验收](verification/delivery-b-full-2026-12-06.json)。该验收限于隔离 GNS3 拓扑，不证明极端宿主负载余量、生产网络或物理网卡吞吐。
 - 角色绑定与提交操作可产生授权审计事件：[审计事件](verification/audit-events-2026-12-01.json)。
 - 控制台已提供接入角色、节点接口清单与身份确认界面：[清单控制台](verification/inventory-console-2026-12-01.json)。
 
@@ -70,7 +71,7 @@ make bootstrap
 - PF 保护窗口的整机与磁盘故障、绑定目标变化后的未知状态对账，以及跨代次恢复接管尚未完成验收。PF 受控退役的 mesh 变体首轮记录为失败：新 PF 已入册但没有前序时，原生准备入口因 `native-preparation-required` 拒绝；该路径随后由显式改绑（icsm-1325）解决，icsm-1316 已关闭，原记录保留为阶段范围；[PF 退役 mesh 记录](verification/pf-scope-retirement-2026-12-05.json) · [PF 替换复验](verification/pf-scope-retirement-replacement-2026-12-05.json)。
 - Switchyard 不管理 WireGuard 授权、不创建跨站隧道，也不接管代理订阅和代理生命周期。外部修改冲突、不可识别源流量、未知版本和不可达出口均显式报告，不以隐式直连或持续覆盖掩盖。
 - ICSM 依赖分析任务 `icsm-220`、`icsm-222`、`icsm-256`、`icsm-258` 因工具不接受决策 264 而保持 blocked；Go 包依赖已解耦，按裁定保留为工具例外，不阻塞交付。
-- 交付 B 全量验收正在主干 `f6be80b` 上重跑，结果未出前为“尚未核实”。
+- 交付 B 全量 14 阶段已在主干 `bd433a6` 上通过 GNS3 隔离验收（见[交付 B 全量验收](verification/delivery-b-full-2026-12-06.json)），但不证明极端宿主负载下的阶段回报余量、生产网络或物理网卡吞吐；复杂现场下撤下预览收敛慢（疑点 Q1）尚未定性，已登记后续排查。
 - 控制台动效及跨站、多跳自动 mesh/DNS 分流的独立联合验收结论为“尚未核实”。
 
 前端接手从 [agy 设计入口](web/README.md#agy-设计接手入口)开始，精简简报位于[功能与验收合同](spec/modules/console/design.yaml)的 `context` 视图（agy 接手简报）。agy 负责全部前端规范、UI/UX、美学及用户操作逻辑，GPT 负责实现、后端配合、联调与验证。现有页面是功能参考；协议字段以 [Protobuf](api/switchyard/v1) 和 [OpenAPI](api/openapi.yaml) 为准。

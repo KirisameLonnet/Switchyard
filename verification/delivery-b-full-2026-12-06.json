@@ -1,0 +1,208 @@
+{
+  "task": "icsm-1188",
+  "date": "2026-12-06",
+  "candidate": "bd433a6513f3652e3dd69555b53528decad645af",
+  "tag": "delivery-b-full-bd433a6",
+  "mode": "delivery-b-full-14-stages",
+  "entry": "sh /var/tmp/swy-delivery-b.lFDAww/rerun-bd433a6.sh（后段自 mesh-browser 起按阶段续跑完成）",
+  "scope": "Isolated GNS3 2.2.61, OPNsense 26.1 / FreeBSD 14.3 and ImmortalWrt 24.10.4, amd64 dual-stack",
+  "environment": {
+    "host": "gpu-desktop（Linux 6.18.60-2-cachyos-lts，12 核，QEMU 11.1.3，GNS3 测试主机）。",
+    "gns3": "GNS3 2.2.61，常驻 gns3server 127.0.0.1:3081（UDP 31000–31999 保留段）。",
+    "platforms": {
+      "opnsense": "OPNsense 26.1 / FreeBSD 14.3",
+      "openwrt": "ImmortalWrt 24.10.4",
+      "linux": "Linux amd64（relay-a、residential/mesh-a、relay-b/mesh-c 等实验节点）"
+    },
+    "standingVMs": "22 台常驻 qemu VM 不在实验拓扑内；实验拆除后计数回到 22。",
+    "devConsole": "验收期间 8445 切至 B 控制器（127.0.0.1:8517），验收并截图完成后恢复开发控制台（HTTP 200）。"
+  },
+  "testEnvironment": "/var/tmp/swy1188-night-run.Fh28Ci",
+  "evidenceBackup": "/var/tmp/swy-delivery-b.lFDAww/final-evidence-Fh28Ci",
+  "frozenBundle": {
+    "path": "/var/tmp/swy-delivery-b.lFDAww/frozen-bd433a6",
+    "candidateCommit": "bd433a6513f3652e3dd69555b53528decad645af",
+    "builtDigests": {
+      "switchyard-linux-amd64": "da46c65d27630690e7d919cdf8e025111c02e9bd7162a948db869d23b8c6008e",
+      "switchyard-freebsd-amd64": "586ed9d1fa829b6509c76a8a54fff80254b6e74c630a231688415e4481fda271"
+    },
+    "webSha256SumsSha256": "8dddfd47f1fa9758deb38b64018c6e2b546786e3369cbecc75b05db0e300ad07",
+    "webBuildSha256FileSha256": "027fd23e70e3df7cdc2ad91f83e273d0212441b191b77c5ab21f15cc313838ce",
+    "frontendEntry": {
+      "file": "umi.95cbea06.js",
+      "sha256": "c441df9ccc9694b7714de0ad2a7281f9616e56b1b5c089f4a225a68432e1ee8d"
+    }
+  },
+  "completionMarker": {
+    "file": "delivery-b-main-flow.ready",
+    "present": true,
+    "completedAt": "2026-12-06T23:29:00+08:00"
+  },
+  "stages": {
+    "local-underlay": {"exit": 0, "startedAt": "2026-12-06T20:52:07+08:00"},
+    "binding": {"exit": 0, "startedAt": "2026-12-06T20:52:14+08:00", "evidence": "browser-local-policies.json"},
+    "import-underlay": {"exit": 0, "startedAt": "2026-12-06T20:53:49+08:00"},
+    "import-install": {"exit": 0, "startedAt": "2026-12-06T20:53:55+08:00", "evidence": "browser-import.json"},
+    "cross-site-underlay": {"exit": 0, "startedAt": "2026-12-06T20:58:26+08:00"},
+    "home": {"exit": 0, "startedAt": "2026-12-06T20:58:33+08:00", "evidence": "browser-home.json"},
+    "mesh-native": {"exit": 0, "startedAt": "2026-12-06T21:10:32+08:00"},
+    "mesh-enroll": {"exit": 0, "startedAt": "2026-12-06T21:22:50+08:00", "evidence": "browser-progress.json"},
+    "mesh-profile": {"exit": 0, "startedAt": "2026-12-06T21:34:19+08:00"},
+    "mesh-browser": {"exit": 0, "startedAt": "2026-12-06T21:56:09+08:00"},
+    "mesh-traffic-recovery": {"exit": 0, "startedAt": "2026-12-06T21:58:04+08:00"},
+    "accounts": {"exit": 0, "startedAt": "2026-12-06T21:58:20+08:00", "evidence": "browser-account-cycle.json"},
+    "lifecycle": {"exit": 0, "startedAt": "2026-12-06T22:47:42+08:00", "evidence": "browser-lifecycle.json"},
+    "native-recovery": {"exit": 0, "startedAt": "2026-12-06T23:28:57+08:00", "evidence": "browser-import.json"}
+  },
+  "keyEvidence": {
+    "nodes": ["company-router", "dorm-router", "relay-a", "mesh-a", "mesh-c"],
+    "binding": {
+      "works": 3,
+      "actions": ["bind", "unbind", "bind"],
+      "evidence": "browser-local-policies.json"
+    },
+    "importAndNativeRecovery": {
+      "formats": ["uci-network.v1", "opnsense-filter.v1", "bird-static.v1"],
+      "importsInstalledAt": "2026-12-06T12:58:26.798Z",
+      "resumedAt": "2026-12-06T15:28:58.312Z",
+      "finishedAt": "2026-12-06T15:29:56.471Z",
+      "evidence": "browser-import.json"
+    },
+    "home": {
+      "homeVerified": true,
+      "dnsResult": "passed",
+      "worksCount": 5,
+      "withdrawConvergence": "干净现场第一轮通过（home-v2 发布 13:03:47Z → 撤下 work 13:05:33Z，耗时 1 分 46 秒，未触发重试）。",
+      "evidence": "browser-home.json"
+    },
+    "accounts": {
+      "result": "passed",
+      "operationsCount": 10,
+      "evidence": "browser-account-cycle.json"
+    },
+    "lifecycle": {
+      "result": "passed",
+      "stepsCount": 8,
+      "evidence": "browser-lifecycle.json"
+    },
+    "officialScreenshotsFinal": {
+      "result": "passed",
+      "startedAt": "2026-12-06T15:31:19.139Z",
+      "finishedAt": "2026-12-06T15:31:47.384Z",
+      "routes": ["login", "subjects", "policies", "installations", "nodes", "objects", "egresses", "audit", "settings"],
+      "linksFormVisible": true,
+      "emptyTabs": [],
+      "evidence": "official-screenshots-final.json"
+    }
+  },
+  "fixtureFixes": [
+    {
+      "id": 1,
+      "symptom": "home 阶段 DNS without forwarding 返回 412 opnsense-dns-alias-expiry-unsupported",
+      "rootCause": "夹具将 OPNsense 解析器 idleTimeoutSeconds 声明为 60，而 34e1076 后带 DNS 的策略要求 ≥3600（非产品缺陷）",
+      "fix": "dual-underlay.cjs:105 将 idleTimeoutSeconds 改为 3600"
+    },
+    {
+      "id": 2,
+      "symptom": "home 阶段 DNS IPv6 返回 forward-path-unverified",
+      "rootCause": "OpenWrt wg_site 修改 allowed_ips 后增量 network reload 不更新已建立的 WireGuard 设备（非产品缺陷）",
+      "fix": "dual-underlay.cjs 的 openwrt 段恢复 ifdown wg_site; ifup wg_site 及就绪等待块"
+    },
+    {
+      "id": 3,
+      "symptom": "binding 阶段接口确认返回 409 列表数据已更新",
+      "rootCause": "设备刚完成注册、接口清单仍在收敛时的乐观并发冲突（非产品缺陷）",
+      "fix": "browser-bind.cjs 对 409 增加有界重试（≤3 次）"
+    },
+    {
+      "id": 4,
+      "symptom": "home-v1 prepare 返回 412 unreachable-path",
+      "rootCause": "跨站隧道刚建立 3 秒，路径观测尚未刷新（非产品缺陷）",
+      "fix": "browser-home.cjs 的 preparePath 对 412 unreachable-path 增加有界重试（≤4 次，每次间隔 60s）"
+    },
+    {
+      "id": 5,
+      "symptom": "复杂现场 1qWCeb 中撤下按钮迟迟不出现（干净现场 Fh28Ci 未复现）",
+      "rootCause": "见疑点 Q1（已登记 ICSM 后续排查）；夹具按界面指引重开工作台重新预览以避免单轮超时中断验收",
+      "fix": "browser-home.cjs 撤下步骤增加重开工作台重新预览重试（≤3 轮；Fh28Ci 未触发）"
+    },
+    {
+      "id": 6,
+      "symptom": "mesh-enroll 报 residential guest command failed",
+      "rootCause": "residential 与 relay-b 缺少到控制器 192.168.10.14 的主机路由、swy_mh 命名空间路由及 nat/forward 规则（非产品缺陷）",
+      "fix": "guest-controller-routes.sh 扩展至 residential 与 relay-b；swy1188-final-mesh-enroll.cjs 在 join 前新增幂等路由步骤"
+    },
+    {
+      "id": 7,
+      "symptom": "mesh-profile 报 missing enrolled Linux relay-a",
+      "rootCause": "mesh-enroll 在登录失败后保存空 result.nodes 清空既有节点名册（非产品缺陷）",
+      "fix": "恢复节点名册并调整夹具在登录前读取并保留 existing.nodes"
+    },
+    {
+      "id": 8,
+      "symptom": "mesh-browser 报 Playwright strict mode violation",
+      "rootCause": "P0-3 新增“为设备添加规则”按钮，模糊匹配 name: '添加规则' 命中两个按钮（非产品缺陷）",
+      "fix": "所有驱动中 '添加规则' 按钮选择器改为 exact: true"
+    },
+    {
+      "id": 9,
+      "symptom": "official-screenshots final 阶段断言失败",
+      "rootCause": "对象库为空断言在 final 阶段仍执行，且校验清单前缀与 web-build.sha256 兼容不完整（非产品缺陷）",
+      "fix": "仅在 initial 阶段执行对象库为空断言，兼容 ./ 前缀并支持缺 web-build.sha256 时按清单推导"
+    },
+    {
+      "id": 10,
+      "symptom": "onboarding 报 opnsense guest command failed",
+      "rootCause": "guest 缺少到控制器的主机路由（非产品缺陷）",
+      "fix": "新增 fixture/guest-controller-routes.sh"
+    },
+    {
+      "id": 11,
+      "symptom": "续跑 mesh-browser 时点击预填规则入口与抽屉状态不匹配",
+      "rootCause": "P0-3 合入后跨站入口自动弹出预填规则抽屉，旧夹具仍按旧两步点击流程操作（纯夹具适配）",
+      "fix": "swy1188-final-mesh-browser.cjs 适配 P0-3 自动弹出预填规则抽屉"
+    },
+    {
+      "id": 12,
+      "symptom": "续跑 lifecycle 时对象库归档步骤失败",
+      "rootCause": "P0-10 合入后对象库归档改为两步确认且存在页面导航竞态（纯夹具适配）",
+      "fix": "browser-lifecycle.cjs 适配 P0-10 对象库归档两步确认与导航竞态"
+    },
+    {
+      "id": 13,
+      "symptom": "续跑 native-recovery 时重启后续跑校验失败",
+      "rootCause": "combined.readback.planHash 字段读取缺失，且 SWY_RESUME_NATIVE_RECOVERY=1 重启后接口查找与瞬时 GET 503 缺少重试（纯夹具适配）",
+      "fix": "browser-import.cjs 修复 combined.readback.planHash 缺失并补充 SWY_RESUME_NATIVE_RECOVERY=1 重启后续跑接口查找与 GET 503 重试"
+    }
+  ],
+  "cleanup": {
+    "lab": "/var/tmp/swy1188-night-run.Fh28Ci",
+    "cleanedAt": "2026-12-06T15:33:00Z",
+    "gns3ProjectsRemaining": 0,
+    "labProcessesRemaining": 0,
+    "nodeBridgeContainersRemoved": true,
+    "qemuSystemCount": 22,
+    "devShmClean": true,
+    "dev8445Restored": true,
+    "dev8445LoginHttp": 200
+  },
+  "acceptance": "pass",
+  "coverage": {
+    "proven": [
+      "主干 bd433a6 在隔离 GNS3 2.2.61 环境（OPNsense 26.1 / FreeBSD 14.3、ImmortalWrt 24.10.4、Linux amd64）下完整通过交付 B 全部 14 个阶段（exit 0）并生成 delivery-b-main-flow.ready。",
+      "覆盖本地底座、角色绑定/解绑、三格式原生规则复制导入、跨站家宽策略发布与撤下（含 DNS 负例与 IPv4/IPv6 路径核验）、mesh 入册与浏览器策略配置、流量恢复、账号周期、对象与策略生命周期归档、以及节点重启后原生恢复。",
+      "OpenWrt 就绪三阶段并发签报修复（bd433a6）在干净现场 Fh28Ci 及前置实验 czNHu8、gVKyih 中均未再复现 f6be80b 的撤下发证活锁。",
+      "全站官方最终态截图（official-screenshots-final.json）9 条主路由及链路页全部通过且无空标签页；实验清理后宿主恢复干净（GNS3 项目 0、lab 进程 0、qemu 回到 22、8445 开发控制台恢复 200）。"
+    ],
+    "notProven": [
+      "不证明极端宿主高负载（例如 load1 > 15–48）下的 OpenWrt/OPNsense 阶段回报时间余量。",
+      "疑点 Q1（复杂现场 1qWCeb 中 home-v2 发布后撤下预览约 9 分钟才可用，干净现场 Fh28Ci 仅 1 分 46 秒）尚未定性，已登记 ICSM 任务后续排查。",
+      "不包含生产网络、真实物理路由器/物理网卡吞吐或公网链路抖动测试。",
+      "本记录不含 icsm-1316/1325 PF 受控退役与显式改绑专场，该部分见 verification/delivery-b-retire-rebind-2026-12-06.json。"
+    ]
+  },
+  "priorEvidence": [
+    "verification/delivery-b-retire-rebind-2026-12-06.json",
+    "verification/personal-network-import-and-closure-2026-12-02.json"
+  ]
+}
