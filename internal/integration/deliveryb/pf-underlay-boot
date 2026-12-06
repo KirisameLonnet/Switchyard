@@ -1,0 +1,21 @@
+#!/bin/sh
+# PROVIDE: swy_lab_transport
+# REQUIRE: NETWORKING
+. /etc/rc.subr
+
+name=swy_lab_transport
+rcvar=swy_lab_transport_enable
+pidfile=/var/run/swy-lab-transport.pid
+command=/usr/sbin/daemon
+command_args="-f -r -P $pidfile /conf/swy-lab-enrollment-transport"
+start_precmd=swy_lab_transport_setup
+
+swy_lab_transport_setup()
+{
+    # The disposable QEMU management NIC is outside the tested network policy.
+    /sbin/ifconfig vtnet0 inet 10.0.2.15/24 up || return 1
+    /sbin/route -n get 10.0.2.2 | /usr/bin/grep -Eq 'interface:[[:space:]]+vtnet0$'
+}
+
+load_rc_config "$name"
+run_rc_command "$1"
