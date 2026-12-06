@@ -69,7 +69,7 @@ async function main() {
       }
       await guest(guestNode,{action:'upload',path:installer,base64:fs.readFileSync(file).toString('base64')});
       stage='guest controller route '+alias;
-      await guest(guestNode,{command:'ip route replace 192.168.10.14/32 via 10.0.2.2 dev eth0; gw=$(ip netns exec swy_mh ip route show 10.0.2.2 | head -1 | cut -d" " -f3); ip netns exec swy_mh ip route replace 192.168.10.14/32 via "$gw" dev mhctln; nft list chain ip lab_nat post 2>/dev/null | grep -q "198.18.47.0/30" || nft add rule ip lab_nat post ip saddr 198.18.47.0/30 masquerade; nft list chain inet lab_home_guard forward 2>/dev/null | grep -q "oifname" || nft insert rule inet lab_home_guard forward iifname "mhctl" oifname "eth0" accept; true'});
+      await guest(guestNode,{command:'ip route replace 192.168.10.14/32 via 10.0.2.2 dev eth0; gw=$(ip netns exec swy_mh ip route show 10.0.2.2 | head -1 | cut -d" " -f3); ip netns exec swy_mh ip route replace 192.168.10.14/32 via "$gw" dev mhctln; nft list chain ip lab_nat post 2>/dev/null | grep -q "198.18.47.0/30" || nft add rule ip lab_nat post ip saddr 198.18.47.0/30 masquerade; nft list chain inet lab_home_guard forward 2>/dev/null | grep -q "192.168.10.14" || nft insert rule inet lab_home_guard forward iifname "mhctl" ip daddr 192.168.10.14 oifname "eth0" accept; true'});
       stage='guest installation '+alias;
       await guest(guestNode,{command:'ip netns exec swy_mh sh '+shellquote(installer)+' > /tmp/swy-1188-join.log 2>&1; code=$?; rm -f '+shellquote(installer)+'; exit "$code"'});
       fs.unlinkSync(file);

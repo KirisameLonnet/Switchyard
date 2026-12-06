@@ -246,7 +246,7 @@ async function main() {
     await page.getByRole('link', { name: '打开策略预览' }).click();
     await page.waitForURL(url => url.pathname === '/policies');
     const autoEditor = page.getByRole('dialog', { name: '添加规则', exact: true });
-    if (await autoEditor.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) {
+    if (await autoEditor.waitFor({ state: 'visible', timeout: 10000 }).then(() => true, () => false)) {
       await autoEditor.getByRole('button', { name: '取消' }).click();
       await autoEditor.waitFor({ state: 'hidden', timeout: 5000 });
     }
