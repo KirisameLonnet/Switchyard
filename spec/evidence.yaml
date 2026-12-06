@@ -3221,3 +3221,24 @@ evidence:
       - icsm-115
     limitations:
       - 部分失败采用真实原生失败和对端确认的隔离快照，只复核同源安装页的展示；本轮未新增实测。
+  - id: icsm-1345
+    title: 组件档案：复用 React 18、Ant Design 5 与 Switchyard 晴轨组件完成 UX P1 改进
+    kind: analysis
+    result: supports
+    coverage: applicable
+    configuration: web/package.json、verification/console-delivery-b-review-2026-12-06.json
+    scenario: 采用仓库已锁定的 React 18、Ant Design 5（MIT 许可）及既有晴轨封装组件（SyDrawer、Steps、StatusBadge、InlineStateBanner），上游社区活跃且无新增供应商锁定或引入额外许可成本。已完成 icsm-1334 至 icsm-1341 全部 UX P1 任务与回归单测。
+    version: web/package.json 固定依赖
+    strength: moderate
+    activity: uncertainty
+    method: 组件档案（dossier）：核对既有前端框架与封装组件的维护、许可、集成与迁移边界
+    provenance:
+      producedBy: 交付协调者与 T5 终审记录
+    uncertainty:
+      type: epistemic
+      sources:
+        - 约束于当前 web/package.json 锁定版本
+      quantified: false
+    covers:
+      - icsm-1159
+      - icsm-1160

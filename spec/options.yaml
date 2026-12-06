@@ -866,6 +866,10 @@ options:
     description: 复用现有 React 18、Ant Design 5 与仓库既有晴轨控制台组件（SyDrawer、Steps、StatusBadge、InlineStateBanner），不引入新第三方依赖；MIT 许可。
     kind: cots
     catalog: antd 5 / web/package.json（仓库已锁定依赖）
+    expected: 复用既有前端框架与晴轨封装组件完成 UX P1 改进，保持组件一致性与零新增第三方依赖。
+    cost: 复用已锁定的 MIT 依赖，无额外许可成本；维护成本仅限于现有前端单测与类型检查。
+    evidence:
+      - icsm-1345
     related:
       - icsm-1334
       - icsm-1335

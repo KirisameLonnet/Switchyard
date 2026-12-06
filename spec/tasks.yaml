@@ -17018,7 +17018,7 @@ tasks:
       epoch: 2
   - id: icsm-1338
     title: 为列表空态与首次使用补充真实下一步入口
-    status: ready
+    status: done
     priority: medium
     intent: build
     deferUntil: 2026-12-10T08:00:00Z
@@ -17027,9 +17027,19 @@ tasks:
     source:
       - icsm-1160
       - icsm-1161
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-delivery-coordinator@main#main
+      host: gpu-desktop
+      worktree: main
+      branch: main
+      since: 2026-12-06T17:00:28.426Z
+      until: 2026-12-07T05:00:59.000Z
+      epoch: 2
   - id: icsm-1339
     title: 完善表单校验、查找与规则及流量操作说明
-    status: ready
+    status: done
     priority: medium
     intent: build
     deferUntil: 2026-12-10T08:00:00Z
@@ -17039,9 +17049,19 @@ tasks:
       - icsm-1159
       - icsm-1160
       - icsm-1161
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-delivery-coordinator@main#main
+      host: gpu-desktop
+      worktree: main
+      branch: main
+      since: 2026-12-06T17:01:30.808Z
+      until: 2026-12-07T05:02:00.436Z
+      epoch: 2
   - id: icsm-1340
     title: 改善对象库分类发现性与节点高级筛选呈现
-    status: ready
+    status: done
     priority: medium
     intent: build
     deferUntil: 2026-12-10T08:00:00Z
@@ -17050,9 +17070,19 @@ tasks:
     source:
       - icsm-1160
       - icsm-1161
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-delivery-coordinator@main#main
+      host: gpu-desktop
+      worktree: main
+      branch: main
+      since: 2026-12-06T17:02:32.545Z
+      until: 2026-12-07T05:03:02.891Z
+      epoch: 2
   - id: icsm-1341
     title: 统一危险操作确认、影响提示与键盘交互
-    status: ready
+    status: done
     priority: medium
     intent: build
     deferUntil: 2026-12-10T08:00:00Z
@@ -17061,9 +17091,19 @@ tasks:
     source:
       - icsm-1159
       - icsm-1161
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-delivery-coordinator@main#main
+      host: gpu-desktop
+      worktree: main
+      branch: main
+      since: 2026-12-06T17:03:33.454Z
+      until: 2026-12-07T05:04:04.959Z
+      epoch: 2
   - id: icsm-1343
     title: Research mature COTS for icsm-1342
-    status: ready
+    status: done
     source:
       - icsm-1342
     priority: high
@@ -17079,12 +17119,54 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1342
     originKey: issue:icsm-7:icsm-1342
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-delivery-coordinator@main#main
+      host: gpu-desktop
+      worktree: main
+      branch: main
+      since: 2026-12-06T17:05:49.390Z
+      until: 2026-12-07T05:06:16.651Z
+      epoch: 2
   - id: icsm-1344
     title: 定位复杂现场下撤下预览收敛慢问题（Q1）
-    status: ready
+    status: blocked
     priority: medium
     intent: explore
-    notes: 证据见 switchyard-handoff-2026-12-06/refs/b-rerun-bd433a6.md 疑点一节；规范 45s 保护窗口（spec/modules/compiler/design.yaml:162）无法解释 9 分钟离群。因干净现场在 2 分钟内收敛，按授权裁定不阻塞当前交付，延后至 2026-12-20 处理。
+    notes: 按 Lonnet 授权总监裁定延后至交付后迭代（2026-12-20），不阻塞当前交付
     description: 在 lab 1qWCeb（复杂现场）中 home-v2 发布后约 9 分钟撤下预览才可用，期间提示无法根据当前配置生成下发方案；干净现场 Fh28Ci 仅需 1 分 46 秒。需为 /v1/intent:preview 拒绝原因补充结构化日志并在干净与复杂 lab 中测量收敛耗时。
     source:
       - icsm-1188
+    lifecycle: active
+    readiness: blocked
+    claim:
+      by: switchyard-delivery-coordinator@main#main
+      host: gpu-desktop
+      worktree: main
+      branch: main
+      since: 2026-12-06T17:06:46.921Z
+      until: 2026-12-07T05:07:15.523Z
+      epoch: 2
+    manualBlock: true
+  - id: icsm-1346
+    title: 控制台 T5 终审轻微 UX 改进（死代码清理、单命名空间列折叠、次级 ACK 正文与低频边界态截图）
+    status: blocked
+    priority: low
+    intent: explore
+    notes: 按 Lonnet 授权总监裁定延后至交付后迭代（2026-12-20），不阻塞当前交付
+    description: 登记 T5 终审（PASS）发现的 4 项轻微新 P1：1) 清理 clear-track.tsx:181-186 未调用函数 formatInterfaceIdentityStatus；2) work-record.tsx:59 单命名空间部署下隐藏命名空间列；3) 次级写抽屉统一补充 ACK_UNKNOWN_MESSAGE 正文；4) 自动化回归补齐域名组非空编辑/归档阻断、接口离线过期横幅、失联 OPNsense 强制停用两步抽屉截图。
+    source:
+      - icsm-1159
+      - icsm-1160
+    lifecycle: active
+    readiness: blocked
+    claim:
+      by: switchyard-delivery-coordinator@main#main
+      host: gpu-desktop
+      worktree: main
+      branch: main
+      since: 2026-12-06T17:07:43.328Z
+      until: 2026-12-07T05:08:14.291Z
+      epoch: 2
+    manualBlock: true
