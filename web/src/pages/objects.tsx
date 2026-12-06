@@ -118,9 +118,9 @@ export default function ObjectsPage() {
         <ObjectLibraryReferenceList tenantId={directory.tenantId} libraryId={referenced.libraryId} resources={directory.resources} onAccessLost={accessLost} />
       </div>
     </SyDrawer>}</SyDrawerPresence>
-    {naming && <ObjectLibraryName tenantId={directory.tenantId} libraryId={naming.libraryId} archive={naming.archive} resources={directory.resources} onAccessLost={accessLost} onClose={saved => {
+    <SyDrawerPresence>{naming && <ObjectLibraryName tenantId={directory.tenantId} libraryId={naming.libraryId} archive={naming.archive} resources={directory.resources} onAccessLost={accessLost} onClose={saved => {
       setNaming(undefined);
       if (saved) void refresh();
-    }} />}
+    }} />}</SyDrawerPresence>
   </ConsoleLayout>;
 }

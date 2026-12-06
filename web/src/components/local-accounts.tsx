@@ -1,5 +1,6 @@
+import { SyDrawer, SyDrawerPresence } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Collapse, Drawer, Dropdown, Form, Input, Space, Steps, Table } from 'antd';
+import { Button, Collapse, Dropdown, Form, Input, Space, Steps, Table } from 'antd';
 import { SyPopconfirm as Popconfirm } from './popup-motion';
 import createClient from 'openapi-fetch';
 import { ControlError, controlMessage } from '../api/control';
@@ -145,7 +146,7 @@ export function LocalAccounts() {
       }} disabled={account.state === 'pending' || loading || !!action}><Button type="link">管理账户</Button></Dropdown> },
     ]} />
     {cursor && <Button disabled={loading || !!action} onClick={() => lifetime.current && void load(lifetime.current.signal, cursor)}>加载更多账户</Button>}
-    {action && <Drawer rootClassName="sy-drawer" open title={labels[action.mode]} width={540}
+    <SyDrawerPresence>{action && <SyDrawer rootClassName="sy-drawer" open title={labels[action.mode]} width={540}
       onClose={busy || awaiting ? undefined : close} closable={!busy && !awaiting} keyboard={!busy && !awaiting} maskClosable={!busy && !awaiting}
       footer={<div className="sy-binding-footer"><Space>
         {awaiting ? <Popconfirm title="关闭后无法继续重试本次提交，变更可能已经生效。" onConfirm={() => {
@@ -195,6 +196,6 @@ export function LocalAccounts() {
           </>}
         </Form>}
       </div>
-    </Drawer>}
+    </SyDrawer>}</SyDrawerPresence>
   </section>;
 }

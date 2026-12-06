@@ -1,5 +1,6 @@
+import { SyDrawer } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Collapse, Drawer, Form, Input, Space, Steps } from 'antd';
+import { Button, Collapse, Form, Input, Space, Steps } from 'antd';
 import { SyPopconfirm as Popconfirm } from './popup-motion';
 import { ControlError } from '../api/control';
 import { clientRegistrationRequest, registerDiscoveredClient, registeredRoleURL } from '../api/inventory';
@@ -91,7 +92,7 @@ export function ClientRegistration({ clients, onClose, onAccessLost }: Props) {
     </Space>
   </div>;
 
-  return <Drawer rootClassName="sy-drawer" open width={720} title="登记为角色" footer={footer}
+  return <SyDrawer rootClassName="sy-drawer" open width={720} title="登记为角色" footer={footer}
     onClose={busy || retry ? undefined : close} closable={!busy && !retry} maskClosable={!busy && !retry} keyboard={!busy && !retry}>
     <div className="sy-binding-flow">
       {step !== 'result' && <Steps size="small" current={step === 'configure' ? 0 : 1} items={[{ title: '配置' }, { title: '确认登记' }]} />}
@@ -121,5 +122,5 @@ export function ClientRegistration({ clients, onClose, onAccessLost }: Props) {
           <HashChip key={entry.request?.operationId} label="排障请求号" value={entry.request?.operationId ?? ''} />) }]} />}
       </>}
     </div>
-  </Drawer>;
+  </SyDrawer>;
 }

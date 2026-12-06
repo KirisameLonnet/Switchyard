@@ -448,12 +448,12 @@ export default function InventoryPage() {
       onClose={refresh => { setEnrolling(false); if (refresh) void search({ tenantId: directory.tenantId }); }}
       onAccessLost={error => { clear(); setProblem(error); if (error.status === 401) location.replace('/login'); }} />}</SyDrawerPresence>
     {roles && <FloatingBatchBar count={workbench || devicePolicy || deviceBatch || renaming || traffic ? 0 : selectedRoles.length} onClear={() => setSelectedRoles([])}><Button type="primary" disabled={!!busy} onClick={openBatch}>{batchUsesNewPolicy ? '设置上网策略' : '绑定策略'}</Button></FloatingBatchBar>}
-    {renaming && <RoleAliasEditor subject={renaming} onAccessLost={error => {
+    <SyDrawerPresence>{renaming && <RoleAliasEditor subject={renaming} onAccessLost={error => {
       clear(); setProblem(error); if (error.status === 401) location.replace('/login');
     }} onClose={reload => {
       setRenaming(undefined);
       if (reload && result) void load(result.query);
-    }} />}
+    }} />}</SyDrawerPresence>
     <SyDrawerPresence>{workbench && <BindingWorkbench roles={workbench} resources={directory.resources} onClose={closeRoleEditor} onAccessLost={roleEditorAccessLost} />}</SyDrawerPresence>
     <SyDrawerPresence>{deviceBatch && <DevicePolicyBatch items={deviceBatch} resources={directory.resources} onClose={closeRoleEditor} />}</SyDrawerPresence>
     <SyDrawerPresence>{devicePolicy && <DevicePolicyWorkbench item={devicePolicy} preferredPolicyId={initial.applyPolicyId || undefined} resources={directory.resources} onClose={closeRoleEditor} onAccessLost={roleEditorAccessLost} />}</SyDrawerPresence>
