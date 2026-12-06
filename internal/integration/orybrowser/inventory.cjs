@@ -94,7 +94,7 @@ module.exports = async function verifyInventory(page, stage) {
   });
   await drawer.getByRole('button', { name: '确认此接口', exact: true }).click();
   const modal = page.getByRole('dialog', { name: '确认接口对应关系', exact: true });
-  await modal.getByText(/不会绑定策略或修改设备配置/).waitFor();
+  await modal.getByText(/不会修改路由器配置/).waitFor();
   await modal.getByRole('button', { name: '确认并保存' }).click();
   await modal.getByText('网络可能中断，本次确认也许已经生效。重试会沿用原请求，不会重复确认。', { exact: true }).waitFor();
   assert.equal(forwardFailure, undefined, 'the real confirmation must persist before dropping its ACK');

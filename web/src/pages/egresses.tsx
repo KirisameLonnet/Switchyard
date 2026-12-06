@@ -4,6 +4,7 @@ import { Button, Input, Table, Typography } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
 import { readConsoleDirectory, type ConsoleDirectory, type ConsoleResource } from '../api/console-directory';
 import { ControlError, controlMessage, logout } from '../api/control';
+import { parseEgressPageIntent } from '../api/egress-onboarding';
 import { ConsoleLayout } from '../components/console-layout';
 import { InlineStateBanner, StatusBadge } from '../components/clear-track';
 import { EgressWorkbench } from '../components/egress-workbench';
@@ -18,12 +19,7 @@ export default function EgressesPage() {
   const [locked, setLocked] = useState(false);
   const [problem, setProblem] = useState<unknown>();
   const request = useRef<AbortController>();
-  const initialEgress = useRef(new URLSearchParams(location.search).get('egressId'));
-  const initialCreate = useRef((() => {
-    const params = new URLSearchParams(location.search);
-    const nodeId = params.get('nodeId')?.slice(0, 1024) ?? '';
-    return params.get('create') === '1' || (!!nodeId && !params.get('egressId')) ? { nodeId } : null;
-  })());
+  const initialIntent = useRef(parseEgressPageIntent(location.search));
   useEffect(() => { void refresh(); return () => request.current?.abort(); }, []);
   async function refresh() {
     request.current?.abort(); const abort = new AbortController(); request.current = abort;
@@ -33,17 +29,15 @@ export default function EgressesPage() {
       const result = await readConsoleDirectory(tenant, abort.signal);
       if (!abort.signal.aborted) {
         setDirectory(result);
-        const id = initialEgress.current;
-        initialEgress.current = null;
-        const createIntent = initialCreate.current;
-        initialCreate.current = null;
-        if (id && result.tenantId === tenant) setSelected(result.resources.find(resource => resource.kind === 'egress-target' &&
-          resource.egressId === id && ['ready', 'unpublished', 'registered'].includes(resource.availability ?? '')));
-        else if (createIntent && (!tenant || result.tenantId === tenant)) {
+        const intent = initialIntent.current;
+        initialIntent.current = {};
+        if (intent.egressId && result.tenantId === tenant) setSelected(result.resources.find(resource => resource.kind === 'egress-target' &&
+          resource.egressId === intent.egressId && ['ready', 'unpublished', 'registered'].includes(resource.availability ?? '')));
+        else if (intent.create && (!tenant || result.tenantId === tenant)) {
           const allowed = result.resources.some(r => r.resourceId === result.tenantId && r.operations.includes('manage-tenant')) &&
             result.resources.some(r => r.operations.includes('inventory.list-interfaces'));
           if (allowed) {
-            setPrefillNodeId(createIntent.nodeId || undefined);
+            setPrefillNodeId(intent.create.nodeId);
             setCreating(true);
           }
         }

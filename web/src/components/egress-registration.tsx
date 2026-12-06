@@ -7,6 +7,7 @@ import createClient from 'openapi-fetch';
 import { ControlError, controlMessage } from '../api/control';
 import type { ConsoleResource } from '../api/console-directory';
 import { listDevicePolicyEgresses } from '../api/device-policy';
+import { egressUnavailableTargets, resolveInitialEgressNodeId } from '../api/egress-onboarding';
 import { readInventoryRows, type ObservedInterface } from '../api/inventory';
 import type { components, paths } from '../api/schema.gen';
 import { InlineStateBanner } from './clear-track';
@@ -46,8 +47,7 @@ export function EgressRegistrationDrawer({ tenantId, selected, initialNodeId, re
   const [name, setName] = useState('');
   const [selectSource, setSelectSource] = useState(!selected);
   const nodes = resources.filter(resource => resource.operations.includes('inventory.list-interfaces'));
-  const [nodeId, setNodeId] = useState(() =>
-    initialNodeId && nodes.some(resource => resource.resourceId === initialNodeId) ? initialNodeId : nodes[0]?.resourceId ?? '');
+  const [nodeId, setNodeId] = useState(() => resolveInitialEgressNodeId(nodes, initialNodeId));
   const [interfaceKey, setInterfaceKey] = useState<string>();
   const [interfaces, setInterfaces] = useState<ObservedInterface[]>([]);
   const [pathIds, setPathIds] = useState<string[]>([]);
@@ -189,6 +189,7 @@ export function EgressRegistrationDrawer({ tenantId, selected, initialNodeId, re
   }
 
   const nodeName = nodes.find(resource => resource.resourceId === nodeId)?.alias || nodeId;
+  const unavailableTargets = egressUnavailableTargets(tenantId, existing?.selection?.interface?.nodeId, existing?.egressId);
   return <SyDrawer rootClassName="sy-drawer" open width={580} title={selected ? '稳定出口详情' : '新建稳定出口'}
     onClose={busy || unconfirmed ? undefined : () => onClose(false)} closable={!busy && !unconfirmed} maskClosable={!busy && !unconfirmed} keyboard={!busy && !unconfirmed}
     footer={<div className="sy-binding-footer"><Space>
@@ -221,7 +222,7 @@ export function EgressRegistrationDrawer({ tenantId, selected, initialNodeId, re
             <div><dt>出口接口</dt><dd>{existing.nativeName}</dd></div>
             <div><dt>地址族</dt><dd>{existing.observedPaths?.map(path => familyName(path.family)).join(' / ')}</dd></div>
             <div><dt>策略可用性</dt><dd>{usable === true ? '可用于该节点的策略' : usable === false ? <>
-              暂不能在本节点策略中直接选用：若用于本节点设备，请先确认节点已完成首次配置核对（<a href={'/subjects?' + new URLSearchParams({ tenantId, ...(existing.selection?.interface?.nodeId ? { nodeId: existing.selection.interface.nodeId } : {}) })}>前往设备策略核对</a>）；若用于其他节点经此出口上网，请使用<a href={'/nodes?' + new URLSearchParams({ tenantId, view: 'links', ...(existing.egressId ? { egressId: existing.egressId } : {}) }) + '#device-exit-path'}>跨站路径核对</a>。
+              暂不能在本节点策略中直接选用：若用于本节点设备，请先确认节点已完成首次配置核对（<a href={unavailableTargets.nodeCheckURL}>前往设备策略核对</a>）；若用于其他节点经此出口上网，请使用<a href={unavailableTargets.crossSiteURL}>跨站路径核对</a>。
             </> : '尚未核对'}</dd></div>
           </dl>
           {editable && <Space><Button disabled={!references || !!references.inUse} onClick={() => setSelectSource(true)}>更换来源</Button>

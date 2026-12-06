@@ -6,6 +6,7 @@ import { SyPopconfirm as Popconfirm } from './popup-motion';
 import createClient from 'openapi-fetch';
 import type { components, paths } from '../api/schema.gen';
 import { ControlError, controlMessage } from '../api/control';
+import { egressCreateURL } from '../api/egress-onboarding';
 import { InlineStateBanner } from './clear-track';
 
 type Enrollment = components['schemas']['switchyard.v1.NodeEnrollmentView'];
@@ -197,7 +198,7 @@ export function NodeEnrollment({ tenantId, onClose, onAccessLost }: {
       {record?.state === 'waiting' && <Popconfirm title="撤销后，这份接入脚本将无法使用。" onConfirm={() => void cancel()}>
         <Button loading={busy}>撤销接入凭据</Button>
       </Popconfirm>}
-      {step === 3 && record?.nodeId && <Button href={`/egresses?${new URLSearchParams({ tenantId, nodeId: record.nodeId, create: '1' })}`}>设为稳定出口</Button>}
+      {step === 3 && record?.nodeId && <Button href={egressCreateURL(tenantId, record.nodeId)}>设为稳定出口</Button>}
       {step === 3 && record?.nodeId && <Button type="primary" href={`/nodes?${new URLSearchParams({ tenantId, nodeId: record.nodeId })}`}>查看节点接口</Button>}
       {canReset && <Button type="primary" onClick={() => { setRecord(undefined); setRequest(undefined); setProblem(undefined); }}>重新接入</Button>}
     </Space></div>}>
@@ -223,7 +224,7 @@ export function NodeEnrollment({ tenantId, onClose, onAccessLost }: {
       </>}
       {record?.state === 'connected' && <InlineStateBanner status="in_progress" title="节点已连接，正在读取接口" />}
       {record?.state === 'ready' && <InlineStateBanner status="confirmed" title={`${record.nodeAlias || alias} 已接入`}>
-        请先查看并确认节点接口，确认后可将其<a href={`/egresses?${new URLSearchParams({ tenantId, nodeId: record.nodeId!, create: '1' })}`}>设为稳定出口</a>，也可以<a href={`/subjects?${new URLSearchParams({ tenantId, nodeId: record.nodeId! })}`}>查看接入设备</a>。
+        请先查看并确认节点接口，确认后可将其<a href={egressCreateURL(tenantId, record.nodeId!)}>设为稳定出口</a>，也可以<a href={`/subjects?${new URLSearchParams({ tenantId, nodeId: record.nodeId! })}`}>查看接入设备</a>。
       </InlineStateBanner>}
       {record?.state === 'credential-expired' && <InlineStateBanner status="stale" title="节点证书已过期" />}
       {canReset && <InlineStateBanner status="stale" title={record?.state === 'expired' ? '接入凭据已过期' : '本次接入已结束'} />}

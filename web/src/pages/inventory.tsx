@@ -5,6 +5,7 @@ import { InfoCircleOutlined, SearchOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useConsoleDirectory } from '../api/console-directory';
 import { ControlError, logout } from '../api/control';
+import { egressCreateURL } from '../api/egress-onboarding';
 import { confirmInterface, confirmationRequest, inventoryMessage, listInventory, readInventoryRows } from '../api/inventory';
 import type { CatalogItem, CatalogKind, CatalogPage, ConfirmationRequest, InventoryQuery, ObservedInterface } from '../api/inventory';
 import { nodeLabel } from '../api/resource-label';
@@ -394,7 +395,7 @@ export default function InventoryPage() {
     {(!auxiliary || roles) && <>
     {problem !== undefined && <div className="policy-alert"><InlineStateBanner status={problem instanceof ControlError && problem.status === 403 ? 'forbidden' : 'unknown'} title={inventoryMessage(problem)} actions={problem instanceof ControlError && problem.status === 401 ? <Button type="link" href="/login">重新登录</Button> : undefined} /></div>}
     {notice && <div className="policy-alert"><InlineStateBanner status="confirmed" title={notice}
-      actions={confirmedNodeId ? <Button type="link" href={`/egresses?${new URLSearchParams({ tenantId: directory.tenantId, nodeId: confirmedNodeId, create: '1' })}`}>设为稳定出口</Button> : undefined} /></div>}
+      actions={confirmedNodeId ? <Button type="link" href={egressCreateURL(directory.tenantId, confirmedNodeId)}>设为稳定出口</Button> : undefined} /></div>}
     <div className="sy-surface"><div className="sy-toolbar">
       {roles ? <div className="sy-role-filters">
         <Select aria-label="节点" value={roleNode || undefined} disabled={!!workbench} options={directory.resources.filter(resource => resource.operations.includes('inventory.list-subjects')).map(resource => ({ value: resource.resourceId, label: resource.alias || resource.resourceId }))}
@@ -465,7 +466,7 @@ export default function InventoryPage() {
     <SyDrawerPresence>{traffic && <TrafficDiagnosticDrawer context={traffic} resources={directory.resources} onClose={() => setTraffic(undefined)} onAccessLost={roleEditorAccessLost} />}</SyDrawerPresence>
     <SyDrawer rootClassName="sy-drawer" title="接口详情" width={620} open={!!selected} onClose={() => setSelected(undefined)} extra={selected && <Space>
       {selected.identityResolution?.state === 'INVENTORY_IDENTITY_STATE_CONFIRMED' && !rowExpired(selected) && selected.observation?.nodeId &&
-        <Button href={`/egresses?${new URLSearchParams({ tenantId: directory.tenantId, nodeId: selected.observation.nodeId, create: '1' })}`}>设为稳定出口</Button>}
+        <Button href={egressCreateURL(directory.tenantId, selected.observation.nodeId)}>设为稳定出口</Button>}
       <Button type="primary" disabled={!!busy || !canConfirm(selected)} onClick={() => review(selected)}>确认此接口</Button>
     </Space>}>
       {selected && <div className="sy-binding-flow">

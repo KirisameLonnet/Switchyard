@@ -2,8 +2,91 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const ts = require('typescript');
+const Module = require('node:module');
 
 const read = relative => fs.readFileSync(path.join(__dirname, '..', relative), 'utf8');
+
+function load(relative, dependencies = {}) {
+  const source = read(relative);
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const mod = new Module(relative);
+  mod.require = name => {
+    if (name in dependencies) return dependencies[name];
+    throw new Error(`Unexpected runtime dependency ${name}`);
+  };
+  mod._compile(compiled, relative);
+  return mod.exports;
+}
+
+test('parseEgressPageIntent handles create=1, nodeId truncation, and egressId precedence at runtime', () => {
+  const {
+    MAX_QUERY_PARAM_LENGTH,
+    egressCreateURL,
+    parseEgressPageIntent,
+  } = load('src/api/egress-onboarding.ts');
+
+  // 1. 无参数返回空意图
+  assert.deepEqual(parseEgressPageIntent(''), {});
+  assert.deepEqual(parseEgressPageIntent('?tenantId=t-1'), {});
+  assert.deepEqual(parseEgressPageIntent('?create=0'), {});
+
+  // 2. create=1 无 nodeId 仅打开新建抽屉，不预填 nodeId
+  assert.deepEqual(parseEgressPageIntent('?tenantId=t-1&create=1'), { create: {} });
+  assert.deepEqual(parseEgressPageIntent('?create=1&nodeId=%20%20'), { create: {} });
+
+  // 3. 仅携带 nodeId 或由 egressCreateURL 生成的链接均触发预填新建
+  const url = egressCreateURL('租户/甲', 'node-α');
+  assert.equal(url.startsWith('/egresses?'), true);
+  assert.deepEqual(parseEgressPageIntent(url.slice('/egresses'.length)), { create: { nodeId: 'node-α' } });
+  assert.deepEqual(parseEgressPageIntent('?tenantId=t-1&nodeId=node-2'), { create: { nodeId: 'node-2' } });
+
+  // 4. nodeId 与 egressId 均受 MAX_QUERY_PARAM_LENGTH (1024) 截断
+  const oversized = 'n'.repeat(MAX_QUERY_PARAM_LENGTH + 50);
+  const truncatedCreate = parseEgressPageIntent(`?create=1&nodeId=${oversized}`);
+  assert.equal(truncatedCreate.create.nodeId.length, MAX_QUERY_PARAM_LENGTH);
+  assert.equal(truncatedCreate.create.nodeId, 'n'.repeat(MAX_QUERY_PARAM_LENGTH));
+
+  const oversizedEgress = 'e'.repeat(MAX_QUERY_PARAM_LENGTH + 20);
+  const truncatedEgress = parseEgressPageIntent(`?egressId=${oversizedEgress}`);
+  assert.equal(truncatedEgress.egressId.length, MAX_QUERY_PARAM_LENGTH);
+
+  // 5. egressId 与 create=1 / nodeId 共存时，egressId 优先且不触发 create
+  assert.deepEqual(
+    parseEgressPageIntent('?tenantId=t-1&egressId=exit-1&nodeId=node-2&create=1'),
+    { egressId: 'exit-1' },
+  );
+  assert.deepEqual(
+    parseEgressPageIntent('?egressId=%20&nodeId=node-2'),
+    { create: { nodeId: 'node-2' } },
+  );
+});
+
+test('resolveInitialEgressNodeId selects matching preferred node and falls back safely', () => {
+  const { resolveInitialEgressNodeId } = load('src/api/egress-onboarding.ts');
+  const nodes = [{ resourceId: 'node-a' }, { resourceId: 'node-b' }];
+
+  assert.equal(resolveInitialEgressNodeId(nodes, 'node-b'), 'node-b');
+  assert.equal(resolveInitialEgressNodeId(nodes, '  node-b  '), 'node-b');
+  assert.equal(resolveInitialEgressNodeId(nodes, 'node-missing'), 'node-a');
+  assert.equal(resolveInitialEgressNodeId(nodes, ''), 'node-a');
+  assert.equal(resolveInitialEgressNodeId(nodes, undefined), 'node-a');
+  assert.equal(resolveInitialEgressNodeId([], 'node-b'), '');
+});
+
+test('egressUnavailableTargets builds distinct node-check and cross-site path URLs', () => {
+  const { egressUnavailableTargets } = load('src/api/egress-onboarding.ts');
+
+  const withContext = egressUnavailableTargets('tenant-1', 'node-1', 'egress-1');
+  assert.equal(withContext.nodeCheckURL, '/subjects?tenantId=tenant-1&nodeId=node-1');
+  assert.equal(withContext.crossSiteURL, '/nodes?tenantId=tenant-1&view=links&egressId=egress-1#device-exit-path');
+
+  const minimal = egressUnavailableTargets('tenant-1');
+  assert.equal(minimal.nodeCheckURL, '/subjects?tenantId=tenant-1');
+  assert.equal(minimal.crossSiteURL, '/nodes?tenantId=tenant-1&view=links#device-exit-path');
+});
 
 test('node enrollment wizard aligns script action copy, upload/run example, and glossary', () => {
   const source = read('src/components/node-enrollment.tsx');
@@ -32,32 +115,31 @@ test('node enrollment wizard aligns script action copy, upload/run example, and 
   assert.equal(source.includes('设备证书已过期'), false);
 });
 
-test('node enrollment completion and interface confirmation link to egress creation with nodeId context', () => {
+test('node enrollment completion and interface confirmation wire shared egress onboarding helpers', () => {
   const enrollment = read('src/components/node-enrollment.tsx');
   assert.equal(enrollment.includes('设为稳定出口'), true);
-  assert.match(enrollment, /\/egresses\?\$\{new URLSearchParams\(\{\s*tenantId,\s*nodeId:\s*record\.nodeId!?,\s*create:\s*'1'\s*\}\)\}/);
+  assert.equal(enrollment.includes('egressCreateURL(tenantId, record.nodeId'), true);
 
   const inventory = read('src/pages/inventory.tsx');
   assert.equal(inventory.includes('已保存接口确认'), true);
   assert.equal(inventory.includes('setConfirmedNodeId(original.request.nodeId)'), true);
   assert.equal(inventory.includes('设为稳定出口'), true);
-  assert.match(inventory, /\/egresses\?\$\{new URLSearchParams\(\{\s*tenantId:\s*directory\.tenantId,\s*nodeId:\s*confirmedNodeId,\s*create:\s*'1'\s*\}\)\}/);
-  assert.match(inventory, /\/egresses\?\$\{new URLSearchParams\(\{\s*tenantId:\s*directory\.tenantId,\s*nodeId:\s*selected\.observation\.nodeId,\s*create:\s*'1'\s*\}\)\}/);
+  assert.equal(inventory.includes('egressCreateURL(directory.tenantId, confirmedNodeId)'), true);
+  assert.equal(inventory.includes('egressCreateURL(directory.tenantId, selected.observation.nodeId)'), true);
 
   // 保留浏览器自动化关键选择器
   assert.equal(inventory.includes("<h1>{roles ? '接入角色' : '节点与接口'}</h1>"), true);
   assert.equal(inventory.includes('>查看角色</a>'), true);
   assert.equal(inventory.includes('title="确认接口对应关系"'), true);
 
-  // /egresses 解析 URL 节点参数并透传 initialNodeId 到 EgressRegistrationDrawer
+  // /egresses 与 EgressRegistrationDrawer 使用共享纯函数
   const egresses = read('src/pages/egresses.tsx');
-  assert.equal(egresses.includes("params.get('nodeId')"), true);
-  assert.equal(egresses.includes("params.get('create') === '1'"), true);
+  assert.equal(egresses.includes('parseEgressPageIntent(location.search)'), true);
   assert.equal(egresses.includes('initialNodeId={creating ? prefillNodeId : undefined}'), true);
 
   const registration = read('src/components/egress-registration.tsx');
   assert.equal(registration.includes('initialNodeId?: string'), true);
-  assert.match(registration, /initialNodeId\s*&&\s*nodes\.some\(resource => resource\.resourceId === initialNodeId\)\s*\?\s*initialNodeId\s*:\s*nodes\[0\]\?\.resourceId/);
+  assert.equal(registration.includes('resolveInitialEgressNodeId(nodes, initialNodeId)'), true);
 });
 
 test('interface confirmation modal explains business purpose and guarantees no router config change', () => {
@@ -74,12 +156,12 @@ test('egress availability hints distinguish first-time node check and cross-site
   assert.equal(registration.includes('该节点暂无可用的安装路径'), false);
 
   // 区分首次配置核对与跨站路径，并提供对应处理入口
+  assert.equal(registration.includes('egressUnavailableTargets(tenantId, existing?.selection?.interface?.nodeId, existing?.egressId)'), true);
   assert.equal(registration.includes('首次配置核对'), true);
   assert.equal(registration.includes('前往设备策略核对'), true);
-  assert.match(registration, /href=\{'\/subjects\?' \+ new URLSearchParams\(\{\s*tenantId,/);
-
+  assert.equal(registration.includes('href={unavailableTargets.nodeCheckURL}'), true);
   assert.equal(registration.includes('跨站路径核对'), true);
-  assert.match(registration, /href=\{'\/nodes\?' \+ new URLSearchParams\(\{\s*tenantId,\s*view:\s*'links',.*#device-exit-path'/);
+  assert.equal(registration.includes('href={unavailableTargets.crossSiteURL}'), true);
 
   // 新建/更换来源时未确认出口接口的明确指引与入口
   assert.equal(registration.includes('该节点的出口接口尚未确认，确认后才可登记为稳定出口。'), true);
