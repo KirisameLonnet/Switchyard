@@ -17284,7 +17284,7 @@ tasks:
       epoch: 2
   - id: icsm-1367
     title: Elicit six-part quality scenario for icsm-84
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     priority: high
@@ -17296,9 +17296,12 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-84:scenario~10
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-1368
     title: Quantify response measure in quality scenario for icsm-84
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     question: Quantify response measure in quality scenario for icsm-84
@@ -17316,9 +17319,12 @@ tasks:
     originKey: qaw:icsm-84:measure~10
     dependsOn:
       - icsm-1367
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-1369
     title: Rank quality scenario for icsm-84 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     priority: low
@@ -17333,9 +17339,12 @@ tasks:
     originKey: qaw:icsm-84:priority~10
     dependsOn:
       - icsm-1368
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-1370
     title: Close coverage gap for icsm-84
-    status: ready
+    status: blocked
     source:
       - icsm-84
     inputs:
@@ -17366,3 +17375,15 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-84; narrowed to coverage
     originKey: vv:icsm-84:gap
+    lifecycle: active
+    readiness: blocked
+    claim:
+      by: switchyard-delivery-coordinator@main#main
+      host: gpu-desktop
+      worktree: main
+      branch: main
+      since: 2026-12-06T21:47:23.490Z
+      until: 2026-12-07T09:47:29.126Z
+      epoch: 2
+    manualBlock: true
+    notes: icsm-84 剩余覆盖缺口对应 PF 保护窗口整机/磁盘故障（icsm-1349），按 Lonnet 授权总监裁定延后至交付后迭代，不追加当前交付门槛
