@@ -1,9 +1,9 @@
 import { SyDrawer, SyDrawerPresence, SyEmptyDataSwap, SyStepSlide, SyTabs } from '../components/motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Collapse, Descriptions, Dropdown, Input, Modal, Select, Space, Table } from 'antd';
+import { Button, Collapse, Descriptions, Dropdown, Empty, Input, Modal, Select, Space, Table, Tooltip } from 'antd';
 import { InfoCircleOutlined, SearchOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
-import { useConsoleDirectory } from '../api/console-directory';
+import { useConsoleDirectory, type ConsoleResource } from '../api/console-directory';
 import { ControlError, logout } from '../api/control';
 import { egressCreateURL } from '../api/egress-onboarding';
 import { confirmInterface, confirmationRequest, inventoryMessage, listInventory, readInventoryRows } from '../api/inventory';
@@ -25,6 +25,130 @@ import { deviceSubject, openDevicePolicy, publishedExitName } from '../api/devic
 import { TrafficDiagnosticDrawer, type TrafficContext } from '../components/traffic-diagnostic';
 import { CursorPager, FloatingBatchBar, HashChip, InlineStateBanner, PathRibbon, StatusBadge } from '../components/clear-track';
 import { bindingStatus, getBindings, roleSubject, subjectKey, type BindingSummary } from '../api/role-binding';
+
+export const FIRST_USE_ONBOARDING_STEPS = [
+  '① 接入节点：前往「节点与接口」接入路由器节点。',
+  '② 确认接口并登记稳定出口：确认节点接口对应关系，并将外网接口登记为稳定出口。',
+  '③ 登记设备并设置策略：回到本页登记发现的设备，再设置上网策略。',
+] as const;
+
+export function hasTenantNodes(resources: Pick<ConsoleResource, 'kind' | 'operations'>[]): boolean {
+  return resources.some(resource =>
+    resource.kind === 'node' ||
+    resource.operations.includes('inventory.list-subjects') ||
+    resource.operations.includes('inventory.list-interfaces'),
+  );
+}
+
+export function collectInterfaceNamespaces(items: CatalogItem[], previous: string[] = []): string[] {
+  const namespaces = new Set(previous.map(item => item.trim()).filter(Boolean));
+  for (const item of items) {
+    const namespace = item.observedInterface?.observation?.namespaceId?.trim();
+    if (namespace) namespaces.add(namespace);
+  }
+  return [...namespaces].sort((first, second) => first.localeCompare(second));
+}
+
+export function shouldShowNamespaceFilter(namespaces: string[], activeFilter: string): boolean {
+  return namespaces.length > 1 || activeFilter.trim().length > 0;
+}
+
+export const BATCH_SELECTION_MUTEX_TOOLTIP = '普通终端设备与聚合设备（整接口）需分别批量配置，不可混选。';
+
+export function describeBatchSelectionConstraint(items: CatalogItem[], selectedRoles: CatalogItem[]): {
+  hasMixedTypes: boolean;
+  selectedKind?: 'device' | 'aggregate';
+  tooltip: string;
+  banner?: string;
+} {
+  let hasDevice = false;
+  let hasAggregate = false;
+  for (const item of items) {
+    if (!item.subject) continue;
+    if (item.subject.registeredClient) hasDevice = true;
+    else hasAggregate = true;
+  }
+  const hasMixedTypes = hasDevice && hasAggregate;
+  if (!selectedRoles.length) {
+    return { hasMixedTypes, tooltip: BATCH_SELECTION_MUTEX_TOOLTIP };
+  }
+  const selectedKind = selectedRoles[0]?.subject?.registeredClient ? 'device' : 'aggregate';
+  if (!hasMixedTypes) {
+    return { hasMixedTypes: false, selectedKind, tooltip: BATCH_SELECTION_MUTEX_TOOLTIP };
+  }
+  const banner = selectedKind === 'device'
+    ? '已选普通终端设备；聚合设备（整接口）使用独立的接口绑定流程，需分别批量配置，不可混选。'
+    : '已选聚合设备（整接口）；普通终端设备使用独立的设备策略流程，需分别批量配置，不可混选。';
+  return { hasMixedTypes: true, selectedKind, tooltip: BATCH_SELECTION_MUTEX_TOOLTIP, banner };
+}
+
+export type InventoryEmptyState = {
+  description: string;
+  action?: { kind: 'clear-search' | 'enroll' | 'discovered' | 'clear-namespace' | 'refresh' | 'nodes'; label: string };
+};
+
+export function describeInventoryEmptyState(input: {
+  kind: CatalogKind;
+  complete: boolean;
+  search?: string;
+  namespaceFilter?: string;
+  canEnroll?: boolean;
+  hasNode?: boolean;
+}): InventoryEmptyState {
+  if (!input.complete) {
+    return {
+      description: '暂未采集到完整记录，请稍后刷新查看。',
+      action: { kind: 'refresh', label: '刷新' },
+    };
+  }
+  if (input.kind === 'nodes') {
+    const query = input.search?.trim();
+    if (query) {
+      return {
+        description: `没有匹配「${query}」的节点。`,
+        action: { kind: 'clear-search', label: '清空搜索' },
+      };
+    }
+    return input.canEnroll
+      ? {
+        description: '当前租户尚未接入节点。接入路由器节点后，即可采集接口、登记稳定出口并为设备设置上网策略。',
+        action: { kind: 'enroll', label: '接入节点' },
+      }
+      : {
+        description: '当前租户尚未接入节点。请联系管理员先接入节点后再查看。',
+      };
+  }
+  if (input.kind === 'subjects') {
+    const query = input.search?.trim();
+    if (query) {
+      return {
+        description: `没有匹配「${query}」的已登记设备。`,
+        action: { kind: 'clear-search', label: '清空搜索' },
+      };
+    }
+    return {
+      description: '当前节点暂无已登记设备。请先在「发现的设备」中登记终端设备，再为其设置上网策略。',
+      action: { kind: 'discovered', label: '前往发现的设备' },
+    };
+  }
+  if (!input.hasNode) {
+    return {
+      description: '当前租户尚未接入可查看接口的节点。请先接入节点，待节点采集接口后再确认对应关系。',
+      action: { kind: 'nodes', label: '查看节点列表' },
+    };
+  }
+  const ns = input.namespaceFilter?.trim();
+  if (ns) {
+    return {
+      description: `命名空间「${ns}」下暂无接口记录。`,
+      action: { kind: 'clear-namespace', label: '清除命名空间筛选' },
+    };
+  }
+  return {
+    description: '当前节点尚未采集到接口记录。请确认节点在线运行并完成首次采集后刷新查看。',
+    action: { kind: 'refresh', label: '刷新接口' },
+  };
+}
 
 type Fields = { tenantId: string; nodeId?: string; namespaceId?: string; ingressPointId?: string; query?: string };
 type Result = { query: InventoryQuery; page: CatalogPage; token?: string; previousTokens: (string | undefined)[]; stale?: boolean };
@@ -53,6 +177,7 @@ export default function InventoryPage() {
   const [kind, setKind] = useState<CatalogKind>(() => roles ? 'subjects' : new URLSearchParams(location.search).get('nodeId') ? 'interfaces' : 'nodes');
   const [nodeFilter, setNodeFilter] = useState('');
   const [namespaceFilter, setNamespaceFilter] = useState('');
+  const [observedNamespaces, setObservedNamespaces] = useState<string[]>([]);
   const [nodeSearch, setNodeSearch] = useState('');
   const [enrolling, setEnrolling] = useState(false);
   const [nativeNode, setNativeNode] = useState<CatalogItem['node']>();
@@ -139,6 +264,9 @@ export default function InventoryPage() {
       if (current !== sequence.current) return;
       if (token && previous && page.snapshotHash !== previous.page.snapshotHash) throw new ControlError(409);
       setResult({ query, token, previousTokens, page });
+      if (query.kind === 'interfaces') {
+        setObservedNamespaces(prev => collectInterfaceNamespaces(page.items, query.nodeId === previous?.query.nodeId ? prev : []));
+      }
       setBusy(undefined);
       if (query.kind === 'subjects' && openFromLink.current && initial.roleId) {
         const matches = (item: CatalogItem) => item.subject?.subjectId === initial.roleId &&
@@ -182,7 +310,7 @@ export default function InventoryPage() {
   }
 
   function openNode(row: CatalogItem) {
-    clear(); setNodeFilter(row.node?.nodeId ?? ''); setNamespaceFilter(''); setKind('interfaces');
+    clear(); setNodeFilter(row.node?.nodeId ?? ''); setNamespaceFilter(''); setObservedNamespaces([]); setKind('interfaces');
   }
 
   function openRole(row: CatalogItem) {
@@ -361,6 +489,24 @@ export default function InventoryPage() {
   ];
 
   const batchUsesNewPolicy = !!selectedRoles[0]?.subject?.registeredClient;
+  const canEnroll = directory.resources.some(resource => resource.resourceId === directory.tenantId && resource.operations.includes('nodes.enroll'));
+  const hasNodes = hasTenantNodes(directory.resources);
+  const showFirstUseOnboarding = roles && !directory.loading && !directory.problem && !hasNodes;
+  const showNoInterfaceNode = kind === 'interfaces' && !directory.loading && !directory.problem && !nodeFilter && !result;
+  const showNamespaceFilter = kind === 'interfaces' && shouldShowNamespaceFilter(observedNamespaces, namespaceFilter);
+  const visibleItems = result?.page.items.filter(row => kind !== 'nodes' || !nodeSearch.trim() || [row.node?.alias, row.node?.nodeId, row.node?.namespaceId].some(value => value?.toLocaleLowerCase().includes(nodeSearch.trim().toLocaleLowerCase()))) ?? [];
+  const batchConstraint = kind === 'subjects' ? describeBatchSelectionConstraint(visibleItems, selectedRoles) : undefined;
+  const renderEmptyState = (state: InventoryEmptyState) => <Empty className="sy-install-empty" image={Empty.PRESENTED_IMAGE_SIMPLE} description={state.description}>
+    {state.action?.kind === 'clear-search' && <Button onClick={() => {
+      if (kind === 'nodes') setNodeSearch('');
+      else { clear(); setRoleSearch(''); void search({ tenantId: directory.tenantId, nodeId: roleNode, query: '' }); }
+    }}>{state.action.label}</Button>}
+    {state.action?.kind === 'enroll' && <Button onClick={() => setEnrolling(true)}>{state.action.label}</Button>}
+    {state.action?.kind === 'discovered' && <Button onClick={() => { clear(); setSubjectTab('discovered'); }}>{state.action.label}</Button>}
+    {state.action?.kind === 'clear-namespace' && <Button onClick={() => { setNamespaceFilter(''); clear(); void search({ tenantId: directory.tenantId, nodeId: nodeFilter }); }}>{state.action.label}</Button>}
+    {state.action?.kind === 'refresh' && <Button onClick={() => void search({ tenantId: directory.tenantId, nodeId: kind === 'subjects' ? roleNode : nodeFilter, namespaceId: namespaceFilter })}>{state.action.label}</Button>}
+    {state.action?.kind === 'nodes' && <Button onClick={() => { clear(); setKind('nodes'); }}>{state.action.label}</Button>}
+  </Empty>;
   function openBatch() {
     if (batchUsesNewPolicy) setDeviceBatch(selectedRoles.flatMap(({ subject }) => subject ? [subject] : []));
     else setWorkbench(selectedRoles);
@@ -383,7 +529,9 @@ export default function InventoryPage() {
     {discovered ? !directory.loading && !directory.problem && <DiscoveredClients key={directory.tenantId} tenantId={directory.tenantId} nodes={directory.resources} /> : <>
     {!roles && auxiliary && !directory.loading && !directory.problem && (auxiliary === 'links' ?
       <div key={directory.tenantId}>
-        <NodeTopology tenantId={directory.tenantId} nodes={directory.resources} />
+        <NodeTopology tenantId={directory.tenantId} nodes={directory.resources}
+          onOpenInterfaces={() => { clear(); setAuxiliary(''); setKind('interfaces'); }}
+          onOpenNodes={() => { clear(); setAuxiliary(''); setKind('nodes'); }} />
         <TopologyPathCheck tenantId={directory.tenantId} resources={directory.resources}
           initialNode={!initial.tenantId || directory.tenantId === initial.tenantId ? initial.nodeId : undefined}
           initialSubject={directory.tenantId === initial.tenantId ? initial.subjectId : undefined}
@@ -415,27 +563,52 @@ export default function InventoryPage() {
           onChange={event => setNodeSearch(event.target.value)} /> : <>
           <Select aria-label="节点" value={nodeFilter || undefined} disabled={!!consent}
             options={directory.resources.filter(r => r.operations.includes('inventory.list-interfaces')).map(r => ({ label: r.alias || r.resourceId, value: r.resourceId }))}
-            onChange={nodeId => { clear(); setNodeFilter(nodeId); setNamespaceFilter(''); void search({ tenantId: directory.tenantId, nodeId }); }} />
-          <Input aria-label="命名空间筛选" placeholder="按命名空间筛选（回车）" allowClear maxLength={1024} value={namespaceFilter} disabled={!!consent}
-            onChange={event => { setNamespaceFilter(event.target.value); if (!event.target.value) { clear(); void search({ tenantId: directory.tenantId, nodeId: nodeFilter }); } }}
-            onPressEnter={() => { clear(); void search({ tenantId: directory.tenantId, nodeId: nodeFilter, namespaceId: namespaceFilter }); }} />
+            onChange={nodeId => { clear(); setNodeFilter(nodeId); setNamespaceFilter(''); setObservedNamespaces([]); void search({ tenantId: directory.tenantId, nodeId }); }} />
+          {showNamespaceFilter && <Select aria-label="按命名空间筛选" placeholder="全部命名空间" allowClear showSearch value={namespaceFilter || undefined} disabled={!!consent}
+            options={observedNamespaces.map(ns => ({ label: ns, value: ns }))}
+            onChange={next => { const value = next ?? ''; setNamespaceFilter(value); clear(); void search({ tenantId: directory.tenantId, nodeId: nodeFilter, namespaceId: value }); }} />}
         </>}
         <Button aria-label="刷新" loading={busy === 'load'} disabled={!!busy || !!consent || (kind === 'interfaces' && !nodeFilter)}
           onClick={() => result && (result.query.namespaceId ?? '') === namespaceFilter.trim() ? void load(result.query, undefined, [], result) : void search({ tenantId: directory.tenantId, nodeId: nodeFilter, namespaceId: namespaceFilter })}>刷新</Button>
-        {kind === 'nodes' && directory.resources.some(resource => resource.resourceId === directory.tenantId && resource.operations.includes('nodes.enroll')) &&
+        {kind === 'nodes' && canEnroll &&
           <Button type="primary" onClick={() => setEnrolling(true)}>接入节点</Button>}
       </div>}
     </div>
-    <SyEmptyDataSwap hasData={!!result?.page.items.length}>{result && <>
+    <SyEmptyDataSwap hasData={!!result?.page.items.length}>{showFirstUseOnboarding ? <Empty className="sy-install-empty" image={Empty.PRESENTED_IMAGE_SIMPLE}
+      description={<div style={{ textAlign: 'left', maxWidth: 460, margin: '0 auto' }}>
+        <div style={{ marginBottom: 8 }}>当前租户尚未接入节点，请按以下顺序完成首次配置：</div>
+        <ol style={{ margin: '0 0 12px', paddingLeft: 20 }}>
+          {FIRST_USE_ONBOARDING_STEPS.map(step => <li key={step} style={{ marginBottom: 4 }}>{step}</li>)}
+        </ol>
+      </div>}>
+      <Button type="primary" href={scopeURL('/nodes', directory.tenantId)}>前往接入节点</Button>
+    </Empty> : showNoInterfaceNode ? renderEmptyState(describeInventoryEmptyState({ kind: 'interfaces', complete: true, hasNode: false })) : result && <>
       {kind === 'interfaces' && expired && <div className="sy-install-message"><InlineStateBanner status="stale" title="接口采集信息已过期，当前显示上次结果，刷新后才能确认接口。" /></div>}
       {!result.page.complete && <div className="sy-install-message"><InlineStateBanner status="unknown" title="采集尚不完整，当前列表不代表全部范围。" /></div>}
-      <Table<CatalogItem> className="sy-table" size="small" rowKey="id" dataSource={result.page.items.filter(row => kind !== 'nodes' || !nodeSearch.trim() || [row.node?.alias, row.node?.nodeId, row.node?.namespaceId].some(value => value?.toLocaleLowerCase().includes(nodeSearch.trim().toLocaleLowerCase())))} columns={columns} pagination={false} scroll={{ x: 850 }} loading={busy === 'load'}
+      {batchConstraint?.banner && <div className="sy-install-message"><div className="sy-binding-impact"><InfoCircleOutlined aria-hidden /><span>{batchConstraint.banner}</span></div></div>}
+      <Table<CatalogItem> className="sy-table" size="small" rowKey="id" dataSource={visibleItems} columns={columns} pagination={false} scroll={{ x: 850 }} loading={busy === 'load'}
         rowClassName={roles || kind === 'nodes' ? 'sy-role-row' : undefined} onRow={roles || kind === 'nodes' ? row => ({ tabIndex: 0, onClick: event => { if (!busy && event.currentTarget.contains(event.target as Node) && !(event.target as HTMLElement).closest('button,a,input,.ant-checkbox-wrapper')) roles ? openRole(row) : openNode(row); }, onKeyDown: event => { if (!busy && event.target === event.currentTarget && event.key === 'Enter') roles ? openRole(row) : openNode(row); } }) : undefined}
         rowSelection={kind === 'subjects' ?
           { selectedRowKeys: selectedRoles.map(row => row.id!), onChange: (_, rows) => setSelectedRoles(rows.filter(row => !!row.subject?.registeredClient === !!rows[0]?.subject?.registeredClient)),
-            getCheckboxProps: row => ({ disabled: !!busy || !!workbench || !!deviceBatch ||
-              selectedRoles.length > 0 && !!row.subject?.registeredClient !== batchUsesNewPolicy }) } : undefined}
-        locale={{ emptyText: result.page.complete ? '该范围没有记录' : '暂未采集到完整记录' }} />
+            getCheckboxProps: row => {
+              const typeMismatch = selectedRoles.length > 0 && !!row.subject?.registeredClient !== batchUsesNewPolicy;
+              return {
+                disabled: !!busy || !!workbench || !!deviceBatch || typeMismatch,
+                title: typeMismatch ? batchConstraint?.tooltip : undefined,
+              };
+            },
+            renderCell: (_checked, record, _index, originNode) => {
+              const typeMismatch = selectedRoles.length > 0 && !!record.subject?.registeredClient !== batchUsesNewPolicy;
+              return typeMismatch ? <Tooltip title={batchConstraint?.tooltip}><span>{originNode}</span></Tooltip> : originNode;
+            } } : undefined}
+        locale={{ emptyText: renderEmptyState(describeInventoryEmptyState({
+          kind,
+          complete: result.page.complete,
+          search: kind === 'nodes' ? nodeSearch : roleSearch,
+          namespaceFilter,
+          canEnroll,
+          hasNode: !!nodeFilter,
+        })) }} />
       <CursorPager pageSize={8} pageSizeOptions={[8]} onPageSize={() => {}} sortHint={`本页 ${result.page.items.length} 条`}
         hasPrev={!busy && !consent && !workbench && result.previousTokens.length > 0} hasNext={!busy && !consent && !workbench && !!result.page.nextPageToken}
         onPrev={() => void load(result.query, result.previousTokens.at(-1), result.previousTokens.slice(0, -1), result)}

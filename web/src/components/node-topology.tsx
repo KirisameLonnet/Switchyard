@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Table } from 'antd';
+import { Button, Empty, Table } from 'antd';
 import createClient from 'openapi-fetch';
 import { ControlError, controlMessage } from '../api/control';
 import type { ConsoleResource } from '../api/console-directory';
@@ -13,7 +13,39 @@ const client = createClient<paths>({ fetch: request => fetch(request, {
   signal: AbortSignal.any([request.signal, AbortSignal.timeout(12000)]),
 }) });
 
-export function NodeTopology({ tenantId, nodes }: { tenantId: string; nodes: ConsoleResource[] }) {
+export type TopologyEmptyState = {
+  description: string;
+  actionLabel: string;
+  actionKind: 'interfaces' | 'nodes';
+  href: string;
+};
+
+export function describeTopologyEmptyState(tenantId: string, nodes: ConsoleResource[]): TopologyEmptyState {
+  const interfaceNodes = nodes.filter(node => node.operations.includes('inventory.list-interfaces'));
+  if (interfaceNodes.length >= 2) {
+    const params = new URLSearchParams({ tenantId, nodeId: interfaceNodes[0].resourceId });
+    return {
+      description: '暂无双方均已确认的链路。请先在「接口」页签分别确认两端节点的 WireGuard 接口，待握手正常后刷新查看。',
+      actionLabel: '前往确认接口',
+      actionKind: 'interfaces',
+      href: `/nodes?${params}`,
+    };
+  }
+  const params = new URLSearchParams({ tenantId });
+  return {
+    description: '暂无双方均已确认的链路。跨站链路需要至少接入两个节点，并在「接口」页签确认双方 WireGuard 接口。',
+    actionLabel: '前往节点列表',
+    actionKind: 'nodes',
+    href: `/nodes?${params}`,
+  };
+}
+
+export function NodeTopology({ tenantId, nodes, onOpenInterfaces, onOpenNodes }: {
+  tenantId: string;
+  nodes: ConsoleResource[];
+  onOpenInterfaces?: () => void;
+  onOpenNodes?: () => void;
+}) {
   const [refresh, setRefresh] = useState(0);
   const [rows, setRows] = useState<Link[]>([]);
   const [problem, setProblem] = useState<unknown>();
@@ -41,12 +73,16 @@ export function NodeTopology({ tenantId, nodes }: { tenantId: string; nodes: Con
     const node = nodes.find(node => node.resourceId === entry?.nodeId);
     return <span>{node?.alias || entry?.nodeId} · {entry?.interfaceName || '接口待核对'}</span>;
   };
+  const emptyState = describeTopologyEmptyState(tenantId, nodes);
+  const handleEmptyAction = emptyState.actionKind === 'interfaces' ? onOpenInterfaces : onOpenNodes;
   return <section className="sy-surface sy-install-detail">
     <div className="sy-members-toolbar"><h2>已核对的 WireGuard 链路</h2>
       <Button loading={busy} onClick={() => setRefresh(value => value + 1)}>刷新</Button></div>
     {problem !== undefined && <InlineStateBanner status="unknown" title={controlMessage(problem)} />}
     <Table<Link> className="sy-table" rowKey={row => JSON.stringify([row.id, row.family])} size="small" loading={busy} pagination={false}
-      dataSource={rows} scroll={{ x: 650 }} locale={{ emptyText: '暂无双方均已确认的链路' }}
+      dataSource={rows} scroll={{ x: 650 }} locale={{ emptyText: <Empty className="sy-install-empty" image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyState.description}>
+        {handleEmptyAction ? <Button onClick={handleEmptyAction}>{emptyState.actionLabel}</Button> : <Button href={emptyState.href}>{emptyState.actionLabel}</Button>}
+      </Empty> }}
       columns={[
         { title: '节点与接口', render: (_, row) => endpoint(row.left) },
         { title: '对端节点与接口', render: (_, row) => endpoint(row.right) },
