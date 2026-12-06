@@ -141,7 +141,7 @@ async function run(){
     const decision=await Promise.race([
        verify.waitFor({state:'visible',timeout:50000}).then(()=> 'verify'),
        drawer.locator('.ant-select-selector').first().waitFor({state:'visible',timeout:50000}).then(()=> 'select'),
-       drawer.getByText('解绑策略',{exact:true}).waitFor({state:'visible',timeout:50000}).then(()=> 'select'),
+       drawer.getByText('恢复直连（解绑策略）',{exact:true}).waitFor({state:'visible',timeout:50000}).then(()=> 'select'),
     ]);
     if(decision==='verify') {
       const target=page.waitForResponse(r=>new URL(r.url()).pathname==='/v1/device-policy/target:verify'&&r.request().method()==='POST');
@@ -151,7 +151,7 @@ async function run(){
       assert.equal(result.target.status,200,JSON.stringify(result.target.body));
     }
     if(action==='unbind'){
-      await drawer.getByText('解绑策略',{exact:true}).click({timeout:70000});
+      await drawer.getByText('恢复直连（解绑策略）',{exact:true}).click({timeout:70000});
     }else{
       const pick=drawer.locator('.ant-select-selector').first();
       await chooseReadyOption(page,pick,'验收阻断策略',{step:stage,check:()=>resourceDirectory(page,

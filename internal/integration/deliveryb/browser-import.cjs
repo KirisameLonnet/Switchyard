@@ -380,7 +380,7 @@ async function main(){
         }
         await attachment.waitFor();
       } else {
-        await drawer.getByText('解绑策略',{exact:true}).click();
+        await drawer.getByText('恢复直连（解绑策略）',{exact:true}).click();
       }
       const evidence = {stage, openedAt:new Date().toISOString(), bindingPreparation: []};
       const failures = new AbortController();
