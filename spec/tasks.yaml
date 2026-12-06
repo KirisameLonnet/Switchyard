@@ -16932,3 +16932,92 @@ tasks:
       since: 2026-12-05T05:22:30.962Z
       until: 2026-12-05T17:22:30.962Z
       epoch: 1
+  - id: icsm-1334
+    title: 统一控制台核心概念、状态与英文残留文案
+    status: ready
+    priority: medium
+    intent: build
+    deferUntil: 2026-12-10T08:00:00Z
+    notes: 原条目：第一节任务2.4、任务3.4文案合并部分；第二节2.2 C-1至C-7、2.3 E-1、E-3。范围：web/src/components/clear-track.tsx:253；web/src/pages/inventory.tsx:293-304,340,364,371；web/src/components/discovered-clients.tsx:15,74；web/src/components/client-registration.tsx:94,100；web/src/components/role-alias-editor.tsx:39,60；web/src/components/policy-apply-device.tsx:120,122；web/src/components/object-selection-groups.tsx:82,92；web/src/components/tenant-members.tsx:32-36；web/src/components/device-policy-workbench.tsx:143,255,262,299,323,334；web/src/components/binding-workbench.tsx:229,254-256；web/src/components/work-record.tsx:31,91；web/src/components/node-retirement.tsx:134；web/src/components/topology-path-check.tsx:253；web/src/components/console-layout.tsx:63；web/src/components/object-workbench.tsx:143；web/src/components/egresses.tsx:54,59,69；web/src/components/egress-registration.tsx:190；web/src/components/policy-rule-editor.tsx:217-219,261；web/src/components/dns-diagnostic.tsx:182,190；web/src/components/traffic-diagnostic.tsx:26,157；web/src/api/control.ts:103。
+    description: 统一设备、节点、策略、出口、提交编号、命名空间及采集/核对等核心概念和动作文案，清除非必要英文残留。验收：形成并应用统一用户词典，核心对象、动作、状态在导航、列表、抽屉、确认页及技术详情中口径一致；恢复直连、提交编号、节点/设备、采集/核对等目标文案可检索验证，主路径不再出现 CIDR、Rule ID。
+    source:
+      - icsm-1159
+      - icsm-1160
+  - id: icsm-1335
+    title: 完善新设备接管与首次节点核对引导
+    status: ready
+    priority: medium
+    intent: build
+    deferUntil: 2026-12-10T08:00:00Z
+    notes: 原条目：第一节任务1.4合并新设备登记至设置规则及解释首次未核对行为；第三节G-7。范围：web/src/components/discovered-clients.tsx:74；web/src/components/client-registration.tsx:89,94；web/src/components/device-policy-workbench.tsx:326-330。
+    description: 把发现设备后的登记与设置策略串成清晰引导，并解释首次节点核对。验收：登记入口说明只标识设备、不改变当前网络连接，登记完成可直接进入策略配置；首次核对横幅说明原因、只读性质、不会修改现有规则及预计耗时。
+    source:
+      - icsm-1159
+      - icsm-1161
+  - id: icsm-1336
+    title: 串联节点接入、接口确认与稳定出口登记
+    status: ready
+    priority: medium
+    intent: build
+    deferUntil: 2026-12-10T08:00:00Z
+    notes: 原条目：第一节任务4.4；第四节P-5。范围：web/src/components/node-enrollment.tsx:195,213,223-225；web/src/pages/inventory.tsx:245,355,392,461,489-503；web/src/components/egress-registration.tsx:116-117,221。
+    description: 统一接入脚本动作文案，并串联入网、接口确认和稳定出口登记。验收：入网文案与实际动作一致且有上传运行示例；入网完成及接口确认完成处均可携带节点上下文进入新建稳定出口；确认弹窗说明用途且不改配置；出口不可用提示给出对应处理入口。
+    source:
+      - icsm-1159
+      - icsm-1161
+  - id: icsm-1337
+    title: 补齐退役、冲突与等待状态的排障和修复入口
+    status: ready
+    priority: medium
+    intent: build
+    deferUntil: 2026-12-10T08:00:00Z
+    notes: 原条目：第一节任务3.4已退役角色直达修复入口、任务5.4；第三节G-13。范围：web/src/api/device-policy.ts:42-44；web/src/components/device-policy-workbench.tsx:273-274；web/src/components/work-record.tsx:31,58-69；web/src/components/node-retirement.tsx:134-136。
+    description: 为安装冲突、等待节点、已退役角色和节点退出阻塞提供可执行修复导航。验收：冲突区可直达对应策略包重新发布，节点名可直达节点状态页；mesh-retired-role 错误可直达策略包移除旧引用；节点退出阻塞文案明确解绑或撤下入口及规则清空检查步骤。
+    source:
+      - icsm-1159
+      - icsm-1160
+  - id: icsm-1338
+    title: 为列表空态与首次使用补充真实下一步入口
+    status: ready
+    priority: medium
+    intent: build
+    deferUntil: 2026-12-10T08:00:00Z
+    notes: 原条目：第三节G-8；第五节U-5。范围：web/src/pages/inventory.tsx:432；web/src/components/discovered-clients.tsx:99；web/src/pages/policies.tsx:375；web/src/pages/objects.tsx:76；web/src/pages/egresses.tsx:62；web/src/pages/installations.tsx:212-214；web/src/pages/node-topology.tsx:49。
+    description: 让空列表和首次登录直接说明如何开始。验收：各列表空态说明前置条件和下一步并提供可执行入口；无节点租户在接入角色页显示接入节点、确认接口并登记出口、登记设备并建策略的三步轻引导及前往接入节点按钮，且不引入营销文案。
+    source:
+      - icsm-1160
+      - icsm-1161
+  - id: icsm-1339
+    title: 完善表单校验、查找与规则及流量操作说明
+    status: ready
+    priority: medium
+    intent: build
+    deferUntil: 2026-12-10T08:00:00Z
+    notes: 原条目：第二节E-2；第三节G-9、G-10、G-12；第四节P-6、P-7。范围：web/src/components/console-layout.tsx:56-65；web/src/components/dns-rule-sources.tsx:160-172；web/src/pages/policies.tsx:353-357；web/src/components/policy-rule-editor.tsx:192-198；web/src/components/traffic-diagnostic.tsx:61,135-138；web/src/pages/inventory.tsx:315-347,429-431。
+    description: 补齐查找、规则源、规则编辑、流量排查和批量互斥的中文操作说明。验收：相关表单显示明确中文校验、占位符和帮助文案；规则页说明首条命中、默认动作及条件组合；流量排查提示先查 DNS 再填目标 IP；互斥复选框旁解释两类对象需分别批量配置。
+    source:
+      - icsm-1159
+      - icsm-1160
+      - icsm-1161
+  - id: icsm-1340
+    title: 改善对象库分类发现性与节点高级筛选呈现
+    status: ready
+    priority: medium
+    intent: build
+    deferUntil: 2026-12-10T08:00:00Z
+    notes: 原条目：第四节P-8、P-9。范围：web/src/pages/objects.tsx:65-67；web/src/components/object-workbench.tsx:167-212；web/src/pages/inventory.tsx:413。
+    description: 让对象库入口覆盖其实际对象类型，并按节点命名空间数量呈现筛选。验收：对象库明确覆盖地址组、设备分组、出口分组和外部地址源，或为隐藏对象提供直达编辑入口；单命名空间节点不显示主筛选，多命名空间时提供可发现的高级筛选。
+    source:
+      - icsm-1160
+      - icsm-1161
+  - id: icsm-1341
+    title: 统一危险操作确认、影响提示与键盘交互
+    status: ready
+    priority: medium
+    intent: build
+    deferUntil: 2026-12-10T08:00:00Z
+    notes: 原条目：第三节G-11；第五节U-6、U-7、U-8、U-9、U-10。范围：web/src/components/node-retirement.tsx:105,123；web/src/pages/policies.tsx:372,406,425；web/src/components/object-library-name.tsx:88,101；web/src/components/domain-groups.tsx:143,167；web/src/components/dns-rule-sources.tsx:135,156；web/src/components/egress-registration.tsx:193,213；web/src/components/role-alias-editor.tsx:42；web/src/components/local-accounts.tsx:151,160-167；web/src/components/password-change.tsx:99；web/src/components/device-policy-batch.tsx:161,165；web/src/components/native-policy-import.tsx:226；web/src/components/discovered-clients.tsx:98。
+    description: 统一高危操作和结果未知时的反馈，并补齐键盘与危险样式。验收：放弃重试文案统一说明可能已生效且不会撤回；归档出口说明可见性、历史与现有连接影响；影响提示统一带图标；发现设备支持单击与 Enter 打开且排除控件触发；删除规则标明仅改草稿；高危确认按钮使用 danger。
+    source:
+      - icsm-1159
+      - icsm-1161
