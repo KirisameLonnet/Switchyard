@@ -7,10 +7,15 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
+	"io"
+	"log"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/agent"
@@ -196,9 +201,111 @@ func openWrtRouteStageFollowConfig(scope domain.NodeRecoveryScope,
 			return agent.RefreshOpenWrtRouteActivation(ctx, management, permit, key, authorize)
 		},
 	})
+	// The three readiness stages share one native measurement. Finalizing and
+	// recording them as one burst keeps every signed observation inside the
+	// 30s readiness lifetime ahead of the 27s withdrawal activation floor;
+	// three sequential handler chains spent ~3.0-3.6s after the measurement,
+	// which is the whole margin.
 	var readiness agent.OpenWrtReadinessSample
-	for _, stage := range []domain.NativeStage{domain.PrepareEgress, domain.PrepareReturn, domain.ProtectIngress} {
-		result.handlers = append(result.handlers, nodeStageHandler{stage, agent.PrepareOpenWrtRouteStage, readiness.Refresh})
+	result.readinessBurst = func(ctx context.Context, receiver v1.RoutedReceiptServiceClient, config nodeStageFollowConfig,
+		key ed25519.PrivateKey, reportFailure reportNodeStageFailure,
+		last map[domain.NativeStage]nodeStageEvent, encoder *json.Encoder,
+	) error {
+		emit := func(stage domain.NativeStage, event nodeStageEvent) error {
+			if event == last[stage] {
+				return nil
+			}
+			if event.State == "unavailable" && event.reason != "" {
+				log.Printf("route stage unavailable: platform=%s stage=%s operation=%s reason=%s", config.platform, event.Stage, event.OperationID, event.reason)
+			}
+			if err := encoder.Encode(event); err != nil {
+				return err
+			}
+			last[stage] = event
+			return nil
+		}
+		var permits []domain.RouteStagePermit
+		var order []domain.NativeStage
+		for _, stage := range []domain.NativeStage{domain.PrepareEgress, domain.PrepareReturn, domain.ProtectIngress} {
+			timeout := 7 * time.Second
+			if stage == domain.PrepareReturn {
+				// This proof checks native forwarding and the upstream return
+				// receipts in the same attempt.
+				timeout = 14 * time.Second
+			}
+			phase, cancel := context.WithTimeout(ctx, timeout)
+			current, err := discoverNodeRouteStage(phase, receiver, config.scope, config.platform, stage)
+			cancel()
+			if err != nil {
+				event := nodeStageEvent{Stage: stage, State: "unavailable", reason: err.Error()}
+				if status.Code(err) == codes.NotFound {
+					event.State = "awaiting-permit"
+				}
+				if err := emit(stage, event); err != nil {
+					return err
+				}
+				continue
+			}
+			if !current.Recorded {
+				// First confirmation of this attempt still prepares and records
+				// the receipt; only recorded stages join the shared burst.
+				phase, cancel := context.WithTimeout(ctx, timeout)
+				err := reportNodeRouteStageReceipt(phase, receiver, current.Permit, io.Discard,
+					func(ctx context.Context, authorize func(context.Context) ([]byte, error)) (domain.SignedRouteStageReceipt, error) {
+						return agent.PrepareOpenWrtRouteStage(ctx, current.Permit, key, authorize)
+					}, reportFailure)
+				cancel()
+				event := nodeStageEvent{Stage: stage, State: "confirmed", OperationID: current.Permit.OperationID}
+				if err != nil {
+					event.State, event.reason = "unavailable", err.Error()
+				}
+				if err := emit(stage, event); err != nil {
+					return err
+				}
+				continue
+			}
+			permits = append(permits, current.Permit)
+			order = append(order, stage)
+		}
+		if len(permits) == 0 {
+			return nil
+		}
+		claim := func(ctx context.Context, proof domain.SignedRouteStageReceipt) ([]byte, error) {
+			raw, err := json.Marshal(proof)
+			if err != nil {
+				return nil, err
+			}
+			reply, err := receiver.ClaimRouteStageObservation(ctx, &v1.ClaimRouteStageObservationRequest{SignedReceipt: raw})
+			if err != nil {
+				return nil, err
+			}
+			return reply.Artifact, nil
+		}
+		// Take or refresh the shared measurement once, then finalize every
+		// recorded stage against that single sample.
+		sample, err := readiness.Measure(ctx, permits[0], key, claim)
+		if err != nil {
+			return err
+		}
+		finish, cancel := context.WithTimeout(ctx, 7*time.Second)
+		defer cancel()
+		observations, errs := agent.RefreshOpenWrtReadinessBurst(finish, permits, sample, key, claim)
+		for i, observation := range observations {
+			if errs[i] != nil {
+				event := nodeStageEvent{Stage: order[i], OperationID: permits[i].OperationID, State: "unavailable", reason: errs[i].Error()}
+				if err := emit(order[i], event); err != nil {
+					return err
+				}
+				continue
+			}
+			if err := reportSignedNodeRouteStageObservation(ctx, receiver, io.Discard, observation); err != nil {
+				return err
+			}
+			if err := emit(order[i], nodeStageEvent{Stage: order[i], State: "observed", OperationID: observation.Observation.OperationID}); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	return result
 }

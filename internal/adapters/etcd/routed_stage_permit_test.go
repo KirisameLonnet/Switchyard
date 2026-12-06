@@ -123,3 +123,47 @@ func TestOpenWrtActivationWindowCannotOutlastItsLocalProtectionSample(t *testing
 		t.Fatalf("fresh paired preparations should admit the full activation window: %s", got)
 	}
 }
+
+func TestOpenWrtWithdrawalAdmitsBurstLandedLocalSamples(t *testing.T) {
+	measured := time.Date(2026, 12, 5, 10, 49, 2, 721_471_227, time.UTC)
+	const floor = 27 * time.Second
+	// The readiness burst lands all three local observations about one second
+	// after the shared measurement; the withdrawal floor must still admit.
+	now := measured.Add(time.Second)
+	var burst routedDependencyChecks
+	for range 3 {
+		horizon, _ := routeStageFreshness(measured.Format(time.RFC3339Nano), now)
+		burst.add(routedDependencyChecks{localExpiresAt: horizon})
+	}
+	window := openWrtActivationWindow(now, 36*time.Second, burst.localExpiresAt)
+	if window != 29*time.Second {
+		t.Fatalf("burst-landed samples must keep the full remaining window: %s", window)
+	}
+	if code := routeStageWindowCode(now.Add(window), now, floor, true); code != "" {
+		t.Fatalf("burst-landed samples must keep the withdrawal floor issuable: %q", code)
+	}
+	// The old serial handler chain spent the whole margin: the protect sample
+	// landed 3.2s late, leaving the window below the floor again.
+	serialNow := measured.Add(3500 * time.Millisecond)
+	var serial routedDependencyChecks
+	for _, age := range []time.Duration{time.Millisecond, time.Millisecond, 3200 * time.Millisecond} {
+		horizon, _ := routeStageFreshness(serialNow.Add(-age).Format(time.RFC3339Nano), serialNow)
+		serial.add(routedDependencyChecks{localExpiresAt: horizon})
+	}
+	serialWindow := openWrtActivationWindow(serialNow, 36*time.Second, serial.localExpiresAt)
+	if code := routeStageWindowCode(serialNow.Add(serialWindow), serialNow, floor, true); code != domain.RouteStageLocalWindowInsufficient {
+		t.Fatalf("a late serial sample must still lose the withdrawal window: %q", code)
+	}
+	// A partially landed burst (only the prepare samples fresh) must not issue
+	// early either.
+	partial := measured.Add(time.Second)
+	var mixed routedDependencyChecks
+	for _, age := range []time.Duration{time.Millisecond, time.Millisecond, 9 * time.Second} {
+		horizon, _ := routeStageFreshness(partial.Add(-age).Format(time.RFC3339Nano), partial)
+		mixed.add(routedDependencyChecks{localExpiresAt: horizon})
+	}
+	mixedWindow := openWrtActivationWindow(partial, 36*time.Second, mixed.localExpiresAt)
+	if code := routeStageWindowCode(partial.Add(mixedWindow), partial, floor, true); code != domain.RouteStageLocalWindowInsufficient {
+		t.Fatalf("partially landed samples must not issue early: %q", code)
+	}
+}

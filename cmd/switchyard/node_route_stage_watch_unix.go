@@ -51,6 +51,10 @@ type nodeStageFollowConfig struct {
 	recoverReceipt func(context.Context, v1.RoutedReceiptServiceClient, ed25519.PrivateKey) (domain.RouteStagePermit, error)
 	protect        func(context.Context, v1.RoutedReceiptServiceClient, domain.RouteStagePermit, ed25519.PrivateKey) (string, error)
 	retirePeer     func(context.Context, v1.RoutedReceiptServiceClient, ed25519.PrivateKey) (bool, error)
+	// readinessBurst finalizes every shared-measurement readiness stage in one
+	// burst after the per-handler pass (nil = sequential handlers, unchanged).
+	readinessBurst func(context.Context, v1.RoutedReceiptServiceClient, nodeStageFollowConfig, ed25519.PrivateKey,
+		reportNodeStageFailure, map[domain.NativeStage]nodeStageEvent, *json.Encoder) error
 }
 
 func runNodeStageFollow(command string, args []string, out io.Writer,
@@ -174,6 +178,11 @@ func followNodeRouteStagePass(ctx context.Context, receiver v1.RoutedReceiptServ
 		}
 		if !replay.retryAt.IsZero() {
 			break
+		}
+	}
+	if config.readinessBurst != nil && ctx.Err() == nil && replay.retryAt.IsZero() {
+		if err := config.readinessBurst(ctx, receiver, config, key, reportFailure, last, encoder); err != nil && ctx.Err() == nil {
+			slog.Warn("route stage readiness burst", "result", err.Error())
 		}
 	}
 	return nil

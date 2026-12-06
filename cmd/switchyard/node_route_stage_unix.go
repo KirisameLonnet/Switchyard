@@ -148,3 +148,21 @@ func reportNodeRouteStageObservation(ctx context.Context, receiver v1.RoutedRece
 	_, err = out.Write(append(raw, '\n'))
 	return err
 }
+
+// reportSignedNodeRouteStageObservation records one already-signed observation
+// without re-running the measurement/claim chain. Used by the OpenWrt
+// readiness burst so all three keys commit within a second of the common
+// measurement.
+func reportSignedNodeRouteStageObservation(ctx context.Context, receiver v1.RoutedReceiptServiceClient, out io.Writer,
+	sample domain.SignedRouteStageObservation,
+) error {
+	raw, err := json.Marshal(sample)
+	if err != nil {
+		return err
+	}
+	if _, err := receiver.RecordRouteStageObservation(ctx, &v1.RecordRouteStageObservationRequest{SignedObservation: raw}); err != nil {
+		return err
+	}
+	_, err = out.Write(append(raw, '\n'))
+	return err
+}
