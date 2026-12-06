@@ -22,3 +22,46 @@ evidence:
     limitations:
       - 仅适用于所记录的隔离 GNS3 2.2.61、OPNsense 26.1 / FreeBSD 14.3 与 ImmortalWrt 24.10.4 双栈拓扑与候选 bd433a6，后段自 mesh-browser 起按阶段续跑完成。
       - 不证明极端宿主负载下的阶段回报余量、生产网络、物理网卡吞吐或 PF 保护窗口内的整机断电与磁盘故障恢复。
+  - id: icsm-1364
+    title: 最终主干 b39f3ab 交付 B 全量 14 阶段 GNS3 回归验收
+    kind: test
+    result: supports
+    coverage: applicable
+    configuration: verification/delivery-b-full-2026-12-07.json；GNS3 2.2.61、OPNsense 26.1 / FreeBSD 14.3、ImmortalWrt 24.10.4、Linux amd64，候选 b39f3ab9182d424df40255d7a11eb34d6c4fdba2（含 icsm-1334 至 1341 全部前端改动）。
+    scenario: 在 b39f3ab 冻结包上全新运行并完成交付 B 全量 14 阶段（exit 0，controller.log 全程 0 次 route stage receipt was rejected），生成 delivery-b-main-flow.ready 与 66 张桌面/移动端活体截图。
+    version: b39f3ab9182d424df40255d7a11eb34d6c4fdba2，2026-12-07。
+    strength: strong
+    activity: verification
+    method: 隔离 GNS3 拓扑真实浏览器与签名节点回执端到端回归执行。
+    provenance:
+      producedBy: delivery-b-final-regression-b39f3ab
+      tool: GNS3 2.2.61、QEMU 11.1.3、Chromium、签名节点回执
+      run: verification/delivery-b-full-2026-12-07.json
+      commit: b39f3ab9182d424df40255d7a11eb34d6c4fdba2
+      at: "2026-12-07T04:46:33+08:00"
+    covers:
+      - icsm-511
+      - icsm-1178
+    limitations:
+      - 限于隔离 GNS3 拓扑，不证明极端宿主高负载（load1 > 15）余量、生产网络或 PF 保护窗口整机断电与磁盘故障。
+  - id: icsm-1366
+    title: 复杂现场撤下预览收敛与四类拒绝路径结构化日志实测（Q1 / icsm-1344）
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/q1-withdraw-preview-2026-12-07.json；GNS3 隔离拓扑 NfJ27H，候选 130ea238dcbc3e072752575668f125bf2df43feb（含四类拒绝路径 slog 结构化日志）。
+    scenario: 在已完成 binding 与 import-install 的复杂现场下运行 home-v1（41s）、home-v2（220s）并立即触发 home-withdraw-lan，实测 10 秒即成功发起撤下，intent:preview/device-policy/continuation 拒绝日志均为 0 条，并采集 427 条 route stage permit 依赖校验结构化日志。
+    version: 130ea238dcbc3e072752575668f125bf2df43feb，2026-12-07。
+    strength: moderate
+    activity: verification
+    method: 结构化日志单元测试（-race 通过）与 GNS3 复杂现场实测统计。
+    provenance:
+      producedBy: q1-withdraw-preview-observability-check
+      tool: Go 1.26 slog、GNS3 2.2.61、Chromium
+      run: verification/q1-withdraw-preview-2026-12-07.json
+      commit: 130ea238dcbc3e072752575668f125bf2df43feb
+      at: "2026-12-07T05:39:00+08:00"
+    covers:
+      - icsm-84
+    limitations:
+      - 未复现原 1qWCeb 中 9 分钟 /v1/intent:preview 拒绝现象；日志统计限于 NfJ27H 单次复杂现场。

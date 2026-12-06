@@ -17131,27 +17131,27 @@ tasks:
       epoch: 2
   - id: icsm-1344
     title: 定位复杂现场下撤下预览收敛慢问题（Q1）
-    status: blocked
+    status: done
     priority: medium
     intent: explore
     notes: 按 Lonnet 授权总监裁定延后至交付后迭代（2026-12-20），不阻塞当前交付
     description: 在 lab 1qWCeb（复杂现场）中 home-v2 发布后约 9 分钟撤下预览才可用，期间提示无法根据当前配置生成下发方案；干净现场 Fh28Ci 仅需 1 分 46 秒。需为 /v1/intent:preview 拒绝原因补充结构化日志并在干净与复杂 lab 中测量收敛耗时。
     source:
       - icsm-1188
-    lifecycle: active
-    readiness: blocked
+    lifecycle: accepted
+    readiness: ready
     claim:
       by: switchyard-delivery-coordinator@main#main
       host: gpu-desktop
       worktree: main
       branch: main
-      since: 2026-12-06T17:06:46.921Z
-      until: 2026-12-07T05:07:15.523Z
-      epoch: 2
-    manualBlock: true
+      since: 2026-12-06T21:43:57.296Z
+      until: 2026-12-07T09:44:05.729Z
+      epoch: 5
+    manualBlock: false
   - id: icsm-1346
     title: 控制台 T5 终审轻微 UX 改进（死代码清理、单命名空间列折叠、次级 ACK 正文与低频边界态截图）
-    status: blocked
+    status: done
     priority: low
     intent: explore
     notes: 按 Lonnet 授权总监裁定延后至交付后迭代（2026-12-20），不阻塞当前交付
@@ -17159,25 +17159,35 @@ tasks:
     source:
       - icsm-1159
       - icsm-1160
-    lifecycle: active
-    readiness: blocked
+    lifecycle: accepted
+    readiness: ready
     claim:
       by: switchyard-delivery-coordinator@main#main
       host: gpu-desktop
       worktree: main
       branch: main
-      since: 2026-12-06T17:07:43.328Z
-      until: 2026-12-07T05:08:14.291Z
-      epoch: 2
-    manualBlock: true
+      since: 2026-12-06T21:44:23.234Z
+      until: 2026-12-07T09:44:31.952Z
+      epoch: 5
+    manualBlock: false
   - id: icsm-1348
     title: 在仓库内版本化全量验收夹具以支持干净 checkout 复现
-    status: ready
+    status: done
     priority: medium
     intent: build
     description: 将交付 B 全量验收夹具脚本与脱敏拓扑配置纳入仓库版本化管理，支持从干净 checkout 独立复现，不依赖 /var/tmp 临时脚本。
     source:
       - icsm-1347
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-delivery-coordinator@main#main
+      host: gpu-desktop
+      worktree: main
+      branch: main
+      since: 2026-12-06T21:42:59.742Z
+      until: 2026-12-07T09:43:10.577Z
+      epoch: 2
   - id: icsm-1349
     title: 验收 OPNsense PF 保护窗口内的整机硬断电与持久存储故障恢复
     status: blocked
@@ -17242,7 +17252,7 @@ tasks:
     notes: 按 Lonnet 授权总监裁定延后至交付后迭代，不追加当前交付门槛
   - id: icsm-1361
     title: Survey mature/COTS alternatives before building 在仓库内版本化全量验收夹具以支持干净 checkout 复现
-    status: ready
+    status: done
     source:
       - icsm-1348
     priority: high
@@ -17262,3 +17272,97 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-1348
     originKey: reuse:task:icsm-1348:survey
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-delivery-coordinator@main#main
+      host: gpu-desktop
+      worktree: main
+      branch: main
+      since: 2026-12-06T21:42:42.764Z
+      until: 2026-12-07T09:42:51.197Z
+      epoch: 2
+  - id: icsm-1367
+    title: Elicit six-part quality scenario for icsm-84
+    status: ready
+    source:
+      - icsm-84
+    priority: high
+    question: Elicit six-part quality scenario for icsm-84
+    subject: icsm-84
+    scope:
+      - icsm-84
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-84:scenario~10
+  - id: icsm-1368
+    title: Quantify response measure in quality scenario for icsm-84
+    status: ready
+    source:
+      - icsm-84
+    question: Quantify response measure in quality scenario for icsm-84
+    subject: icsm-84
+    scope:
+      - icsm-84
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-84:measure
+    resultSubject: icsm-84
+    originKey: qaw:icsm-84:measure~10
+    dependsOn:
+      - icsm-1367
+  - id: icsm-1369
+    title: Rank quality scenario for icsm-84 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-84
+    priority: low
+    question: Rank quality scenario for icsm-84 in a stakeholder workshop
+    subject: icsm-84
+    scope:
+      - icsm-84
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-84:priority~10
+    dependsOn:
+      - icsm-1368
+  - id: icsm-1370
+    title: Close coverage gap for icsm-84
+    status: ready
+    source:
+      - icsm-84
+    inputs:
+      - icsm-1368.outputs
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-84
+        required: true
+    priority: medium
+    question: Close coverage gap for icsm-84
+    subject: icsm-84
+    scope:
+      - icsm-84
+    narrowedTo:
+      - coverage
+    expects:
+      - evidence covering the requirement at the required strength, or the remaining gap stated explicitly
+    necessity: required
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-84
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: narrow
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-84; narrowed to coverage
+    originKey: vv:icsm-84:gap

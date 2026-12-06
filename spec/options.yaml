@@ -879,3 +879,15 @@ options:
       - icsm-1339
       - icsm-1340
       - icsm-1341
+  - id: icsm-1362
+    title: 复用 Go 标准库、Playwright、GNS3 与 rootless Docker 版本化交付 B 夹具（零 Python）
+    status: selected
+    description: 复用仓库既有 Go 标准库、Node/Playwright 浏览器驱动、GNS3 2.2.61 与 rootless Docker，将 /var/tmp 验收夹具参数化迁移至 internal/integration/deliveryb/ 并以纯 Go 重写 host-load-sample，不引入 Python 运行时或新第三方依赖。
+    kind: cots
+    catalog: Go stdlib / Playwright / GNS3 2.2.61 / rootless Docker（仓库与测试主机既有工具链）
+    expected: 支持从干净 checkout 复现交付 B 验收并保持零 Python 运行时与零硬编码宿主机路径。
+    cost: 复用现有工具链，零新增许可与运行时依赖成本。
+    evidence:
+      - icsm-1363
+    related:
+      - icsm-1348

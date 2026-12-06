@@ -3242,3 +3242,25 @@ evidence:
     covers:
       - icsm-1159
       - icsm-1160
+  - id: icsm-1363
+    title: 交付 B 仓库化夹具干净 checkout 启动与去 Python 选型验证
+    kind: test
+    result: supports
+    coverage: applicable
+    configuration: internal/integration/deliveryb/；干净 detached checkout 130ea238dcbc3e072752575668f125bf2df43feb；Go 1.26、Node 24、GNS3 2.2.61、rootless Docker。
+    scenario: 从干净 checkout 执行 internal/integration/deliveryb/run-delivery-b.sh full，实测通过 local-underlay 及后续 binding、import-underlay、import-install、cross-site-underlay 共 5 阶段全 exit 0；同时完成 Go host-load-sample 单元测试、gofmt/go vet、sh -n 与 node --check 校验。
+    version: 130ea238dcbc3e072752575668f125bf2df43feb，2026-12-07。
+    strength: strong
+    activity: verification
+    method: 独立干净 checkout 实机执行与 Go 单元测试及静态脚本检查。
+    provenance:
+      producedBy: deliveryb-clean-checkout-check
+      tool: Go 1.26、Node 24、GNS3 2.2.61、rootless Docker
+      run: /var/tmp/swy-next-phase/n2-n6-report.md
+      commit: 130ea238dcbc3e072752575668f125bf2df43feb
+      at: "2026-12-07T05:39:00+08:00"
+    covers:
+      - icsm-1347
+      - icsm-1362
+    limitations:
+      - 干净 checkout 启动需通过环境变量提供本地 GNS3 预构建介质与 Playwright 依赖目录，且宿主 TMPDIR 非 /var/tmp 时需显式指定 SWITCHYARD_LAB_PARENT=/var/tmp。

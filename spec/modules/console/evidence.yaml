@@ -190,3 +190,25 @@ evidence:
       at: "2026-12-05T00:00:00Z"
     limitations:
       - 使用隔离环回 API 夹具回放已保存 Work 状态，非真实控制面 API；仅覆盖亮色主题与模拟 standalone 安全区，结论注明待 agy 独立视觉复核。
+  - id: icsm-1365
+    title: 控制台最终 UI/UX 独立复核 PASS（覆盖 icsm-1334 至 1341 与 icsm-1346）
+    kind: review
+    result: supports
+    coverage: applicable
+    configuration: verification/console-final-review-2026-12-07.json；候选 b39f3ab + 4d3eb6e + 130ea23 活体实图（30 张 b39f3ab UX 截图 + 2 张 1346 桌面/移动端安装记录截图）。
+    scenario: 独立 UX 评审员执行四维审查、10 张桌面/移动端代表截图实查、5 条核心用户目标走查与全站禁词正则扫描（4d3eb6e 零命中），并在 130ea23 活体实拍确认单 root 命名空间列隐藏下沉至技术详情。
+    version: 130ea238dcbc3e072752575668f125bf2df43feb，2026-12-07。
+    strength: strong
+    activity: validation
+    method: 独立评审员基于实图、任务走查与源码扫描复核。
+    provenance:
+      producedBy: independent-ux-final-review-2026-12-07
+      tool: Chromium 桌面 1440x900 / 移动 390x844、独立 UX 评审
+      run: verification/console-final-review-2026-12-07.json
+      commit: 130ea238dcbc3e072752575668f125bf2df43feb
+      at: "2026-12-07T05:40:00+08:00"
+    covers:
+      - icsm-1160
+      - icsm-116
+    limitations:
+      - 评审基于隔离 GNS3 验收控制台实图与全量 web/src/ 源码核查，不覆盖外部生产主题定制。

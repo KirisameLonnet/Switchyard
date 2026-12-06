@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "title": "Switchyard 控制台最终 UI/UX 独立复核记录（icsm-1334 至 1341 与 icsm-1346）",
+  "recordedAt": "2026-12-07T05:40:00+08:00",
+  "verdict": "PASS",
+  "reviewerRole": "independent-ux-reviewer",
+  "reviewedCommits": {
+    "mainCandidate": "b39f3ab9182d424df40255d7a11eb34d6c4fdba2",
+    "icsm1346BranchCommit": "4d3eb6e174494836f4f18e48db6987dc541c2c14",
+    "live1346ScreenshotCommit": "130ea238dcbc3e072752575668f125bf2df43feb"
+  },
+  "summary": {
+    "p0Count": 0,
+    "newP1Count": 0,
+    "dimensions": {
+      "terminologyConsistency": "PASS",
+      "copyAndGuidanceClarity": "PASS",
+      "goalOrientedOrganization": "PASS",
+      "firstUseOnboarding": "PASS"
+    },
+    "userGoalWalkthroughs": {
+      "passed": 5,
+      "total": 5
+    },
+    "forbiddenTermScanOn4d3eb6e": 0
+  },
+  "inspectedScreenshots": {
+    "b39f3abRepresentativeCount": 10,
+    "b39f3abArchive": "/var/tmp/swy-delivery-screenshots-2026-12-07/ux-b39f3ab/",
+    "icsm1346LiveScreenshots": [
+      {
+        "path": "/var/tmp/swy-delivery-screenshots-2026-12-07/ux-1346/installations-1346-desktop.png",
+        "viewport": "1440x900",
+        "sha256": "94652c1e1a823f184bd9471c78d01fd99f0fe4c7df3e7369630406ce91d554cc",
+        "verified": "单 root 命名空间部署下主表隐藏命名空间列并下沉至技术详情"
+      },
+      {
+        "path": "/var/tmp/swy-delivery-screenshots-2026-12-07/ux-1346/installations-1346-mobile.png",
+        "viewport": "390x844",
+        "sha256": "402d3818bfa8d0596b8f0b36bcfad284edaa7ef7f445be98161dc321ec78f44f",
+        "verified": "移动端 390x844 安装记录详情无命名空间冗余列且无溢出"
+      }
+    ]
+  },
+  "closedItems": [
+    "icsm-1334 至 icsm-1341 全站词典、空态引导、对象库分类直达、表单校验与高危确认全部通过实图与任务走查复核",
+    "icsm-1346 全部 4 项轻微 UX P1（清理 formatInterfaceIdentityStatus、单 root 命名空间隐藏列、8 处次级写抽屉 ACK_UNKNOWN_MESSAGE 正文、活体补拍）已合入并验证"
+  ],
+  "limitations": [
+    "评审基于隔离 GNS3 验收控制台与真实 API 截图及完整 web/src/ 源码核查，不覆盖外部生产主题定制"
+  ]
+}

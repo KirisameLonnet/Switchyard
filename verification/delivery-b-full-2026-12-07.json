@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "title": "Switchyard Delivery B 最终主干 14 阶段全量回归验收（b39f3ab）",
+  "recordedAt": "2026-12-07T04:46:33+08:00",
+  "verdict": "passed",
+  "candidate": {
+    "commit": "b39f3ab9182d424df40255d7a11eb34d6c4fdba2",
+    "shortCommit": "b39f3ab",
+    "frozenBundle": "/var/tmp/swy-delivery-b.lFDAww/frozen-b39f3ab",
+    "binariesSha256": {
+      "switchyard-linux-amd64": "3f6bb817b7a5eff66caa65939af966e9b7231ff441a349fcdd032a5d7d37bb69",
+      "switchyard-freebsd-amd64": "9a4bb9ba816d118fdbd26783a21a3cd368ac509e405560360a10dfbf6d9d74ce"
+    },
+    "webBuildSha256": "281aff9f0728f6bee77fa7a09a2a7a21e9aa3402600ccd4980b5c43598fc3e0d"
+  },
+  "environment": {
+    "gns3": "2.2.61",
+    "opnsense": "26.1 / FreeBSD 14.3",
+    "openwrt": "ImmortalWrt 24.10.4",
+    "labDirectory": "/var/tmp/swy1188-night-run.ZFEPcF",
+    "backupDirectory": "/var/tmp/swy-delivery-b.lFDAww/final-evidence-ZFEPcF",
+    "readyMarker": "/var/tmp/swy1188-night-run.ZFEPcF/delivery-b-main-flow.ready",
+    "controllerReceiptRejectedCount": 0,
+    "controllerDeadlineExceededCount": 4
+  },
+  "stages": [
+    { "order": 1, "name": "local-underlay", "exitCode": 0, "duration": "6s" },
+    { "order": 2, "name": "binding", "exitCode": 0, "duration": "1m37s" },
+    { "order": 3, "name": "import-underlay", "exitCode": 0, "duration": "7s" },
+    { "order": 4, "name": "import-install", "exitCode": 0, "duration": "4m35s" },
+    { "order": 5, "name": "cross-site-underlay", "exitCode": 0, "duration": "8s" },
+    { "order": 6, "name": "home", "exitCode": 0, "duration": "15m02s" },
+    { "order": 7, "name": "mesh-native", "exitCode": 0, "duration": "6s" },
+    { "order": 8, "name": "mesh-enroll", "exitCode": 0, "duration": "34s" },
+    { "order": 9, "name": "mesh-profile", "exitCode": 0, "duration": "5s" },
+    { "order": 10, "name": "mesh-browser", "exitCode": 0, "duration": "2m34s" },
+    { "order": 11, "name": "mesh-traffic-recovery", "exitCode": 0, "duration": "17s" },
+    { "order": 12, "name": "accounts", "exitCode": 0, "duration": "30s" },
+    { "order": 13, "name": "lifecycle", "exitCode": 0, "duration": "17s" },
+    { "order": 14, "name": "native-recovery", "exitCode": 0, "duration": "2m15s" }
+  ],
+  "screenshots": {
+    "officialFinalResult": "passed",
+    "deliveryBCount": 36,
+    "uxCoverageCount": 30,
+    "totalNewPng": 66,
+    "desktopCount": 50,
+    "mobileCount": 16,
+    "archiveDir": "/var/tmp/swy-delivery-screenshots-2026-12-07/",
+    "indexPath": "/home/KirisameLonnet/Developers/switchyard-handoff-2026-12-06/refs/screenshot-index-2026-12-06.md"
+  },
+  "fixtureAdaptations": [
+    "同步 icsm-1334 控制台词典文案变更：搜索设备名称或 IP、恢复直连（解绑策略）、恢复直连（撤下策略）、确认恢复直连、生成接入脚本（仅跟进界面文案，未放宽任何业务断言）",
+    "适配 icsm-1338 空态 CTA 双按钮：对新建策略包、新建对象库、接入节点按钮使用 .first()",
+    "修正 swy1188-final-mesh-enroll.cjs 中 residential lab_home_guard forward 放行检测为精确匹配 192.168.10.14",
+    "将 swy1188-final-mesh-browser.cjs 等待预填添加规则抽屉超时从 3s 调整为 10s"
+  ],
+  "cleanup": {
+    "cleanedAt": "2026-12-07T04:46:33+08:00",
+    "gns3Projects": [],
+    "qemuCount": 22,
+    "dev8445LoginHttp": 200
+  },
+  "coverage": {
+    "proven": [
+      "合入 icsm-1334 至 icsm-1341 全部前端改动后的主干 b39f3ab 在隔离 GNS3 三平台拓扑中 14/14 阶段全绿通过，全程零 route stage receipt was rejected",
+      "全部 9 个控制台路由与 icsm-1334 至 icsm-1341 改动页面在桌面 1440x900 与移动端 390x844 完成活体实拍归档"
+    ],
+    "notProven": [
+      "不证明极端宿主高负载（load1 > 15）下的 OpenWrt 阶段回报余量（见 ICSM 任务 icsm-1351）",
+      "不证明生产网络部署、真实代理订阅或物理网卡吞吐",
+      "不覆盖 PF 保护窗口内的整机硬断电与持久存储故障（见 ICSM 任务 icsm-1349）"
+    ]
+  }
+}

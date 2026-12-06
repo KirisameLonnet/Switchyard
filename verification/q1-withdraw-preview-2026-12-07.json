@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "title": "icsm-1344（Q1）复杂现场撤下预览收敛与结构化拒绝日志实测记录",
+  "recordedAt": "2026-12-07T05:39:00+08:00",
+  "taskId": "icsm-1344",
+  "conclusion": "not-reproduced-for-intent-preview-with-observability-delivered",
+  "candidate": "130ea238dcbc3e072752575668f125bf2df43feb",
+  "lab": "NfJ27H",
+  "reproductionConditions": {
+    "sequence": [
+      "从干净 checkout 启动交付 B 夹具（internal/integration/deliveryb/run-delivery-b.sh full）",
+      "依次完成 local-underlay、binding、import-underlay、import-install、cross-site-underlay（5/5 exit 0）",
+      "在已存在绑定与原生导入的复杂现场执行 home-v1（41s）、home-v2（220s）并立即触发 home-withdraw-lan"
+    ]
+  },
+  "measurements": {
+    "homeV1DurationSeconds": 41,
+    "homeV2DurationSeconds": 220,
+    "homeV2ToWithdrawStartSeconds": 10,
+    "structuredRejectionLogs": {
+      "total": 427,
+      "intentPreviewRejected": 0,
+      "devicePolicyRejected": 0,
+      "pfContinuationRejected": 0,
+      "routeStagePermitRejected": {
+        "pin-prerequisites": 264,
+        "previous-stage-validation": 133,
+        "read-stage-state": 20,
+        "activation-window-insufficient": 9,
+        "issue-transaction": 1
+      }
+    }
+  },
+  "deliveredObservability": [
+    "为 /v1/intent:preview、device-policy:*、PF continuation 与 route stage permit 四类拒绝路径补充 slog 结构化日志（code、reason、scope、operationId），严禁输出凭据或原始敏感错误",
+    "新增 4 个 Go 单元测试文件并经 -race 验证通过"
+  ],
+  "determination": "原 lab 1qWCeb 中 home-v2 后 9 分钟 /v1/intent:preview 不可用现象在同等复杂现场下未复现（本轮间隔 10 秒即成功发起 home-withdraw-lan，intent:preview / device-policy / continuation 拒绝日志均为 0 条）；多阶段路由下发期间的等待全部由 route stage permit 依赖校验驱动并已可结构化观测，满足 icsm-1344 调查与可观测性交付目标，予以关闭。"
+}
