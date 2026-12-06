@@ -72,7 +72,7 @@ make bootstrap
 - Switchyard 不管理 WireGuard 授权、不创建跨站隧道，也不接管代理订阅和代理生命周期。外部修改冲突、不可识别源流量、未知版本和不可达出口均显式报告，不以隐式直连或持续覆盖掩盖。
 - ICSM 依赖分析任务 `icsm-220`、`icsm-222`、`icsm-256`、`icsm-258` 因工具不接受决策 264 而保持 blocked；Go 包依赖已解耦，按裁定保留为工具例外，不阻塞交付。
 - 交付 B 全量 14 阶段已在主干 `bd433a6` 上通过 GNS3 隔离验收（见[交付 B 全量验收](verification/delivery-b-full-2026-12-06.json)），但不证明极端宿主负载下的阶段回报余量、生产网络或物理网卡吞吐；复杂现场下撤下预览收敛慢（疑点 Q1）尚未定性，已登记后续排查。
-- 控制台动效及跨站、多跳自动 mesh/DNS 分流的独立联合验收结论为“尚未核实”。
+- 晴轨桌面与移动动效已完成两期定向浏览器验收（[动效一期](verification/console-motion-phase-one-2026-12-05.json) · [动效二期](verification/console-motion-phase-two-2026-12-05.json)），独立视觉复核未另行签字；跨站家宽、多跳 mesh 与双栈 DNS 分流已在[交付 B 全量验收](verification/delivery-b-full-2026-12-06.json)及三平台专项记录（[Linux Mesh DNS](verification/linux-mesh-browser-dns-2026-12-03.json) · [OpenWrt 域名分流](verification/openwrt-ordered-dns-browser-2026-12-03.json) · [OPNsense DNS](verification/opnsense-dns-browser-2026-12-03.json)）验证，不扩展至任意未验证多跳拓扑。
 
 前端接手从 [agy 设计入口](web/README.md#agy-设计接手入口)开始，精简简报位于[功能与验收合同](spec/modules/console/design.yaml)的 `context` 视图（agy 接手简报）。agy 负责全部前端规范、UI/UX、美学及用户操作逻辑，GPT 负责实现、后端配合、联调与验证。现有页面是功能参考；协议字段以 [Protobuf](api/switchyard/v1) 和 [OpenAPI](api/openapi.yaml) 为准。
 
@@ -156,7 +156,7 @@ OpenWrt 25.12.6 x86/64 可运行 `node-openwrt-inspect --inventory` 只读诊断
 
 OPNsense 26.1.11_10 / FreeBSD 14.3-RELEASE-p16 的原生根网络域可运行 `node-opnsense-inspect --inventory` 诊断，使用 `node-opnsense-inventory --config PRIVATE_FILE --sign-key SEED_FILE` 上报，`collector` 显式提供 `{"expectedJailId":0}`，查询来源为 `INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD`。采集只投影原生接口配置键、设备名和描述，并读取实际地址族、链路及 MTU，不输出配置中的凭据。版本不支持或处于 jail 时拒绝采集。接口槽位可复用，仍标 uncertain；节点私有日志须位于受支持的持久文件系统，UFS 要求已验证的 VirtIO writethrough。正式双副本、实际设备改名、删除重建及整机重启续发已验证。[OPNsense 清单联合验收](verification/opnsense-inventory-serve-2026-12-01.json)
 
-三类原生采集均把 `nativeVersion` 写入签名快照，正式读取从同一原件返回来源版本；历史观察缺少该字段表示版本未知。授权汇总清单已提供，资源身份确认提供正式会话/mTLS API 及下述运维入口；控制台确认交互仍在实现。
+三类原生采集均把 `nativeVersion` 写入签名快照，正式读取从同一原件返回来源版本；历史观察缺少该字段表示版本未知。授权汇总清单已提供，资源身份确认提供正式会话/mTLS API、控制台确认交互（见[清单控制台](verification/inventory-console-2026-12-01.json)与[交付 B 全量验收](verification/delivery-b-full-2026-12-06.json)）及下述运维入口。
 
 对 `nodeId` 发布独立的 `commitGrants` 操作 `inventory.confirm-interface` 后，正式客户端可调用 `InventoryService.ConfirmInterfaceIdentity` 或同源 `POST /v1/inventory/interface:confirm`。请求字段为 `tenantId`、`nodeId`、`namespaceId`、`ingressPointId`、`sourceKind`、`sourceKey`、`interfaceId`、`operationId`、`observationSha256` 及 `expectedRevision`（HTTP JSON 使用十进制字符串）。来源枚举与清单读取相同，证明摘要从原观察取得。浏览器使用正式登录会话及同源保护，机器使用 `grpc.inventory` 的专用客户端 CA。返回值是不可变历史结果，当前有效性继续从清单读取。撤权后原操作重试也会拒绝。[正式确认 API 验证](verification/interface-confirmation-api-2026-12-01.json)
 
@@ -166,7 +166,7 @@ OPNsense 26.1.11_10 / FreeBSD 14.3-RELEASE-p16 的原生根网络域可运行 `n
 
 汇总接口的 `identityResolution` 单独显示确认状态与来源记录；原生观察保持原始签名及 uncertain/unmanaged 状态。改名保留已确认引用，删除、启动或来源变化后重新确认。同名重建和其他接入点不会继承确认。绑定和出口后续须固定确认修订，确认本身不产生网络安装。[资源身份确认验证](verification/interface-confirmation-2026-12-01.json)
 
-角色绑定已提供确定策略版本、确认修订、显式托管范围、原生预览及带 Work/审计的原子提交，并已接入正式 HTTP/gRPC。当前可编译 Linux 整接口聚合的 all-block 包；路由、其他分类与平台能力、控制台及绑定持续安装流程仍需推进。[绑定核心验证](verification/role-binding-core-2026-12-01.json) · [Linux 目的范围验证](verification/linux-block-scope-2026-12-01.json) · [绑定发布事务验证](verification/role-binding-release-2026-12-01.json) · [正式绑定 API 验证](verification/role-binding-api-2026-12-01.json)
+角色绑定已提供确定策略版本、确认修订、显式托管范围、原生预览、带 Work/审计的原子提交、自动协调与控制台界面（[绑定核心验证](verification/role-binding-core-2026-12-01.json) · [正式绑定 API 验证](verification/role-binding-api-2026-12-01.json) · [绑定自动协调](verification/role-binding-coordination-2026-12-01.json) · [常驻绑定节点联合验收](verification/role-binding-native-joint-2026-12-01.json) · [晴轨角色绑定](verification/console-role-binding-2026-12-01.json)）。独立 `RoleBindingService` 当前仅编译 Linux 整接口聚合的 all-block 包；三平台逐客户端路由策略绑定通过设备策略工作台交付（见[交付 B 全量验收](verification/delivery-b-full-2026-12-06.json)）。
 
 正式客户端用 `RoleBindingService` 或 `/v1/role-binding` GET、`/v1/role-binding:preview` POST、`/v1/role-binding:submit` POST。机器调用共享 `grpc.release` 的 mTLS 监听；浏览器写入使用同源登录保护。所有请求指定 `tenantId`、`nodeId`、`ingressPointId`、`subjectId`，绑定资源 ID 由服务端派生。对该 ID 授予 `intent.get-current` 读取、`commit-intent` 提交；预览和提交受管配置还需对策略包资源单独授予读取。`binding` 包含 `schemaVersion=switchyard.role-binding.v1`、明确的 `managed`，受管时另带固定策略引用及托管范围。创建使用 `createIfAbsent=true`，更新使用 `expectedRevision`；提交增加 `requestId`、`idempotencyKey` 和预览的 `planHash`。HTTP 修订为十进制字符串，未知/重复/null 字段拒绝。读取修订 `0` 表示已登记且尚未绑定；提交返回的 Work 和版本不表示已经安装。完整字段见生成的 [OpenAPI](api/openapi.yaml)。
 
@@ -363,7 +363,7 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 首次签发的 `initialHead.recoverySigners` 可以为每个受管作用域固定 Ed25519 公钥。记录包含 `scope` 中的 `tenantId`、`nodeId`、`namespaceId` 以及无填充 Base64URL 编码的 `ed25519PublicKey`，按编码后的作用域键顺序排列。封存后，用含 `etcd`、`recoveryAuthority` 和 `recoveryId` 的配置运行 `prepare-node-recovery`。更换轮次时附上 `previousRecoveryId`。节点执行 `node-inspect --config NODE_CONFIG --recovery-id ID --sign-key SEED_FILE` 读回并签名，密钥文件为节点独占的 32 字节 Ed25519 seed。运维使用 `record-node-recovery --config RECOVERY_CONFIG --proof PROOF_JSON` 收录回执，再运行 `confirm-node-recovery --config RECOVERY_CONFIG` 核对登记集合。节点额外需要独立权威的当前轮次及自身挑战键读权限。[签名水位隔离验收](verification/node-recovery-signatures-2026-11-25.json)
 
-封存检查点留存后，节点用相同配置和计划运行 `switchyard node-inspect --config NODE_CONFIG --plan PLAN_JSON`。节点凭据须能读取该代次的独立检查点、旧意图镜像和本节点的许可记录。命令将检查点、已确认本地日志与当前 nftables 规则核对后输出首次阻断的观察结论。中央水位验签和恢复握手仍需后续验收。[节点原生核对记录](verification/linux-node-inspection-2026-11-25.json)
+封存检查点留存后，节点用相同配置和计划运行 `switchyard node-inspect --config NODE_CONFIG --plan PLAN_JSON`。节点凭据须能读取该代次的独立检查点、旧意图镜像和本节点的许可记录。命令将检查点、已确认本地日志与当前 nftables 规则核对后输出首次阻断的观察结论。该记录仅覆盖单机原生核对；中央水位验签与恢复握手见[签名水位隔离验收](verification/node-recovery-signatures-2026-11-25.json)、[节点接管隔离验证](verification/recovery-node-takeover-2026-11-25.json)及[双平台原生接管验收](verification/mixed-native-takeover-2026-12-01.json)。[节点原生核对记录](verification/linux-node-inspection-2026-11-25.json)
 
 在同一隔离拓扑中，分别失去意图集群和独立恢复集群的多数派时，新许可和操作重放拒绝执行，已安装阻断与其他租户转发持续。多数派恢复后复用原许可操作键核对结果。[双集群与双栈联测](verification/linux-native-quorum-2026-11-25.json)
 
@@ -439,7 +439,7 @@ OPNsense 节点通过 `switchyard node-opnsense-report --config RECEIVER_FILE --
 
 未签名的入口激活批次通过 QEMU 硬断电后同写层冷启动验收：原生服务在管理失联时恢复本批，受管对象被人工修改时保留冲突，独立 ACL 和真实报文符合预期。准备证明过期后两个 Work 副本显示未知且确认水位保持为零。[未签名批次断电恢复验收](verification/opnsense-unsigned-power-recovery-2026-11-30.json)
 
-OPNsense 上游已实测依据 Linux 下游的真实签名冲突保护双栈管理流量，保留独立长连接；Linux 修复后仍保持保护，执行 `node-opnsense-change-guard --config FILE --management FILE --sign-key FILE --action resume` 经正式 Work 显式恢复。回程编译要求完整双向接入证明及精确 PF 阶段依赖；当前支持精确主机对。PF 保护窗口的整机和磁盘故障尚待验收。[双平台保护与长连接验收](verification/mixed-pf-upstream-guard-2026-11-30.json) · [本地签名执行器验证](verification/opnsense-route-guard-executor-2026-11-30.json)
+OPNsense 上游已实测依据 Linux 下游的真实签名冲突保护双栈管理流量，保留独立长连接；Linux 修复后仍保持保护，执行 `node-opnsense-change-guard --config FILE --management FILE --sign-key FILE --action resume` 经正式 Work 显式恢复。回程编译要求完整双向接入证明及精确 PF 阶段依赖；当前支持精确主机对。PF 保护窗口的整机和磁盘故障尚待验收（见 ICSM 任务 `icsm-1349`）。[双平台保护与长连接验收](verification/mixed-pf-upstream-guard-2026-11-30.json) · [本地签名执行器验证](verification/opnsense-route-guard-executor-2026-11-30.json)
 
 ## 开发文档
 

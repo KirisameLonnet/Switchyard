@@ -1,0 +1,24 @@
+apiVersion: icsm/v1
+evidence:
+  - id: icsm-1352
+    title: 交付 B 全量 14 阶段 GNS3 隔离拓扑端到端验收
+    kind: test
+    result: supports
+    coverage: applicable
+    configuration: verification/delivery-b-full-2026-12-06.json；GNS3 2.2.61 隔离拓扑（12 核 Linux 6.18.60-2-cachyos-lts、QEMU 11.1.3），包含 OPNsense 26.1 / FreeBSD 14.3、ImmortalWrt 24.10.4 与 Linux amd64 双栈节点（company-router、dorm-router、relay-a、mesh-a、mesh-c）。
+    scenario: 在主干候选 bd433a6513f3652e3dd69555b53528decad645af 上完成交付 B 全量 14 阶段验收（local-underlay、binding、import-underlay、import/native-recovery、home 跨站家宽与双栈 DNS、mesh 入册/浏览器策略/流量恢复等），均返回退出码 0 并核对完成标记 delivery-b-main-flow.ready。
+    version: bd433a6513f3652e3dd69555b53528decad645af，2026-12-06。
+    strength: strong
+    activity: verification
+    method: 隔离 GNS3 拓扑真实浏览器与签名节点回执端到端执行，独立端点核对双栈报文与源地址。
+    provenance:
+      producedBy: delivery-b-full-14-stages
+      tool: GNS3 2.2.61、QEMU 11.1.3、Chromium、签名节点回执
+      run: verification/delivery-b-full-2026-12-06.json
+      commit: bd433a6513f3652e3dd69555b53528decad645af
+      at: "2026-12-06T15:29:00Z"
+    covers:
+      - icsm-511
+    limitations:
+      - 仅适用于所记录的隔离 GNS3 2.2.61、OPNsense 26.1 / FreeBSD 14.3 与 ImmortalWrt 24.10.4 双栈拓扑与候选 bd433a6，后段自 mesh-browser 起按阶段续跑完成。
+      - 不证明极端宿主负载下的阶段回报余量、生产网络、物理网卡吞吐或 PF 保护窗口内的整机断电与磁盘故障恢复。

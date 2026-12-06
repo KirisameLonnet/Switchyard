@@ -17170,3 +17170,95 @@ tasks:
       until: 2026-12-07T05:08:14.291Z
       epoch: 2
     manualBlock: true
+  - id: icsm-1348
+    title: 在仓库内版本化全量验收夹具以支持干净 checkout 复现
+    status: ready
+    priority: medium
+    intent: build
+    description: 将交付 B 全量验收夹具脚本与脱敏拓扑配置纳入仓库版本化管理，支持从干净 checkout 独立复现，不依赖 /var/tmp 临时脚本。
+    source:
+      - icsm-1347
+  - id: icsm-1349
+    title: 验收 OPNsense PF 保护窗口内的整机硬断电与持久存储故障恢复
+    status: blocked
+    priority: medium
+    intent: verify
+    description: 在隔离 GNS3/QEMU（OPNsense 26.1 / FreeBSD 14.3 / UFS VirtIO writethrough）中，分别于 PF protect-ingress 保护窗口与上游 dependency-held 保护态注入整机硬断电及持久日志目录写满/只读故障；冷启动后验证 switchyard_gateway 仅恢复本批受管对象或显式报告 conflict，不伪造确认水位，并产出脱敏 verification 记录。
+    source:
+      - icsm-98
+      - icsm-84
+    lifecycle: active
+    readiness: blocked
+    claim:
+      by: switchyard-delivery-coordinator@swy-n4-n5-n8-docs#swy-n4-n5-n8-docs
+      host: gpu-desktop
+      worktree: swy-n4-n5-n8-docs
+      branch: swy-n4-n5-n8-docs
+      since: 2026-12-06T19:16:51.339Z
+      until: 2026-12-07T07:17:06.858Z
+      epoch: 2
+    manualBlock: true
+    notes: 按 Lonnet 授权总监裁定延后至交付后迭代，不追加当前交付门槛
+  - id: icsm-1350
+    title: 补充跨代次整库恢复保留 PF 退役标记的独立验证记录
+    status: blocked
+    priority: medium
+    intent: explore
+    description: icsm-1316 已在隔离单测覆盖 route_takeover 保留 PF 退役标记与缺签名关闭逻辑，但尚无独立 GNS3 跨代次整库恢复验证记录（见 n5-coverage-audit.md §二）。需补充独立验证记录并回填 ICSM 证据。
+    source:
+      - icsm-1322
+    lifecycle: active
+    readiness: blocked
+    claim:
+      by: switchyard-delivery-coordinator@swy-n4-n5-n8-docs#swy-n4-n5-n8-docs
+      host: gpu-desktop
+      worktree: swy-n4-n5-n8-docs
+      branch: swy-n4-n5-n8-docs
+      since: 2026-12-06T19:17:22.016Z
+      until: 2026-12-07T07:18:07.381Z
+      epoch: 3
+    manualBlock: true
+    notes: 按 Lonnet 授权总监裁定延后至交付后迭代，不追加当前交付门槛
+  - id: icsm-1351
+    title: 定量测量并评估高负载下 OpenWrt 阶段回报与 27s/30s 许可余量
+    status: blocked
+    priority: medium
+    intent: explore
+    description: 引用 n5-coverage-audit.md §三：在 bd433a6/242b136 合入 OpenWrt 三阶段并发签报后，正常负载下 30s 就绪寿命相对 27s 撤下执行下限余量仅约 2s，12-06 GNS3 实测在宿主 load1 达 12–48 时 ImmortalWrt guest 仍出现 prepare-egress/protect-ingress 超窗。需在受控负载梯度（load1 ≈ 4/10/15/20）下采集 Measure、并发 finalize 与 3 次顺序 record RPC 分段耗时，评估是否需进一步优化上报链路或调整许可窗口。
+    source:
+      - icsm-92
+      - icsm-84
+    lifecycle: active
+    readiness: blocked
+    claim:
+      by: switchyard-delivery-coordinator@swy-n4-n5-n8-docs#swy-n4-n5-n8-docs
+      host: gpu-desktop
+      worktree: swy-n4-n5-n8-docs
+      branch: swy-n4-n5-n8-docs
+      since: 2026-12-06T19:18:21.815Z
+      until: 2026-12-07T07:18:35.773Z
+      epoch: 3
+    manualBlock: true
+    notes: 按 Lonnet 授权总监裁定延后至交付后迭代，不追加当前交付门槛
+  - id: icsm-1361
+    title: Survey mature/COTS alternatives before building 在仓库内版本化全量验收夹具以支持干净 checkout 复现
+    status: ready
+    source:
+      - icsm-1348
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 在仓库内版本化全量验收夹具以支持干净 checkout 复现
+    subject: icsm-1348
+    scope:
+      - icsm-1348
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1360
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1348
+    originKey: reuse:task:icsm-1348:survey
