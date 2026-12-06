@@ -1,0 +1,32 @@
+#!/bin/sh
+toolkit=${SWITCHYARD_NATIVE_TOOLKIT:-${HOME}/.cache/switchyard/native-toolkit/root}
+if [ -d "$toolkit/usr/lib" ]; then
+  export LD_LIBRARY_PATH="$toolkit/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+if [ "${1:-}" = -name ]; then
+  set -- -netdev user,id=management,ipv6=off,net=10.0.2.0/24,host=10.0.2.2 -device virtio-net-pci,netdev=management "$@"
+fi
+# The FreeBSD durable journal verifies the VirtIO cache mode. GNS3 omits
+# -drive cache by default; normalize disk backends to actual writethrough.
+remaining=$#
+while [ "$remaining" -gt 0 ]; do
+  argument=$1; shift; remaining=$((remaining - 1))
+  if [ "$argument" = -drive ]; then
+    drive=$1; shift; remaining=$((remaining - 1))
+    case "$drive" in
+      *media=disk*) drive=$(printf '%s' "$drive" | sed 's/,cache=[^,]*//g'); drive="$drive,cache=writethrough" ;;
+    esac
+    set -- "$@" -drive "$drive"
+  else
+    set -- "$@" "$argument"
+  fi
+done
+qemu_bin=${SWITCHYARD_QEMU_BIN:-$toolkit/usr/bin/qemu-system-x86_64}
+qemu_data=${SWITCHYARD_QEMU_DATA:-$toolkit/usr/share/qemu}
+if [ ! -x "$qemu_bin" ]; then
+  qemu_bin=$(command -v qemu-system-x86_64)
+fi
+if [ -d "$qemu_data" ]; then
+  exec "$qemu_bin" -L "$qemu_data" "$@"
+fi
+exec "$qemu_bin" "$@"
