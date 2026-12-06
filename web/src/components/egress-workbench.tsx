@@ -3,10 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRightOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import { Button, Collapse, Descriptions, Form, Input, Select, Spin, Steps, Typography } from 'antd';
 import type { ConsoleResource } from '../api/console-directory';
-import { ControlError, controlMessage } from '../api/control';
+import { ControlError } from '../api/control';
 import { listInventory, type ObservedInterface } from '../api/inventory';
 import { candidateKey, getEgress, listEgressCandidates, previewEgress, submitEgress, type EgressCatalog, type EgressConfig, type EgressCurrent, type EgressPreview, type EgressScope, type EgressSubmission } from '../api/egress-target';
 import { HashChip, InlineStateBanner, PlanHashFooter, StatusBadge, VersionTruthRail, type PlanState } from './clear-track';
+import { ControlProblemBanner } from './control-problem-banner';
 
 type Fields = { alias: string; source: string; candidates: string[]; interfaceId: string };
 type Props = { scope: EgressScope; resources: ConsoleResource[]; editable: boolean; onClose: () => void; onAccessLost: (error: unknown) => void; onLocked: (locked: boolean) => void };
@@ -141,7 +142,7 @@ export function EgressWorkbench({ scope, resources, editable, onClose, onAccessL
     footer={saved || !editable ? <div className="sy-binding-footer"><span /><Button onClick={onClose}>关闭</Button></div> : <PlanHashFooter state={state} stage={step} submitLabel="确认保存" previewDisabled={locked || !catalog} previewLoading={busy === 'preview'} onPreview={() => void preview()} onSubmit={() => void submit()} onRetrySameKey={() => void submit()} onCancel={onClose} onBack={() => setStep('configure')} onAbandon={onClose} />}>
     {busy === 'load' ? <Spin><div style={{ minHeight: 160 }} /></Spin> : <div className="sy-binding-flow">
       <div className="sy-binding-identity"><strong>{current?.target.alias || scope.egressId}</strong>{saved ? <StatusBadge status="config_only" label="已保存" /> : current?.revision && current.revision !== '0' ? <StatusBadge status="config_only" label={`版本 ${current.revision}`} /> : <StatusBadge status="unbound_rev0" label="尚未保存" />}</div>
-      {problem !== undefined && <InlineStateBanner status="unknown" title={controlMessage(problem)} />}
+      {problem !== undefined && <ControlProblemBanner error={problem} resources={resources} />}
       {saved ? <VersionTruthRail mode="config_only" stations={[{ key: 'committed', status: 'config_only', rev: saved.revision }, { key: 'target', status: current ? 'config_only' : 'unknown', rev: current?.revision }]} links={[{ kind: current ? 'continuous' : 'broken' }]} /> : !editable ? <dl className="sy-detail-list"><div><dt>名称</dt><dd>{current?.target.alias || scope.egressId}</dd></div><div><dt>IP 类型</dt><dd>{current?.target.targets?.map(t => t.family === 'ipv4' ? 'IPv4' : 'IPv6').join(' / ') || '—'}</dd></div><div><dt>接口</dt><dd>{current?.frozenProjection?.nativeInterface || '—'}</dd></div></dl> : <>
         <Steps size="small" current={step === 'configure' ? 0 : 1} items={[{ title: '配置' }, { title: '确认变更' }]} />
         {state === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">网络可能中断，本次提交也许已经生效。重试会沿用原请求，不会重复下发。</InlineStateBanner>}

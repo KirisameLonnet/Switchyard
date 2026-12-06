@@ -5,11 +5,12 @@ import { ArrowRightOutlined, InfoCircleOutlined, ReloadOutlined } from '@ant-des
 import { Button, Collapse, Descriptions, Form, Input, Select, Space, Spin, Steps, Typography } from 'antd';
 import { SyTooltip as Tooltip } from './popup-motion';
 import type { ConsoleResource } from '../api/console-directory';
-import { ControlError, controlMessage, getIntent, type CurrentIntent } from '../api/control';
+import { ControlError, getIntent, type CurrentIntent } from '../api/control';
 import { listInventory, type CatalogItem, type CatalogPage, type ObservedInterface } from '../api/inventory';
 import { getBinding, previewBinding, roleSubject, subjectKey, submitBinding,
   type BindingConfig, type BindingCurrent, type BindingPreview, type BindingSubmission, type BindingSaved } from '../api/role-binding';
 import { HashChip, InlineStateBanner, PlanHashFooter, StatusBadge, type PlanState } from './clear-track';
+import { ControlProblemBanner } from './control-problem-banner';
 
 type Props = { roles: CatalogItem[]; resources: ConsoleResource[]; onClose: () => void; onAccessLost: (error: unknown) => void };
 type Fields = { managed: boolean; policyId?: string; interfaceId?: string; internet: string; internal: string; management: string };
@@ -218,7 +219,8 @@ function BindingEditor({ role, resources, onClose, onAbandon, onAccessLost, onSt
 
   if (loading) return <Spin><div style={{ minHeight: 160 }} /></Spin>;
   return <>
-    {problem !== undefined && planState !== 'conflict409' && <InlineStateBanner status={problem instanceof ControlError && problem.status === 412 ? 'unsupported' : 'unknown'} title={controlMessage(problem)} />}
+    {problem !== undefined && planState !== 'conflict409' && <ControlProblemBanner error={problem} resources={resources}
+      status={problem instanceof ControlError && problem.status === 412 ? 'unsupported' : 'unknown'} />}
     {current && <div className="sy-binding-flow">
       <div className="sy-binding-identity"><div><strong>{role.subject?.alias || subject.subjectId}</strong><span>{subject.nodeId} · {subject.ingressPointId}</span></div>
         <StatusBadge status={current.binding.managed ? 'pending' : 'unbound_rev0'} label={current.binding.managed ? '已绑定' : '未绑定'} /></div>

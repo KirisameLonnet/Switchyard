@@ -2,7 +2,7 @@ import { SyDrawer, SyDrawerPresence, SySegmented, SyStepSlide } from './motion-p
 import { useEffect, useRef, useState } from 'react';
 import { Button, Collapse, Form, Select, Space, Steps } from 'antd';
 import { ArrowRightOutlined, InfoCircleOutlined } from '@ant-design/icons';
-import { ControlError, controlMessage, getIntent, getWork, requireSuccess, submitIntent, type VerifiedWork } from '../api/control';
+import { ControlError, getIntent, getWork, requireSuccess, submitIntent, type VerifiedWork } from '../api/control';
 import type { ConsoleResource } from '../api/console-directory';
 import { readInventoryRows, type CatalogItem, type ObservedInterface } from '../api/inventory';
 import { nodeLabel } from '../api/resource-label';
@@ -11,6 +11,8 @@ import { attachedDeviceInterface, deviceBindingConfig, devicePolicy as client, d
   previewMeshDeviceWithdrawal, publishedExitName, submitDevicePolicy, waitForDevicePolicyPreview, type DevicePolicyConfig as Config, type DevicePolicyInstallation as Installation,
   type DevicePolicyState as State, type ReviewedDevicePolicy } from '../api/device-policy';
 import { HashChip, InlineStateBanner, PlanHashFooter, type PlanState } from './clear-track';
+import { ACK_UNKNOWN_MESSAGE } from './ack-unknown';
+import { ControlProblemBanner } from './control-problem-banner';
 import { WorkRecord } from './work-record';
 import { TrafficDiagnosticDrawer } from './traffic-diagnostic';
 
@@ -267,11 +269,12 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
       <div className="sy-binding-identity"><div><strong>{title}</strong><span>{nodeName} · {item.observedAddresses?.[0]?.split('/')[0] || subject.ingressPointId}</span></div></div>
       {!released && !state?.meshManaged && <Steps size="small" current={review ? 1 : 0} items={[{ title: '配置' }, { title: '确认变更' }]} />}
       {planState === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">
-        {withdraw ? '网络可能中断，本次撤下也许已经生效。重试会沿用原请求，不会重复下发。' : '重试会沿用本次提交。'}
+        {ACK_UNKNOWN_MESSAGE}
       </InlineStateBanner>}
       {withdraw && planState === 'conflict409' && <InlineStateBanner status="stale" title="策略已更新，请重新预览" />}
-      {problem !== undefined && <InlineStateBanner status={planState === 'conflict409' ? 'stale' : 'unknown'}
-        title={planState === 'conflict409' ? '配置已更新，你的选择已保留。请重新预览。' : controlMessage(problem)} />}
+      {problem !== undefined && <ControlProblemBanner error={problem} resources={resources}
+        status={planState === 'conflict409' ? 'stale' : 'unknown'}
+        title={planState === 'conflict409' ? '配置已更新，你的选择已保留。请重新预览。' : undefined} />}
       <SyStepSlide step={withdraw ? (withdrawalReview ? 'withdraw-review' : 'withdraw-config') : review ? 'review' : 'config'} index={Number(!!(withdraw ? withdrawalReview : review))}>{withdraw && released ? <InlineStateBanner status={work?.installation?.phase === 'confirmed' ? 'confirmed' : 'pending'}
         title={work?.installation?.phase === 'confirmed' ? '设备已确认撤下' : '已提交撤下，等待设备确认'} /> : withdraw ? <>
         <Steps size="small" current={withdrawalReview ? 1 : 0} items={[{ title: '确认范围' }, { title: '确认变更' }]} />

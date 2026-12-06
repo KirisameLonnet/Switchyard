@@ -6,6 +6,7 @@ import createClient from 'openapi-fetch';
 import { ControlError, controlMessage } from '../api/control';
 import type { components, paths } from '../api/schema.gen';
 import { HashChip, InlineStateBanner } from './clear-track';
+import { ACK_UNKNOWN_MESSAGE } from './ack-unknown';
 import { validateNewPassword } from './password-change';
 
 type Account = components['schemas']['switchyard.v1.LocalAccount'] & { username: string; credentialVersion: string };
@@ -170,7 +171,7 @@ export function LocalAccounts() {
       <div className="sy-binding-flow">
         <Steps size="small" current={selection ? 1 : 0} items={[{ title: '配置' }, { title: '确认变更' }]} />
         {actionProblem !== undefined && <InlineStateBanner status={awaiting ? 'ack_unknown' : 'unknown'} title={awaiting ? '未收到服务器确认' : failureMessage(actionProblem)}>
-          {awaiting && '重试会沿用原请求。'}
+          {awaiting && ACK_UNKNOWN_MESSAGE}
         </InlineStateBanner>}
         {selection ? <>
           <div className="sy-governance-review"><h3>{selection.username}</h3><p>{transfer}</p></div>

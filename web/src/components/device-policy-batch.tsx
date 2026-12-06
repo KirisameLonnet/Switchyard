@@ -9,6 +9,7 @@ import { attachedDeviceInterface, deviceBindingConfig, devicePolicy, deviceSubje
 import { readInventoryRows, registeredRoleURL, type CatalogItem, type ObservedInterface } from '../api/inventory';
 import { InlineStateBanner, PlanHashFooter, type PlanState } from './clear-track';
 import { batchDeviceAction } from './device-policy-batch-state';
+import { ACK_UNKNOWN_MESSAGE } from './ack-unknown';
 
 type Subject = NonNullable<CatalogItem['subject']>;
 type Row = { device: Subject; state?: DevicePolicyState; attached?: ObservedInterface; issue?: string };
@@ -152,7 +153,7 @@ export function DevicePolicyBatch({ items, resources, preferredPolicy, onClose, 
     <div className="sy-binding-flow">
       <div className="sy-binding-identity"><div><strong>{nodeName}</strong><span>已选 {items.length} 台设备</span></div></div>
       {!installation && <Steps size="small" current={review ? 1 : 0} items={[{ title: '配置' }, { title: '确认变更' }]} />}
-      {phase === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">重试会沿用本次提交。</InlineStateBanner>}
+      {phase === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">{ACK_UNKNOWN_MESSAGE}</InlineStateBanner>}
       {meshManagedRows.length > 0 && <div className="sy-binding-impact"><InfoCircleOutlined /><span>
         以下 {meshManagedRows.length} 台设备已加入跨站策略，不能在本次批量解绑中撤下。请逐台打开「设置上网策略」，选择「撤下此设备策略」。
         <span className="sy-binding-facts">{meshManagedRows.map(row => <div key={row.device.subjectId}><dt>设备</dt><dd>
