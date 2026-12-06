@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"sync"
 	"time"
 
 	"switchyard/internal/compiler"
@@ -141,26 +142,132 @@ func (sample OpenWrtReadinessSample) reusable(assignment domain.RouteStageAssign
 	return sample.assignment == assignment && sample.digest != "" && !now.Before(sample.at) && now.Sub(sample.at) < 8*time.Second
 }
 
-func (sample *OpenWrtReadinessSample) Refresh(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,
+// Measure claims and verifies the stage permit's recorded proof and then takes
+// or refreshes the shared native measurement of that signed projection. The
+// measurement time stays on the sample so RefreshOpenWrtReadinessBurst can
+// re-sign it per stage without measuring again.
+func (sample *OpenWrtReadinessSample) Measure(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,
 	authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
-) (domain.SignedRouteStageObservation, error) {
-	if !validOpenWrtStagePermit(permit, permit.Target.Stage) || permit.Target.Stage == domain.ActivateIngress {
-		return domain.SignedRouteStageObservation{}, domain.ErrRouteStageObservation
+) (OpenWrtReadinessSample, error) {
+	return sample.measure(ctx, openWrtFW4JournalDir, permit, key, authorize, observeOpenWrtStage)
+}
+
+func (sample *OpenWrtReadinessSample) measure(ctx context.Context, journalPath string, permit domain.RouteStagePermit, key ed25519.PrivateKey,
+	authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
+	observe func(context.Context, compiler.StagedRouteNodeArtifact) (string, error),
+) (OpenWrtReadinessSample, error) {
+	if !validOpenWrtStagePermit(permit, permit.Target.Stage) || permit.Target.Stage == domain.ActivateIngress ||
+		ctx == nil || authorize == nil || observe == nil || len(key) != ed25519.PrivateKeySize {
+		return *sample, domain.ErrRouteStageObservation
 	}
-	next := *sample
-	observation, err := refreshRouteStageAt(ctx, openWrtFW4JournalDir, permit.Target.Stage, permit, key, authorize,
-		func(ctx context.Context, _ *nodeJournal, artifact compiler.StagedRouteNodeArtifact) (string, time.Time, error) {
-			if next.reusable(permit.Assignment, time.Now()) {
-				return next.digest, next.at, nil
+	format, supported := readOnlyStageFormat(permit.Target.Stage)
+	if !supported {
+		return *sample, domain.ErrRouteStageObservation
+	}
+	journal, err := openRouteNodeJournal(journalPath, permit.Assignment, key)
+	if err != nil {
+		return *sample, err
+	}
+	defer journal.close()
+	previous, found, err := readOnlyStageJournal(journal, routeStageJournalFile(format.filePrefix, permit.Target.StepID, permit.Assignment.Fence), permit.Target.Scope, key)
+	if err != nil {
+		return *sample, err
+	}
+	if !found || !previous.Measurement.Permit.Equal(permit) {
+		return *sample, domain.ErrRouteStageObservation
+	}
+	at, _ := time.Parse(time.RFC3339Nano, previous.Measurement.ObservedAt)
+	claimed, err := authorize(ctx, previous.Proof)
+	if err != nil {
+		return *sample, err
+	}
+	artifact, _, err := compiler.VerifyAssignedStagedRoutePermit(claimed, permit, at)
+	if err != nil {
+		return *sample, err
+	}
+	if sample.reusable(permit.Assignment, time.Now()) {
+		return *sample, nil
+	}
+	digest, err := observe(ctx, artifact)
+	next := OpenWrtReadinessSample{assignment: permit.Assignment, digest: digest, at: time.Now().UTC()}
+	if err != nil {
+		return *sample, err
+	}
+	*sample = next
+	return next, nil
+}
+
+// RefreshOpenWrtReadinessBurst finalizes the shared readiness measurement for
+// all supplied stage permits at once. Each stage keeps its own permit, journal
+// record, claim equality checks and the original measurement time; the stages
+// run concurrently so every signed observation exists within a second of the
+// common measurement instead of one sequential handler chain per stage. The
+// caller must have measured already (non-reusable samples are refused), which
+// keeps the 30s readiness lifetime ahead of the 27s withdrawal floor. A stage
+// failure only removes that stage's observation.
+func RefreshOpenWrtReadinessBurst(ctx context.Context, permits []domain.RouteStagePermit, sample OpenWrtReadinessSample,
+	key ed25519.PrivateKey, authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
+) ([]domain.SignedRouteStageObservation, []error) {
+	return refreshOpenWrtReadinessBurst(ctx, openWrtFW4JournalDir, permits, sample, key, authorize)
+}
+
+func refreshOpenWrtReadinessBurst(ctx context.Context, journalPath string, permits []domain.RouteStagePermit,
+	sample OpenWrtReadinessSample, key ed25519.PrivateKey,
+	authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
+) ([]domain.SignedRouteStageObservation, []error) {
+	observations := make([]domain.SignedRouteStageObservation, len(permits))
+	errs := make([]error, len(permits))
+	if len(permits) == 0 {
+		return observations, errs
+	}
+	for i, permit := range permits {
+		if !validOpenWrtStagePermit(permit, permit.Target.Stage) || permit.Target.Stage == domain.ActivateIngress ||
+			permit.Assignment != permits[0].Assignment {
+			errs[i] = domain.ErrRouteStageObservation
+		}
+	}
+	if ctx == nil || authorize == nil || len(key) != ed25519.PrivateKeySize {
+		for i := range errs {
+			if errs[i] == nil {
+				errs[i] = domain.ErrRouteStageObservation
 			}
-			digest, err := observeOpenWrtStage(ctx, artifact)
-			next = OpenWrtReadinessSample{assignment: permit.Assignment, digest: digest, at: time.Now().UTC()}
-			return next.digest, next.at, err
-		})
-	if err == nil {
-		*sample = next
+		}
+		return observations, errs
 	}
-	return observation, err
+	// One journal handle serves every concurrent stage: the directory lock is
+	// exclusive per open, while the per-stage records stay independent files.
+	journal, err := openRouteNodeJournal(journalPath, permits[0].Assignment, key)
+	if err != nil {
+		for i := range errs {
+			if errs[i] == nil {
+				errs[i] = err
+			}
+		}
+		return observations, errs
+	}
+	defer journal.close()
+	var wg sync.WaitGroup
+	for i := range permits {
+		if errs[i] != nil {
+			continue
+		}
+		wg.Add(1)
+		go func(i int, permit domain.RouteStagePermit) {
+			defer wg.Done()
+			observation, err := refreshRouteStageWithJournal(ctx, journal, permit.Target.Stage, permit, key, authorize,
+				func(context.Context, *nodeJournal, compiler.StagedRouteNodeArtifact) (string, time.Time, error) {
+					// The shared measurement already completed: only its original
+					// time may be signed again, never a newer one.
+					if !sample.reusable(permit.Assignment, time.Now()) {
+						return "", time.Time{}, domain.ErrRouteStageObservation
+					}
+					return sample.digest, sample.at, nil
+				})
+			observations[i], errs[i] = observation, err
+		}(i, permits[i])
+	}
+	wg.Wait()
+	return observations, errs
 }
 
 func ActivateOpenWrtRouteIngress(ctx context.Context, management openwrt.ManagementPath, permit domain.RouteStagePermit, key ed25519.PrivateKey,

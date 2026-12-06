@@ -180,7 +180,7 @@ func refreshRouteStageAt(ctx context.Context, journalPath string, stage domain.N
 	observe func(context.Context, *nodeJournal, compiler.StagedRouteNodeArtifact) (string, time.Time, error),
 ) (domain.SignedRouteStageObservation, error) {
 	var empty domain.SignedRouteStageObservation
-	format, supported := readOnlyStageFormat(stage)
+	_, supported := readOnlyStageFormat(stage)
 	if ctx == nil || authorize == nil || observe == nil || len(key) != ed25519.PrivateKeySize ||
 		!permit.Valid() || !supported || permit.Target.Stage != stage {
 		return empty, domain.ErrRouteStageObservation
@@ -190,6 +190,22 @@ func refreshRouteStageAt(ctx context.Context, journalPath string, stage domain.N
 		return empty, err
 	}
 	defer journal.close()
+	return refreshRouteStageWithJournal(ctx, journal, stage, permit, key, authorize, observe)
+}
+
+// refreshRouteStageWithJournal finalizes one stage on an already open journal
+// handle. The readiness burst shares a single handle across its concurrent
+// stages because the journal directory lock is exclusive per open.
+func refreshRouteStageWithJournal(ctx context.Context, journal *nodeJournal, stage domain.NativeStage, permit domain.RouteStagePermit, key ed25519.PrivateKey,
+	authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
+	observe func(context.Context, *nodeJournal, compiler.StagedRouteNodeArtifact) (string, time.Time, error),
+) (domain.SignedRouteStageObservation, error) {
+	var empty domain.SignedRouteStageObservation
+	format, supported := readOnlyStageFormat(stage)
+	if ctx == nil || authorize == nil || observe == nil || len(key) != ed25519.PrivateKeySize ||
+		!permit.Valid() || !supported || permit.Target.Stage != stage {
+		return empty, domain.ErrRouteStageObservation
+	}
 	previous, found, err := readOnlyStageJournal(journal, routeStageJournalFile(format.filePrefix, permit.Target.StepID, permit.Assignment.Fence), permit.Target.Scope, key)
 	if err != nil {
 		return empty, err
