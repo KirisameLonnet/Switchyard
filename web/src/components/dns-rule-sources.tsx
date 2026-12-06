@@ -144,7 +144,7 @@ export function DNSRuleSources({ tenantId, libraryId, editable, onAccessLost }: 
         <Steps current={preview ? 1 : 0} size="small" items={[{ title: '配置' }, { title: '确认变更' }]} />
         {changeProblem !== undefined && <InlineStateBanner status={retry ? 'ack_unknown' : 'unknown'} title={retry ? '未收到服务器确认' :
           changeProblem instanceof ControlError && changeProblem.status === 409 ? '规则源已更新，请重新预览。' :
-          changeProblem instanceof Error ? changeProblem.message : controlMessage(changeProblem)} />}
+          !(changeProblem instanceof ControlError) && changeProblem instanceof Error ? changeProblem.message : controlMessage(changeProblem)} />}
         <SyStepSlide step={preview ? 'review' : 'config'} index={Number(!!preview)}>{preview ? <>
           <dl className="sy-detail-list">
             <div><dt>名称</dt><dd>{preview.after?.sourceId}</dd></div>
