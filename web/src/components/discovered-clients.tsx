@@ -1,22 +1,26 @@
 import { SyDrawer, SyDrawerPresence } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Collapse, Input, Select, Table } from 'antd';
-import { SearchOutlined } from '@ant-design/icons';
+import { Button, Collapse, Input, Select, Space, Table } from 'antd';
+import { InfoCircleOutlined, SearchOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { ControlError } from '../api/control';
 import { inventoryMessage, listInventory, registeredRoleURL } from '../api/inventory';
-import type { CatalogPage, DiscoveredClient } from '../api/inventory';
+import type { CatalogPage, DiscoveredClient, IngressSubject } from '../api/inventory';
 import { nodeLabel } from '../api/resource-label';
 import { CursorPager, FloatingBatchBar, HashChip, InlineStateBanner, StatusBadge } from './clear-track';
 import { ClientRegistration } from './client-registration';
 
-type Props = { tenantId: string; nodes: { resourceId: string; alias?: string; operations: string[] }[] };
+type Props = {
+  tenantId: string;
+  nodes: { resourceId: string; alias?: string; operations: string[] }[];
+  onConfigurePolicy?: (subject: IngressSubject, address?: string) => void;
+};
 type Page = { data: CatalogPage; token?: string; previous: (string | undefined)[] };
 const sourceNames: Record<string, string> = { 'dhcp-v4': 'DHCP 租约', 'neighbor-v4': 'IPv4 邻居记录', 'neighbor-v6': 'IPv6 邻居记录', 'wireguard-allowed-ips': '隧道配置', 'wireguard-handshake': '近期握手' };
 const deviceName = (row: DiscoveredClient) => row.candidate?.nativeName || (row.candidate?.kind === 'wireguard' ? `WireGuard 客户端 · ${row.candidate.localKey?.slice(-6)}` : '未命名设备');
 const sourceText = (row: DiscoveredClient) => row.candidate?.sources?.map(source => sourceNames[source] || source).join(' · ') || '未知';
 
-export function DiscoveredClients({ tenantId, nodes }: Props) {
+export function DiscoveredClients({ tenantId, nodes, onConfigurePolicy }: Props) {
   const allowed = nodes.filter(node => node.operations.includes('inventory.list-clients'));
   const [nodeId, setNodeId] = useState(() => {
     const requested = new URLSearchParams(location.search).get('nodeId');
@@ -72,7 +76,7 @@ export function DiscoveredClients({ tenantId, nodes }: Props) {
     { title: '状态', key: 'state', render: (_, row) => stale(row) ? <StatusBadge status="stale" label="采集已过期" /> :
       <StatusBadge status={row.registeredSubject ? 'confirmed' : row.candidate?.state === 'conflict' ? 'unknown' : 'unmanaged'} label={row.candidate?.state === 'conflict' ? '地址冲突' : row.candidate?.visibility === 'INVENTORY_VISIBILITY_AGGREGATE' ? '聚合接入' : row.registeredSubject ? '已登记' : '未接管'} /> },
     { title: '', key: 'action', width: 120, render: (_, row) => eligible(row)
-      ? <Button type="link" onClick={() => setRegistration([row])}>登记设备</Button>
+      ? <Button type="link" title="登记只用于标识设备，不会改变当前网络连接" onClick={() => setRegistration([row])}>登记设备</Button>
       : <Button type="link" onClick={() => setSelected(row)}>查看</Button> },
   ];
   const interfaces = [...new Map(page?.data.clientSources?.flatMap(source => source.interfaces || []).map(row => [row.interfaceId, row])).values()];
@@ -102,15 +106,20 @@ export function DiscoveredClients({ tenantId, nodes }: Props) {
         onPrev={() => void load(page.previous.at(-1), page.previous.slice(0, -1))} onNext={() => void load(page.data.nextPageToken, [...page.previous, page.token])} />}
     </div>
     <FloatingBatchBar count={registration ? 0 : batch.length} onClear={() => setChecked([])}>
-      <Button type="primary" onClick={() => setRegistration(batch)}>登记设备</Button>
+      <Button type="primary" title="登记只用于标识设备，不会改变当前网络连接" onClick={() => setRegistration(batch)}>登记设备</Button>
     </FloatingBatchBar>
     <SyDrawerPresence>{registration && <ClientRegistration clients={registration}
+      onConfigurePolicy={onConfigurePolicy}
       onClose={refresh => { setRegistration(undefined); if (refresh) void load(); }}
       onAccessLost={error => {
         setRegistration(undefined); setPage(undefined); setChecked([]); setProblem(error);
         if (error.status === 401) location.assign('/login');
       }} />}</SyDrawerPresence>
-    <SyDrawer rootClassName="sy-drawer" title="设备详情" width={560} open={!!selected} onClose={() => setSelected(undefined)}>
+    <SyDrawer rootClassName="sy-drawer" title="设备详情" width={560} open={!!selected} onClose={() => setSelected(undefined)}
+      footer={selected && eligible(selected) ? <div className="sy-binding-footer"><Space>
+        <Button onClick={() => setSelected(undefined)}>关闭</Button>
+        <Button type="primary" onClick={() => { const target = selected; setSelected(undefined); setRegistration([target]); }}>登记设备</Button>
+      </Space></div> : undefined}>
       {selected && <div className="sy-binding-flow"><strong>{deviceName(selected)}</strong>
         <dl className="sy-detail-list">
           <div><dt>节点</dt><dd>{nodeLabel(nodes, selected.observation?.nodeId ?? '') || '未知'}</dd></div>
@@ -122,6 +131,7 @@ export function DiscoveredClients({ tenantId, nodes }: Props) {
           {selected.registeredSubject && <div><dt>已登记设备</dt><dd><a href={registeredRoleURL(selected.registeredSubject, selected.candidate?.addresses?.[0])}>
             {selected.registeredSubject.alias || '查看已登记设备'}</a></dd></div>}
         </dl>
+        {eligible(selected) && <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden="true" /><span>登记只用于标识设备，不会改变当前网络连接。登记完成后可直接进入策略配置。</span></div>}
         {selected.candidate?.visibility === 'INVENTORY_VISIBILITY_AGGREGATE' && <InlineStateBanner status="unknown" title="此接入包含一个网段，无法区分其中的单个设备" />}
         <Collapse className="sy-technical" items={[{ key: 'technical', label: '技术详情', children: <dl className="sy-detail-list">
           <div><dt>设备标识</dt><dd><HashChip label="设备标识" value={selected.candidate?.localKey || ''} /></dd></div>

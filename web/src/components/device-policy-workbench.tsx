@@ -7,7 +7,7 @@ import type { ConsoleResource } from '../api/console-directory';
 import { readInventoryRows, type CatalogItem, type ObservedInterface } from '../api/inventory';
 import { nodeLabel } from '../api/resource-label';
 import type { components } from '../api/schema.gen';
-import { attachedDeviceInterface, deviceBindingConfig, devicePolicy as client, deviceSubject, openDevicePolicy,
+import { attachedDeviceInterface, deviceBindingConfig, devicePolicy as client, deviceSubject, isMeshRetiredRoleError, meshPolicyFixURL, openDevicePolicy,
   previewMeshDeviceWithdrawal, publishedExitName, submitDevicePolicy, waitForDevicePolicyPreview, type DevicePolicyConfig as Config, type DevicePolicyInstallation as Installation,
   type DevicePolicyState as State, type ReviewedDevicePolicy } from '../api/device-policy';
 import { HashChip, InlineStateBanner, PlanHashFooter, type PlanState } from './clear-track';
@@ -198,7 +198,7 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
   const policyName = mesh?.name || '跨站路径策略';
   const otherDevices = mesh?.otherDevices ?? 0;
   const routeNames = (nodes: string[]) => nodes.map(node => nodeLabel(resources, node)).join(' → ');
-  const meshPolicyURL = mesh?.resourceId ? '/policies?' + new URLSearchParams({ tenantId: subject.tenantId, resourceId: mesh.resourceId }) : undefined;
+  const meshPolicyURL = meshPolicyFixURL(subject.tenantId, mesh?.resourceId);
   const meshPathURL = mesh?.canPrepare && mesh.resourceId ? '/nodes?' + new URLSearchParams({ tenantId: subject.tenantId,
     view: 'links', nodeId: subject.nodeId, subjectId: subject.subjectId, policyId: mesh.resourceId,
     source: item.observedAddresses?.[0]?.split('/')[0] ?? '' }) + '#device-exit-path' : undefined;
@@ -281,7 +281,8 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
       {withdraw && planState === 'conflict409' && <InlineStateBanner status="stale" title="策略已更新，请重新预览" />}
       {problem !== undefined && <ControlProblemBanner error={problem} resources={resources}
         status={planState === 'conflict409' ? 'stale' : 'unknown'}
-        title={planState === 'conflict409' ? '配置已更新，你的选择已保留。请重新预览。' : undefined} />}
+        title={planState === 'conflict409' ? '配置已更新，你的选择已保留。请重新预览。' : undefined}
+        actions={isMeshRetiredRoleError(problem) && meshPolicyURL ? <Button href={meshPolicyURL}>前往策略包移除旧引用</Button> : undefined} />}
       <SyStepSlide step={withdraw ? (withdrawalReview ? 'withdraw-review' : 'withdraw-config') : review ? 'review' : 'config'} index={Number(!!(withdraw ? withdrawalReview : review))}>{withdraw && released ? <InlineStateBanner status={work?.installation?.phase === 'confirmed' ? 'confirmed' : 'pending'}
         title={work?.installation?.phase === 'confirmed' ? '节点已确认恢复直连' : '已提交恢复直连，等待节点确认'} /> : withdraw ? <>
         <Steps size="small" current={withdrawalReview ? 1 : 0} items={[{ title: '确认范围' }, { title: '确认变更' }]} />
@@ -334,10 +335,18 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
         <Collapse className="sy-technical" items={[{ key: 'technical', label: '技术详情', children: <HashChip label="PlanHash" value={review.result.planHash} /> }]} />
       </> : state && <>
         {!state.preparationAvailable && <InlineStateBanner status={verifying ? 'in_progress' : 'unsupported'}
-          title={verifying ? '正在核对节点的部署配置' : targetFailure || '还不能在此节点下发设备策略'}
+          title={verifying ? '正在核对节点防火墙与出口配置…' : targetFailure || '首次在此节点下发策略前，需要先核对节点配置'}
           actions={state.targetVerificationAvailable && !verifying ? <Button onClick={() => void verifyTarget()}>
             {targetFailure ? '重新核对' : '核对节点配置'}
-          </Button> : undefined} />}
+          </Button> : undefined}>
+          {verifying
+            ? '正在执行只读核对，不会修改节点现有规则，预计耗时约 10–30 秒，请稍候。'
+            : targetFailure
+              ? '此次核对为只读操作，未修改节点现有规则。请检查节点防火墙与出口配置后重新核对。'
+              : state.targetVerificationAvailable
+                ? '系统需先确认该节点的防火墙与出口状态。此核对为只读操作，不会修改节点现有规则，预计耗时约 10–30 秒。'
+                : '系统需先确认该节点的防火墙与出口状态（只读核对，不会修改节点现有规则）。请联系有权限的管理员完成首次核对。'}
+        </InlineStateBanner>}
         {state.preparationAvailable && <Form layout="vertical" requiredMark={false}>
           {state.binding?.managed && <Form.Item><SySegmented value={managed ? 'bind' : 'unbind'} onChange={value => {
             setManaged(value === 'bind'); resetReview();
@@ -365,7 +374,7 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
       {(!withdraw || released) && !!installation?.workId && !!installation.resourceId && !!installation.revision && <section>
         <h3>{released ? '安装进度' : '最近一次下发'}</h3>
         <WorkRecord work={work ?? { workId: installation.workId, revision: installation.revision, planHash: installation.planHash }}
-          verified={!!work} resourceId={installation.resourceId} resources={resources} compact />
+          verified={!!work} tenantId={subject.tenantId} resourceId={installation.resourceId} resources={resources} compact />
         <Button type="link" href={'/installations?' + new URLSearchParams({ tenantId: subject.tenantId, resourceId: installation.resourceId,
           workId: installation.workId, revision: installation.revision, ...(installation.planHash && { planHash: installation.planHash }) })}>查看安装记录</Button>
         {!released && (state?.binding?.managed || publishedPaths.length > 0) && state?.namespaceId && work && <Button type="link" onClick={() => setInspectTraffic(true)}>排查去向</Button>}

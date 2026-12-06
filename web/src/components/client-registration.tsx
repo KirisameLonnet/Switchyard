@@ -1,5 +1,6 @@
 import { SyDrawer } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
+import { InfoCircleOutlined } from '@ant-design/icons';
 import { Button, Collapse, Form, Input, Space, Steps } from 'antd';
 import { SyPopconfirm as Popconfirm } from './popup-motion';
 import { ControlError } from '../api/control';
@@ -19,9 +20,10 @@ type Props = {
   clients: DiscoveredClient[];
   onClose: (refresh: boolean) => void;
   onAccessLost: (error: ControlError) => void;
+  onConfigurePolicy?: (subject: IngressSubject, address?: string) => void;
 };
 
-export function ClientRegistration({ clients, onClose, onAccessLost }: Props) {
+export function ClientRegistration({ clients, onClose, onAccessLost, onConfigurePolicy }: Props) {
   const [entries, setEntries] = useState<Entry[]>(() => clients.map(client => ({
     client,
     alias: client.candidate?.nativeName || client.candidate?.addresses?.[0]?.split('/')[0] || '',
@@ -87,7 +89,9 @@ export function ClientRegistration({ clients, onClose, onAccessLost }: Props) {
         <Button type="primary" onClick={() => void save()}>重试本次提交</Button>
       </> : entries.length === 1 && entries[0].subject ? <>
         <Button onClick={close}>完成</Button>
-        <Button type="primary" href={registeredRoleURL(entries[0].subject, entries[0].client.candidate?.addresses?.[0], true)}>立即设置上网策略</Button>
+        {onConfigurePolicy
+          ? <Button type="primary" onClick={() => onConfigurePolicy(entries[0].subject!, entries[0].client.candidate?.addresses?.[0])}>立即设置上网策略</Button>
+          : <Button type="primary" href={registeredRoleURL(entries[0].subject, entries[0].client.candidate?.addresses?.[0], true)}>立即设置上网策略</Button>}
       </> : <Button type="primary" onClick={close}>完成</Button>)}
     </Space>
   </div>;
@@ -96,23 +100,28 @@ export function ClientRegistration({ clients, onClose, onAccessLost }: Props) {
     onClose={busy || retry ? undefined : close} closable={!busy && !retry} maskClosable={!busy && !retry} keyboard={!busy && !retry}>
     <div className="sy-binding-flow">
       {step !== 'result' && <Steps size="small" current={step === 'configure' ? 0 : 1} items={[{ title: '配置' }, { title: '确认登记' }]} />}
-      {step === 'configure' ? <Form layout="vertical" requiredMark={false}>
-        {entries.map((entry, index) => <Form.Item key={entry.client.candidate?.candidateId}
-          label={entries.length === 1 ? '设备名称' : `设备名称 · ${entry.client.candidate?.addresses?.[0]}`}
-          extra={`${entry.client.interface?.nativeName} · ${entry.client.candidate?.addresses?.join('、')}`}>
-          <Input value={entry.alias} placeholder="填写便于辨认的名称" maxLength={128} onChange={event => {
-            const alias = event.target.value;
-            setEntries(current => current.map((item, i) => i === index ? { ...item, alias } : item));
-          }} />
-        </Form.Item>)}
-      </Form> : <>
+      {step === 'configure' ? <>
+        <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden="true" /><span>登记只用于标识设备，不会改变当前网络连接。登记完成后可直接进入策略配置。</span></div>
+        <Form layout="vertical" requiredMark={false}>
+          {entries.map((entry, index) => <Form.Item key={entry.client.candidate?.candidateId}
+            label={entries.length === 1 ? '设备名称' : `设备名称 · ${entry.client.candidate?.addresses?.[0]}`}
+            extra={`${entry.client.interface?.nativeName} · ${entry.client.candidate?.addresses?.join('、')}`}>
+            <Input value={entry.alias} placeholder="填写便于辨认的名称" maxLength={128} onChange={event => {
+              const alias = event.target.value;
+              setEntries(current => current.map((item, i) => i === index ? { ...item, alias } : item));
+            }} />
+          </Form.Item>)}
+        </Form>
+      </> : <>
         {retry && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">重试会沿用原请求，已登记的设备不会重复创建。</InlineStateBanner>}
         <dl className="sy-detail-list">
           {entries.map(entry => <div key={entry.client.candidate?.candidateId}>
             <dt>{entry.alias.trim()}</dt>
             <dd>{entry.client.interface?.nativeName} · {entry.client.candidate?.addresses?.[0]}
               {step === 'result' && <span>{entry.result === 'added' ? ' · 已登记' : entry.result === 'changed' ? ' · 设备记录已更新，请刷新后再试' : entry.result === 'retry' ? ' · 结果待确认' : ' · 等待登记'}</span>}
-              {entries.length > 1 && entry.subject && <Button type="link" href={registeredRoleURL(entry.subject, entry.client.candidate?.addresses?.[0], true)}>设置上网策略</Button>}
+              {entries.length > 1 && entry.subject && (onConfigurePolicy
+                ? <Button type="link" onClick={() => onConfigurePolicy(entry.subject!, entry.client.candidate?.addresses?.[0])}>设置上网策略</Button>
+                : <Button type="link" href={registeredRoleURL(entry.subject, entry.client.candidate?.addresses?.[0], true)}>设置上网策略</Button>)}
             </dd>
           </div>)}
         </dl>
