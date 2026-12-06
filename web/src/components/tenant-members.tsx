@@ -27,9 +27,9 @@ const client = createClient<paths>({ fetch: request => fetch(request, {
 const labels: Record<string, string> = {
   'manage-tenant': '管理成员权限',
   'nodes.enroll': '接入节点',
-  'inventory.list-nodes': '查看节点清单',
+  'inventory.list-nodes': '查看节点列表',
   'inventory.list-interfaces': '查看接口',
-  'inventory.confirm-interface': '确认接口身份',
+  'inventory.confirm-interface': '确认接口',
   'inventory.list-subjects': '查看接入角色',
   'inventory.get-subject': '查看角色详情',
   'inventory.list-clients': '查看发现的设备',
@@ -92,7 +92,7 @@ function permissionResources(tenantId: string, resources: ConsoleResource[], ret
     const shortenedNode = kind === 'node' && !resource.alias && /^node-[0-9a-f]{32,}$/i.test(resource.resourceId);
     const nodeName = shortenedNode ? `节点 · …${resource.resourceId.slice(-8)}` : resource.alias || resource.resourceId;
     const name = kind === 'scope' ? '当前租户' : kind === 'node' ? nodeName :
-      kind === 'other' ? resource.alias || group.fallback : resourceLabel(resource);
+      kind === 'other' ? resource.alias || group.fallback : resourceLabel(resource, resources);
     rows.set(resource.resourceId, { id: resource.resourceId, kind: group.kind, name, nameTooltip: shortenedNode ? resource.resourceId : undefined, operations });
   }
   for (const { resourceId, operation } of retained) {

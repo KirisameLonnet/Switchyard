@@ -76,7 +76,7 @@ export default function AuditPage() {
       if (device) return device.label;
     }
     const resource = directory.resources.find(r => r.resourceId === event.resourceId);
-    return resource ? resourceLabel(resource) : event.nodeId ? '节点事件' : '配置变更';
+    return resource ? resourceLabel(resource, directory.resources) : event.nodeId ? '节点事件' : '配置变更';
   };
   return <ConsoleLayout page="audit" directory={directory} context={[directory.tenantId]} busy={busy}
     onLogout={() => void logout().then(() => location.assign('/login')).catch(lost)}>

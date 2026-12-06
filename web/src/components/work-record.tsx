@@ -28,7 +28,7 @@ function stageTime(stage: InstallationStage): number {
 function Diagnostic({ row, work }: { row: InstallationRow; work: VerifiedWork }) {
   const commands = row.conflictReason?.startsWith('nftables-') ? 'nft -j list ruleset\nip -j -4 rule show\nip -j -6 rule show' : row.conflictReason === 'opnsense-owned-gateway-changed' ? "pfctl -a '*' -sr\npfctl -s Tables" : undefined;
   return <div className="sy-native-detail">
-    {row.status === 'conflict' ? <><div className="sy-conflict-compare"><section><span>平台预期</span><strong>版本 {work.revision}</strong></section><section><span>设备当前</span><strong>{row.label}</strong><p>{row.confirmedRevision ? `已生效版本：${row.confirmedRevision}` : '尚未同步'}</p></section></div><div className="sy-binding-impact"><InfoCircleOutlined aria-hidden /><span>核实设备端外部改动后，通过新的策略提交恢复一致。</span></div></> : <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden /><span>{row.label}</span></div>}
+    {row.status === 'partial_failed' && row.failure ? <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden /><span>原因：{row.failure.summary.split(' info=', 1)[0]} 建议：前往「节点与接口」确认该节点在线且配置一致，再返回「策略包」重新发布。</span></div> : row.status === 'conflict' ? <><div className="sy-conflict-compare"><section><span>平台预期</span><strong>版本 {work.revision}</strong></section><section><span>设备当前</span><strong>{row.label}</strong><p>{row.confirmedRevision ? `已生效版本：${row.confirmedRevision}` : '尚未同步'}</p></section></div><div className="sy-binding-impact"><InfoCircleOutlined aria-hidden /><span>核实设备端外部改动后，通过新的策略提交恢复一致。</span></div></> : <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden /><span>{row.label}</span></div>}
     {commands && <Collapse className="sy-binding-details" size="small" items={[{ key: 'commands', label: '排查命令', children: <div className="sy-cmd-inline"><div className="sy-cmd-inline__head"><span>仅查看设备当前规则，不会修改配置</span><Typography.Paragraph className="sy-cmd-inline__copy" copyable={{ text: commands }}>复制</Typography.Paragraph></div><pre>{commands}</pre></div> }]} />}
   </div>;
 }
@@ -53,7 +53,7 @@ export function WorkRecord({ work, verified, stale, resourceId = '', configurati
     <div className="sy-truth-container"><VersionTruthRail stations={view.stations} links={view.links} mode={configurationOnly || view.configOnly ? 'config_only' : 'network'} /></div>
     {view.rows.length > 0 && <Table<InstallationRow> className="sy-table" aria-label="逐节点生效状态" rowKey={row => JSON.stringify([row.nodeId, row.namespaceId])} dataSource={view.rows} size="small" pagination={false}
       scroll={{ x: compact ? 552 : 760 }} tableLayout={compact ? 'fixed' : undefined}
-      expandable={{ expandedRowRender: (row, _, __, expanded) => <SyDiagnosticReveal expanded={expanded}><Diagnostic row={row} work={work} /></SyDiagnosticReveal>, rowExpandable: row => row.status === 'conflict' || !!row.conflictReason }}
+      expandable={{ expandedRowRender: (row, _, __, expanded) => <SyDiagnosticReveal expanded={expanded}><Diagnostic row={row} work={work} /></SyDiagnosticReveal>, rowExpandable: row => row.status === 'conflict' || row.status === 'partial_failed' || !!row.conflictReason }}
       columns={[
         { title: '节点', key: 'node', width: compact ? undefined : 140, render: (_, row) => nodeName(row.nodeId) },
         { title: '命名空间', dataIndex: 'namespaceId', width: compact ? undefined : 150 },
@@ -68,9 +68,8 @@ export function WorkRecord({ work, verified, stale, resourceId = '', configurati
           <Button type="link" onClick={() => onInspectTraffic(row.nodeId, row.namespaceId, nodeName(row.nodeId))}>排查此版本去向</Button>,
         }] : []),
       ]} />}
-    {stages.length > 0 && <section className="sy-work-stages">
-      <h3>分阶段安装</h3>
-      <Table<InstallationStage> components={syMotionTable} className="sy-table" size="small" pagination={false} scroll={{ x: compact ? 480 : 600 }} tableLayout={compact ? 'fixed' : undefined}
+    <Collapse className="sy-binding-details" size="small" items={[
+      ...(stages.length > 0 ? [{ key: 'stages', label: '阶段明细', children: <Table<InstallationStage> components={syMotionTable} className="sy-table" size="small" pagination={false} scroll={{ x: compact ? 480 : 600 }} tableLayout={compact ? 'fixed' : undefined}
         rowKey={row => JSON.stringify([row.nodeId, row.namespaceId, row.stage])} dataSource={stages}
         columns={[
           { title: '步骤', render: (_, row) => stageLabel[row.stage] },
@@ -84,17 +83,17 @@ export function WorkRecord({ work, verified, stale, resourceId = '', configurati
             const time = stageTime(row);
             return <span className="sy-work-stage-time">{Number.isFinite(time) ? new Date(time).toLocaleTimeString('zh-CN') : '—'}</span>;
           } },
+        ]} /> }] : []),
+      { key: 'technical', label: '技术详情', children: <>
+        <Descriptions size="small" column={1} items={[
+          { key: 'id', label: '提交编号', children: <HashChip value={work.workId} label="提交编号" /> },
+          { key: 'revision', label: '提交版本', children: work.revision },
+          ...(resourceId ? [{ key: 'resource', label: '资源 ID', children: <HashChip value={resourceId} label="资源 ID" /> }] : []),
+          ...(work.planHash ? [{ key: 'plan', label: 'PlanHash', children: <HashChip value={work.planHash} label="PlanHash" /> }] : []),
+          ...(work.artifactDigest ? [{ key: 'artifact', label: '制品摘要', children: <HashChip value={work.artifactDigest} label="制品摘要" /> }] : []),
         ]} />
-    </section>}
-    <Collapse className="sy-binding-details" size="small" items={[{ key: 'technical', label: '技术详情', children: <>
-      <Descriptions size="small" column={1} items={[
-        { key: 'id', label: '提交编号', children: <HashChip value={work.workId} label="提交编号" /> },
-        { key: 'revision', label: '提交版本', children: work.revision },
-        ...(resourceId ? [{ key: 'resource', label: '资源 ID', children: <HashChip value={resourceId} label="资源 ID" /> }] : []),
-        ...(work.planHash ? [{ key: 'plan', label: 'PlanHash', children: <HashChip value={work.planHash} label="PlanHash" /> }] : []),
-        ...(work.artifactDigest ? [{ key: 'artifact', label: '制品摘要', children: <HashChip value={work.artifactDigest} label="制品摘要" /> }] : []),
-      ]} />
-      <Typography.Paragraph copyable={{ text: JSON.stringify(work, null, 2) }}><pre className="sy-request-json">{JSON.stringify(work, null, 2)}</pre></Typography.Paragraph>
-    </> }]} />
+        <Typography.Paragraph copyable={{ text: JSON.stringify(work, null, 2) }}><pre className="sy-request-json">{JSON.stringify(work, null, 2)}</pre></Typography.Paragraph>
+      </> },
+    ]} />
   </section>;
 }

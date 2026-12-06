@@ -459,16 +459,6 @@ tr:hover .sy-ribbon__link[data-state='solid'] .sy-ribbon__line { stroke: var(--s
   font-variant-numeric: tabular-nums;
 }
 
-.sy-work-stages {
-  margin: 20px 0;
-}
-
-.sy-work-stages h3 {
-  margin: 0 0 12px;
-  color: var(--sy-ink-900);
-  font-size: 14px;
-}
-
 .sy-work-stage-time { font-variant-numeric: tabular-nums; }
 
 .sy-dns-query {

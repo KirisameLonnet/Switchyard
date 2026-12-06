@@ -44,9 +44,9 @@ const (
 func RouteStageWaitingMessage(code string) string {
 	switch code {
 	case RouteStageLocalWindowInsufficient:
-		return "等待设备重新核对本机转发条件"
+		return "节点正在重新核对本机转发条件，系统会自动继续，请稍候刷新。"
 	case RouteStageProtectionWindowInsufficient:
-		return "等待设备重新建立入口保护"
+		return "正在等待路由器恢复入口防护规则，系统会自动重试，请稍候刷新。"
 	}
 	return PFContinuationMessage(PFContinuationReason(code))
 }
@@ -55,13 +55,13 @@ func RouteStageWaitingMessage(code string) string {
 func PFContinuationMessage(reason PFContinuationReason) string {
 	switch reason {
 	case ErrPFContinuationCapability:
-		return "请更新 OPNsense 节点代理，并等待它上报续代能力。"
+		return "OPNsense 节点版本过旧，请先升级节点代理，再重新预览。"
 	case ErrPFRetainedMeshChanged:
 		return "无法确认跨站路径可以原样保留，请刷新策略后重新预览。"
 	case ErrPFContinuationInactive:
 		return "请等待 OPNsense 确认当前跨站配置，再重试。"
 	case ErrPFContinuationScopeRetired:
-		return "此 OPNsense 作用域已退役。更换设备后请注册新节点，再重新绑定并发布。"
+		return "这台 OPNsense 节点已停用。请先接入新节点，再重新绑定并发布。"
 	case ErrPFRetainedPeerNotReady:
 		return "请等待跨站对端重新确认转发状态，再重试。"
 	case ErrPFPeerRefreshTimeout:

@@ -174,9 +174,9 @@ export function inventoryMessage(error: unknown): string {
   if (error instanceof ControlError) {
     const messages: Record<number, string> = {
       400: '查询范围或确认内容无效，请检查字段。', 401: '登录已失效，请重新登录。', 403: '当前账户没有此范围的查询或确认权限。',
-      409: '清单或确认修订已变化，请从第一页重新查询后操作。', 412: '接口观察已失效或能力不足，请重新查询。', 429: '请求过多，请稍后重试。',
+      409: '列表数据已更新，请返回第一页重新查看后再操作。', 412: '接口采集已过期或当前节点暂不支持此操作，请刷新后重试。', 429: '请求过多，请稍后重试。',
     };
-    return messages[error.status] ?? '清单或操作结果暂时无法确认，请稍后重试。';
+    return messages[error.status] ?? '列表或操作结果暂时无法确认，请稍后重试。';
   }
   return '连接中断或响应无法核验，请稍后重试。';
 }
