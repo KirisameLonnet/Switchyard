@@ -10,6 +10,7 @@ import { listDevicePolicyEgresses } from '../api/device-policy';
 import { egressUnavailableTargets, resolveInitialEgressNodeId } from '../api/egress-onboarding';
 import { readInventoryRows, type ObservedInterface } from '../api/inventory';
 import type { components, paths } from '../api/schema.gen';
+import { ACK_UNKNOWN_MESSAGE } from './ack-unknown';
 import { InlineStateBanner } from './clear-track';
 import { EgressReferenceList, type EgressReferences } from './egress-references';
 
@@ -206,7 +207,9 @@ export function EgressRegistrationDrawer({ tenantId, selected, initialNodeId, re
       {editable && <Steps size="small" current={review ? 1 : 0} items={[{ title: '配置' }, { title: '确认变更' }]} />}
       {problem !== undefined && <InlineStateBanner status={unconfirmed ? 'ack_unknown' : 'unknown'} title={unconfirmed ? '未收到服务器确认' :
         problem instanceof EgressInUse ? '出口已有引用，请查看下方的策略和设备。' :
-        problem instanceof ControlError && problem.status === 409 ? '出口或接口已更新，请重新打开后再试。' : controlMessage(problem)} />}
+        problem instanceof ControlError && problem.status === 409 ? '出口或接口已更新，请重新打开后再试。' : controlMessage(problem)}>
+        {unconfirmed && ACK_UNKNOWN_MESSAGE}
+      </InlineStateBanner>}
       <SyStepSlide step={review ? 'review' : 'config'} index={Number(!!review)}>{review ? <>
         <dl className="sy-detail-list">
           <div><dt>出口</dt><dd>{review.name || existing?.name}</dd></div>

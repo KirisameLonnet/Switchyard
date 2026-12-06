@@ -177,14 +177,6 @@ export function StatusBadge({ status, label, count, detail, size = 'md' }: {
   return detail ? <Tooltip title={detail}>{node}</Tooltip> : node;
 }
 
-/** 术语校准：接口身份确认仅表达原生对应关系，绝不暗示可达性或策略绑定 */
-export function formatInterfaceIdentityStatus(confirmationRevision?: string | null): string {
-  if (!confirmationRevision || confirmationRevision === '0') {
-    return '接口身份未确认';
-  }
-  return `身份已确认 · r${confirmationRevision}`;
-}
-
 // ============================================================================
 // 3. HashChip（硬事实等宽胶囊） -> web/src/components/HashChip.tsx
 // ============================================================================

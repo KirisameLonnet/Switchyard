@@ -39,6 +39,15 @@ export function workPolicyRepublishURL(resourceId: string, resources: ConsoleRes
   return '/policies?' + query;
 }
 
+export function shouldShowWorkNamespaceColumn(rows: { namespaceId?: string }[]): boolean {
+  const namespaces = new Set(rows.map(row => row.namespaceId?.trim()).filter((value): value is string => !!value));
+  if (namespaces.size > 1) return true;
+  for (const namespace of namespaces) {
+    if (namespace !== 'root') return true;
+  }
+  return false;
+}
+
 function Diagnostic({ row, work, nodeURL, policyURL }: { row: InstallationRow; work: VerifiedWork; nodeURL: string; policyURL?: string }) {
   const commands = row.conflictReason?.startsWith('nftables-') ? 'nft -j list ruleset\nip -j -4 rule show\nip -j -6 rule show' : row.conflictReason === 'opnsense-owned-gateway-changed' ? "pfctl -a '*' -sr\npfctl -s Tables" : undefined;
   return <div className="sy-native-detail">
@@ -56,6 +65,8 @@ export function WorkRecord({ work, verified, stale, tenantId, resourceId = '', c
     (typeof location !== 'undefined' ? new URLSearchParams(location.search).get('tenantId') || undefined : undefined);
   const policyURL = workPolicyRepublishURL(resourceId, resources, resolvedTenantId);
   const nodeName = (id: string) => nodeLabel(resources, id);
+  const showNamespaceColumn = shouldShowWorkNamespaceColumn(view.rows);
+  const rowNamespaces = [...new Set(view.rows.map(row => row.namespaceId?.trim()).filter((value): value is string => !!value))];
   const stages = [...(work.installation?.stages ?? [])].sort((a, b) => {
     const aTime = stageTime(a);
     const bTime = stageTime(b);
@@ -73,7 +84,7 @@ export function WorkRecord({ work, verified, stale, tenantId, resourceId = '', c
       expandable={{ expandedRowRender: (row, _, __, expanded) => <SyDiagnosticReveal expanded={expanded}><Diagnostic row={row} work={work} nodeURL={workNodeStatusURL(row.nodeId, resolvedTenantId)} policyURL={policyURL} /></SyDiagnosticReveal>, rowExpandable: row => row.status === 'conflict' || row.status === 'partial_failed' || !!row.conflictReason }}
       columns={[
         { title: '节点', key: 'node', width: compact ? undefined : 140, render: (_, row) => <a href={workNodeStatusURL(row.nodeId, resolvedTenantId)}>{nodeName(row.nodeId)}</a> },
-        { title: '命名空间', dataIndex: 'namespaceId', width: compact ? undefined : 150 },
+        ...(showNamespaceColumn ? [{ title: '命名空间', dataIndex: 'namespaceId', width: compact ? undefined : 150 }] : []),
         { title: '生效状态', key: 'state', width: compact ? undefined : 200, render: (_, row) => <StatusBadge status={row.status} label={`${row.label}${stale ? '（上次查询）' : ''}`} /> },
         { title: '已生效版本', key: 'revision', width: compact ? undefined : 150, render: (_, row) => row.confirmedRevision ? <span aria-label={`历史确认版本：${row.confirmedRevision}`}>版本 {row.confirmedRevision}{row.confirmedRevision !== work.revision ? ' · 历史确认' : ''}</span> : '尚未确认' },
         ...(view.rows.some(row => row.nativeHealth) ? [{
@@ -105,6 +116,7 @@ export function WorkRecord({ work, verified, stale, tenantId, resourceId = '', c
         <Descriptions size="small" column={1} items={[
           { key: 'id', label: '提交编号', children: <HashChip value={work.workId} label="提交编号" /> },
           { key: 'revision', label: '提交版本', children: work.revision },
+          ...(!showNamespaceColumn && rowNamespaces.length > 0 ? [{ key: 'namespace', label: '命名空间', children: rowNamespaces.join('、') }] : []),
           ...(resourceId ? [{ key: 'resource', label: '资源 ID', children: <HashChip value={resourceId} label="资源 ID" /> }] : []),
           ...(work.planHash ? [{ key: 'plan', label: 'PlanHash', children: <HashChip value={work.planHash} label="PlanHash" /> }] : []),
           ...(work.artifactDigest ? [{ key: 'artifact', label: '制品摘要', children: <HashChip value={work.artifactDigest} label="制品摘要" /> }] : []),

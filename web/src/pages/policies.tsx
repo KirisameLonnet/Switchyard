@@ -19,6 +19,7 @@ import { ConsoleLayout } from '../components/console-layout';
 import { ResourceSelect } from '../components/resource-select';
 import { PolicyRuleEditor, type DomainChoice, type RuleChoice, type ServiceChoice } from '../components/policy-rule-editor';
 import { PolicyHistory } from '../components/policy-history';
+import { ACK_UNKNOWN_MESSAGE } from '../components/ack-unknown';
 import { HashChip, InlineStateBanner, PlanHashFooter, SemanticDiffCard, type PlanState, type RuleMove } from '../components/clear-track';
 import { WorkRecord } from '../components/work-record';
 import { NativePolicyImport } from '../components/native-policy-import';
@@ -483,7 +484,9 @@ export default function PoliciesPage() {
           '仍有设备绑定此策略，无法归档' : '此策略仍直接用于设备安装，无法归档'}>
           {packageReason === 'POLICY_PACKAGE_IN_USE' ? <>请先解除相关设备的策略绑定。 {canViewSubjects && <a href={'/subjects?' + new URLSearchParams({ tenantId: directory.tenantId })}>前往接入角色</a>}</> :
             <>可在安装记录核对生效状态。 {canViewInstallations && <a href={'/installations?' + new URLSearchParams({ tenantId: directory.tenantId, resourceId: selectedId })}>查看安装记录</a>}</>}
-        </InlineStateBanner> : packageProblem !== undefined && <InlineStateBanner status={packageRetry ? 'ack_unknown' : 'unknown'} title={packageRetry ? '未收到服务器确认' : controlMessage(packageProblem)} />}
+        </InlineStateBanner> : packageProblem !== undefined && <InlineStateBanner status={packageRetry ? 'ack_unknown' : 'unknown'} title={packageRetry ? '未收到服务器确认' : controlMessage(packageProblem)}>
+          {packageRetry && ACK_UNKNOWN_MESSAGE}
+        </InlineStateBanner>}
         <SyStepSlide step={packageAction.confirm ? 'review' : 'config'} index={Number(packageAction.confirm)}>{packageAction.mode === 'archive' ? <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden="true" /><span>归档后将从策略包列表隐藏「{packageAction.name || '此策略包'}」。
           {current?.revision && current.revision !== '0' ? '归档策略停止编辑和应用，历史版本及安装记录仍可查。' : '归档草稿停止编辑和发布。'}
         </span></div> :
