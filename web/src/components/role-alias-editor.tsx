@@ -40,8 +40,8 @@ export function RoleAliasEditor({ subject, onClose, onAccessLost }: {
   return <SyDrawer rootClassName="sy-drawer" open title="修改设备名称" width={520}
     onClose={busy || unknown ? undefined : () => onClose(false)} maskClosable={!busy && !unknown} keyboard={!busy && !unknown} closable={!busy && !unknown}
     footer={<div className="sy-binding-footer"><Space>
-      {unknown ? <Popconfirm title="关闭后无法继续重试本次提交，名称可能已经更新。" onConfirm={() => onClose(true)}
-        okText="关闭" cancelText="继续查看"><Button disabled={busy}>放弃并关闭</Button></Popconfirm> :
+      {unknown ? <Popconfirm title="关闭后无法继续重试本次提交（不会撤回可能已生效的变更）" onConfirm={() => onClose(true)}
+        okText="放弃并关闭" cancelText="继续核对"><Button disabled={busy}>放弃并关闭</Button></Popconfirm> :
         <Button disabled={busy} onClick={request && !stale ? () => { setRequest(undefined); setProblem(undefined); } : () => onClose(stale)}>
           {request && !stale ? '返回修改' : '关闭'}
         </Button>}

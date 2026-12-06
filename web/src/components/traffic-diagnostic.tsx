@@ -133,8 +133,9 @@ export function TrafficDiagnosticDrawer({ context, resources, onClose, onAccessL
           <Input aria-label="设备地址" value={sourceAddress} onChange={event => { clearResult(); setSourceAddress(event.target.value); }} />
         </Form.Item>}
         <Form.Item label="目的 IP" validateStatus={destinationProblem ? 'error' : undefined}
-          help={destinationProblem ? <>{destinationProblem} {!destinationFamily && <a href={dnsURL}>查看 DNS 排查</a>}</> : undefined}>
-          <Input aria-label="目的 IP" value={destination} onChange={event => { clearResult(); setDestination(event.target.value); }} />
+          help={destinationProblem ? <>{destinationProblem} {!destinationFamily && <a href={dnsURL}>前往 DNS 排查</a>}</> : undefined}
+          extra={!destinationProblem ? <>需填写目标 IP 地址。若排查域名，请先前往<a href={dnsURL}>DNS 排查</a>解析得到 IP，再填入目标 IP。</> : undefined}>
+          <Input aria-label="目的 IP" placeholder="请输入目标 IPv4 或 IPv6 地址" value={destination} onChange={event => { clearResult(); setDestination(event.target.value); }} />
         </Form.Item>
         <Form.Item label="协议"><Select aria-label="协议" value={protocol} onChange={value => { clearResult(); setProtocol(value); }}
           options={protocols.filter(item => item.value !== (sourceFamily === 4 ? '58' : '1'))} /></Form.Item>

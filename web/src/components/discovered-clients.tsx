@@ -1,6 +1,6 @@
 import { SyDrawer, SyDrawerPresence } from './motion-primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Collapse, Input, Select, Space, Table } from 'antd';
+import { Button, Collapse, Empty, Input, Select, Space, Table } from 'antd';
 import { InfoCircleOutlined, SearchOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { ControlError } from '../api/control';
@@ -19,6 +19,12 @@ type Page = { data: CatalogPage; token?: string; previous: (string | undefined)[
 const sourceNames: Record<string, string> = { 'dhcp-v4': 'DHCP 租约', 'neighbor-v4': 'IPv4 邻居记录', 'neighbor-v6': 'IPv6 邻居记录', 'wireguard-allowed-ips': '隧道配置', 'wireguard-handshake': '近期握手' };
 const deviceName = (row: DiscoveredClient) => row.candidate?.nativeName || (row.candidate?.kind === 'wireguard' ? `WireGuard 客户端 · ${row.candidate.localKey?.slice(-6)}` : '未命名设备');
 const sourceText = (row: DiscoveredClient) => row.candidate?.sources?.map(source => sourceNames[source] || source).join(' · ') || '未知';
+const interactiveRowSelector = 'button, a, input, label, .ant-checkbox-wrapper, [role="button"], [role="checkbox"]';
+export function shouldOpenDiscoveredRow(target: EventTarget | null): boolean {
+  if (!target || typeof target !== 'object') return true;
+  if ('closest' in target && typeof target.closest === 'function') return !target.closest(interactiveRowSelector);
+  return true;
+}
 
 export function DiscoveredClients({ tenantId, nodes, onConfigurePolicy }: Props) {
   const allowed = nodes.filter(node => node.operations.includes('inventory.list-clients'));
@@ -100,8 +106,25 @@ export function DiscoveredClients({ tenantId, nodes, onConfigurePolicy }: Props)
       {page && !page.data.complete && <div className="sy-install-message"><InlineStateBanner status="unknown" title="设备采集尚未完成" /></div>}
       <Table<DiscoveredClient> className="sy-table" size="small" rowKey={row => row.candidate!.candidateId!} loading={busy} dataSource={rows} columns={columns} pagination={false} scroll={{ x: 900 }}
         rowSelection={canRegister ? { selectedRowKeys: checked, onChange: keys => setChecked(keys.map(String)), getCheckboxProps: row => ({ disabled: !eligible(row) }) } : undefined}
-        onRow={row => ({ onDoubleClick: () => setSelected(row) })}
-        locale={{ emptyText: !nodeId ? '暂无可查询的节点' : page?.data.complete ? '没有发现设备' : '尚未收到设备采集结果' }} />
+        onRow={row => ({
+          tabIndex: 0,
+          style: { cursor: 'pointer' },
+          onClick: event => {
+            if (shouldOpenDiscoveredRow(event.target)) setSelected(row);
+          },
+          onKeyDown: event => {
+            if (event.key === 'Enter' && shouldOpenDiscoveredRow(event.target)) {
+              event.preventDefault();
+              setSelected(row);
+            }
+          },
+        })}
+        locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={
+          !nodeId ? '暂无可查询的节点。请先在「节点与接口」接入节点，节点上线后将自动采集设备。'
+            : page?.data.complete ? '暂未发现终端设备。请确认节点在线且局域网或 WireGuard 下有活跃设备，再点击「刷新」。'
+            : '尚未收到设备采集结果。请确认节点在线并等待完成采集，再点击「刷新」。'
+        }>{!nodeId ? <Button type="link" href={'/nodes?' + new URLSearchParams({ tenantId })}>前往节点与接口</Button>
+          : <Button disabled={busy} onClick={() => void load()}>刷新</Button>}</Empty> }} />
       {page && <CursorPager pageSize={8} pageSizeOptions={[8]} onPageSize={() => {}} sortHint={`本页 ${page.data.items.length} 条`} hasPrev={!busy && page.previous.length > 0} hasNext={!busy && !!page.data.nextPageToken}
         onPrev={() => void load(page.previous.at(-1), page.previous.slice(0, -1))} onNext={() => void load(page.data.nextPageToken, [...page.previous, page.token])} />}
     </div>

@@ -150,16 +150,16 @@ export function LocalAccounts() {
     <SyDrawerPresence>{action && <SyDrawer rootClassName="sy-drawer" open title={labels[action.mode]} width={540}
       onClose={busy || awaiting ? undefined : close} closable={!busy && !awaiting} keyboard={!busy && !awaiting} maskClosable={!busy && !awaiting}
       footer={<div className="sy-binding-footer"><Space>
-        {awaiting ? <Popconfirm title="关闭后无法继续重试本次提交，变更可能已经生效。" onConfirm={() => {
+        {awaiting ? <Popconfirm title="关闭后无法继续重试本次提交（不会撤回可能已生效的变更）" onConfirm={() => {
           close(); if (lifetime.current) void load(lifetime.current.signal);
-        }} okText="关闭" cancelText="继续查看"><Button disabled={busy}>放弃并关闭</Button></Popconfirm> :
+        }} okText="放弃并关闭" cancelText="继续核对"><Button disabled={busy}>放弃并关闭</Button></Popconfirm> :
           <Button disabled={busy} onClick={selection ? () => {
             setSelection(undefined); setActionProblem(undefined);
             setAction({ ...action, operationId: crypto.randomUUID() });
           } : close}>
             {selection ? '返回修改' : '取消'}
           </Button>}
-        <Button type="primary" loading={busy} onClick={() => {
+        <Button type="primary" danger={!!selection && (action.mode === 'disable' || action.mode === 'reset')} loading={busy} onClick={() => {
           if (selection) { void submit(); return; }
           if (!credentialAction && action.account) { setSelection({ username: action.account.username }); return; }
           void form.validateFields().then(values => {

@@ -395,7 +395,7 @@ export default function PoliciesPage() {
             else openPackageAction(key as PackageAction['mode']);
           },
         }} disabled={locked || dirty}><Button>更多</Button></Dropdown>}
-        {canCreate && <Button type={!draft ? 'primary' : 'default'} disabled={locked || dirty} onClick={() => openPackageAction('create')}>新建策略包</Button>}
+        {canCreate && <Button type={!draft && policies.length > 0 && !nativeImportNode ? 'primary' : 'default'} disabled={locked || dirty} onClick={() => openPackageAction('create')}>新建策略包</Button>}
       </div>
       <SyEmptyDataSwap hasData={!!draft}>{draft ? <>
         <SyPresenceBar kind="draft" visible={dirty || changedFromPublished || preparedPath}><span>{preparedPending ?
@@ -410,7 +410,7 @@ export default function PoliciesPage() {
           }}>{preparedRules.length ? '编辑对应规则' : '为设备添加规则'}</Button>}
           {!preparedPending && (changedFromPublished || preparedPath) && editable && <Button type="primary" disabled={locked} loading={busy === 'preview'} onClick={() => void inspectDraft()}>{firstPublication ? '预览首个版本' : preparedPath && !changedFromPublished ? '预览路径' : '预览变更'}</Button>}
         </Space></SyPresenceBar>
-        <div className="sy-toolbar sy-policy-actions"><span>{withdrawn ? '按设备原有规则转发' : `默认：${actionText(draft.defaultAction)}`}</span>{editable && !withdrawn && <Space>
+        <div className="sy-toolbar sy-policy-actions"><Space size={12} wrap><span>{withdrawn ? '按设备原有规则转发' : `默认：${actionText(draft.defaultAction)}`}</span>{!withdrawn && <span style={{ color: 'var(--sy-text-2)', fontSize: 12.5 }}>按顺序首条命中，未命中按默认动作处理</span>}</Space>{editable && !withdrawn && <Space>
           <Button type="link" disabled={locked} onClick={() => setEditor({ defaultAction: draft.defaultAction })}>编辑默认动作</Button>
           <Button disabled={locked} onClick={() => setEditor({})}>添加规则</Button>
         </Space>}</div>
@@ -429,11 +429,11 @@ export default function PoliciesPage() {
               const n = Object.keys(r.match).filter(k => !['sources', 'destinations', 'sourceGroups', 'destinationGroups', 'serviceGroup'].includes(k)).length;
               return <>{r.match.serviceGroup?.definition.name}{n > 0 && <Tag>含 {n} 项附加条件</Tag>}{!n && !r.match.serviceGroup && '—'}</>;
             } },
-            { title: '操作', key: 'actions', width: 220, render: (_, r, i) => <Space size={0}><Button type="link" disabled={locked || !editable} onClick={() => setEditor({ rule: r })}>编辑</Button><Button type="text" aria-label="上移" disabled={locked || !editable || i === 0} onClick={() => moveRule(r.id, -1)}>↑</Button><Button type="text" aria-label="下移" disabled={locked || !editable || i === rules.length - 1} onClick={() => moveRule(r.id, 1)}>↓</Button><Popconfirm title="删除这条规则？" onConfirm={() => updateRules(rules.filter(x => x.id !== r.id))}><Button type="link" disabled={locked || !editable}>删除</Button></Popconfirm></Space> },
+            { title: '操作', key: 'actions', width: 220, render: (_, r, i) => <Space size={0}><Button type="link" disabled={locked || !editable} onClick={() => setEditor({ rule: r })}>编辑</Button><Button type="text" aria-label="上移" disabled={locked || !editable || i === 0} onClick={() => moveRule(r.id, -1)}>↑</Button><Button type="text" aria-label="下移" disabled={locked || !editable || i === rules.length - 1} onClick={() => moveRule(r.id, 1)}>↓</Button><Popconfirm title="从草稿中删除这条规则？" description="仅修改当前草稿，需预览并确认下发后才会生效。" okText="删除" okButtonProps={{ danger: true }} cancelText="取消" onConfirm={() => updateRules(rules.filter(x => x.id !== r.id))}><Button type="link" disabled={locked || !editable}>删除</Button></Popconfirm></Space> },
           ]} />
       </> : !viewingArchive && !busy && problem === undefined && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={
-        nativeImportNode ? '选择要接收原有规则的策略包，或新建策略包' : policies.length ? '选择策略包以查看规则' : '暂无策略包'
-      } />}</SyEmptyDataSwap>
+        nativeImportNode ? '请先选择要接收原有规则的策略包，或新建策略包后再导入。' : policies.length ? '请在上方选择策略包以查看和编辑规则。' : '尚未创建策略包。请先新建策略包，发布后即可应用到已登记设备。'
+      }>{canCreate && (!policies.length || nativeImportNode) && <Button type="primary" disabled={locked || dirty} onClick={() => openPackageAction('create')}>新建策略包</Button>}</Empty>}</SyEmptyDataSwap>
     </div>
     {current && submission && <section className="sy-surface sy-install-detail"><div className="sy-install-detail-heading"><h2>提交结果</h2><Button disabled={locked} onClick={() => void checkWork()}>刷新状态</Button></div><WorkRecord work={submission.verified ?? submission.work} verified={!!submission.verified} stale={submission.stale} resourceId={current.resourceId} resources={directory.resources} /><Button type="link" href={`/installations?${new URLSearchParams({ tenantId: current.tenantId, resourceId: current.resourceId, workId: submission.work.workId, revision: submission.work.revision, ...(submission.work.planHash ? { planHash: submission.work.planHash } : {}) })}`}>查看安装记录</Button></section>}
     <SyDrawerPresence>{(editor || preparedEditor) && draft && <PolicyRuleEditor rule={editor?.rule} defaultAction={editor?.defaultAction}
@@ -465,7 +465,7 @@ export default function PoliciesPage() {
       onClose={locked || packageRetry ? undefined : () => setPackageAction(undefined)}
       closable={!locked && !packageRetry} keyboard={!locked && !packageRetry} maskClosable={!locked && !packageRetry}
       footer={<div className="sy-binding-footer"><Space>
-        {packageRetry ? <Popconfirm title="关闭后无法继续重试本次操作，策略包可能已经创建。" onConfirm={() => { setPackageAction(undefined); setPackageRetry(false); }}>
+        {packageRetry ? <Popconfirm title="关闭后无法继续重试本次提交（不会撤回可能已生效的变更）" okText="放弃并关闭" cancelText="继续核对" onConfirm={() => { setPackageAction(undefined); setPackageRetry(false); }}>
           <Button disabled={locked}>放弃并关闭</Button>
         </Popconfirm> : <Button disabled={locked} onClick={() => packageAction.confirm && packageAction.mode !== 'archive' ?
           setPackageAction({ ...packageAction, confirm: false }) : setPackageAction(undefined)}>
@@ -484,9 +484,9 @@ export default function PoliciesPage() {
           {packageReason === 'POLICY_PACKAGE_IN_USE' ? <>请先解除相关设备的策略绑定。 {canViewSubjects && <a href={'/subjects?' + new URLSearchParams({ tenantId: directory.tenantId })}>前往接入角色</a>}</> :
             <>可在安装记录核对生效状态。 {canViewInstallations && <a href={'/installations?' + new URLSearchParams({ tenantId: directory.tenantId, resourceId: selectedId })}>查看安装记录</a>}</>}
         </InlineStateBanner> : packageProblem !== undefined && <InlineStateBanner status={packageRetry ? 'ack_unknown' : 'unknown'} title={packageRetry ? '未收到服务器确认' : controlMessage(packageProblem)} />}
-        <SyStepSlide step={packageAction.confirm ? 'review' : 'config'} index={Number(packageAction.confirm)}>{packageAction.mode === 'archive' ? <div className="sy-binding-impact">归档后将从策略包列表隐藏「{packageAction.name || '此策略包'}」。
+        <SyStepSlide step={packageAction.confirm ? 'review' : 'config'} index={Number(packageAction.confirm)}>{packageAction.mode === 'archive' ? <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden="true" /><span>归档后将从策略包列表隐藏「{packageAction.name || '此策略包'}」。
           {current?.revision && current.revision !== '0' ? '归档策略停止编辑和应用，历史版本及安装记录仍可查。' : '归档草稿停止编辑和发布。'}
-        </div> :
+        </span></div> :
           packageAction.confirm ? <dl className="sy-detail-list">
             {packageAction.mode === 'rename' && <div><dt>当前名称</dt><dd>{savedPackage?.name || selectedPolicy?.alias}</dd></div>}
             <div><dt>策略包名称</dt><dd>{packageAction.name.trim()}</dd></div>

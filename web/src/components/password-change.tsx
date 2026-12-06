@@ -96,7 +96,7 @@ export function PasswordChange({ onClose }: { onClose: () => void }) {
   const canClose = !busy && step !== 'recover';
   return <SyDrawer rootClassName="sy-drawer" title="修改密码" width={520} open onClose={canClose ? close : undefined} closable={canClose} maskClosable={canClose} keyboard={canClose}
     footer={<div className="sy-binding-footer"><Space>
-      {step === 'recover' ? <Popconfirm title="关闭后无法在这里核对本次修改，密码可能已经生效。" onConfirm={close} okText="关闭" cancelText="继续查看">
+      {step === 'recover' ? <Popconfirm title="关闭后无法继续重试本次提交（不会撤回可能已生效的变更）" onConfirm={close} okText="放弃并关闭" cancelText="继续核对">
         <Button disabled={busy}>放弃并关闭</Button>
       </Popconfirm> : <Button disabled={busy} onClick={step === 'confirm' ? () => setStep('configure') : close}>{step === 'confirm' ? '返回修改' : '取消'}</Button>}
       <Button type="primary" disabled={!flow} loading={busy} onClick={() => {

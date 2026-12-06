@@ -168,11 +168,11 @@ export function DevicePolicyBatch({ items, resources, preferredPolicy, onClose, 
       {installation ? <InlineStateBanner status="pending" title={`已提交 ${review?.changed.size ?? 0} 台设备的变更`} actions={
         <Button type="link" href={`/installations?${new URLSearchParams({ tenantId, resourceId: installation.resourceId,
           workId: installation.workId, revision: installation.revision, planHash: installation.planHash })}`}>查看安装进度</Button>} /> :
-        review ? <div className="sy-binding-impact">{mode === 'unbind' ? '恢复直连（解绑策略）' : `应用 ${policyName(wanted)} · 版本 ${wanted?.revision}`} · {review.changed.size} 台设备</div> :
+        review ? <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden="true" /><span>{mode === 'unbind' ? '恢复直连（解绑策略）' : `应用 ${policyName(wanted)} · 版本 ${wanted?.revision}`} · {review.changed.size} 台设备</span></div> :
         <Form layout="vertical" requiredMark={false} disabled={!!busy}>
           {!preferredPolicy && <Form.Item label="操作"><SySegmented<'bind' | 'unbind'> value={mode} options={[{ value: 'bind', label: '绑定策略' }, { value: 'unbind', label: '恢复直连（解绑策略）' }]}
             onChange={value => { setMode(value); reset(); }} /></Form.Item>}
-          {preferredPolicy ? <div className="sy-binding-impact">应用 {policyName(preferredPolicy)} · 版本 {preferredPolicy.revision}</div> : mode === 'bind' && <Form.Item label="策略包"><Select value={policyId} onChange={value => { setPolicyId(value); reset(); }}
+          {preferredPolicy ? <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden="true" /><span>应用 {policyName(preferredPolicy)} · 版本 {preferredPolicy.revision}</span></div> : mode === 'bind' && <Form.Item label="策略包"><Select value={policyId} onChange={value => { setPolicyId(value); reset(); }}
             options={policies.map(policy => ({ value: policy.resourceId, label: policyName(policy) }))} placeholder="选择已发布的策略" /></Form.Item>}
         </Form>}</SyStepSlide>
       <Table<Row> className="sy-table" size="small" loading={busy === 'load'} rowKey={row => row.device.subjectId!}
