@@ -1,0 +1,247 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-06",
+  "base": "9ba465edb15b4ae8e426c84165880623ee483ca3",
+  "candidateCommit": "9ba465edb15b4ae8e426c84165880623ee483ca3",
+  "tasks": [
+    "icsm-1159",
+    "icsm-1160",
+    "icsm-1161",
+    "icsm-1334"
+  ],
+  "scope": "Switchyard 交付条件 B 最终 UI/UX 评审（T5）：基于全站 89 张真实 API 截图索引抽查 22 张桌面与移动端实图，并结合 HEAD 源码核验四维度（用词、文字指引、用户目标导向、新用户引导）、五大核心用户任务、icsm-1159 十条硬门槛及预审 10 项 P0 闭环。",
+  "environment": "宿主机只读评审（未修改仓库，git status clean）；截图来源包含交付 B 实时环境（37 张）、离线隔离夹具 real-API（39 张）及开发控制台只读环境 192.168.10.14:8445（13 张），覆盖桌面 1440x900/1280x800 与移动端 390x844。",
+  "screenshotIndex": {
+    "path": "/home/KirisameLonnet/Developers/switchyard-handoff-2026-12-06/refs/screenshot-index-2026-12-06.md",
+    "directory": "/var/tmp/swy-delivery-screenshots-2026-12-06/",
+    "totalCount": 89,
+    "desktopCount": 77,
+    "mobileCount": 12,
+    "routesCovered": 9,
+    "inspectedCount": 22
+  },
+  "remediationCommits": [
+    "53be694",
+    "0d73aa2",
+    "b3e37a6",
+    "546f2d2",
+    "9528fdc",
+    "b2588eb",
+    "f64a246"
+  ],
+  "review": {
+    "role": "dedicated-ux-reviewer-t5",
+    "completedAt": "2026-12-07T00:16:00+08:00",
+    "verdict": "PASS",
+    "mainPathViolations": 0,
+    "newP0Count": 0,
+    "priorP0Closed": 10,
+    "priorP0Total": 10,
+    "reportPath": "/var/tmp/swy-delivery-reports/t5-ux-review-report.md",
+    "dimensions": {
+      "terminology": "PASS",
+      "copyGuidance": "PASS",
+      "userGoalOriented": "PASS",
+      "newUserOnboarding": "PASS_WITH_P1_TRACKED"
+    },
+    "coreTasks": [
+      {
+        "id": 1,
+        "name": "给一台设备添加路由规则",
+        "result": "PASS"
+      },
+      {
+        "id": 2,
+        "name": "接入新节点并登记稳定出口",
+        "result": "PASS"
+      },
+      {
+        "id": 3,
+        "name": "把设备改走另一站点出口",
+        "result": "PASS"
+      },
+      {
+        "id": 4,
+        "name": "退役一台路由器并改绑",
+        "result": "PASS"
+      },
+      {
+        "id": 5,
+        "name": "排查安装冲突/等待状态并定位原因",
+        "result": "PASS"
+      }
+    ],
+    "newP1Findings": [
+      {
+        "id": "NEW-P1-1",
+        "file": "web/src/components/clear-track.tsx:181-185",
+        "summary": "未调用的遗留导出函数 formatInterfaceIdentityStatus 仍含禁词「接口身份」，建议移除以防回流。"
+      },
+      {
+        "id": "NEW-P1-2",
+        "file": "web/src/components/native-policy-import.tsx:27",
+        "summary": "原生导入类型映射 opnsense-filter.v1 仍展示「OPNsense · PF」，建议改为「OPNsense 防火墙」以统一口径。"
+      }
+    ]
+  },
+  "limitations": [
+    "域名组非空编辑弹窗与归档阻断、离线过期停用确认横幅及失联 OPNsense 强制停用未在 T3 夹具中单独触发实图，已通过 HEAD 源码走读核验其逻辑、两步确认与人话文案闭环。",
+    "非阻断级 UX 优化项由既有任务 icsm-1335 至 icsm-1341（延后至 2026-12-10）覆盖；本次新增 2 项微小 P1 已单独列出供登记。"
+  ],
+  "screenshots": [
+    {
+      "path": "/var/tmp/swy-delivery-screenshots-2026-12-06/dev-console/login-invalid-desktop.png",
+      "route": "/login",
+      "viewport": "1440x900",
+      "sha256": "f7ec79cf2c90c5705d90f14f0639b54678fcc52dc8164bde0c6551a41eb9d5c5",
+      "historical": false
+    },
+    {
+      "path": "/var/tmp/swy-delivery-screenshots-2026-12-06/dev-console/login-invalid-mobile.png",
+      "route": "/login",
+      "viewport": "390x844",
+      "sha256": "371dfce38983f8a14080aa41f925a7ddba46125cfe26d1a25321f4ef2e0480f4",
+      "historical": false
+    },
+    {
+      "path": "/var/tmp/swy-delivery-screenshots-2026-12-06/delivery-b/subjects-device-policy.png",
+      "route": "/subjects",
+      "viewport": "1440x900",
+      "sha256": "51f38e679e0115e4d4a3a45942a6b5bdfe79c8f882ad5e6d64ef7dc28a475454",
+      "historical": false
+    },
+    {
+      "path": "/var/tmp/swy-delivery-screenshots-2026-12-06/delivery-b/subjects-device-policy-mobile.png",
+      "route": "/subjects",
+      "viewport": "390x844",
+      "sha256": "fc04e8572e1dc2a0e0ba9aa2f20b3fdedc3385002a18fa6ab667754c8775acb1",
+      "historical": false
+    },
+    {
+      "path": "/var/tmp/swy-delivery-screenshots-2026-12-06/delivery-b/company-router-10-64-20-12-unbind-preview.png",
+      "route": "/subjects",
+      "viewport": "1440x900",
+      "sha256": "ec453311cfeaaa75b027fba73f1b4b3885701c9a3e87af25cf5530e6fce40ed5",
+      "historical": false
+    },
+    {
+      "path": "/var/tmp/swy-delivery-screenshots-2026-12-06/isolated/binding-preview-real-api.png",
+      "route": "/subjects",
+      "viewport": "1280x800",
+      "sha256": "1e783d735f7984c50109ee29fb0347a2afb5043d16e83cab89e4ae5bdc6ca291",
+      "historical": false
+    },
+    {
+      "path": "/var/tmp/swy-delivery-screenshots-2026-12-06/isolated/policy-preview-real-api.png",
+      "route": "/policies",
+      "viewport": "1280x1017",
+      "sha256": "98b9223aec800543e26850118e5a21e00e9281df20ff894c003ca480cb5cb923",
+      "historical": false
+    },
+    {
+      "path": "/var/tmp/swy-delivery-screenshots-2026-12-06/delivery-b/mesh-policy-preview.png",
+      "route": "/policies",
+      "viewport": "1440x1024",
+      "sha256": "02c691a424b0cdf19696b63eb3192a2e4cafdab6314c143401d3eaed1e598296",
+      "historical": false
+    },
+    {
+      "path": "/var/tmp/swy-delivery-screenshots-2026-12-06/isolated/policy-ack-unknown-real-api.png",
+      "route": "/policies",
+      "viewport": "1280x800",
+      "sha256": "1eab9b0690bc857d12f01e453ac9fdcf645062c247ecafa1a854f74cb08c7cdc",
+      "historical": false
+    },
+    {
+      "path": "/var/tmp/swy-delivery-screenshots-2026-12-06/isolated/policy-stale-real-api.png",
+      "route": "/policies",
+      "viewport": "1280x800",
+      "sha256": "f40c06d588823a8f1eae67c53f857eed9f7f7a092693b19acd7197f29424dd14",
+      "historical": false
+    },
+    {
+      "path": "/var/tmp/swy-delivery-screenshots-2026-12-06/dev-console/policies-mobile.png",
+      "route": "/policies",
+      "viewport": "390x844",
+      "sha256": "f97c18b6b214eadfbf0268deb7477a474b37bb05852c8263fc244ee0c9606eec",
+      "historical": false
+    },
+    {
+      "path": "/var/tmp/swy-delivery-screenshots-2026-12-06/isolated/installation-conflict-real-api.png",
+      "route": "/installations",
+      "viewport": "1440x1400",
+      "sha256": "521ce677d72a0f23abeb56c15adbef24779289951793d79343e74c8bd80e4db5",
+      "historical": false
+    },
+    {
+      "path": "/var/tmp/swy-delivery-screenshots-2026-12-06/isolated/installation-awaiting-real-api.png",
+      "route": "/installations",
+      "viewport": "1280x845",
+      "sha256": "b6993a51a6f38f40bc2f279a70a1997a45ed14f115a092f31a97045e380eca5f",
+      "historical": false
+    },
+    {
+      "path": "/var/tmp/swy-delivery-screenshots-2026-12-06/isolated/installation-mobile-real-api.png",
+      "route": "/installations",
+      "viewport": "390x1321",
+      "sha256": "7100bab3975d22fe02d848a3ae71875af4a3155c7e78b6d6ccdde8d8e8fa5198",
+      "historical": false
+    },
+    {
+      "path": "/var/tmp/swy-delivery-screenshots-2026-12-06/delivery-b/mesh-traffic-diagnostic.png",
+      "route": "/installations",
+      "viewport": "1440x1024",
+      "sha256": "9f43fe7f982b0c216fc4f0152f122aec070014e4c044adead9c925022b10c527",
+      "historical": false
+    },
+    {
+      "path": "/var/tmp/swy-delivery-screenshots-2026-12-06/isolated/interface-confirm-modal-real-api.png",
+      "route": "/nodes",
+      "viewport": "1280x800",
+      "sha256": "d531265712f72307b1473a21a67076da1d91f615f889fb5147bb1e75f28b2539",
+      "historical": false
+    },
+    {
+      "path": "/var/tmp/swy-delivery-screenshots-2026-12-06/delivery-b/cross-site-path-candidate.png",
+      "route": "/nodes",
+      "viewport": "1440x900",
+      "sha256": "21b17ab33fa07e010a49107026a98c2e6d5ae14c68b9a8b16743443778acc58a",
+      "historical": false
+    },
+    {
+      "path": "/var/tmp/swy-delivery-screenshots-2026-12-06/dev-console/nodes-mobile.png",
+      "route": "/nodes",
+      "viewport": "390x844",
+      "sha256": "9dd64363d12ba2dee06d0782491e3305cbaabdbe8d500e1a572394ebcad286dc",
+      "historical": false
+    },
+    {
+      "path": "/var/tmp/swy-delivery-screenshots-2026-12-06/isolated/objects-data-real-api.png",
+      "route": "/objects",
+      "viewport": "1280x800",
+      "sha256": "7faa92a25d6e419099236025a2520ae1dc5801af56b38d6c3f37dc2290adebd0",
+      "historical": false
+    },
+    {
+      "path": "/var/tmp/swy-delivery-screenshots-2026-12-06/isolated/egresses-configure-real-api.png",
+      "route": "/egresses",
+      "viewport": "1280x800",
+      "sha256": "40660d76356cab892d52035adb07fedc7a3284dafba66ca53b72d3163ebb49be",
+      "historical": false
+    },
+    {
+      "path": "/var/tmp/swy-delivery-screenshots-2026-12-06/delivery-b/audit.png",
+      "route": "/audit",
+      "viewport": "1440x900",
+      "sha256": "1351a12ce4084488484cf07b1fb3463dc2b0986b520849d7f56cecbf4217d35d",
+      "historical": false
+    },
+    {
+      "path": "/var/tmp/swy-delivery-screenshots-2026-12-06/delivery-b/settings-permissions.png",
+      "route": "/settings",
+      "viewport": "1440x900",
+      "sha256": "fb1f1055a10ff234f480371efece28145746bdf7fe3cef274e261e98d5fc3fc9",
+      "historical": false
+    }
+  ]
+}
