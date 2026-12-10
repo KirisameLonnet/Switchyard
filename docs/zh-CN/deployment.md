@@ -355,7 +355,7 @@ switchyard import-rule-sources --config PRIVATE_FILE
    - `/srv/switchyard/etcd-intent`
    - `/srv/switchyard/etcd-recovery`
 
-   这些目录由脚本以 `0700` 创建，`data_dir` 可在 UCI 的 `main` 段修改。运行态目录 `/var/run/switchyard` 和日志目录 `/var/log/switchyard` 每次开机重建。
+   这些目录由脚本以 `0700` 创建，`data_dir` 可在 UCI 的 `main` 段修改。运行态目录 `/var/run/switchyard` 和日志目录 `/var/log/switchyard` 每次开机重建。`nodeEnrollment.inventoryEndpoint` 填节点能到达的清单监听地址：wrtdorm 本机节点用 `127.0.0.1:8448`，其它节点用路由器在接入网中的地址。
 
 3. 宿舍的 `serve` 连接公司的 PostgreSQL 与 Kratos。PostgreSQL 直接使用站间链路，DSN 指向公司地址并保留 `sslmode=verify-full`。Kratos 必须通过本机回环 HTTPS 暴露，因此要在路由器上运行一个只监听 `127.0.0.1:4433` 的 TLS 代理（例如 stunnel），把请求转发到公司 Kratos；代理证书要包含 `127.0.0.1` 的 IP SAN，并由 `ory.caPem` 信任。`serve.json` 中 `ory.whoami` 保持 `https://127.0.0.1:4433`。
 

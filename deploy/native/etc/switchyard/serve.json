@@ -58,7 +58,7 @@
   "nodeEnrollment": {
     "caCertFile": "/etc/switchyard/pki/node-enrollment-ca.crt",
     "caKeyFile": "/etc/switchyard/pki/node-enrollment-ca.key",
-    "inventoryEndpoint": "127.0.0.1:8448",
+    "inventoryEndpoint": "REPLACE_NODE_REACHABLE_ADDRESS:8448",
     "packageDirectory": "/srv/switchyard/packages",
     "bootstrapCaFile": "/etc/switchyard/pki/bootstrap-ca.crt"
   },
