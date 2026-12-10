@@ -42,6 +42,8 @@ type RoutedReceiptService struct {
 	principals    map[string]domain.NodeRecoveryScope
 	enrolledStage func(context.Context) (domain.NodeRecoveryScope, RoutedReceiptWriter, error)
 	staticStage   func(context.Context, domain.NodeRecoveryScope) (RoutedReceiptWriter, error)
+	// switchDirectives is the optional operator directive authority.
+	switchDirectives EgressSwitchDirectiveAuthority
 }
 
 // WithStagedDependencies lets configured nodes verify dynamically enrolled
@@ -339,4 +341,76 @@ func decodeCanonicalNodeMessage(raw []byte, out any, limit int) bool {
 	}
 	canonical, err := json.Marshal(out)
 	return err == nil && bytes.Equal(canonical, raw)
+}
+
+// EgressSwitchDirectiveAuthority issues and accepts the signed operator
+// commands that pin one group or change its switching policy. It is optional:
+// a deployment without it reports Unimplemented and nodes keep their last
+// persisted directive.
+type EgressSwitchDirectiveAuthority interface {
+	ClaimEgressSwitchDirective(context.Context, domain.NodeRecoveryScope, string) (domain.SignedEgressSwitchGroupDirective, bool, error)
+	RecordEgressSwitchDirective(context.Context, domain.NodeRecoveryScope, domain.SignedEgressSwitchGroupDirective, []byte) error
+}
+
+// egressDirectiveScope resolves the authenticated node, preferring the
+// dynamically enrolled listener so both static and enrolled nodes can use the
+// operator directives.
+func (s *RoutedReceiptService) egressDirectiveScope(ctx context.Context) (domain.NodeRecoveryScope, error) {
+	if s.enrolledStage != nil {
+		scope, _, err := s.enrolledStage(ctx)
+		return scope, err
+	}
+	return s.nodeScope(ctx)
+}
+
+// WithEgressSwitchDirectives attaches the operator directive authority.
+func (s *RoutedReceiptService) WithEgressSwitchDirectives(authority EgressSwitchDirectiveAuthority) {
+	s.switchDirectives = authority
+}
+
+func (s *RoutedReceiptService) ClaimEgressSwitchDirective(ctx context.Context, request *v1.ClaimEgressSwitchDirectiveRequest) (*v1.ClaimEgressSwitchDirectiveResponse, error) {
+	scope, err := s.egressDirectiveScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if s.switchDirectives == nil {
+		return nil, status.Error(codes.Unimplemented, "operator egress switch directives are not configured")
+	}
+	if len(request.GetPlanHash()) != 64 {
+		return nil, status.Error(codes.InvalidArgument, "a plan hash is required")
+	}
+	directive, found, err := s.switchDirectives.ClaimEgressSwitchDirective(ctx, scope, request.GetPlanHash())
+	if err != nil {
+		return nil, status.Error(codes.Unavailable, "egress switch directive authority is unavailable")
+	}
+	if !found {
+		return &v1.ClaimEgressSwitchDirectiveResponse{}, nil
+	}
+	raw, err := json.Marshal(directive)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "egress switch directive unavailable")
+	}
+	return &v1.ClaimEgressSwitchDirectiveResponse{Directive: raw}, nil
+}
+
+func (s *RoutedReceiptService) ReportEgressSwitchDirective(ctx context.Context, request *v1.ReportEgressSwitchDirectiveRequest) (*v1.ReportEgressSwitchDirectiveResponse, error) {
+	scope, err := s.egressDirectiveScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if s.switchDirectives == nil {
+		return nil, status.Error(codes.Unimplemented, "operator egress switch directives are not configured")
+	}
+	var directive domain.SignedEgressSwitchGroupDirective
+	if !decodeRoutedObservation(request.GetDirective(), &directive) ||
+		directive.Directive.RecoveryScope() != scope {
+		return nil, status.Error(codes.InvalidArgument, "invalid egress switch directive receipt")
+	}
+	if len(request.GetReceipt()) == 0 || len(request.GetReceipt()) > routedReceiptMessageLimit {
+		return nil, status.Error(codes.InvalidArgument, "an applied directive receipt is required")
+	}
+	if err := s.switchDirectives.RecordEgressSwitchDirective(ctx, scope, directive, request.GetReceipt()); err != nil {
+		return nil, status.Error(codes.FailedPrecondition, "the directive was not applied")
+	}
+	return &v1.ReportEgressSwitchDirectiveResponse{}, nil
 }

@@ -135,9 +135,14 @@ func TestSwitchStateBelongsToOnePublishedPlan(t *testing.T) {
 	if !blocked.ValidFor(plan, 2) {
 		t.Fatal("blocked state refused")
 	}
+	// A managed block counts as a switch for the cap, so it records a time.
 	blocked.SwitchTimes = []time.Time{time.Now()}
+	if !blocked.ValidFor(plan, 2) {
+		t.Fatal("a block's switch history was refused")
+	}
+	blocked.Position = 1
 	if blocked.ValidFor(plan, 2) {
-		t.Fatal("blocked state with switch history accepted")
+		t.Fatal("a block with a target position was accepted")
 	}
 }
 
@@ -156,5 +161,43 @@ func TestSwitchDirectiveBounds(t *testing.T) {
 		if directive.Valid() {
 			t.Fatalf("invalid directive accepted: %+v", directive)
 		}
+	}
+}
+
+func TestEgressSwitchGroupDirectiveVerifiesAndExpires(t *testing.T) {
+	now := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	key := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+	pin := &EgressSwitchPin{GroupID: "0123456789abcdef", Position: 1, PlanHash: strings.Repeat("a", 64), IssuedAt: now}
+	directive := EgressSwitchGroupDirective{SchemaVersion: EgressSwitchDirectiveVersion, TenantID: "tenant",
+		NodeID: "node", NamespaceID: "root", PlanHash: strings.Repeat("a", 64), GroupID: "0123456789abcdef",
+		Directive: DefaultEgressSwitchDirective(), Pin: pin, OperationID: "op-1",
+		IssuedAt: now.Format(time.RFC3339), ExpiresAt: now.Add(time.Minute).Format(time.RFC3339)}
+	signed, err := SignEgressSwitchGroupDirective(directive, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer := NodeRecoverySigner{Scope: NodeRecoveryScope{TenantID: "tenant", NodeID: "node", NamespaceID: "root"},
+		PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))}
+	if err := signed.Verify(signer); err != nil {
+		t.Fatalf("a valid directive was refused: %v", err)
+	}
+	if !directive.ValidAt(now) || directive.ValidAt(now.Add(2*time.Minute)) {
+		t.Fatal("the directive window was not enforced")
+	}
+	// A tampered directive is refused.
+	tampered := signed
+	tampered.Directive.GroupID = "fedcba9876543210"
+	if err := tampered.Verify(signer); err == nil {
+		t.Fatal("a tampered directive was accepted")
+	}
+	// A clear directive must not carry a pin; a stale one is invalid.
+	revoke := directive
+	revoke.Clear, revoke.Pin = true, nil
+	if !revoke.Valid() {
+		t.Fatal("a revocation was refused")
+	}
+	revoke.Pin = pin
+	if revoke.Valid() {
+		t.Fatal("a revocation with a pin was accepted")
 	}
 }

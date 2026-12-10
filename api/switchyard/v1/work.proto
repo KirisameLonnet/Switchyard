@@ -112,6 +112,11 @@ service RoutedReceiptService {
   rpc RecordRouteStageGuardObservation(RecordRouteStageGuardObservationRequest) returns (RecordRouteStageGuardObservationResponse);
   rpc ClaimPFScopeRetirementPeer(ClaimPFScopeRetirementPeerRequest) returns (ClaimPFScopeRetirementPeerResponse);
   rpc RecordPFScopeRetirementPeer(RecordPFScopeRetirementPeerRequest) returns (RecordPFScopeRetirementPeerResponse);
+  // ClaimEgressSwitchDirective polls one signed operator directive for this
+  // node. The directive is an authorized node command, never intent.
+  rpc ClaimEgressSwitchDirective(ClaimEgressSwitchDirectiveRequest) returns (ClaimEgressSwitchDirectiveResponse);
+  // ReportEgressSwitchDirective confirms the directive was persisted locally.
+  rpc ReportEgressSwitchDirective(ReportEgressSwitchDirectiveRequest) returns (ReportEgressSwitchDirectiveResponse);
 }
 
 message ClaimPFScopeRetirementPeerRequest {
@@ -246,6 +251,33 @@ message RecordEgressSwitchConflictRequest {
 }
 
 message RecordEgressSwitchConflictResponse {}
+
+// A signed per-group switching directive. It carries the mode, the switch cap
+// and an optional manual pin; a pin with clear=true revokes the current one.
+message EgressSwitchDirective {
+  // Canonical switchyard.egress-switch-directive.v1 message; a node verifies
+  // the signature before persisting anything.
+  bytes directive = 1;
+}
+
+message ClaimEgressSwitchDirectiveRequest {
+  // The plan the node installed. A directive for another plan is not returned.
+  string plan_hash = 1;
+}
+
+message ClaimEgressSwitchDirectiveResponse {
+  // Empty when no directive is pending for this plan.
+  bytes directive = 1;
+}
+
+message ReportEgressSwitchDirectiveRequest {
+  // The exact signed directive that was persisted.
+  bytes directive = 1;
+  // The node's signature over the applied directive.
+  bytes receipt = 2;
+}
+
+message ReportEgressSwitchDirectiveResponse {}
 
 message RecordOPNsenseReceiptRequest {
   // Canonical switchyard.opnsense-installation-receipt.v1 signed envelope.

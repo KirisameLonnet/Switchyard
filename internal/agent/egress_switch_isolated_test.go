@@ -205,9 +205,11 @@ add rule inet `+switchFixtureTable+` pre meta mark & 0xff000000 == 0x02000000 co
 	if err := linuxnft.ObserveSelector(t.Context(), "/usr/bin/nft", program, groupID, 1); err != nil {
 		t.Fatalf("the group returned before the cooldown: %v", err)
 	}
-	// After the cooldown the higher-priority candidate is restored.
+	// The cooldown is measured from when candidate A became healthy again
+	// (30s), so the group returns once a full cooldown has passed since then.
 	_, _, err = engine.Reconcile(t.Context(), planDigest(), program, nil, nil,
-		isolatedHealth(at.Add(150*time.Second), domain.EgressHealthHealthy, domain.EgressHealthHealthy), at.Add(150*time.Second))
+		isolatedHealthSince(at.Add(150*time.Second), at.Add(30*time.Second), domain.EgressHealthHealthy,
+			domain.EgressHealthHealthy), at.Add(150*time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -319,6 +321,17 @@ func markCounter(t *testing.T, nft func(string, ...string) []byte, comment strin
 		}
 	}
 	return 0
+}
+
+// isolatedHealthSince dates the phase change separately from the last probe, so
+// a test can prove the cooldown is measured from recovery.
+func isolatedHealthSince(observed, changed time.Time, phaseA, phaseB domain.EgressHealthPhase) map[string]domain.EgressHealthState {
+	health := isolatedHealth(observed, phaseA, phaseB)
+	for id, state := range health {
+		state.ChangedAt = changed
+		health[id] = state
+	}
+	return health
 }
 
 func isolatedHealth(at time.Time, phaseA, phaseB domain.EgressHealthPhase) map[string]domain.EgressHealthState {

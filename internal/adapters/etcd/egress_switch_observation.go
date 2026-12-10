@@ -10,6 +10,7 @@ import (
 	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
 
+	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
 )
 
@@ -46,6 +47,12 @@ func (s *Store) RecordEgressSwitchObservation(ctx context.Context, signed domain
 	if err != nil || len(raw) > maxRoutedReceipt {
 		return domain.ErrEgressSwitch
 	}
+	// The observation must describe a selector the control plane published:
+	// the plan is this node's current publication, the target position is an
+	// approved candidate, and the named egress is that candidate.
+	if err := s.verifyEgressSwitchAgainstPlan(ctx, signer.Scope, o); err != nil {
+		return err
+	}
 	key := egressSwitchObservationKey(s.root, signer.Scope, o.PlanHash, o.GroupID)
 	var previous domain.SignedEgressSwitchObservation
 	record, found, err := s.readEgressSwitchRecord(ctx, key, &previous)
@@ -68,6 +75,62 @@ func (s *Store) RecordEgressSwitchObservation(ctx context.Context, signed domain
 		return domain.ErrEgressSwitch
 	}
 	return nil
+}
+
+// verifyEgressSwitchAgainstPlan proves one authorized switch names a candidate
+// of the plan the control plane actually published to this node. Without it a
+// node could report any position or egress and the console would show it as an
+// authorized local choice.
+func (s *Store) verifyEgressSwitchAgainstPlan(ctx context.Context, scope domain.NodeRecoveryScope,
+	o domain.EgressSwitchObservation,
+) error {
+	planHash, program, err := s.egressSwitchPlan(ctx, scope)
+	if err != nil || planHash != o.PlanHash {
+		return domain.ErrEgressSwitch
+	}
+	group, ok := compiler.LinuxSelectorGroupOf(program, o.GroupID)
+	if !ok {
+		return domain.ErrEgressSwitch
+	}
+	// A managed block names the element that stopped carrying traffic; it is
+	// reported as evidence but has no target candidate.
+	if o.Blocked {
+		if !o.FromPosition.ValidFor(len(group.Candidates)) || group.Candidates[o.FromPosition].EgressID != o.FromEgressID {
+			return domain.ErrEgressSwitch
+		}
+		return nil
+	}
+	if _, ok := group.CandidateOf(o.ToPosition); !ok {
+		return domain.ErrEgressSwitch
+	}
+	if group.Candidates[o.ToPosition].EgressID != o.ToEgressID ||
+		!o.FromPosition.ValidFor(len(group.Candidates)) || group.Candidates[o.FromPosition].EgressID != o.FromEgressID {
+		return domain.ErrEgressSwitch
+	}
+	return nil
+}
+
+// egressSwitchPlan returns the plan this node was published: its hash and the
+// program the node installed. The default reads the node's current routed
+// assignment; a test can substitute a fixture without publishing one.
+func (s *Store) egressSwitchPlan(ctx context.Context, scope domain.NodeRecoveryScope) (string, domain.LinuxRoutedProgram, error) {
+	if s.egressPlan != nil {
+		return s.egressPlan(ctx, scope)
+	}
+	key, _ := routedKeys(s.root, scope.TenantID, scope.NodeID, scope.NamespaceID, "")
+	reply, err := s.txn(ctx).Then(clientv3.OpGet(key)).Commit()
+	if err != nil {
+		return "", domain.LinuxRoutedProgram{}, err
+	}
+	rows, err := transactionReads(reply.Responses, 1)
+	if err != nil || rows[0] == nil {
+		return "", domain.LinuxRoutedProgram{}, domain.ErrEgressSwitch
+	}
+	record, valid := decodeRoutedRecord(rows[0], scope.TenantID, scope.NodeID, scope.NamespaceID)
+	if !valid {
+		return "", domain.LinuxRoutedProgram{}, domain.ErrEgressSwitch
+	}
+	return record.Permit.PlanHash, record.Artifact.Plan.Program, nil
 }
 
 // RecordEgressSwitchAlert appends one alert. Alerts are keyed by sequence so a
@@ -207,7 +270,10 @@ func (s *Store) RecordEgressSwitchConflict(ctx context.Context, signed domain.Si
 	if err != nil || len(raw) > maxRoutedReceipt {
 		return domain.ErrEgressSwitch
 	}
-	key := egressSwitchConflictKey(s.root, scope, conflict.PlanHash, conflict.GroupID) + "/" + digestBytes(raw)
+	// The key names the drift itself, not the moment it was observed: one
+	// sustained drift updates its latest observation instead of creating a new
+	// key every round.
+	key := egressSwitchConflictKey(s.root, scope, conflict.PlanHash, conflict.GroupID) + "/" + egressSwitchConflictIdentity(conflict)
 	var previous domain.SignedEgressSwitchConflict
 	record, found, err := s.readEgressSwitchRecord(ctx, key, &previous)
 	if err != nil {
@@ -217,7 +283,9 @@ func (s *Store) RecordEgressSwitchConflict(ctx context.Context, signed domain.Si
 		if bytes.Equal(record.Value, raw) {
 			return nil
 		}
-		return domain.ErrEgressSwitch
+		if !sameEgressSwitchDrift(previous.Conflict, conflict) || !conflict.Time().After(previous.Conflict.Time()) {
+			return domain.ErrEgressSwitch
+		}
 	}
 	committed, err := s.txn(ctx).If(recordCondition(key, record)).Then(clientv3.OpPut(key, string(raw))).Commit()
 	if err != nil {
@@ -227,6 +295,22 @@ func (s *Store) RecordEgressSwitchConflict(ctx context.Context, signed domain.Si
 		return domain.ErrEgressSwitch
 	}
 	return nil
+}
+
+// egressSwitchConflictIdentity is the stable identity of one drift: the plan,
+// the group, the unapproved element and the expected value. Re-observing the
+// same drift must not create another record.
+func egressSwitchConflictIdentity(c domain.EgressSwitchConflict) string {
+	return digestBytes([]byte(c.PlanHash + "\x00" + c.GroupID + "\x00" + c.NativeDigest))
+}
+
+// sameEgressSwitchDrift compares the stable identity of two conflicts, so a
+// newer observation of the same drift replaces the older one.
+func sameEgressSwitchDrift(previous, next domain.EgressSwitchConflict) bool {
+	return previous.PlanHash == next.PlanHash && previous.GroupID == next.GroupID &&
+		previous.NativeDigest == next.NativeDigest &&
+		previous.ExpectedPosition == next.ExpectedPosition && previous.ObservedPosition == next.ObservedPosition &&
+		previous.ExpectedBlocked == next.ExpectedBlocked && previous.ObservedBlocked == next.ObservedBlocked
 }
 
 // EgressSwitchConflicts returns every recorded external conflict for one group
@@ -250,4 +334,33 @@ func (s *Store) EgressSwitchConflicts(ctx context.Context, scope domain.NodeReco
 		conflicts = append(conflicts, conflict)
 	}
 	return conflicts, nil
+}
+
+// EgressSwitchStatus is the control plane's view of one policy group: the
+// latest authorized local switch (or none yet) and every external conflict.
+// It is a read model; it never writes intent and never turns a switch into
+// intent.
+type EgressSwitchStatus struct {
+	Authorized  bool                                 `json:"authorized"`
+	Observation domain.SignedEgressSwitchObservation `json:"observation,omitempty"`
+	Alerts      []domain.SignedEgressSwitchAlert     `json:"alerts,omitempty"`
+	Conflicts   []domain.SignedEgressSwitchConflict  `json:"conflicts,omitempty"`
+}
+
+// EgressSwitchGroupStatus combines the authorized records with the conflicts,
+// so a caller can display one group as an authorized local switch or as
+// external drift without comparing records itself.
+func (s *Store) EgressSwitchGroupStatus(ctx context.Context, scope domain.NodeRecoveryScope,
+	planHash, group string,
+) (EgressSwitchStatus, error) {
+	observation, alerts, err := s.EgressSwitchRecords(ctx, scope, planHash, group)
+	if err != nil {
+		return EgressSwitchStatus{}, err
+	}
+	conflicts, err := s.EgressSwitchConflicts(ctx, scope, planHash, group)
+	if err != nil {
+		return EgressSwitchStatus{}, err
+	}
+	return EgressSwitchStatus{Authorized: observation.Observation.Sequence != 0, Observation: observation,
+		Alerts: alerts, Conflicts: conflicts}, nil
 }

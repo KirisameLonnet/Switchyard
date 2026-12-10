@@ -42,6 +42,11 @@ type Candidate struct {
 	Phase      domain.EgressHealthPhase
 	ObservedAt time.Time
 	Failure    domain.EgressProbeFailure
+	// ChangedAt is when the candidate entered its current phase. The return
+	// cooldown starts there, not at the last move: a candidate that was down
+	// for an hour must be proven healthy for the full cooldown before the
+	// group returns to it.
+	ChangedAt time.Time
 }
 
 // Input is one decision round for one policy group.
@@ -55,7 +60,14 @@ type Input struct {
 	// Pin is the operator's current manual choice, or nil when none is in
 	// force. It must name a position of this plan's group; a pin from another
 	// plan is refused rather than silently ignored.
-	Pin        *domain.EgressSwitchPin
+	Pin *domain.EgressSwitchPin
+	// PinRejected marks a pin this version cannot honour. It is refused with
+	// one alert and never stops the group, because the node must keep
+	// switching even when an operator choice is stale.
+	PinRejected bool
+	// Initial is the position the published version installs. A group with no
+	// persisted state starts there, which is not always 0.
+	Initial    domain.SelectorPosition
 	State      domain.EgressSwitchState
 	Candidates []Candidate
 	Now        time.Time
@@ -81,9 +93,15 @@ type Decision struct {
 	Alerts      []domain.EgressSwitchAlert
 }
 
+// Switchable reports whether a group can be orchestrated at all. A group with
+// one candidate has no choice to make, so it is skipped rather than failing the
+// whole round.
+func Switchable(candidates int) bool { return candidates >= 2 }
+
 func (in Input) valid() bool {
 	if in.TenantID == "" || in.NodeID == "" || in.NamespaceID == "" || len(in.PlanHash) != 64 ||
-		len(in.GroupID) != 16 || !in.Directive.Valid() || in.Now.IsZero() || len(in.Candidates) < 2 {
+		len(in.GroupID) != 16 || !in.Directive.Valid() || in.Now.IsZero() || len(in.Candidates) < 2 ||
+		!in.Initial.ValidFor(len(in.Candidates)) {
 		return false
 	}
 	for index, candidate := range in.Candidates {
@@ -98,27 +116,18 @@ func (in Input) valid() bool {
 // Decide computes the next local decision. State.Since is when the current
 // position was installed; State.SwitchedAt is when the last move happened and
 // drives the cooldown; State.SwitchTimes feeds the cap. An empty State.GroupID
-// starts a group at the published initial position 0.
+// starts a group at Input.Initial, the position the published version installs.
 func Decide(in Input) (Decision, error) {
 	if !in.valid() {
 		return Decision{}, ErrEgressSwitch
 	}
 	state := in.State
 	if state.GroupID == "" {
-		// The first persisted record starts at the published initial position
-		// and sequence 1; only real moves advance it.
-		state = domain.EgressSwitchState{GroupID: in.GroupID, PlanHash: in.PlanHash, Position: 0, Since: in.Now.UTC(), Sequence: 1}
-	}
-	// The directive's operator choice is the only pin in force. A nil pin
-	// clears a persisted one, so revoking it needs no separate tombstone.
-	if in.Pin != nil {
-		if !in.Pin.ValidFor(in.GroupID, in.PlanHash, len(in.Candidates)) {
-			return Decision{}, ErrEgressSwitch
-		}
-		pin := *in.Pin
-		state.Pin = &pin
-	} else {
-		state.Pin = nil
+		// The first persisted record starts at the position the published
+		// version installs and sequence 1; only real moves advance it. No move
+		// has happened, so no cooldown is open yet.
+		state = domain.EgressSwitchState{GroupID: in.GroupID, PlanHash: in.PlanHash, Position: in.Initial,
+			Since: in.Now.UTC(), Sequence: 1}
 	}
 	if state.GroupID != in.GroupID || state.PlanHash != in.PlanHash || state.Since.IsZero() ||
 		!state.Blocked && !state.Position.ValidFor(len(in.Candidates)) || state.Blocked && state.Position != 0 {
@@ -127,6 +136,30 @@ func Decide(in Input) (Decision, error) {
 	now := in.Now.UTC()
 	current := int(state.Position)
 	decision := Decision{Action: ActionNone, Position: state.Position}
+
+	// The directive's operator choice is the only pin in force. A nil pin
+	// clears a persisted one, so revoking it needs no separate tombstone. A
+	// pin this version cannot honour is refused with one alert and the group
+	// keeps running under its directive.
+	if in.PinRejected {
+		state.Pin = nil
+		if state.AlertKind != domain.EgressSwitchPinRejected {
+			state.AlertKind = domain.EgressSwitchPinRejected
+			state.Sequence++
+			decision.Alerts = append(decision.Alerts, in.pinRejected(&state, current))
+		}
+	} else if state.AlertKind == domain.EgressSwitchPinRejected {
+		state.AlertKind = ""
+	}
+	if in.Pin != nil {
+		if !in.Pin.ValidFor(in.GroupID, in.PlanHash, len(in.Candidates)) {
+			return Decision{}, ErrEgressSwitch
+		}
+		pin := *in.Pin
+		state.Pin = &pin
+	} else if !in.PinRejected {
+		state.Pin = nil
+	}
 
 	// A manual pin is an explicit operator choice and is never overridden
 	// automatically. A fault on the pinned candidate only alerts.
@@ -140,7 +173,17 @@ func Decide(in Input) (Decision, error) {
 		// cooldown because it is an explicit operator choice, but never the
 		// switch cap: a pin that flaps still stops at the current candidate.
 		if current != pinned && in.Candidates[pinned].Phase == domain.EgressHealthHealthy {
+			// Moving to an explicit choice is not a stall, so any suspect
+			// timer about the previous candidate ends with the move.
+			state.SuspectSince = time.Time{}
 			return in.cappedMove(decision, state, pinned, "operator-pinned")
+		}
+		// A pin onto an unproven candidate while the current one is down has
+		// no safe target: the group keeps serving and the operator hears it.
+		if in.Candidates[pinned].Phase != domain.EgressHealthHealthy &&
+			in.Candidates[current].Phase == domain.EgressHealthDown {
+			decision.Alerts = append(decision.Alerts, in.raise(&state, domain.EgressSwitchPinnedFault, pinned,
+				"pinned candidate is not proven healthy")...)
 		}
 		return in.finish(decision, state)
 	}
@@ -161,12 +204,21 @@ func Decide(in Input) (Decision, error) {
 	switch in.Candidates[current].Phase {
 	case domain.EgressHealthHealthy:
 		state.SuspectSince = time.Time{}
-		state.AlertKind = ""
+		clearAlert(&state, domain.EgressSwitchSuspectStalled)
+		clearAlert(&state, domain.EgressSwitchFixedFault)
+		clearAlert(&state, domain.EgressSwitchRateLimited)
 		if in.Directive.Mode == domain.EgressSwitchFixed {
 			return in.finish(decision, state)
 		}
 		if priority, ok := higherHealthy(in.Candidates, current); ok {
-			if state.SwitchedAt.IsZero() || now.Sub(state.SwitchedAt) >= in.Directive.Cooldown {
+			// The cooldown is hysteresis for the candidate that failed, so it
+			// is measured from when that candidate became healthy again, not
+			// from the last move.
+			recovered := in.Candidates[priority].ChangedAt
+			if recovered.IsZero() {
+				recovered = in.Candidates[priority].ObservedAt
+			}
+			if now.Sub(recovered) >= in.Directive.Cooldown {
 				return in.cappedMove(decision, state, priority, "candidate-recovered")
 			}
 		}
@@ -191,8 +243,10 @@ func Decide(in Input) (Decision, error) {
 				"current candidate stayed in recovery without proving itself")...)
 		}
 	case domain.EgressHealthDown:
+		// A declared fault ends the stall condition but not its own alert:
+		// the fault alert is raised below and only cleared by recovery.
 		state.SuspectSince = time.Time{}
-		state.AlertKind = ""
+		clearAlert(&state, domain.EgressSwitchSuspectStalled)
 		if in.Directive.Mode == domain.EgressSwitchFixed {
 			decision.Alerts = append(decision.Alerts, in.raise(&state, domain.EgressSwitchFixedFault, current,
 				"fixed mode does not switch on a fault")...)
@@ -206,6 +260,8 @@ func Decide(in Input) (Decision, error) {
 		// group's traffic instead of falling back to a default route.
 		decision.Alerts = append(decision.Alerts, in.raise(&state, domain.EgressSwitchAllFaulted, current,
 			"no candidate is healthy; the group is blocked")...)
+		// Entering a block is a change of what carries traffic, so it counts
+		// against the cap like any other move.
 		return in.block(decision, state), nil
 	}
 	return in.finish(decision, state)
@@ -215,7 +271,11 @@ func (in Input) move(decision Decision, state domain.EgressSwitchState, target i
 	previous := int(state.Position)
 	wasBlocked := state.Blocked
 	state.Sequence++
-	state.AlertKind = ""
+	// A move resolves the conditions about the served candidate, but a stale
+	// operator choice is still stale until it is revoked.
+	if state.AlertKind != domain.EgressSwitchPinRejected {
+		state.AlertKind = ""
+	}
 	state.Position, state.Blocked = domain.SelectorPosition(target), false
 	state.Since, state.SwitchedAt = in.Now.UTC(), in.Now.UTC()
 	state.SwitchTimes = appendSwitchTime(state.SwitchTimes, in.Now.UTC())
@@ -246,6 +306,9 @@ func (in Input) cappedMove(decision Decision, state domain.EgressSwitchState, ta
 func (in Input) block(decision Decision, state domain.EgressSwitchState) Decision {
 	previous := int(state.Position)
 	state.Sequence++
+	if state.AlertKind != domain.EgressSwitchPinRejected {
+		state.AlertKind = ""
+	}
 	state.Position, state.Blocked = 0, true
 	state.Since, state.SwitchedAt = in.Now.UTC(), in.Now.UTC()
 	state.SwitchTimes = appendSwitchTime(state.SwitchTimes, in.Now.UTC())
@@ -264,7 +327,13 @@ func (in Input) observation(sequence uint64, reason string, from, to int, blocke
 		TenantID: in.TenantID, NodeID: in.NodeID, NamespaceID: in.NamespaceID, PlanHash: in.PlanHash, GroupID: in.GroupID,
 		Sequence: sequence, ObservedAt: in.Now.UTC().Format(time.RFC3339Nano), Reason: reason, Mode: in.Directive.Mode,
 		FromBlocked: fromBlocked}
-	observation.FromPosition, observation.FromEgressID = domain.SelectorPosition(from), in.Candidates[from].EgressID
+	// Lifting a managed block has no "from candidate": the previous state
+	// carried no traffic, so naming position 0 would invent a switch from it.
+	if fromBlocked {
+		observation.FromPosition, observation.FromEgressID = 0, ""
+	} else {
+		observation.FromPosition, observation.FromEgressID = domain.SelectorPosition(from), in.Candidates[from].EgressID
+	}
 	if blocked {
 		observation.Blocked = true
 		observation.Evidence = evidence(in.Candidates[from], in.Candidates[from])
@@ -275,20 +344,41 @@ func (in Input) observation(sequence uint64, reason string, from, to int, blocke
 	return observation
 }
 
-// raise emits an alert only when its kind differs from the last one persisted
-// for the group, so a stalled or fixed fault does not repeat every probe
-// interval. A changed fault kind still alerts once.
+// raise emits an alert only when the group enters the alert condition. The same
+// condition lasting several rounds alerts once; leaving the condition clears it,
+// so re-entering it alerts again. Each alert consumes the next durable
+// sequence, because the control plane refuses two records with one sequence.
 func (in Input) raise(state *domain.EgressSwitchState, kind domain.EgressSwitchAlertKind, position int, reason string) []domain.EgressSwitchAlert {
 	if state.AlertKind == kind {
 		return nil
 	}
 	state.AlertKind = kind
+	state.Sequence++
 	candidate := in.Candidates[position]
 	return []domain.EgressSwitchAlert{{SchemaVersion: domain.EgressSwitchAlertVersion, TenantID: in.TenantID,
 		NodeID: in.NodeID, NamespaceID: in.NamespaceID, PlanHash: in.PlanHash, GroupID: in.GroupID,
-		Sequence: state.Sequence + 1, ObservedAt: in.Now.UTC().Format(time.RFC3339Nano), Kind: kind,
+		Sequence: state.Sequence, ObservedAt: in.Now.UTC().Format(time.RFC3339Nano), Kind: kind,
 		Position: candidate.Position, EgressID: candidate.EgressID, Reason: reason,
 		Evidence: evidence(candidate, candidate)}}
+}
+
+// pinRejected reports a stale operator choice once. It never replaces a switch
+// decision, so it is raised before the group's own protection runs.
+func (in Input) pinRejected(state *domain.EgressSwitchState, position int) domain.EgressSwitchAlert {
+	candidate := in.Candidates[position]
+	return domain.EgressSwitchAlert{SchemaVersion: domain.EgressSwitchAlertVersion, TenantID: in.TenantID,
+		NodeID: in.NodeID, NamespaceID: in.NamespaceID, PlanHash: in.PlanHash, GroupID: in.GroupID,
+		Sequence: state.Sequence, ObservedAt: in.Now.UTC().Format(time.RFC3339Nano),
+		Kind: domain.EgressSwitchPinRejected, Reason: "manual pin is not valid for this version",
+		Position: candidate.Position, EgressID: candidate.EgressID,
+		Evidence: evidence(candidate, candidate)}
+}
+
+// clearAlert leaves the alert condition, so a later re-entry alerts again.
+func clearAlert(state *domain.EgressSwitchState, kind domain.EgressSwitchAlertKind) {
+	if state.AlertKind == kind {
+		state.AlertKind = ""
+	}
 }
 
 func evidence(from, to Candidate) domain.EgressSwitchEvidence {

@@ -26,6 +26,11 @@ func ClearSelector(ctx context.Context, nftPath, tenant string, lease RoutedLeas
 	if !ok {
 		return ErrSelector
 	}
+	// Emptying an already empty map is the same managed block, so a retried or
+	// re-applied block succeeds instead of failing on a missing element.
+	if ObserveSelectorEmpty(ctx, nftPath, program, groupID) == nil {
+		return nil
+	}
 	if _, err := routedLeaseAttachments(nftPath, tenant, lease, program); err != nil {
 		return ErrSelector
 	}
@@ -162,6 +167,11 @@ func SetSelectorFromEmpty(ctx context.Context, nftPath, tenant string, lease Rou
 	candidate, ok := group.CandidateOf(position)
 	if !ok {
 		return ErrSelector
+	}
+	// Restoring the position already installed is a no-op, so a re-applied
+	// restore after a restart succeeds instead of failing on a duplicate add.
+	if current, present, err := ReadSelector(ctx, nftPath, program, groupID); err == nil && present && current == position {
+		return nil
 	}
 	if _, err := routedLeaseAttachments(nftPath, tenant, lease, program); err != nil {
 		return ErrSelector

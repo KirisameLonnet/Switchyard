@@ -101,11 +101,16 @@ const (
 	// EgressSwitchAllFaulted reports a group with no healthy candidate, which
 	// the dataplane blocks.
 	EgressSwitchAllFaulted EgressSwitchAlertKind = "all-candidates-faulted"
+	// EgressSwitchPinRejected reports a manual choice this version cannot
+	// honour: another plan, another group, or a position outside the approved
+	// candidates. It is refused, never clamped, and the group keeps running.
+	EgressSwitchPinRejected EgressSwitchAlertKind = "pin-rejected"
 )
 
 func (k EgressSwitchAlertKind) Valid() bool {
 	switch k {
-	case EgressSwitchSuspectStalled, EgressSwitchFixedFault, EgressSwitchPinnedFault, EgressSwitchRateLimited, EgressSwitchAllFaulted:
+	case EgressSwitchSuspectStalled, EgressSwitchFixedFault, EgressSwitchPinnedFault, EgressSwitchRateLimited,
+		EgressSwitchAllFaulted, EgressSwitchPinRejected:
 		return true
 	}
 	return false
@@ -235,7 +240,11 @@ func (o EgressSwitchObservation) valid() bool {
 	if o.Blocked {
 		return o.ToEgressID == "" && o.ToPosition == 0 && !o.FromBlocked
 	}
-	return o.ToEgressID != "" && o.FromEgressID != "" && (o.FromBlocked || o.FromEgressID != o.ToEgressID)
+	if o.FromBlocked {
+		// A lift starts from the managed block, which has no source egress.
+		return o.ToEgressID != "" && o.FromEgressID == ""
+	}
+	return o.ToEgressID != "" && o.FromEgressID != "" && o.FromEgressID != o.ToEgressID
 }
 
 func (a EgressSwitchAlert) valid() bool {
@@ -298,14 +307,17 @@ func (s SignedEgressSwitchAlert) Verify(signer NodeRecoverySigner) error {
 // any manual pin. It carries no intent; the control plane learns the position
 // only from a signed observation.
 type EgressSwitchState struct {
-	GroupID      string                `json:"groupId"`
-	PlanHash     string                `json:"planHash"`
-	Position     SelectorPosition      `json:"position"`
-	Blocked      bool                  `json:"blocked,omitempty"`
-	Since        time.Time             `json:"since"`
-	SwitchedAt   time.Time             `json:"switchedAt,omitempty"`
-	SwitchTimes  []time.Time           `json:"switchTimes,omitempty"`
-	Pin          *EgressSwitchPin      `json:"pin,omitempty"`
+	GroupID     string           `json:"groupId"`
+	PlanHash    string           `json:"planHash"`
+	Position    SelectorPosition `json:"position"`
+	Blocked     bool             `json:"blocked,omitempty"`
+	Since       time.Time        `json:"since"`
+	SwitchedAt  time.Time        `json:"switchedAt,omitempty"`
+	SwitchTimes []time.Time      `json:"switchTimes,omitempty"`
+	Pin         *EgressSwitchPin `json:"pin,omitempty"`
+	// Sequence is the last sequence assigned to an observation or alert. It only
+	// advances when a record is produced, so the control plane never sees two
+	// different records claiming the same sequence.
 	Sequence     uint64                `json:"sequence"`
 	SuspectSince time.Time             `json:"suspectSince,omitempty"`
 	AlertKind    EgressSwitchAlertKind `json:"alertKind,omitempty"`
@@ -320,7 +332,7 @@ func (s EgressSwitchState) ValidFor(planHash string, candidates int) bool {
 		return false
 	}
 	if s.Blocked {
-		return s.Position == 0 && s.Pin == nil && len(s.SwitchTimes) == 0
+		return s.Position == 0 && s.Pin == nil
 	}
 	if !s.Position.ValidFor(candidates) {
 		return false
@@ -398,6 +410,97 @@ func (s SignedEgressSwitchConflict) Verify(signer NodeRecoverySigner) error {
 	raw, err := json.Marshal(c)
 	if err != nil || !verifyRoutedObservationSignature(raw, s.Signature, signer.PublicKey) {
 		return ErrEgressSwitch
+	}
+	return nil
+}
+
+const EgressSwitchDirectiveVersion = "switchyard.egress-switch-directive.v1"
+
+var ErrEgressSwitchDirective = errors.New("invalid egress switch directive")
+
+// maxEgressSwitchCandidates bounds the approved candidate count a directive
+// may address. It is the same limit the compiler publishes.
+const maxEgressSwitchCandidates = MaxLinuxRoutedEgresses
+
+// EgressSwitchGroupDirective is one authorized operator command for one policy
+// group: the switching mode, the switch cap and an optional manual pin or its
+// revocation. It is signed by the control plane, verified by the node against
+// its trusted signer, then persisted locally. A new plan invalidates it.
+type EgressSwitchGroupDirective struct {
+	SchemaVersion string                `json:"schemaVersion"`
+	TenantID      string                `json:"tenantId"`
+	NodeID        string                `json:"nodeId"`
+	NamespaceID   string                `json:"namespaceId"`
+	PlanHash      string                `json:"planHash"`
+	GroupID       string                `json:"groupId"`
+	Directive     EgressSwitchDirective `json:"directive"`
+	// Pin is the manual choice in force, or nil. Clear revokes any persisted
+	// pin, so releasing a choice needs no separate command.
+	Pin         *EgressSwitchPin `json:"pin,omitempty"`
+	Clear       bool             `json:"clear,omitempty"`
+	OperationID string           `json:"operationId"`
+	IssuedAt    string           `json:"issuedAt"`
+	ExpiresAt   string           `json:"expiresAt"`
+}
+
+func (d EgressSwitchGroupDirective) Valid() bool {
+	issued, expires := canonicalEgressSwitchTime(d.IssuedAt), canonicalEgressSwitchTime(d.ExpiresAt)
+	if d.SchemaVersion != EgressSwitchDirectiveVersion ||
+		!validEgressSwitchScope(d.TenantID, d.NodeID, d.NamespaceID, d.PlanHash, d.GroupID) ||
+		!d.Directive.Valid() || !validEgressSwitchID(d.OperationID) || issued.IsZero() || !expires.After(issued) ||
+		expires.Sub(issued) > time.Hour {
+		return false
+	}
+	if d.Clear {
+		return d.Pin == nil
+	}
+	if d.Pin == nil {
+		return true
+	}
+	return d.Pin.ValidFor(d.GroupID, d.PlanHash, maxEgressSwitchCandidates) && !d.Pin.IssuedAt.IsZero()
+}
+
+// RecoveryScope is the node this directive addresses.
+func (d EgressSwitchGroupDirective) RecoveryScope() NodeRecoveryScope {
+	return NodeRecoveryScope{TenantID: d.TenantID, NodeID: d.NodeID, NamespaceID: d.NamespaceID}
+}
+
+// ValidAt additionally requires the directive to be inside its window.
+func (d EgressSwitchGroupDirective) ValidAt(now time.Time) bool {
+	return d.Valid() && !now.Before(canonicalEgressSwitchTime(d.IssuedAt)) &&
+		now.Before(canonicalEgressSwitchTime(d.ExpiresAt))
+}
+
+type SignedEgressSwitchGroupDirective struct {
+	Directive EgressSwitchGroupDirective `json:"directive"`
+	Signature string                     `json:"signature"`
+}
+
+func SignEgressSwitchGroupDirective(d EgressSwitchGroupDirective, key ed25519.PrivateKey) (SignedEgressSwitchGroupDirective, error) {
+	if len(key) != ed25519.PrivateKeySize || !d.Valid() {
+		return SignedEgressSwitchGroupDirective{}, ErrEgressSwitchDirective
+	}
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return SignedEgressSwitchGroupDirective{}, ErrEgressSwitchDirective
+	}
+	return SignedEgressSwitchGroupDirective{Directive: d, Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(key, raw))}, nil
+}
+
+func (s SignedEgressSwitchGroupDirective) Verify(signer NodeRecoverySigner) error {
+	public, _, err := NodeRecoveryPublicKey(signer.PublicKey)
+	if err != nil || !s.Directive.Valid() {
+		return ErrEgressSwitchDirective
+	}
+	raw, err := json.Marshal(s.Directive)
+	if err != nil {
+		return ErrEgressSwitchDirective
+	}
+	signature, err := base64.RawURLEncoding.DecodeString(s.Signature)
+	if err != nil || len(signature) != ed25519.SignatureSize ||
+		base64.RawURLEncoding.EncodeToString(signature) != s.Signature ||
+		!ed25519.Verify(public, raw, signature) {
+		return ErrEgressSwitchDirective
 	}
 	return nil
 }

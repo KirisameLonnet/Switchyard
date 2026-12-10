@@ -533,7 +533,9 @@ func observeOwnedAndUnmanagedPF(ctx context.Context, p domain.OPNsensePolicyPrep
 // active, instead of writing the published initial position back. A selection
 // the version could not have produced is native drift and is refused, never
 // adopted and never reset.
-func ObserveReplayPolicy(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPreparation) (string, error) {
+func ObserveReplayPolicy(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPreparation,
+	authorized map[string]domain.SelectorPosition,
+) (string, error) {
 	defer pfstage.Step(ctx, pfstage.Readback)()
 	if !compiler.ValidOPNsensePolicyPreparation(p) || ctx == nil || lock == nil {
 		return "", ErrPolicy
@@ -545,9 +547,15 @@ func ObserveReplayPolicy(ctx context.Context, lock *os.File, p domain.OPNsensePo
 	if current.ExternalDigest != p.ExternalModelDigest {
 		return "", errors.Join(ErrPolicy, ErrScopedConfig)
 	}
-	merged, ok := compiler.MergeOPNsenseApprovedSelection(p.Program, current.Rows)
+	merged, observed, ok := compiler.MergeOPNsenseAuthorizedSelection(p.Program, current.Rows, authorized)
 	if !ok {
-		return "", ErrPolicy
+		// The appliance enables a candidate this node never recorded as an
+		// authorized switch, for example a manual change in the vendor UI.
+		// That is drift: it must be reported, not adopted and not rewritten.
+		return "", ErrPolicySelector
+	}
+	if !reflect.DeepEqual(merged, observed) {
+		return "", ErrPolicySelector
 	}
 	if _, err := expectedPolicyRules(ctx, merged); err != nil {
 		return "", err

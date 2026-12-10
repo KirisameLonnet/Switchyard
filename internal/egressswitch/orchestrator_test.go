@@ -40,7 +40,7 @@ func failureFor(phase domain.EgressHealthPhase) domain.EgressProbeFailure {
 
 func baseInput(directive domain.EgressSwitchDirective, at time.Time, candidates ...Candidate) Input {
 	return Input{TenantID: "tenant", NodeID: "node", NamespaceID: "root", PlanHash: testPlan,
-		GroupID: testGroupID, Directive: directive, Candidates: candidates, Now: at}
+		GroupID: testGroupID, Directive: directive, Candidates: candidates, Now: at, Initial: 0}
 }
 
 // stateAt builds a state that already selected position at the given time.
@@ -136,9 +136,15 @@ func TestDecideRestoresAfterCooldownOnly(t *testing.T) {
 	state := stateAt(1, switchAt)
 	state.SwitchedAt = switchAt
 
-	// Primary healthy but the cooldown has not elapsed: stay on backup.
+	// Primary recovered at 0s; before the cooldown has elapsed since that
+	// recovery the group stays on backup.
+	recovered := func(at time.Time) Candidate {
+		c := candidate(0, "primary", domain.EgressHealthHealthy, at)
+		c.ChangedAt = switchAt
+		return c
+	}
 	input := baseInput(directive, switchAt.Add(119*time.Second),
-		candidate(0, "primary", domain.EgressHealthHealthy, switchAt.Add(119*time.Second)),
+		recovered(switchAt.Add(119*time.Second)),
 		candidate(1, "backup", domain.EgressHealthHealthy, switchAt.Add(119*time.Second)))
 	input.State = state
 	decision, err := Decide(input)
@@ -151,6 +157,7 @@ func TestDecideRestoresAfterCooldownOnly(t *testing.T) {
 
 	// After the cooldown the higher-priority healthy candidate is restored.
 	input.Now = switchAt.Add(120 * time.Second)
+	input.Candidates[0] = recovered(input.Now)
 	decision, err = Decide(input)
 	if err != nil {
 		t.Fatal(err)
@@ -223,9 +230,16 @@ func TestDecideEnforcesSwitchCap(t *testing.T) {
 				t.Fatalf("cap allowed switch %d", switches)
 			}
 		case len(decision.Alerts) == 1 && decision.Alerts[0].Kind == domain.EgressSwitchRateLimited:
+			// Entering the cap condition alerts once, and the group stays.
 			limited++
 			if decision.Action != ActionNone || decision.Position != state.Position {
 				t.Fatalf("rate-limited round moved the group: %+v", decision)
+			}
+		case len(decision.Alerts) == 0 && decision.NewState.AlertKind == domain.EgressSwitchRateLimited:
+			// The same condition lasting another round is silent, so the
+			// control plane never receives the same alert twice.
+			if decision.Action != ActionNone || decision.Position != state.Position {
+				t.Fatalf("a sustained cap moved the group: %+v", decision)
 			}
 		default:
 			t.Fatalf("round at %s made no expected decision: %+v", now, decision)
@@ -436,5 +450,209 @@ func TestDecidePinRespectsTheSwitchCap(t *testing.T) {
 	if err != nil || decision.Action != ActionNone || len(decision.Alerts) != 1 ||
 		decision.Alerts[0].Kind != domain.EgressSwitchRateLimited {
 		t.Fatalf("the pin bypassed the switch cap: %+v %v", decision, err)
+	}
+}
+
+// A version may install a candidate other than 0. The first persisted state
+// must start there, or the node would silently move every group to position 0
+// on its first round.
+func TestDecideStartsAtThePublishedInitialPosition(t *testing.T) {
+	now := testEpoch
+	input := baseInput(autoDirective(), now, candidate(0, "direct", domain.EgressHealthHealthy, now),
+		candidate(1, "proxy", domain.EgressHealthHealthy, now))
+	input.Initial = 1
+	decision, err := Decide(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Initial 1 with candidate 0 down must not move: the group already serves
+	// the only healthy candidate, and reporting a switch here would be a
+	// fabricated record of a move that never happened.
+	input.Candidates = []Candidate{candidate(0, "direct", domain.EgressHealthDown, now),
+		candidate(1, "proxy", domain.EgressHealthHealthy, now)}
+	if decision, err = Decide(input); err != nil || decision.Action != ActionNone ||
+		decision.NewState.Position != 1 || decision.Observation != nil {
+		t.Fatalf("the group moved away from its healthy initial: %+v %v", decision, err)
+	}
+	// Initial 0 still starts at 0 when nothing faulted.
+	input.Initial = 0
+	input.Candidates = []Candidate{candidate(0, "direct", domain.EgressHealthHealthy, now),
+		candidate(1, "proxy", domain.EgressHealthHealthy, now)}
+	if decision, err = Decide(input); err != nil || decision.NewState.Position != 0 || decision.Observation != nil {
+		t.Fatalf("initial 0 did not start at 0: %+v %v", decision, err)
+	}
+	// An initial position outside the approved set is refused.
+	input.Initial = 5
+	if _, err := Decide(input); !errors.Is(err, ErrEgressSwitch) {
+		t.Fatalf("an unapproved initial position was accepted: %v", err)
+	}
+}
+
+// The director's rule: the same alert condition lasting several rounds alerts
+// once, and re-entering it after recovery alerts again. Every alert must carry
+// a distinct, increasing sequence, because the control plane refuses duplicates.
+func TestDecideAlertsOncePerConditionEntry(t *testing.T) {
+	directive := autoDirective()
+	state := stateAt(1, testEpoch)
+	now := testEpoch
+	// Fixed mode: the current candidate faults, recovers, then faults again.
+	directive.Mode = domain.EgressSwitchFixed
+	sequences := map[uint64]bool{}
+	fault := func(at time.Time) Decision {
+		t.Helper()
+		input := baseInput(directive, at, candidate(0, "primary", domain.EgressHealthHealthy, at),
+			candidate(1, "backup", domain.EgressHealthDown, at))
+		input.State = state
+		decision, err := Decide(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		state = decision.NewState
+		return decision
+	}
+	recover := func(at time.Time) {
+		t.Helper()
+		input := baseInput(directive, at, candidate(0, "primary", domain.EgressHealthHealthy, at),
+			candidate(1, "backup", domain.EgressHealthHealthy, at))
+		input.State = state
+		decision, err := Decide(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		state = decision.NewState
+	}
+	if decision := fault(now); len(decision.Alerts) != 1 || decision.Alerts[0].Kind != domain.EgressSwitchFixedFault {
+		t.Fatalf("the first fault did not alert: %+v", decision)
+	} else {
+		sequences[decision.Alerts[0].Sequence] = true
+	}
+	// The same condition in the next round is silent.
+	if decision := fault(now.Add(10 * time.Second)); len(decision.Alerts) != 0 {
+		t.Fatalf("a sustained fault alerted twice: %+v", decision.Alerts)
+	}
+	recover(now.Add(20 * time.Second))
+	if state.AlertKind != "" {
+		t.Fatalf("recovery kept the fault condition: %q", state.AlertKind)
+	}
+	decision := fault(now.Add(30 * time.Second))
+	if len(decision.Alerts) != 1 || decision.Alerts[0].Kind != domain.EgressSwitchFixedFault {
+		t.Fatalf("re-entering the fault did not alert: %+v", decision)
+	}
+	if sequences[decision.Alerts[0].Sequence] {
+		t.Fatalf("the second alert reused sequence %d", decision.Alerts[0].Sequence)
+	}
+}
+
+func TestDecideRefusesAnInvalidPinWithoutStoppingTheGroup(t *testing.T) {
+	now := testEpoch
+	input := baseInput(autoDirective(), now, candidate(0, "primary", domain.EgressHealthDown, now),
+		candidate(1, "backup", domain.EgressHealthHealthy, now))
+	input.PinRejected = true
+	decision, err := Decide(input)
+	if err != nil {
+		t.Fatalf("a stale pin stopped the group: %v", err)
+	}
+	// One alert, and the group still protects itself by switching.
+	if len(decision.Alerts) != 1 || decision.Alerts[0].Kind != domain.EgressSwitchPinRejected {
+		t.Fatalf("the rejected pin did not alert: %+v", decision.Alerts)
+	}
+	if decision.Action != ActionSwitch || decision.Position != 1 || decision.NewState.Pin != nil {
+		t.Fatalf("the group did not run under its directive: %+v", decision)
+	}
+	// The same rejection alerts once, not every round.
+	input.State = decision.NewState
+	if decision, err = Decide(input); err != nil || len(decision.Alerts) != 0 {
+		t.Fatalf("the rejection repeated: %+v %v", decision.Alerts, err)
+	}
+}
+
+// A candidate that was down for a long time must be proven healthy for the
+// full cooldown before the group returns to it: the cooldown starts at its
+// recovery, not at the previous move.
+func TestDecideCooldownStartsAtRecoveryNotAtTheMove(t *testing.T) {
+	directive := autoDirective()
+	// The group moved to backup an hour ago, so the old rule would return at once.
+	state := stateAt(1, testEpoch)
+	state.SwitchedAt = testEpoch
+	now := testEpoch.Add(time.Hour)
+	recovered := candidate(0, "primary", domain.EgressHealthHealthy, now.Add(-30*time.Second))
+	recovered.ChangedAt = now.Add(-30 * time.Second)
+	input := baseInput(directive, now, recovered,
+		candidate(1, "backup", domain.EgressHealthHealthy, now))
+	input.State = state
+	decision, err := Decide(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decision.Action != ActionNone || decision.Position != 1 {
+		t.Fatalf("returned before the candidate's own cooldown: %+v", decision)
+	}
+	// Once the candidate has been healthy for the full cooldown it returns.
+	input.Now = now.Add(90 * time.Second)
+	input.Candidates[0] = candidate(0, "primary", domain.EgressHealthHealthy, input.Now)
+	input.Candidates[0].ChangedAt = now.Add(-30 * time.Second)
+	if decision, err = Decide(input); err != nil || decision.Action != ActionSwitch || decision.Position != 0 {
+		t.Fatalf("the recovered candidate was not restored: %+v %v", decision, err)
+	}
+}
+
+// A pin onto a candidate that is not proven healthy, while the current one is
+// down, must alert instead of silently doing nothing.
+func TestDecidePinnedUnprovenCandidateAlertsWhenTheCurrentIsDown(t *testing.T) {
+	now := testEpoch
+	state := stateAt(0, now)
+	pin := &domain.EgressSwitchPin{GroupID: testGroupID, Position: 1, PlanHash: testPlan, IssuedAt: now}
+	input := baseInput(autoDirective(), now, candidate(0, "primary", domain.EgressHealthDown, now),
+		candidate(1, "backup", domain.EgressHealthSuspect, now))
+	input.State, input.Pin = state, pin
+	decision, err := Decide(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decision.Action != ActionNone || len(decision.Alerts) != 1 ||
+		decision.Alerts[0].Kind != domain.EgressSwitchPinnedFault {
+		t.Fatalf("a pin onto an unproven candidate did not alert: %+v", decision)
+	}
+}
+
+// A pin move is an explicit choice, not a stall: moving the selector clears
+// the suspect timer that belonged to the previous candidate.
+func TestDecidePinMoveClearsTheSuspectTimer(t *testing.T) {
+	now := testEpoch
+	state := stateAt(0, now)
+	state.SuspectSince = now.Add(-time.Hour)
+	pin := &domain.EgressSwitchPin{GroupID: testGroupID, Position: 1, PlanHash: testPlan, IssuedAt: now}
+	input := baseInput(autoDirective(), now, candidate(0, "primary", domain.EgressHealthHealthy, now),
+		candidate(1, "backup", domain.EgressHealthHealthy, now))
+	input.State, input.Pin = state, pin
+	decision, err := Decide(input)
+	if err != nil || decision.Action != ActionSwitch {
+		t.Fatalf("the pin did not move: %+v %v", decision, err)
+	}
+	if !decision.NewState.SuspectSince.IsZero() {
+		t.Fatalf("the pin move kept a stale suspect timer: %+v", decision.NewState.SuspectSince)
+	}
+}
+
+// Lifting a managed block must not report a switch from position 0: the
+// previous state carried no traffic at all.
+func TestDecideBlockLiftHasNoSourceEgress(t *testing.T) {
+	now := testEpoch
+	state := domain.EgressSwitchState{GroupID: testGroupID, PlanHash: testPlan, Blocked: true,
+		Since: now.Add(-time.Minute), SwitchedAt: now.Add(-time.Minute), Sequence: 2,
+		SwitchTimes: []time.Time{now.Add(-time.Minute)}}
+	input := baseInput(autoDirective(), now, candidate(0, "primary", domain.EgressHealthHealthy, now),
+		candidate(1, "backup", domain.EgressHealthHealthy, now))
+	input.State = state
+	decision, err := Decide(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decision.Action != ActionSwitch || decision.Observation == nil {
+		t.Fatalf("the block was not lifted: %+v", decision)
+	}
+	if !decision.Observation.FromBlocked || decision.Observation.FromEgressID != "" ||
+		decision.Observation.FromPosition != 0 || decision.Observation.ToEgressID != "primary" {
+		t.Fatalf("the lift reported a source egress: %+v", decision.Observation)
 	}
 }

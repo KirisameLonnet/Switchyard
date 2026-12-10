@@ -5,6 +5,8 @@ package main
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -16,11 +18,14 @@ import (
 
 	"golang.org/x/sys/unix"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/agent"
 	"switchyard/internal/domain"
 	"switchyard/internal/egresshealth"
+	"switchyard/internal/egressswitch"
 	"switchyard/internal/observability"
 	"switchyard/internal/platform/egressprobe"
 	"switchyard/internal/platform/linuxnft"
@@ -29,19 +34,25 @@ import (
 // nodeEgressSwitchConfig is one node's local egress switching setup. Probe
 // targets are registered per egress and are literal addresses, never names.
 type nodeEgressSwitchConfig struct {
-	Scope       domain.NodeRecoveryScope     `json:"scope"`
-	PlanHash    string                       `json:"planHash"`
-	Interval    time.Duration                `json:"interval"`
-	ProbeMark   uint32                       `json:"probeMark"`
-	EgressMark  uint32                       `json:"egressMark"`
-	Directive   domain.EgressSwitchDirective `json:"directive,omitempty"`
-	Pins        []domain.EgressSwitchPin     `json:"pins,omitempty"`
-	Probes      []nodeEgressProbeConfig      `json:"probes"`
-	Journal     string                       `json:"journalDirectory"`
-	ProbeListen string                       `json:"probeListen,omitempty"`
-	SigningKey  string                       `json:"signingKey"`
-	Executors   agent.RoutedExecutor         `json:"routedExecutor"`
-	Receipt     nodeReceiptEndpoint          `json:"receipt"`
+	Scope      domain.NodeRecoveryScope `json:"scope"`
+	PlanHash   string                   `json:"planHash"`
+	Interval   time.Duration            `json:"interval"`
+	ProbeMark  uint32                   `json:"probeMark"`
+	EgressMark uint32                   `json:"egressMark"`
+	// Directives are the offline fallback per-group policies. The control
+	// plane's signed directives override them; a group with no entry at all
+	// uses the site default.
+	Directives  map[string]domain.EgressSwitchDirective `json:"directives,omitempty"`
+	DefaultMode domain.EgressSwitchMode                 `json:"defaultMode,omitempty"`
+	// Pins are the offline fallback manual choices, used only when the control
+	// plane has never issued a directive for the group.
+	Pins        []domain.EgressSwitchPin `json:"pins,omitempty"`
+	Probes      []nodeEgressProbeConfig  `json:"probes"`
+	Journal     string                   `json:"journalDirectory"`
+	ProbeListen string                   `json:"probeListen,omitempty"`
+	SigningKey  string                   `json:"signingKey"`
+	Executors   agent.RoutedExecutor     `json:"routedExecutor"`
+	Receipt     nodeReceiptEndpoint      `json:"receipt"`
 }
 
 type nodeEgressProbeConfig struct {
@@ -95,17 +106,22 @@ func readNodeEgressSwitchConfig(path string, config *nodeEgressSwitchConfig) boo
 	if decoder.Decode(config) != nil || decoder.Decode(new(any)) != io.EOF {
 		return false
 	}
-	// The directive is the site policy (company fixed, dorm auto), so an
-	// unusable one is refused at startup instead of failing every round. An
-	// omitted directive keeps the shipped automatic default.
+	// The switching policy is per group, with a site default for the rest. A
+	// group configured with an unusable directive is refused at startup rather
+	// than failing every round; a group with no entry is not an error.
 	if config.Scope.TenantID == "" || config.Scope.NodeID == "" || config.Scope.NamespaceID == "" ||
 		len(config.PlanHash) != 64 || config.Interval < 100*time.Millisecond ||
 		config.ProbeMark == 0 || config.ProbeMark == config.EgressMark || len(config.Probes) == 0 ||
 		config.Journal == "" || config.SigningKey == "" {
 		return false
 	}
-	if config.Directive != (domain.EgressSwitchDirective{}) && !config.Directive.Valid() {
+	if config.DefaultMode != "" && !config.DefaultMode.Valid() {
 		return false
+	}
+	for group, directive := range config.Directives {
+		if group == "" || !directive.Valid() {
+			return false
+		}
 	}
 	for _, pin := range config.Pins {
 		if pin.GroupID == "" || pin.PlanHash != config.PlanHash || pin.IssuedAt.IsZero() {
@@ -173,6 +189,9 @@ type nodeEgressSwitchWatch struct {
 	client   v1.RoutedReceiptServiceClient
 	send     func(context.Context, agent.EgressSwitchQueued) error
 	out      *json.Encoder
+	// issued holds the signed operator directives in force, loaded from the
+	// journal at startup and refreshed from the control plane.
+	issued map[string]domain.EgressSwitchGroupDirective
 }
 
 func newNodeEgressSwitchWatch(config nodeEgressSwitchConfig, out io.Writer) (*nodeEgressSwitchWatch, error) {
@@ -212,23 +231,34 @@ func newNodeEgressSwitchWatch(config nodeEgressSwitchConfig, out io.Writer) (*no
 		}
 		observability.ObserveEgressSwitch(config.Scope.TenantID, o.ToEgressID, o.FromEgressID, o.ToEgressID)
 	}
+	issued, err := engine.LoadEgressSwitchDirectives(config.PlanHash)
+	if err != nil {
+		return nil, err
+	}
 	watch := &nodeEgressSwitchWatch{config: config, probes: probes, engine: engine, program: program, key: key,
-		receiver: receiver, client: client, out: json.NewEncoder(out)}
+		receiver: receiver, client: client, out: json.NewEncoder(out), issued: issued}
 	watch.send = watch.record
 	return watch, nil
 }
 
 func (w *nodeEgressSwitchWatch) run(ctx context.Context) error {
 	defer w.receiver.Close()
-	// Restore the persisted health and switch state first, so a restart
-	// resumes the saved positions and probe history instead of starting the
-	// published initial position again (icsm-1411 relies on this).
+	// Health starts fresh on every start: each candidate is suspect until a
+	// probe proves it, and the first Reconcile adopts the persisted selector
+	// position or the published initial. Probe failure history is not carried
+	// across a restart, so recovery counts begin again.
 	machine := egresshealth.New()
 	for _, probe := range w.config.Probes {
 		if err := machine.Register(probe.EgressID, probe.Config, time.Now()); err != nil {
 			return err
 		}
 	}
+	// Re-apply a pre-written round that a crash interrupted before its
+	// confirmation; every dataplane operation is idempotent.
+	if _, err := w.engine.Resume(ctx, w.config.PlanHash); err != nil {
+		return err
+	}
+	wait := w.config.Interval
 	for ctx.Err() == nil {
 		now := time.Now()
 		w.probes.probe(ctx, w.config.Scope.TenantID, machine, now)
@@ -236,56 +266,161 @@ func (w *nodeEgressSwitchWatch) run(ctx context.Context) error {
 		for _, state := range machine.States() {
 			health[state.EgressID] = state
 		}
+		// The control plane's signed operator directives are claimed first, so
+		// a pin or mode change takes effect without a restart.
+		if err := w.claimDirective(ctx); err != nil && ctx.Err() != nil {
+			return nil
+		}
+		// A transient failure (a busy journal, a fence, a dataplane hiccup)
+		// must not stop the local switching: it is reported and retried with
+		// backoff. Only an unusable configuration ends the watch.
 		states, count, err := w.engine.Reconcile(ctx, w.config.PlanHash, w.program, w.directives(), w.pins(), health, now)
 		if err != nil {
-			return err
+			if ctx.Err() != nil {
+				return nil
+			}
+			if errors.Is(err, egressswitch.ErrEgressSwitch) {
+				return err
+			}
+			w.out.Encode(map[string]string{"state": "reconcile-deferred", "error": err.Error()})
+			wait = nextEgressSwitchBackoff(wait, w.config.Interval)
+			if !sleepOrDone(ctx, wait) {
+				return nil
+			}
+			continue
 		}
+		wait = w.config.Interval
 		if err := w.emit(states, count); err != nil {
 			return err
 		}
 		if err := w.reportDrift(ctx); err != nil {
-			return err
+			w.out.Encode(map[string]string{"state": "drift-deferred", "error": err.Error()})
 		}
 		// Delivery is best effort: the queue is durable, so an offline control
-		// plane only delays evidence and the next round replays it.
-		if _, err := w.engine.Deliver(ctx, w.config.PlanHash, w.send); err != nil {
-			if ctx.Err() != nil {
-				return nil
-			}
-			// A rejected record is reported, not retried forever: the durable
-			// copy stays queued for the next successful round.
+		// plane only delays evidence; a retryable failure keeps the record and
+		// the next round replays it. A record the control plane proved
+		// unacceptable is retired by Deliver and reported here.
+		if _, err := w.engine.Deliver(ctx, w.config.PlanHash, w.send); err != nil && ctx.Err() != nil {
+			return nil
+		} else if err != nil {
 			w.out.Encode(map[string]string{"state": "report-deferred"})
 		}
-		timer := time.NewTimer(w.config.Interval)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-		case <-timer.C:
+		if !sleepOrDone(ctx, wait) {
+			return nil
 		}
 	}
 	return nil
 }
 
-// pins returns the operator's manual choices keyed by group. Each pin names its
-// own group and plan; the engine refuses a pin for another version, so a stale
-// controller instruction can never move a selector.
+// nextEgressSwitchBackoff doubles the retry delay up to one minute, so a
+// persistent transient failure does not spin.
+func nextEgressSwitchBackoff(current, interval time.Duration) time.Duration {
+	if current < interval {
+		current = interval
+	}
+	if current < time.Minute {
+		current *= 2
+	}
+	if current > time.Minute {
+		current = time.Minute
+	}
+	return current
+}
+
+func sleepOrDone(ctx context.Context, delay time.Duration) bool {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}
+
+// pins returns the manual choices in force keyed by group. A signed control
+// plane directive wins; the configuration pin is only the offline fallback, and
+// a directive that revoked its pin clears it. Each pin names its own group and
+// plan, so a stale one is refused rather than applied.
 func (w *nodeEgressSwitchWatch) pins() map[string]domain.EgressSwitchPin {
-	if len(w.config.Pins) == 0 {
+	if len(w.config.Pins) == 0 && len(w.issued) == 0 {
 		return nil
 	}
 	pins := make(map[string]domain.EgressSwitchPin, len(w.config.Pins))
 	for _, pin := range w.config.Pins {
 		pins[pin.GroupID] = pin
 	}
+	for group, directive := range w.issued {
+		if directive.Pin != nil {
+			pins[group] = *directive.Pin
+		} else {
+			delete(pins, group)
+		}
+	}
 	return pins
 }
 
+// directives resolves every published group to one valid policy. A signed
+// control plane directive wins; otherwise the offline fallback applies, and a
+// group with neither uses the site default. A zero entry is not a policy, so an
+// omitted group can never make the engine refuse the round.
 func (w *nodeEgressSwitchWatch) directives() map[string]domain.EgressSwitchDirective {
 	directives := make(map[string]domain.EgressSwitchDirective, len(w.program.Selectors))
 	for _, group := range w.program.Selectors {
-		directives[group.ID] = w.config.Directive
+		issued, ok := w.issued[group.ID]
+		if ok {
+			directives[group.ID] = issued.Directive
+			continue
+		}
+		directive, ok := w.config.Directives[group.ID]
+		if !ok || directive == (domain.EgressSwitchDirective{}) {
+			directive = domain.DefaultEgressSwitchDirective()
+			if w.config.DefaultMode != "" {
+				directive.Mode = w.config.DefaultMode
+			}
+		}
+		directives[group.ID] = directive
 	}
 	return directives
+}
+
+// claimDirective polls one signed operator directive for this plan and applies
+// it. A refused directive is reported and left for the next round; a directive
+// for another plan is never returned by the control plane.
+func (w *nodeEgressSwitchWatch) claimDirective(ctx context.Context) error {
+	claim, cancel := context.WithTimeout(ctx, 6*time.Second)
+	response, err := w.client.ClaimEgressSwitchDirective(claim, &v1.ClaimEgressSwitchDirectiveRequest{PlanHash: w.config.PlanHash})
+	cancel()
+	if err != nil || len(response.GetDirective()) == 0 {
+		return err
+	}
+	var signed domain.SignedEgressSwitchGroupDirective
+	if json.Unmarshal(response.GetDirective(), &signed) != nil {
+		return errors.New("invalid operator egress switch directive")
+	}
+	scope := domain.NodeRecoveryScope{TenantID: w.config.Scope.TenantID, NodeID: w.config.Scope.NodeID,
+		NamespaceID: w.config.Scope.NamespaceID}
+	signer := domain.NodeRecoverySigner{Scope: scope,
+		PublicKey: base64.RawURLEncoding.EncodeToString(w.key.Public().(ed25519.PublicKey))}
+	groups := make(map[string]bool, len(w.program.Selectors))
+	for _, group := range w.program.Selectors {
+		groups[group.ID] = true
+	}
+	directives, err := w.engine.ApplyEgressSwitchDirective(ctx, w.config.PlanHash, signed, signer, time.Now(), groups)
+	if err != nil {
+		w.out.Encode(map[string]string{"state": "directive-rejected", "error": err.Error()})
+		return nil
+	}
+	w.issued = directives
+	// Confirm the applied directive so the control plane knows it reached the
+	// node. A failed confirmation is retried next round because the control
+	// plane reissues until it is acknowledged.
+	receipt := sha256.Sum256([]byte(signed.Signature + w.config.PlanHash))
+	report, cancel := context.WithTimeout(ctx, 6*time.Second)
+	_, _ = w.client.ReportEgressSwitchDirective(report, &v1.ReportEgressSwitchDirectiveRequest{
+		Directive: response.GetDirective(), Receipt: receipt[:]})
+	cancel()
+	return nil
 }
 
 // reportDrift reads each published selector and reports any element the node
@@ -317,11 +452,26 @@ func (w *nodeEgressSwitchWatch) reportDrift(ctx context.Context) error {
 // chosen by the record kind, so the control plane can separate authorized
 // switches from alerts.
 func (w *nodeEgressSwitchWatch) record(ctx context.Context, item agent.EgressSwitchQueued) error {
+	report, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
 	if item.Observation {
-		_, err := w.client.RecordEgressSwitch(ctx, &v1.RecordEgressSwitchRequest{SignedObservation: item.Raw})
-		return err
+		_, err := w.client.RecordEgressSwitch(report, &v1.RecordEgressSwitchRequest{SignedObservation: item.Raw})
+		return egressSwitchDeliveryError(err)
 	}
-	_, err := w.client.RecordEgressSwitchAlert(ctx, &v1.RecordEgressSwitchAlertRequest{SignedAlert: item.Raw})
+	_, err := w.client.RecordEgressSwitchAlert(report, &v1.RecordEgressSwitchAlertRequest{SignedAlert: item.Raw})
+	return egressSwitchDeliveryError(err)
+}
+
+// egressSwitchDeliveryError separates "the control plane proved this record
+// unacceptable" from "try again later". Only the first is retired, because
+// retrying a refused record would stop every later observation forever.
+func egressSwitchDeliveryError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if status.Code(err) == codes.FailedPrecondition || status.Code(err) == codes.InvalidArgument {
+		return errors.Join(agent.ErrEgressSwitchRejected, err)
+	}
 	return err
 }
 

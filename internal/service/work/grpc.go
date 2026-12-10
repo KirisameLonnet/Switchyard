@@ -83,6 +83,14 @@ func (strictCodec) Unmarshal(data []byte, value any) error {
 		if len(data) <= routedReceiptMessageLimit+8 && validBytesWire(data, 1) {
 			return proto.Unmarshal(data, value.(proto.Message))
 		}
+	case *v1.ClaimEgressSwitchDirectiveRequest:
+		if len(data) <= routedReceiptMessageLimit+8 && validBytesWire(data, 1) {
+			return proto.Unmarshal(data, value.(proto.Message))
+		}
+	case *v1.ReportEgressSwitchDirectiveRequest:
+		if len(data) <= 2*routedReceiptMessageLimit+16 && validBytesWire(data, 2) {
+			return proto.Unmarshal(data, value.(proto.Message))
+		}
 	case *v1.ClaimRoleBindingObservationRequest, *v1.RecordRoleBindingObservationRequest:
 		if len(data) <= routedReceiptMessageLimit+8 && validBindingObservationWire(data) {
 			return proto.Unmarshal(data, value.(proto.Message))

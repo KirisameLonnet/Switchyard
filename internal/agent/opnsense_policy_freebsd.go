@@ -138,7 +138,7 @@ func ApplyOPNsensePolicy(ctx context.Context, management opnsense.ManagementPath
 		// merges the appliance's current enablement into the published program
 		// instead of rewriting the initial position. The recorded digest follows
 		// that observation, because a switch is evidence, not a new version.
-		digest, err := opnsense.ObserveReplayPolicy(ctx, j.lock, *a.Policy)
+		digest, err := opnsense.ObserveReplayPolicy(ctx, j.lock, *a.Policy, authorizedOPNsenseSelection(*a.Policy))
 		if err != nil {
 			return empty, errors.Join(ErrOPNsenseNode, err)
 		}
@@ -332,6 +332,18 @@ func opnsensePolicyPreparationMismatch(actual, expected domain.OPNsensePolicyPre
 		return "observed paths"
 	}
 	return ""
+}
+
+// authorizedOPNsenseSelection is the set of selections this node recorded for
+// the replayed version. A policy program may enable one of its approved
+// candidates; every group starts at the version's own initial position, so an
+// appliance that enables anything else without a recorded switch is drift.
+func authorizedOPNsenseSelection(p domain.OPNsensePolicyPreparation) map[string]domain.SelectorPosition {
+	authorized := compiler.OPNsensePolicySelectorPositions(p.Program)
+	if authorized == nil {
+		return map[string]domain.SelectorPosition{}
+	}
+	return authorized
 }
 
 func sameOPNsensePolicyTarget(previous, next domain.OPNsensePlanPermit) bool {

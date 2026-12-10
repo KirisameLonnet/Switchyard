@@ -10,6 +10,7 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"errors"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -60,7 +61,27 @@ func egressSwitchStoreFixture(t *testing.T) (*Store, ed25519.PrivateKey, domain.
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The observation is validated against the published plan. The fixture
+	// supplies the plan the node installed instead of publishing a whole
+	// routed assignment, which belongs to the routed publication tests.
+	store.egressPlan = func(context.Context, domain.NodeRecoveryScope) (string, domain.LinuxRoutedProgram, error) {
+		return egressSwitchFixturePlan, egressSwitchFixtureProgram(), nil
+	}
 	return store, key, scope
+}
+
+const egressSwitchFixturePlan = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+// egressSwitchFixtureProgram is the published program the fixture node
+// installed: one group with two approved candidates at positions 0 and 1.
+func egressSwitchFixtureProgram() domain.LinuxRoutedProgram {
+	return domain.LinuxRoutedProgram{NodeID: "node", NamespaceID: "root", NFTVersion: "1.1.7",
+		Prerouting: domain.LinuxRouteChain{Table: "swy", Chain: "classify", LeaseID: "classified"},
+		Selectors: []domain.LinuxSelectorGroup{{ID: "0123456789abcdef", Family: domain.PathIPv4, Initial: 0,
+			Candidates: []domain.LinuxSelectorCandidate{
+				{Position: 0, EgressID: "primary", LeaseID: "primary", Interface: "eth0", Gateway: netip.MustParseAddr("198.51.100.1"), Mark: 0x01000000, Mask: 0xff000000, Table: 4001},
+				{Position: 1, EgressID: "backup", LeaseID: "backup", Interface: "eth1", Gateway: netip.MustParseAddr("198.51.100.2"), Mark: 0x02000000, Mask: 0xff000000, Table: 4002},
+			}}}}
 }
 
 func TestEgressSwitchObservationRequiresAdvancingSequence(t *testing.T) {
@@ -186,4 +207,102 @@ func findKey(rows []*mvccpb.KeyValue, key string) (*mvccpb.KeyValue, bool) {
 		}
 	}
 	return nil, false
+}
+
+// One sustained drift must be one record, not a new key every round: the key
+// names the drift (plan, group, native element) and re-observing it updates the
+// latest observation time.
+func TestEgressSwitchConflictKeyIsStableAcrossObservations(t *testing.T) {
+	store, key, scope := egressSwitchStoreFixture(t)
+	at := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	plan := strings.Repeat("a", 64)
+	conflict := func(moment time.Time) domain.SignedEgressSwitchConflict {
+		signed, err := domain.SignEgressSwitchConflict(domain.EgressSwitchConflict{
+			SchemaVersion: domain.EgressSwitchConflictVersion, TenantID: "tenant", NodeID: "node", NamespaceID: "root",
+			PlanHash: plan, GroupID: "0123456789abcdef", ObservedAt: moment.Format(time.RFC3339Nano),
+			ExpectedPosition: 1, ObservedPosition: 0, NativeDigest: hex64()}, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return signed
+	}
+	if err := store.RecordEgressSwitchConflict(t.Context(), conflict(at)); err != nil {
+		t.Fatal(err)
+	}
+	// The same drift observed again is one record with a newer time.
+	if err := store.RecordEgressSwitchConflict(t.Context(), conflict(at.Add(time.Minute))); err != nil {
+		t.Fatalf("re-observing the same drift was refused: %v", err)
+	}
+	conflicts, err := store.EgressSwitchConflicts(t.Context(), scope, plan, "0123456789abcdef")
+	if err != nil || len(conflicts) != 1 {
+		t.Fatalf("the sustained drift created %d records: %v", len(conflicts), err)
+	}
+	if !conflicts[0].Conflict.Time().Equal(at.Add(time.Minute)) {
+		t.Fatalf("the record kept the older observation: %s", conflicts[0].Conflict.ObservedAt)
+	}
+	// An older observation of the same drift is refused rather than rewinding.
+	if err := store.RecordEgressSwitchConflict(t.Context(), conflict(at)); !errors.Is(err, domain.ErrEgressSwitch) {
+		t.Fatalf("an older observation was accepted: %v", err)
+	}
+}
+
+// The control plane must reject a switch that does not describe a candidate of
+// the published plan, and must show an accepted switch as authorized rather
+// than as drift.
+func TestEgressSwitchViewSeparatesAuthorizedSwitchFromDrift(t *testing.T) {
+	store, key, scope := egressSwitchStoreFixture(t)
+	at := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	observation := func(to domain.SelectorPosition, egress string, sequence uint64) domain.SignedEgressSwitchObservation {
+		return domain.SignedEgressSwitchObservation{Observation: domain.EgressSwitchObservation{
+			SchemaVersion: domain.EgressSwitchObservationVersion, TenantID: "tenant", NodeID: "node", NamespaceID: "root",
+			PlanHash: egressSwitchFixturePlan, GroupID: "0123456789abcdef", Sequence: sequence,
+			ObservedAt:   at.Add(time.Duration(sequence) * time.Second).Format(time.RFC3339Nano),
+			FromPosition: 0, ToPosition: to, FromEgressID: "primary", ToEgressID: egress,
+			Reason: "candidate-down", Mode: domain.EgressSwitchAuto,
+			Evidence: domain.EgressSwitchEvidence{FromPhase: domain.EgressHealthDown, FromObservedAt: at,
+				ToPhase: domain.EgressHealthHealthy, ToObservedAt: at, FromFailure: domain.EgressProbeTimedOut}},
+			Signature: ""}
+	}
+	signObservation := func(to domain.SelectorPosition, egress string, sequence uint64) domain.SignedEgressSwitchObservation {
+		signed, err := domain.SignEgressSwitchObservation(observation(to, egress, sequence).Observation, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return signed
+	}
+	// A position outside the approved candidates, or an egress that does not
+	// belong to the position, is refused: the console must never show it as an
+	// authorized switch.
+	for name, invalid := range map[string]domain.SignedEgressSwitchObservation{
+		"position outside the plan":    signObservation(7, "backup", 2),
+		"egress at the wrong position": signObservation(1, "proxy", 2),
+	} {
+		if err := store.RecordEgressSwitchObservation(t.Context(), invalid); !errors.Is(err, domain.ErrEgressSwitch) {
+			t.Fatalf("%s was accepted: %v", name, err)
+		}
+	}
+	// The published candidate is an authorized local switch, not drift.
+	if err := store.RecordEgressSwitchObservation(t.Context(), signObservation(1, "backup", 2)); err != nil {
+		t.Fatal(err)
+	}
+	status, err := store.EgressSwitchGroupStatus(t.Context(), scope, egressSwitchFixturePlan, "0123456789abcdef")
+	if err != nil || !status.Authorized || status.Observation.Observation.ToPosition != 1 ||
+		status.Observation.Observation.ToEgressID != "backup" || len(status.Conflicts) != 0 {
+		t.Fatalf("the authorized switch was not shown as authorized: %+v %v", status, err)
+	}
+	// A foreign element is drift, and it never becomes an authorized switch.
+	conflict, err := domain.SignEgressSwitchConflict(domain.EgressSwitchConflict{
+		SchemaVersion: domain.EgressSwitchConflictVersion, TenantID: "tenant", NodeID: "node", NamespaceID: "root",
+		PlanHash: egressSwitchFixturePlan, GroupID: "0123456789abcdef", ObservedAt: at.Format(time.RFC3339Nano),
+		ExpectedPosition: 1, ObservedPosition: 0, NativeDigest: hex64()}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RecordEgressSwitchConflict(t.Context(), conflict); err != nil {
+		t.Fatal(err)
+	}
+	status, err = store.EgressSwitchGroupStatus(t.Context(), scope, egressSwitchFixturePlan, "0123456789abcdef")
+	if err != nil || !status.Authorized || len(status.Conflicts) != 1 {
+		t.Fatalf("drift hid the authorized switch: %+v %v", status, err)
+	}
 }

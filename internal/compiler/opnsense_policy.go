@@ -671,3 +671,36 @@ func MergeOPNsenseApprovedSelection(published domain.OPNsensePolicyProgram, rows
 	}
 	return MergeOPNsenseSelectorPositions(published, chosen)
 }
+
+// MergeOPNsenseAuthorizedSelection merges the enablement the appliance holds
+// into the published program, but only for groups whose enabled candidate the
+// node itself recorded as an authorized local switch. A differinge set is
+// returned unchanged alongside merged so the caller can prove they match, and a
+// group the node never authorized is refused: a manual change in the vendor UI
+// is drift, never an approved selection.
+func MergeOPNsenseAuthorizedSelection(published domain.OPNsensePolicyProgram, rows []string,
+	authorized map[string]domain.SelectorPosition,
+) (domain.OPNsensePolicyProgram, domain.OPNsensePolicyProgram, bool) {
+	merged, ok := MergeOPNsenseApprovedSelection(published, rows)
+	if !ok {
+		return domain.OPNsensePolicyProgram{}, domain.OPNsensePolicyProgram{}, false
+	}
+	observed := OPNsensePolicySelectorPositions(merged)
+	for group, position := range observed {
+		recorded, known := authorized[group]
+		if !known || recorded != position {
+			return domain.OPNsensePolicyProgram{}, domain.OPNsensePolicyProgram{}, false
+		}
+	}
+	return merged, observedProgram(published, authorized), true
+}
+
+func observedProgram(published domain.OPNsensePolicyProgram,
+	authorized map[string]domain.SelectorPosition,
+) domain.OPNsensePolicyProgram {
+	merged, ok := MergeOPNsenseSelectorPositions(published, authorized)
+	if !ok {
+		return domain.OPNsensePolicyProgram{}
+	}
+	return merged
+}

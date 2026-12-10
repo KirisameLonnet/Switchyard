@@ -287,6 +287,8 @@ const (
 	RoutedReceiptService_RecordRouteStageGuardObservation_FullMethodName = "/switchyard.v1.RoutedReceiptService/RecordRouteStageGuardObservation"
 	RoutedReceiptService_ClaimPFScopeRetirementPeer_FullMethodName       = "/switchyard.v1.RoutedReceiptService/ClaimPFScopeRetirementPeer"
 	RoutedReceiptService_RecordPFScopeRetirementPeer_FullMethodName      = "/switchyard.v1.RoutedReceiptService/RecordPFScopeRetirementPeer"
+	RoutedReceiptService_ClaimEgressSwitchDirective_FullMethodName       = "/switchyard.v1.RoutedReceiptService/ClaimEgressSwitchDirective"
+	RoutedReceiptService_ReportEgressSwitchDirective_FullMethodName      = "/switchyard.v1.RoutedReceiptService/ReportEgressSwitchDirective"
 )
 
 // RoutedReceiptServiceClient is the client API for RoutedReceiptService service.
@@ -330,6 +332,11 @@ type RoutedReceiptServiceClient interface {
 	RecordRouteStageGuardObservation(ctx context.Context, in *RecordRouteStageGuardObservationRequest, opts ...grpc.CallOption) (*RecordRouteStageGuardObservationResponse, error)
 	ClaimPFScopeRetirementPeer(ctx context.Context, in *ClaimPFScopeRetirementPeerRequest, opts ...grpc.CallOption) (*ClaimPFScopeRetirementPeerResponse, error)
 	RecordPFScopeRetirementPeer(ctx context.Context, in *RecordPFScopeRetirementPeerRequest, opts ...grpc.CallOption) (*RecordPFScopeRetirementPeerResponse, error)
+	// ClaimEgressSwitchDirective polls one signed operator directive for this
+	// node. The directive is an authorized node command, never intent.
+	ClaimEgressSwitchDirective(ctx context.Context, in *ClaimEgressSwitchDirectiveRequest, opts ...grpc.CallOption) (*ClaimEgressSwitchDirectiveResponse, error)
+	// ReportEgressSwitchDirective confirms the directive was persisted locally.
+	ReportEgressSwitchDirective(ctx context.Context, in *ReportEgressSwitchDirectiveRequest, opts ...grpc.CallOption) (*ReportEgressSwitchDirectiveResponse, error)
 }
 
 type routedReceiptServiceClient struct {
@@ -680,6 +687,26 @@ func (c *routedReceiptServiceClient) RecordPFScopeRetirementPeer(ctx context.Con
 	return out, nil
 }
 
+func (c *routedReceiptServiceClient) ClaimEgressSwitchDirective(ctx context.Context, in *ClaimEgressSwitchDirectiveRequest, opts ...grpc.CallOption) (*ClaimEgressSwitchDirectiveResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ClaimEgressSwitchDirectiveResponse)
+	err := c.cc.Invoke(ctx, RoutedReceiptService_ClaimEgressSwitchDirective_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routedReceiptServiceClient) ReportEgressSwitchDirective(ctx context.Context, in *ReportEgressSwitchDirectiveRequest, opts ...grpc.CallOption) (*ReportEgressSwitchDirectiveResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReportEgressSwitchDirectiveResponse)
+	err := c.cc.Invoke(ctx, RoutedReceiptService_ReportEgressSwitchDirective_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RoutedReceiptServiceServer is the server API for RoutedReceiptService service.
 // All implementations must embed UnimplementedRoutedReceiptServiceServer
 // for forward compatibility.
@@ -721,6 +748,11 @@ type RoutedReceiptServiceServer interface {
 	RecordRouteStageGuardObservation(context.Context, *RecordRouteStageGuardObservationRequest) (*RecordRouteStageGuardObservationResponse, error)
 	ClaimPFScopeRetirementPeer(context.Context, *ClaimPFScopeRetirementPeerRequest) (*ClaimPFScopeRetirementPeerResponse, error)
 	RecordPFScopeRetirementPeer(context.Context, *RecordPFScopeRetirementPeerRequest) (*RecordPFScopeRetirementPeerResponse, error)
+	// ClaimEgressSwitchDirective polls one signed operator directive for this
+	// node. The directive is an authorized node command, never intent.
+	ClaimEgressSwitchDirective(context.Context, *ClaimEgressSwitchDirectiveRequest) (*ClaimEgressSwitchDirectiveResponse, error)
+	// ReportEgressSwitchDirective confirms the directive was persisted locally.
+	ReportEgressSwitchDirective(context.Context, *ReportEgressSwitchDirectiveRequest) (*ReportEgressSwitchDirectiveResponse, error)
 	mustEmbedUnimplementedRoutedReceiptServiceServer()
 }
 
@@ -832,6 +864,12 @@ func (UnimplementedRoutedReceiptServiceServer) ClaimPFScopeRetirementPeer(contex
 }
 func (UnimplementedRoutedReceiptServiceServer) RecordPFScopeRetirementPeer(context.Context, *RecordPFScopeRetirementPeerRequest) (*RecordPFScopeRetirementPeerResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RecordPFScopeRetirementPeer not implemented")
+}
+func (UnimplementedRoutedReceiptServiceServer) ClaimEgressSwitchDirective(context.Context, *ClaimEgressSwitchDirectiveRequest) (*ClaimEgressSwitchDirectiveResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ClaimEgressSwitchDirective not implemented")
+}
+func (UnimplementedRoutedReceiptServiceServer) ReportEgressSwitchDirective(context.Context, *ReportEgressSwitchDirectiveRequest) (*ReportEgressSwitchDirectiveResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReportEgressSwitchDirective not implemented")
 }
 func (UnimplementedRoutedReceiptServiceServer) mustEmbedUnimplementedRoutedReceiptServiceServer() {}
 func (UnimplementedRoutedReceiptServiceServer) testEmbeddedByValue()                              {}
@@ -1466,6 +1504,42 @@ func _RoutedReceiptService_RecordPFScopeRetirementPeer_Handler(srv interface{}, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RoutedReceiptService_ClaimEgressSwitchDirective_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ClaimEgressSwitchDirectiveRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutedReceiptServiceServer).ClaimEgressSwitchDirective(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutedReceiptService_ClaimEgressSwitchDirective_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutedReceiptServiceServer).ClaimEgressSwitchDirective(ctx, req.(*ClaimEgressSwitchDirectiveRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutedReceiptService_ReportEgressSwitchDirective_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReportEgressSwitchDirectiveRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutedReceiptServiceServer).ReportEgressSwitchDirective(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutedReceiptService_ReportEgressSwitchDirective_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutedReceiptServiceServer).ReportEgressSwitchDirective(ctx, req.(*ReportEgressSwitchDirectiveRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // RoutedReceiptService_ServiceDesc is the grpc.ServiceDesc for RoutedReceiptService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1608,6 +1682,14 @@ var RoutedReceiptService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RecordPFScopeRetirementPeer",
 			Handler:    _RoutedReceiptService_RecordPFScopeRetirementPeer_Handler,
+		},
+		{
+			MethodName: "ClaimEgressSwitchDirective",
+			Handler:    _RoutedReceiptService_ClaimEgressSwitchDirective_Handler,
+		},
+		{
+			MethodName: "ReportEgressSwitchDirective",
+			Handler:    _RoutedReceiptService_ReportEgressSwitchDirective_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

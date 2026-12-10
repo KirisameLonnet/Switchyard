@@ -49,6 +49,10 @@ type Store struct {
 	compiler       compileworker.Executor
 	enrollment     *enrolledPolicyExecutionFence
 	timeouts       Timeouts
+	// egressPlan resolves the plan published to a node for switch evidence.
+	// It is nil in production, where the routed assignment is read; a fixture
+	// can substitute it without publishing a whole assignment.
+	egressPlan func(context.Context, domain.NodeRecoveryScope) (string, domain.LinuxRoutedProgram, error)
 }
 
 var _ controller.CommitStore = (*Store)(nil)

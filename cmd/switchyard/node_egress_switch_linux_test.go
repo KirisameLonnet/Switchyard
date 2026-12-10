@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"net/netip"
 	"os"
@@ -13,6 +14,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"switchyard/internal/agent"
 	"switchyard/internal/domain"
@@ -48,18 +52,20 @@ func egressSwitchConfigFixture() map[string]any {
 
 func TestEgressSwitchConfigAcceptsSiteAndPin(t *testing.T) {
 	config := egressSwitchConfigFixture()
-	config["directive"] = map[string]any{"mode": "fixed", "maxSwitches": 4, "switchWindow": int64(time.Hour), "cooldown": 0}
+	config["directives"] = map[string]any{"0123456789abcdef": map[string]any{
+		"mode": "fixed", "maxSwitches": 4, "switchWindow": int64(time.Hour), "cooldown": 0}}
 	config["pins"] = []map[string]any{{"groupId": "0123456789abcdef", "position": 1,
 		"planHash": strings.Repeat("a", 64), "issuedAt": "2026-12-10T00:00:00Z"}}
 	var parsed nodeEgressSwitchConfig
 	if !readNodeEgressSwitchConfig(writeEgressSwitchConfig(t, config), &parsed) {
-		t.Fatal("a valid site directive and pin were refused")
+		t.Fatal("a valid per-group directive and pin were refused")
 	}
-	if parsed.Directive.Mode != domain.EgressSwitchFixed || len(parsed.Pins) != 1 || parsed.Pins[0].Position != 1 {
-		t.Fatalf("the site policy was not parsed: %+v", parsed)
+	if parsed.Directives["0123456789abcdef"].Mode != domain.EgressSwitchFixed || len(parsed.Pins) != 1 ||
+		parsed.Pins[0].Position != 1 {
+		t.Fatalf("the per-group policy was not parsed: %+v", parsed)
 	}
-	// The shipped automatic default needs no directive at all.
-	delete(config, "directive")
+	// No directive at all is the shipped automatic default, not an error.
+	delete(config, "directives")
 	delete(config, "pins")
 	if !readNodeEgressSwitchConfig(writeEgressSwitchConfig(t, config), &parsed) {
 		t.Fatal("an omitted directive was refused")
@@ -69,11 +75,14 @@ func TestEgressSwitchConfigAcceptsSiteAndPin(t *testing.T) {
 func TestEgressSwitchConfigRefusesUnusablePolicy(t *testing.T) {
 	cases := map[string]func(map[string]any){
 		"zero window": func(c map[string]any) {
-			c["directive"] = map[string]any{"mode": "auto", "maxSwitches": 4, "switchWindow": 0, "cooldown": 0}
+			c["directives"] = map[string]any{"0123456789abcdef": map[string]any{
+				"mode": "auto", "maxSwitches": 4, "switchWindow": 0, "cooldown": 0}}
 		},
 		"unknown mode": func(c map[string]any) {
-			c["directive"] = map[string]any{"mode": "always", "maxSwitches": 4, "switchWindow": int64(time.Hour), "cooldown": 0}
+			c["directives"] = map[string]any{"0123456789abcdef": map[string]any{
+				"mode": "always", "maxSwitches": 4, "switchWindow": int64(time.Hour), "cooldown": 0}}
 		},
+		"unknown site default": func(c map[string]any) { c["defaultMode"] = "always" },
 		"pin from another plan": func(c map[string]any) {
 			c["pins"] = []map[string]any{{"groupId": "0123456789abcdef", "position": 1,
 				"planHash": strings.Repeat("b", 64), "issuedAt": "2026-12-10T00:00:00Z"}}
@@ -199,3 +208,92 @@ type recordingDataplane struct{}
 func (recordingDataplane) Select(context.Context, string, domain.SelectorPosition) error  { return nil }
 func (recordingDataplane) Restore(context.Context, string, domain.SelectorPosition) error { return nil }
 func (recordingDataplane) Block(context.Context, string) error                            { return nil }
+
+func TestEgressDirectivesFillUnsetGroupsFromTheSiteDefault(t *testing.T) {
+	program := domain.LinuxRoutedProgram{Selectors: []domain.LinuxSelectorGroup{
+		{ID: "0123456789abcdef", Family: domain.PathIPv4, Initial: 0},
+		{ID: "fedcba9876543210", Family: domain.PathIPv4, Initial: 0},
+	}}
+	fixed := domain.EgressSwitchDirective{Mode: domain.EgressSwitchFixed, MaxSwitches: 4,
+		SwitchWindow: time.Hour, Cooldown: 0}
+	watch := nodeEgressSwitchWatch{program: program, config: nodeEgressSwitchConfig{
+		DefaultMode: domain.EgressSwitchAuto,
+		Directives:  map[string]domain.EgressSwitchDirective{"0123456789abcdef": fixed},
+	}}
+	directives := watch.directives()
+	if directives["0123456789abcdef"].Mode != domain.EgressSwitchFixed {
+		t.Fatalf("the configured group lost its policy: %+v", directives["0123456789abcdef"])
+	}
+	// An unset group uses the site default, and every entry is valid, so the
+	// engine can never reject the round because a policy was omitted.
+	if got := directives["fedcba9876543210"]; got.Mode != domain.EgressSwitchAuto || !got.Valid() {
+		t.Fatalf("the unset group did not get a valid site default: %+v", got)
+	}
+	// A zero entry is "not configured", not a policy.
+	watch.config.Directives = map[string]domain.EgressSwitchDirective{"0123456789abcdef": {}}
+	if got := watch.directives()["0123456789abcdef"]; !got.Valid() {
+		t.Fatalf("a zero directive was passed through: %+v", got)
+	}
+}
+
+// A signed control plane directive wins over the offline configuration, and a
+// revocation clears an offline pin.
+func TestEgressIssuedDirectivesOverrideTheOfflineFallback(t *testing.T) {
+	group := "0123456789abcdef"
+	issued := domain.EgressSwitchGroupDirective{GroupID: group, Directive: domain.EgressSwitchDirective{
+		Mode: domain.EgressSwitchFixed, MaxSwitches: 2, SwitchWindow: time.Hour, Cooldown: 0}}
+	watch := nodeEgressSwitchWatch{
+		program: domain.LinuxRoutedProgram{Selectors: []domain.LinuxSelectorGroup{{ID: group}}},
+		config: nodeEgressSwitchConfig{
+			DefaultMode: domain.EgressSwitchAuto,
+			Directives: map[string]domain.EgressSwitchDirective{group: {Mode: domain.EgressSwitchAuto,
+				MaxSwitches: 4, SwitchWindow: time.Minute, Cooldown: 0}},
+			Pins: []domain.EgressSwitchPin{{GroupID: group, Position: 0}},
+		},
+		issued: map[string]domain.EgressSwitchGroupDirective{group: issued},
+	}
+	if got := watch.directives()[group]; got.Mode != domain.EgressSwitchFixed || got.MaxSwitches != 2 {
+		t.Fatalf("the issued directive did not win: %+v", got)
+	}
+	if pins := watch.pins(); len(pins) != 0 {
+		t.Fatalf("the offline pin survived a revoking directive: %+v", pins)
+	}
+	// Without an issued directive the offline fallback applies.
+	watch.issued = nil
+	if got := watch.directives()[group]; got.Mode != domain.EgressSwitchAuto || got.MaxSwitches != 4 {
+		t.Fatalf("the offline fallback was lost: %+v", got)
+	}
+	if pins := watch.pins(); len(pins) != 1 {
+		t.Fatalf("the offline fallback pin was lost: %+v", pins)
+	}
+}
+
+func TestEgressSwitchDeliverySeparatesRejectionFromRetry(t *testing.T) {
+	// A failed precondition means the control plane proved the record
+	// unacceptable: it must be retired, not retried forever.
+	if err := egressSwitchDeliveryError(status.Error(codes.FailedPrecondition, "bad")); !errors.Is(err, agent.ErrEgressSwitchRejected) {
+		t.Fatalf("a refused record was treated as retryable: %v", err)
+	}
+	if err := egressSwitchDeliveryError(status.Error(codes.InvalidArgument, "bad")); !errors.Is(err, agent.ErrEgressSwitchRejected) {
+		t.Fatalf("an invalid record was treated as retryable: %v", err)
+	}
+	for _, code := range []codes.Code{codes.Unavailable, codes.DeadlineExceeded, codes.Internal} {
+		if err := egressSwitchDeliveryError(status.Error(code, "later")); errors.Is(err, agent.ErrEgressSwitchRejected) {
+			t.Fatalf("%v was treated as a rejection", code)
+		}
+	}
+	if egressSwitchDeliveryError(nil) != nil {
+		t.Fatal("success reported an error")
+	}
+}
+
+func TestEgressSwitchBackoffDoublesAndCaps(t *testing.T) {
+	interval := 10 * time.Second
+	delay := interval
+	for _, want := range []time.Duration{20 * time.Second, 40 * time.Second, 60 * time.Second, 60 * time.Second} {
+		delay = nextEgressSwitchBackoff(delay, interval)
+		if delay != want {
+			t.Fatalf("backoff = %s, want %s", delay, want)
+		}
+	}
+}

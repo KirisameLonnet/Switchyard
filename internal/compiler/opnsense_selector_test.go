@@ -195,3 +195,34 @@ func TestOPNsenseReplayKeepsTheAuthorizedSwitch(t *testing.T) {
 		t.Fatal("a group with two enabled candidates was merged")
 	}
 }
+
+// A replay must adopt only a selection the node recorded. A vendor UI change
+// that enables another candidate is drift: it is refused, not silently adopted
+// and not rewritten back.
+func TestOPNsenseReplayRefusesAnUnrecordedSelection(t *testing.T) {
+	model, policy := opnsenseCandidatesFixture()
+	published, err := CompileOPNsensePolicyProgram("tenant", policy, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	group := OPNsensePolicySelectorGroups(published)[0]
+	switched, err := SelectOPNsensePolicyPosition(published, group.ID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := opnsenseSelectorRows(switched)
+	// The node recorded position 1, and the appliance enables it.
+	merged, observed, ok := MergeOPNsenseAuthorizedSelection(published, rows,
+		map[string]domain.SelectorPosition{group.ID: 1})
+	if !ok || !reflect.DeepEqual(merged, observed) || !reflect.DeepEqual(merged, switched) {
+		t.Fatalf("the recorded selection was not adopted: %+v %+v %v", merged, observed, ok)
+	}
+	// The appliance enables position 1 but the node never recorded it: drift.
+	if _, _, ok := MergeOPNsenseAuthorizedSelection(published, rows,
+		map[string]domain.SelectorPosition{group.ID: 0}); ok {
+		t.Fatal("an unrecorded selection was adopted")
+	}
+	if _, _, ok := MergeOPNsenseAuthorizedSelection(published, rows, nil); ok {
+		t.Fatal("a missing record was adopted")
+	}
+}
