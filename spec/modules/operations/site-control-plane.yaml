@@ -12,7 +12,7 @@ designDescriptions:
         description: |
           仍只有一个逻辑控制面与一份 etcd 意图权威（icsm-151 不变）。意图 etcd 与独立恢复权威 etcd 各三个投票成员，分别位于公司 PVE 的 Switchyard 专用 LXC、宿舍 wrtdorm 与德国 nosla-fra。2026-12-10 实测宿舍与公司往返约 8 ms，国内到 nosla-fra 约 159 ms 且无丢包；心跳与选举超时可配置，默认按 250 ms 与 3 s 设定，写入与连接超时同样改为配置项。leader 落在 nosla-fra 时控制面主动迁回国内成员，迁移失败只告警。
 
-          公司成员运行 etcd 两套、PostgreSQL 17、Kratos 与 switchyard serve；宿舍成员运行 etcd 两套与 serve，serve 使用公司的 PostgreSQL 与 Kratos；nosla-fra 只运行 etcd 两套。公司不可用时宿舍与仲裁仍保持多数派，节点本地切换照常，只是登录与管理暂停；宿舍不可用时公司照常管理。PostgreSQL 暂不做主备，不引入 Patroni。
+          公司成员运行 etcd 两套、PostgreSQL 17、Kratos 与 switchyard serve；宿舍成员运行 etcd 两套、Kratos 与 serve：serve 的 ory.whoami 仍指向本机 HTTPS Kratos 监听器，宿舍 Kratos 与 serve 的数据库均连接公司 PostgreSQL，不引入自制代理；nosla-fra 只运行 etcd 两套。公司不可用时宿舍与仲裁仍保持多数派，节点本地切换照常，只是登录与管理暂停；宿舍不可用时公司照常管理。PostgreSQL 暂不做主备，不引入 Patroni。
 
           公司在地址转换之后，公司与 nosla-fra 之间需要一条由公司主动建立、不经过宿舍的通道；该通道属于网络基础设施，由 Lonnet 建立，产品不创建隧道。
 
