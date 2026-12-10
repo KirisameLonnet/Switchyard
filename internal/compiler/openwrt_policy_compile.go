@@ -101,10 +101,35 @@ func compileOpenWrtPolicyProgram(tenant string, model OpenWrtPolicyModel, policy
 		}
 		egresses[key] = egress
 	}
+	// A policy holding one large destination list keeps its rule order,
+	// protocols, ports and source predicates; only a large destination
+	// becomes an interval set, and the default action is the last class.
+	budget := routedAddressSetBudget(0)
+	var regular []domain.LinuxForwardBlock
+	for _, source := range program.ManagedSources {
+		policy := policyFor(source)
+		if model.DNS == nil || len(model.DNS.RuleOrder) == 0 {
+			if addressClassSetRequired(policy, len(program.ManagedSources)) {
+				exits := make(map[linuxDeviceEgressKey]LinuxDevicePolicyEgress, len(egresses))
+				for key, egress := range egresses {
+					exits[linuxDeviceEgressKey{key.id, domain.PathAddressFamily(nativeEgressFamily(egress.Gateway))}] = LinuxDevicePolicyEgress{
+						ID: key.id, LeaseID: egress.LeaseID, Interface: egress.Interface, Gateway: egress.Gateway,
+						Slot: domain.LinuxMeshSlot{Mark: egress.Mark, Mask: egress.Mask, Table: egress.Table,
+							LookupPriority: egress.LookupPriority, TerminalPriority: egress.TerminalPriority},
+						MaxPacketBytes: egress.MaxPacketBytes}
+				}
+				if err := appendLinuxOrderedRoutes(&program, source, policy, exits, false, false, budget); err != nil {
+					return empty, err
+				}
+				continue
+			}
+		}
+		regular = append(regular, source)
+	}
 	emit := func(source domain.LinuxForwardBlock, class PolicyTrafficClass, transport *domain.LinuxRoutedTransport, protocol *uint8) error {
 		return appendOpenWrtPolicyClass(&program, source, class, transport, protocol, egresses, model.Scope)
 	}
-	err := forEachOpenWrtPolicyClass(program.ManagedSources, model.DNS, policyFor, emit)
+	err := forEachOpenWrtPolicyClass(regular, model.DNS, policyFor, emit)
 	if err != nil {
 		return empty, err
 	}

@@ -173,7 +173,9 @@ func TestResolveGroupedPolicyBoundsTotalWork(t *testing.T) {
 		lib = append(lib, domain.AddressGroup{TenantID: "a", ID: fmt.Sprint(i)})
 	}
 	p := domain.GroupedPolicy{TenantID: "a", Default: ref(route("default"))}
-	for i := 0; i < 1400; i++ {
+	// Each rule charges its own fields plus one library scan and expansion, so
+	// the count is derived from the shared budget instead of hard-coded.
+	for i := 0; i < MaxAddressGroupWork/16+1; i++ {
 		p.Rules = append(p.Rules, domain.GroupedPolicyRule{Rule: domain.Rule{ID: fmt.Sprint(i), Order: int64(i), Action: route("out")}, SourceGroups: []domain.AddressGroupRef{addressRef("a", "g")}})
 	}
 	got, err := ResolveGroupedPolicy(p, lib)
@@ -188,9 +190,9 @@ func TestResolveGroupedPolicyIgnoresUnrelatedTenantData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i <= MaxAddressGroupWork; i++ {
-		// Even malformed or duplicate records in another tenant cannot affect
-		// this tenant's valid policy or exhaust its expansion budget.
+	// Even duplicate records in another tenant, in excess of the whole
+	// budget, cannot affect this tenant's valid policy or exhaust it.
+	for range MaxAddressGroupWork + 1 {
 		lib = append(lib, domain.AddressGroup{TenantID: "other", ID: "duplicate"})
 	}
 	got, err := ResolveGroupedPolicy(in, lib)

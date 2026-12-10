@@ -147,7 +147,7 @@ func explainMixedV2Traffic(raw []byte, tenant, hash string, packet CompiledPacke
 					result.DomainAttribution = "membership-unobserved"
 				}
 				for _, attachment := range plan.ReturnAttachments {
-					if compiledRouteContains(plan.Program.Routes[attachment.RouteIndex], packet) {
+					if compiledRouteContains(plan.Program.Routes[attachment.RouteIndex], packet, plan.Program) {
 						result.LinuxReturnAttachment = &attachment
 						break
 					}
@@ -303,7 +303,7 @@ func explainRoutedTraffic(hash string, inputs domain.SnapshotManifest, ir domain
 		return empty, err
 	}
 	for i, route := range program.Routes {
-		if !compiledRouteContains(route, packet) {
+		if !compiledRouteContains(route, packet, program) {
 			continue
 		}
 		if result.Reason != domain.ReasonUnavailable || route.RuleID != result.RuleID {
@@ -370,11 +370,17 @@ func explainOPNsenseTraffic(hash string, inputs domain.SnapshotManifest, ir doma
 	return result, nil
 }
 
-func compiledRouteContains(route domain.LinuxRouteSelection, packet CompiledPacket) bool {
+// compiledRouteContains matches one packet against a selection. A set-backed
+// selection matches the installed set's member list, not a single range.
+func compiledRouteContains(route domain.LinuxRouteSelection, packet CompiledPacket, program domain.LinuxRoutedProgram) bool {
 	flow := packet.Flow
+	destination := route.DestinationSet == "" && withinRouteRange(flow.Destination, route.Destination, route.LastDestination())
+	if route.DestinationSet != "" {
+		set, found := program.AddressSet(route.DestinationSet)
+		destination = found && set.Contains(flow.Destination)
+	}
 	return route.Ingress == packet.Interface && route.SubjectID == packet.SubjectID &&
-		withinRouteRange(flow.Source, route.Source, route.LastSource()) &&
-		withinRouteRange(flow.Destination, route.Destination, route.LastDestination()) &&
+		withinRouteRange(flow.Source, route.Source, route.LastSource()) && destination &&
 		(route.IPProtocol == nil || *route.IPProtocol == *flow.Protocol) &&
 		(route.Transport == nil || (*flow.Protocol == route.Transport.Protocol && flow.DestinationPort != nil &&
 			*flow.DestinationPort >= route.Transport.First && *flow.DestinationPort <= route.Transport.Last))

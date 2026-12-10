@@ -21,7 +21,8 @@ func renderLinuxHostRouteNFT(program domain.LinuxRoutedProgram, orderedDNS bool)
 	if !validRouteChain(program.Forwarding) || !validRouteChain(program.Prerouting) ||
 		program.Forwarding == program.Prerouting ||
 		(program.Forwarding.Table == program.Prerouting.Table && program.Forwarding.Chain == program.Prerouting.Chain) ||
-		len(program.ManagedSources) > maxHostRoutePairs || len(program.Routes) > maxHostRoutePairs {
+		len(program.ManagedSources) > maxHostRoutePairs || len(program.Routes) > maxHostRoutePairs ||
+		!validRoutedAddressSets(program) {
 		return nil, nil, CompileDiagnostic{Code: "ownership-conflict", Field: "capabilities.nodes", Details: "two distinct leased chains with base digests are required"}
 	}
 	if !validRoutedUnavailable(program) {
@@ -49,7 +50,7 @@ func renderLinuxHostRouteNFT(program domain.LinuxRoutedProgram, orderedDNS bool)
 		}
 		managed[source.Interface] = append(managed[source.Interface], source)
 	}
-	seen := make(map[[2]string][]domain.LinuxRouteSelection)
+	seen := make(map[[2]string][]routedRouteCoverage)
 	for _, route := range program.Routes {
 		key := [2]string{route.Ingress, ""}
 		if orderedDNS {
@@ -58,12 +59,15 @@ func renderLinuxHostRouteNFT(program domain.LinuxRoutedProgram, orderedDNS bool)
 				return nil, nil, ErrInvalidPlan
 			}
 		}
-		if !validRouteSelection(route, program.Prerouting.Table) || !managedRouteSource(managed[route.Ingress], route) || routeOverlaps(seen[key], route) ||
-			(route.SourceLast.IsValid() || route.DestinationLast.IsValid() || route.WireGuard != nil || route.DeviceRoute || route.DNSSet != "") && !program.GuardNextHop ||
+		if !validRouteSelection(route, program.Prerouting.Table) || !managedRouteSource(managed[route.Ingress], route) ||
+			!program.Ordered && routeOverlaps(seen[key], route, program) ||
+			(route.SourceLast.IsValid() || route.DestinationLast.IsValid() || route.DestinationSet != "" || route.WireGuard != nil || route.DeviceRoute || route.DNSSet != "") && !program.GuardNextHop ||
 			route.DNSSet != "" && program.Prerouting.Table != program.Forwarding.Table {
 			return nil, nil, CompileDiagnostic{Code: "unsupported-capability", Field: "routes", Details: "invalid Linux route selection"}
 		}
-		seen[key] = append(seen[key], route)
+		if !program.Ordered {
+			seen[key] = append(seen[key], routedRouteCoverage{route: route, intervals: routeDestinationIntervals(program, route)})
+		}
 		payload := routePacketSelectors(route, !orderedDNS)
 		if group, selected := SelectorOf(program, route); selected {
 			if candidate, ok := group.CandidateOf(group.Initial); !ok || candidate.EgressID != route.EgressID {
@@ -176,6 +180,15 @@ func validRouteChain(chain domain.LinuxRouteChain) bool {
 }
 
 func validRouteSelection(route domain.LinuxRouteSelection, table string) bool {
+	if route.DestinationSet != "" {
+		if route.Destination.IsValid() || route.DestinationLast.IsValid() || route.AddressIntervals ||
+			route.WireGuard != nil || route.WireGuardPrefix.IsValid() || route.DNSSet != "" || route.SourceLast.IsValid() ||
+			!validRoutedAddressSetName(route.DestinationSet) {
+			return false
+		}
+	} else if !validAddress(route.Destination) || !route.Destination.IsGlobalUnicast() || route.Destination.BitLen() != route.Source.BitLen() {
+		return false
+	}
 	if last := route.SourceLast; last.IsValid() && (!route.AddressIntervals && route.Transport == nil || last == route.Source ||
 		!domain.ValidLinuxUnicastRange(route.Source, last)) {
 		return false
@@ -191,11 +204,59 @@ func validRouteSelection(route domain.LinuxRouteSelection, table string) bool {
 	return validPlanID(route.SubjectID) && validPlanID(route.RuleID) && validPlanID(route.EgressID) && validPlanID(route.EgressLeaseID) &&
 		validLinuxInterface(route.Ingress) && validLinuxInterface(route.Egress) && route.Ingress != route.Egress &&
 		validAddress(route.Source) && route.Source.IsGlobalUnicast() &&
-		validAddress(route.Destination) && route.Destination.IsGlobalUnicast() && route.Destination.BitLen() == route.Source.BitLen() &&
 		validRouteNextHop(route) && validRoutedDNSSet(route, table) &&
 		validHostRouteSlots(route.Mark, route.Mask, route.Table, route.LookupPriority, route.TerminalPriority) &&
 		route.MaxPacketBytes >= minimum && route.MaxPacketBytes <= 65535 &&
 		(route.Transport == nil || route.IPProtocol == nil && linuxTransportProtocolName(route.Transport.Protocol) != "" && route.Transport.First <= route.Transport.Last)
+}
+
+// validRoutedAddressSets checks the program's owned sets and every reference
+// to them. Members are canonical, single-family and within the product budget.
+func validRoutedAddressSets(program domain.LinuxRoutedProgram) bool {
+	if len(program.AddressSets) == 0 {
+		return !slices.ContainsFunc(program.Routes, func(route domain.LinuxRouteSelection) bool { return route.DestinationSet != "" })
+	}
+	total := 0
+	names := make(map[string]bool, len(program.AddressSets))
+	for _, set := range program.AddressSets {
+		if !validRoutedAddressSetName(set.Name) || names[set.Name] || len(set.Prefixes) == 0 {
+			return false
+		}
+		names[set.Name] = true
+		bits := set.Prefixes[0].Addr().BitLen()
+		total += len(set.Prefixes)
+		if total > MaxRoutedAddressSetPrefixes {
+			return false
+		}
+		for i, prefix := range set.Prefixes {
+			if !prefix.IsValid() || prefix != prefix.Masked() || !validAddress(prefix.Addr()) || prefix.Addr().BitLen() != bits ||
+				i > 0 && (set.Prefixes[i-1].Compare(prefix) >= 0 ||
+					domain.LastPrefixAddress(set.Prefixes[i-1]).Next() == prefix.Addr()) {
+				return false
+			}
+		}
+	}
+	for _, route := range program.Routes {
+		if route.DestinationSet == "" {
+			continue
+		}
+		set, found := program.AddressSet(route.DestinationSet)
+		if !found || set.Family() != domain.PathAddressFamily(nativeEgressFamily(route.Source)) {
+			return false
+		}
+	}
+	return true
+}
+
+// validRoutedAddressSetName accepts the content-addressed names the compiler
+// derives. A program never references a set it did not name itself.
+func validRoutedAddressSetName(name string) bool {
+	digest, found := strings.CutPrefix(name, routedAddressSetNamePrefix)
+	if !found || len(digest) != 16 || strings.ToLower(digest) != digest {
+		return false
+	}
+	_, err := hex.DecodeString(digest)
+	return err == nil
 }
 
 func validRoutedDNSSet(route domain.LinuxRouteSelection, table string) bool {
@@ -254,7 +315,11 @@ func routePacketSelectors(route domain.LinuxRouteSelection, checkLength bool) []
 	expressions := []any{
 		routeMatch("==", routeMeta("iifname"), route.Ingress),
 		routeAddressMatch(route.Source, route.SourceLast, "saddr"),
-		routeAddressMatch(route.Destination, route.DestinationLast, "daddr"),
+	}
+	if route.DestinationSet != "" {
+		expressions = append(expressions, routeMatch("==", routePayload(route.Source, "daddr"), "@"+route.DestinationSet))
+	} else {
+		expressions = append(expressions, routeAddressMatch(route.Destination, route.DestinationLast, "daddr"))
 	}
 	if checkLength {
 		expressions = append(expressions, routeMatch("<=", routeMeta("length"), route.MaxPacketBytes))
@@ -291,16 +356,23 @@ func linuxTransportProtocolName(protocol uint8) string {
 	}
 }
 
-func routeOverlaps(previous []domain.LinuxRouteSelection, route domain.LinuxRouteSelection) bool {
+// routedRouteCoverage is one accepted selection and the destination
+// intervals its installed rule matches.
+type routedRouteCoverage struct {
+	route     domain.LinuxRouteSelection
+	intervals []domain.LinuxAddressInterval
+}
+
+func routeOverlaps(previous []routedRouteCoverage, route domain.LinuxRouteSelection, program domain.LinuxRoutedProgram) bool {
 	selection := route.Transport
+	current := routeDestinationIntervals(program, route)
 	for _, other := range previous {
-		if other.Source.BitLen() != route.Source.BitLen() || other.Source.Compare(route.LastSource()) > 0 ||
-			route.Source.Compare(other.LastSource()) > 0 || other.Destination.Compare(route.LastDestination()) > 0 ||
-			route.Destination.Compare(other.LastDestination()) > 0 {
+		if other.route.Source.BitLen() != route.Source.BitLen() || other.route.Source.Compare(route.LastSource()) > 0 ||
+			route.Source.Compare(other.route.LastSource()) > 0 || !addressIntervalsOverlap(other.intervals, current) {
 			continue
 		}
-		transport := other.Transport
-		if other.IPProtocol != nil || route.IPProtocol != nil {
+		transport := other.route.Transport
+		if other.route.IPProtocol != nil || route.IPProtocol != nil {
 			protocol := func(route domain.LinuxRouteSelection) (uint8, bool) {
 				if route.IPProtocol != nil {
 					return *route.IPProtocol, true
@@ -310,7 +382,7 @@ func routeOverlaps(previous []domain.LinuxRouteSelection, route domain.LinuxRout
 				}
 				return 0, false
 			}
-			a, aKnown := protocol(other)
+			a, aKnown := protocol(other.route)
 			b, bKnown := protocol(route)
 			if aKnown && bKnown && a != b {
 				continue
@@ -320,6 +392,33 @@ func routeOverlaps(previous []domain.LinuxRouteSelection, route domain.LinuxRout
 			transport.First <= selection.Last && selection.First <= transport.Last {
 			return true
 		}
+	}
+	return false
+}
+
+// routeDestinationIntervals is the exact destination coverage of a selection.
+func routeDestinationIntervals(program domain.LinuxRoutedProgram, route domain.LinuxRouteSelection) []domain.LinuxAddressInterval {
+	if route.DestinationSet == "" {
+		return []domain.LinuxAddressInterval{{First: route.Destination, Last: route.LastDestination()}}
+	}
+	set, found := program.AddressSet(route.DestinationSet)
+	if !found {
+		return nil
+	}
+	return routedAddressSetCoverage(set)
+}
+
+func addressIntervalsOverlap(a, b []domain.LinuxAddressInterval) bool {
+	for i, j := 0, 0; i < len(a) && j < len(b); {
+		if a[i].Last.Compare(b[j].First) < 0 {
+			i++
+			continue
+		}
+		if b[j].Last.Compare(a[i].First) < 0 {
+			j++
+			continue
+		}
+		return true
 	}
 	return false
 }

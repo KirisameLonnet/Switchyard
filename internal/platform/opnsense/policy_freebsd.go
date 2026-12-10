@@ -41,6 +41,29 @@ type policyModelRequest struct {
 	Allowed        []string                     `json:"allowedGroupSha256,omitempty"`
 	RestoreRows    []string                     `json:"restoreRows,omitempty"`
 	DNSAliases     []policyDNSAlias             `json:"dnsAliases,omitempty"`
+	PolicyTables   []policyTableAlias           `json:"policyTables,omitempty"`
+}
+
+// policyTableAlias is one owned PF table declared in the native alias model.
+type policyTableAlias struct {
+	Name        string   `json:"name"`
+	Members     []string `json:"members"`
+	Description string   `json:"description"`
+}
+
+// plannedPolicyTables lists the aliases a program's rules reference.
+func plannedPolicyTables(program domain.OPNsensePolicyProgram) []policyTableAlias {
+	tables := compiler.OPNsensePolicyTables(program)
+	result := make([]policyTableAlias, 0, len(tables))
+	for _, table := range tables {
+		members := make([]string, 0, len(table.Members))
+		for _, member := range table.Members {
+			members = append(members, member.String())
+		}
+		result = append(result, policyTableAlias{Name: table.Name, Members: members,
+			Description: "switchyard:policy-table:v1:" + table.Name})
+	}
+	return result
 }
 
 type policyDNSAlias struct {
@@ -201,7 +224,8 @@ func preparePolicy(ctx context.Context, program domain.OPNsensePolicyProgram, re
 	if _, err := queryInput(ctx, bytes.NewReader(candidate), "/sbin/pfctl", "-nf", "-"); err != nil {
 		return empty, errors.Join(ErrPolicy, err)
 	}
-	request := policyModelRequest{Operation: "prepare", Program: program, Rows: compiler.OPNsensePolicyRows(program), ExternalDigest: before.ExternalDigest, Allowed: []string{before.GroupDigest}}
+	request := policyModelRequest{Operation: "prepare", Program: program, Rows: compiler.OPNsensePolicyRows(program), ExternalDigest: before.ExternalDigest, Allowed: []string{before.GroupDigest},
+		PolicyTables: plannedPolicyTables(program)}
 	if dns != nil {
 		request.DNSAliases, err = plannedPolicyDNSAliases(program, dns)
 		if err != nil {
@@ -648,7 +672,8 @@ func writePolicyRows(ctx context.Context, lock *os.File, p domain.OPNsensePolicy
 	}
 	step := pfstage.Step(ctx, pfstage.ModelWrite)
 	result, err := policyModel(ctx, lock, policyModelRequest{Operation: "write", Program: program, Rows: compiler.OPNsensePolicyRows(program), ExternalDigest: p.ExternalModelDigest,
-		Allowed: allowedPolicyGroups(p), DNSAliases: aliases})
+		PolicyTables: plannedPolicyTables(program),
+		Allowed:      allowedPolicyGroups(p), DNSAliases: aliases})
 	step()
 	if err != nil || result.GroupDigest != expected {
 		return errors.Join(ErrPolicy, err)
@@ -713,7 +738,8 @@ func RestorePolicy(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPr
 		}
 	}
 	result, err := policyModel(ctx, lock, policyModelRequest{Operation: "restore", Program: p.Program, ExternalDigest: p.ExternalModelDigest,
-		Allowed: allowedPolicyGroups(p), RestoreRows: p.OriginalRows, DNSAliases: aliases})
+		Allowed: allowedPolicyGroups(p), RestoreRows: p.OriginalRows, DNSAliases: aliases,
+		PolicyTables: plannedPolicyTables(p.Program)})
 	if err != nil || result.GroupDigest != p.GroupBeforeDigest {
 		return errors.Join(ErrPolicy, err)
 	}

@@ -73,6 +73,16 @@ func compileOPNsensePolicyProgram(tenant string, model domain.OPNsensePolicyMode
 		if policy.Default == nil {
 			return empty, ErrInvalidPlan
 		}
+		// A policy holding one large destination list keeps its rule order,
+		// protocols, ports and source predicates; only a large destination
+		// becomes a PF table. PF evaluates rows in order and stops at the
+		// first match.
+		if addressClassSetRequired(policy, len(model.Sources)) {
+			if err := appendOPNsensePolicyTables(&program, source, policy, scope, exits, &seen); err != nil {
+				return empty, err
+			}
+			continue
+		}
 		classes, err := ClassifyPolicyTraffic(policy, source.Source)
 		if err != nil {
 			return empty, err
@@ -336,7 +346,7 @@ func OPNsensePolicyRows(program domain.OPNsensePolicyProgram) []map[string]strin
 			// the vendor model but PF never loads it.
 			enabled = "0"
 		}
-		fields := map[string]string{"uuid": r.UUID, "description": "switchyard:" + program.Model.Lease.ID + ":policy", "sequence": strconv.Itoa(int(program.Model.Lease.Sequence) + len(rows)), "enabled": enabled, "action": action, "quick": "1", "interface": r.InterfaceKey, "interfacenot": "0", "direction": "in", "ipprotocol": family, "protocol": protocol, "source_net": r.Source.String(), "source_not": "0", "source_port": "", "destination_net": policyPrefixList(r.Destinations, ","), "destination_not": "0", "destination_port": ports, "gateway": gateway, "statetype": state}
+		fields := map[string]string{"uuid": r.UUID, "description": "switchyard:" + program.Model.Lease.ID + ":policy", "sequence": strconv.Itoa(int(program.Model.Lease.Sequence) + len(rows)), "enabled": enabled, "action": action, "quick": "1", "interface": r.InterfaceKey, "interfacenot": "0", "direction": "in", "ipprotocol": family, "protocol": protocol, "source_net": r.Source.String(), "source_not": "0", "source_port": "", "destination_net": policyDestinationNet(r), "destination_not": "0", "destination_port": ports, "gateway": gateway, "statetype": state}
 		if row.tag != "" {
 			fields["quick"] = "0"
 			fields["tag"] = row.tag
@@ -352,6 +362,10 @@ func OPNsensePolicyRows(program domain.OPNsensePolicyProgram) []map[string]strin
 
 func RenderOPNsensePolicy(program domain.OPNsensePolicyProgram) []byte {
 	var out strings.Builder
+	// PF rejects a rule that references an undeclared table. Declarations are
+	// emitted first and carry the complete member list, so `pfctl -T replace`
+	// is never needed for a first installation.
+	out.WriteString(RenderOPNsenseTableDeclarations(program))
 	for _, row := range opnsensePolicyPhysicalRows(program) {
 		r := row.rule
 		if len(r.Destinations) == 0 || r.Action != domain.ActionBlock && r.Action != domain.ActionRoute || r.Action == domain.ActionRoute && r.Gateway == nil ||
@@ -378,11 +392,16 @@ func RenderOPNsensePolicy(program domain.OPNsensePolicyProgram) []byte {
 		if r.Protocol != nil {
 			fmt.Fprintf(&out, " proto %d", *r.Protocol)
 		}
-		destination := policyPrefixList(r.Destinations, ", ")
-		if row.tagged != "" {
+		var destination string
+		switch {
+		case row.tagged != "":
 			destination = "<" + r.DNSAlias + ">"
-		} else if len(r.Destinations) > 1 {
-			destination = "{ " + destination + " }"
+		case OPNsensePolicyRuleTableName(r) != "":
+			destination = "<" + OPNsensePolicyRuleTableName(r) + ">"
+		case len(r.Destinations) > 1:
+			destination = "{ " + policyPrefixList(r.Destinations, ", ") + " }"
+		default:
+			destination = policyPrefixList(r.Destinations, ", ")
 		}
 		fmt.Fprintf(&out, " from %s to %s", r.Source, destination)
 		if r.Ports != nil {
@@ -543,6 +562,16 @@ func SelectorGroupOfOPNsense(program domain.OPNsensePolicyProgram, selectorID st
 		}
 	}
 	return domain.LinuxSelectorGroup{}, false
+}
+
+// policyDestinationNet is the automation-model destination field. OPNsense
+// stores a PF table reference as the bare alias name, matching its native alias
+// model; the rendered rule text wraps it in angle brackets.
+func policyDestinationNet(rule domain.OPNsensePolicyRule) string {
+	if table := OPNsensePolicyRuleTableName(rule); table != "" {
+		return table
+	}
+	return policyPrefixList(rule.Destinations, ",")
 }
 
 func coalesceOPNsensePolicyRules(lease string, rules []domain.OPNsensePolicyRule) []domain.OPNsensePolicyRule {

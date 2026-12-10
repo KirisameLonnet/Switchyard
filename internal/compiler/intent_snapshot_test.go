@@ -161,7 +161,12 @@ func TestAnalyzeIntentSnapshotRejectsInvalidJSONAndSemantics(t *testing.T) {
 }
 
 func TestAnalyzeIntentSnapshotBoundedAndByteDistinct(t *testing.T) {
-	many := `{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant","defaultAction":{"kind":"block"},"addressGroups":[],"rules":[` + strings.Repeat(`{"id":"r","order":1,"match":{},"action":{"kind":"block"}},`, 6000) + `{"id":"r","order":1,"match":{},"action":{"kind":"block"}}]}`
+	// Each rule consumes a fixed small number of JSON tokens; deriving the
+	// count keeps this test on the token bound rather than the byte bound.
+	rule := `{"id":"r","order":1,"match":{},"action":{"kind":"block"}},`
+	const tokensPerRule = 13
+	many := `{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant","defaultAction":{"kind":"block"},"addressGroups":[],"rules":[` +
+		strings.Repeat(rule, MaxIntentJSONTokens/tokensPerRule+16) + `{"id":"r","order":1,"match":{},"action":{"kind":"block"}}]}`
 	if len(many) > MaxIntentSnapshotBytes {
 		t.Fatal("test must exercise token bound before byte bound")
 	}

@@ -1,6 +1,7 @@
 package compiler
 
 import (
+	"errors"
 	"net/netip"
 	"slices"
 
@@ -18,6 +19,9 @@ type LinuxDevicePolicyModel struct {
 	Sources      []domain.LinuxForwardBlock `json:"sources"`
 	Egresses     []LinuxDevicePolicyEgress  `json:"egresses"`
 	RoutePool    *domain.LinuxMeshPool      `json:"routePool,omitempty"`
+	// AddressSetPrefixBudget is the node's declared routed prefix budget.
+	// Zero keeps the product limit; a larger claim is rejected.
+	AddressSetPrefixBudget uint32 `json:"addressSetPrefixBudget,omitempty"`
 }
 
 type LinuxDevicePolicyEgress struct {
@@ -83,15 +87,46 @@ func lowerLinuxDevicePolicy(model LinuxDevicePolicyModel, sources []domain.Linux
 		GuardNextHop: true, Prerouting: model.Prerouting, Forwarding: model.Forwarding,
 		ManagedSources: sources, Routes: []domain.LinuxRouteSelection{},
 		DevicePolicy: &domain.LinuxRoutedDevicePolicy{Scope: model.Destinations, WithdrawalOf: withdrawal}}
-	if err := forEachLinuxPolicyClass(sources, policyFor, func(source domain.LinuxForwardBlock, class PolicyTrafficClass, transport *domain.LinuxRoutedTransport, protocol *uint8) error {
-		return appendLinuxDevicePolicyClass(&program, source, class, transport, protocol, exits, model.RoutePool != nil, selectors)
-	}); err != nil {
-		return empty, err
+	budget := routedAddressSetBudget(model.AddressSetPrefixBudget)
+	classCount := 0
+	for _, source := range sources {
+		policy := policyFor(source)
+		// A policy holding one large destination list keeps its rule order,
+		// protocols, ports and source predicates; only a large destination
+		// becomes an interval set, and the default action is the last class.
+		if addressClassSetRequired(policy, len(sources)) {
+			if err := appendLinuxOrderedRoutes(&program, source, policy, exits, model.RoutePool != nil, selectors, budget); err != nil {
+				return empty, err
+			}
+			continue
+		}
+		count, err := forEachLinuxPolicyClassFor(source, policy, func(source domain.LinuxForwardBlock, class PolicyTrafficClass,
+			transport *domain.LinuxRoutedTransport, protocol *uint8,
+		) error {
+			return appendLinuxDevicePolicyClass(&program, source, class, transport, protocol, exits, model.RoutePool != nil, selectors)
+		})
+		if err != nil {
+			return empty, addressClassDiagnostic(err)
+		}
+		classCount += count
+		if classCount > maxImpactClasses {
+			return empty, addressClassDiagnostic(ErrPolicyClassLimit)
+		}
 	}
 	if _, _, err := RenderLinuxHostRouteNFT(program); err != nil {
 		return empty, err
 	}
 	return program, nil
+}
+
+// addressClassDiagnostic turns a bounded-classifier failure into a
+// diagnostic that names the rule shape a large prefix list requires.
+func addressClassDiagnostic(err error) error {
+	if errors.Is(err, ErrPolicyClassLimit) {
+		return CompileDiagnostic{Code: "unsupported-capability", Field: "intent.rules",
+			Details: "policy traffic classes exceed the compilation budget; split the rule's source, protocol or port predicates"}
+	}
+	return err
 }
 
 func linuxDeviceEgresses(model LinuxDevicePolicyModel) (map[linuxDeviceEgressKey]LinuxDevicePolicyEgress, error) {
@@ -289,5 +324,20 @@ func linuxDeviceRouteSelection(rule string, source domain.LinuxForwardBlock, spa
 			}
 		}
 	}
+	return route, validRouteSelection(route, "")
+}
+
+// linuxDeviceSetRouteSelection matches every member of one interval set with
+// a single classification rule. The next hop is a gateway, so the set needs no
+// per-destination proof.
+func linuxDeviceSetRouteSelection(rule string, source domain.LinuxForwardBlock, setName string, exit LinuxDevicePolicyEgress,
+	transport *domain.LinuxRoutedTransport, protocol *uint8, owned bool,
+) (domain.LinuxRouteSelection, bool) {
+	slot := exit.Slot
+	route := domain.LinuxRouteSelection{SubjectID: source.SubjectID, RuleID: rule, EgressID: exit.ID, EgressLeaseID: exit.LeaseID,
+		Source: source.Source.Addr(), Ingress: source.Interface, Egress: exit.Interface, Gateway: exit.Gateway,
+		Mark: slot.Mark, Mask: slot.Mask, Table: slot.Table, LookupPriority: slot.LookupPriority,
+		TerminalPriority: slot.TerminalPriority, MaxPacketBytes: exit.MaxPacketBytes, Transport: transport, IPProtocol: protocol,
+		MeshOwned: owned, DestinationSet: setName}
 	return route, validRouteSelection(route, "")
 }

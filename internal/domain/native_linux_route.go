@@ -54,6 +54,11 @@ type LinuxRouteSelection struct {
 	// SelectorID names the policy group whose local selector picks this route's
 	// egress. Empty means the route is fixed by the published version.
 	SelectorID string `json:"selectorId,omitempty"`
+	// DestinationSet names one interval set of the containing program. When
+	// set, the rule matches the destination address against that set and
+	// Destination/DestinationLast stay empty. Membership of every member is
+	// proven by the installed set content, not by one rule per prefix.
+	DestinationSet string `json:"destinationSet,omitempty"`
 }
 
 func (route LinuxRouteSelection) NativeNextHop() netip.Addr {
@@ -113,22 +118,83 @@ func (egress LinuxUnavailableEgress) FamilyBits() int {
 	return 0
 }
 
+// LinuxRoutedAddressSet is one named nft interval set owned by a routed
+// program. Prefixes are canonical: masked, ascending, disjoint and never
+// adjacent. The name is derived from the canonical content, so installing a
+// program never rewrites a set that another installed program still
+// references.
+type LinuxRoutedAddressSet struct {
+	Name     string         `json:"name"`
+	Prefixes []netip.Prefix `json:"prefixes"`
+}
+
+// Family reports the single address family of the set. An empty set has none.
+func (set LinuxRoutedAddressSet) Family() PathAddressFamily {
+	if len(set.Prefixes) == 0 {
+		return ""
+	}
+	if set.Prefixes[0].Addr().Is6() {
+		return PathIPv6
+	}
+	return PathIPv4
+}
+
+// Contains reports whether the canonical member list covers address.
+func (set LinuxRoutedAddressSet) Contains(address netip.Addr) bool {
+	for _, prefix := range set.Prefixes {
+		if prefix.Contains(address) {
+			return true
+		}
+	}
+	return false
+}
+
 // LinuxRoutedProgram marks the covered packet pairs in the leased prerouting
 // chain. Its forwarding chain protects the covered egress and blocks other
 // forwarded traffic from the managed role addresses.
 type LinuxRoutedProgram struct {
-	NodeID              string                   `json:"nodeId"`
-	NamespaceID         string                   `json:"namespaceId"`
-	NFTVersion          string                   `json:"nftVersion"`
-	GuardNextHop        bool                     `json:"guardNextHop,omitempty"`
-	Prerouting          LinuxRouteChain          `json:"prerouting"`
-	Forwarding          LinuxRouteChain          `json:"forwarding"`
-	ManagedSources      []LinuxForwardBlock      `json:"managedSources"`
-	Routes              []LinuxRouteSelection    `json:"routes"`
+	NodeID         string                `json:"nodeId"`
+	NamespaceID    string                `json:"namespaceId"`
+	NFTVersion     string                `json:"nftVersion"`
+	GuardNextHop   bool                  `json:"guardNextHop,omitempty"`
+	Prerouting     LinuxRouteChain       `json:"prerouting"`
+	Forwarding     LinuxRouteChain       `json:"forwarding"`
+	ManagedSources []LinuxForwardBlock   `json:"managedSources"`
+	Routes         []LinuxRouteSelection `json:"routes"`
+	// Ordered marks a program whose rules must be evaluated in policy order
+	// with first-match semantics. Such rules may overlap; each rule keeps its
+	// own source, protocol and port predicates and only a large destination
+	// becomes an interval set.
+	Ordered             bool                     `json:"ordered,omitempty"`
+	AddressSets         []LinuxRoutedAddressSet  `json:"addressSets,omitempty"`
 	UnavailableEgresses []LinuxUnavailableEgress `json:"unavailableEgresses,omitempty"`
 	DevicePolicy        *LinuxRoutedDevicePolicy `json:"devicePolicy,omitempty"`
 	Selectors           []LinuxSelectorGroup     `json:"selectors,omitempty"`
 	MeshRetirementOf    string                   `json:"meshRetirementOf,omitempty"`
+}
+
+// AddressSet returns the set a route destination references, if any.
+func (program LinuxRoutedProgram) AddressSet(name string) (LinuxRoutedAddressSet, bool) {
+	for _, set := range program.AddressSets {
+		if set.Name == name {
+			return set, true
+		}
+	}
+	return LinuxRoutedAddressSet{}, false
+}
+
+// RouteDestinationSample returns one destination a native proof may observe
+// for this selection. A set selection reports its first member; membership of
+// the remaining members is proven by the installed set content.
+func (program LinuxRoutedProgram) RouteDestinationSample(route LinuxRouteSelection) (netip.Addr, bool) {
+	if route.DestinationSet == "" {
+		return route.Destination, route.Destination.IsValid()
+	}
+	set, ok := program.AddressSet(route.DestinationSet)
+	if !ok || len(set.Prefixes) == 0 {
+		return netip.Addr{}, false
+	}
+	return set.Prefixes[0].Addr(), true
 }
 
 // LinuxRoutedDevicePolicy restricts forwarding ownership to the same

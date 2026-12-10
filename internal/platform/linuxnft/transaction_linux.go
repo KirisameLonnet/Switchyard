@@ -40,6 +40,10 @@ func openNFT(ctx context.Context) (*netlink.Conn, error) {
 	if err != nil {
 		return nil, errors.Join(ErrUnavailable, err)
 	}
+	// One routed batch carries a complete interval set plus its acks. The
+	// kernel caps both values; a smaller buffer only limits batch size.
+	_ = conn.SetReadBuffer(nftSocketBuffer)
+	_ = conn.SetWriteBuffer(nftSocketBuffer)
 	deadline := time.Now().Add(transactionTimeout)
 	if earlier, ok := ctx.Deadline(); ok && earlier.Before(deadline) {
 		deadline = earlier
@@ -50,6 +54,9 @@ func openNFT(ctx context.Context) (*netlink.Conn, error) {
 	}
 	return conn, nil
 }
+
+// nftSocketBuffer sizes the netlink socket for one maximum routed batch.
+const nftSocketBuffer = 8 << 20
 
 func readGeneration(conn *netlink.Conn) (uint32, error) {
 	reply, err := conn.Execute(nftMessage(unix.NFT_MSG_GETGEN, netlink.Request, nil))

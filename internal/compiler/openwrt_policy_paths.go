@@ -85,10 +85,17 @@ func BuildOpenWrtPolicyCandidateUsingLeases(program domain.OpenWrtPolicyProgram,
 		if !origin.reply.IsValid() {
 			return domain.OpenWrtPolicyCandidate{}, fmt.Errorf("%w: no ingress declaration for %s", ErrOpenWrtPolicyIngressLease, route.SubjectID)
 		}
+		// A set-backed selection proves one representative member; the whole
+		// member list is verified from the installed set, not one lease per
+		// prefix.
+		sample, ok := program.Routing.RouteDestinationSample(route)
+		if !ok {
+			return domain.OpenWrtPolicyCandidate{}, fmt.Errorf("%w: unregistered destination set %s", ErrOpenWrtPolicyEgressLease, route.DestinationSet)
+		}
 		path := domain.OpenWrtNativeRouteLease{Forward: program.Lease, EgressNetwork: exit.network, Reply: &domain.OpenWrtReplyPrefixes{},
 			Native: domain.NativeRouteLease{Device: device, Inode: inode, Ingress: route.Ingress, Egress: route.Egress,
 				Mark: route.Mark, Mask: route.Mask, Table: route.Table, LookupPriority: route.LookupPriority, TerminalPriority: route.TerminalPriority,
-				Packets: []domain.NativeRoutePacket{{Source: route.Source, Destination: route.Destination,
+				Packets: []domain.NativeRoutePacket{{Source: route.Source, Destination: sample,
 					DestinationLast: domain.NativeDestinationBound{Addr: route.DestinationLast}, Gateway: route.Gateway, DeviceRoute: route.DeviceRoute}}}}
 		if route.Source.Is6() {
 			path.IPv6, path.Reply.IPv6 = &exit.sections, origin.reply

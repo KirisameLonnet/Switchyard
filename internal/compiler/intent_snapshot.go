@@ -20,10 +20,12 @@ import (
 // It is not a public API or the version of the caller's snapshot instance.
 const IntentSnapshotSchemaVersion = "switchyard.intent.v1"
 
-// Limits apply before the existing policy/group expansion work limits.
+// Limits apply before the existing policy/group expansion work limits. A
+// snapshot may carry several pinned rule-source prefix lists, so the byte and
+// token budgets are sized for the maximum prefix total, not one small list.
 const (
-	MaxIntentSnapshotBytes = 1 << 20
-	MaxIntentJSONTokens    = 65536
+	MaxIntentSnapshotBytes = 8 << 20
+	MaxIntentJSONTokens    = 1 << 20
 	MaxIntentJSONDepth     = 32
 )
 

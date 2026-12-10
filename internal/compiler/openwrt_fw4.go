@@ -7,7 +7,11 @@ import (
 	"switchyard/internal/domain"
 )
 
-const MaxOpenWrtFW4Fragment = 256 << 10
+// MaxOpenWrtFW4Fragment bounds one leased fw4 definitions file. A routed
+// program may declare interval sets holding the full node prefix budget, so
+// the file limit covers the worst-case textual member list with room for the
+// fixed rule window.
+const MaxOpenWrtFW4Fragment = 4 << 20
 
 // RenderOpenWrtFW4Block returns the exact declaration the node may install.
 func RenderOpenWrtFW4Block(plan domain.OpenWrtForwardBlockPlan) []byte {

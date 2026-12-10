@@ -45,7 +45,7 @@ func LinuxRoutedScopeRules(program domain.LinuxRoutedProgram) ([]LinuxBlockRule,
 			}
 		}
 		for _, route := range program.Routes {
-			if !linuxRoutedDestinationCovered(route, *scope) {
+			if !linuxRoutedDestinationCovered(program, route, *scope) {
 				return nil, ErrInvalidPlan
 			}
 		}
@@ -53,20 +53,28 @@ func LinuxRoutedScopeRules(program domain.LinuxRoutedProgram) ([]LinuxBlockRule,
 	return LinuxBlockRules(domain.LinuxBlockProgram{Drop: program.ManagedSources, Scope: scope})
 }
 
-func linuxRoutedDestinationCovered(route domain.LinuxRouteSelection, scope domain.LinuxBlockScope) bool {
-	first, last := route.Destination, route.LastDestination()
-	if !first.IsValid() || first.BitLen() != last.BitLen() || first.Compare(last) > 0 {
+// linuxRoutedDestinationCovered proves that every address a selection can
+// match lies inside the reviewed internet scope and outside its exclusions.
+func linuxRoutedDestinationCovered(program domain.LinuxRoutedProgram, route domain.LinuxRouteSelection, scope domain.LinuxBlockScope) bool {
+	intervals := routeDestinationIntervals(program, route)
+	if len(intervals) == 0 {
 		return false
 	}
-	if !slices.ContainsFunc(scope.InternetDestinations, func(prefix netip.Prefix) bool {
-		return prefix.Contains(first) && prefix.Contains(last)
-	}) {
-		return false
-	}
-	for _, prefixes := range [][]netip.Prefix{scope.InternalDestinations, scope.ManagementDestinations} {
-		for _, prefix := range prefixes {
-			if prefix.Addr().BitLen() == first.BitLen() && prefix.Addr().Compare(last) <= 0 && domain.LastPrefixAddress(prefix).Compare(first) >= 0 {
-				return false
+	for _, interval := range intervals {
+		first, last := interval.First, interval.Last
+		if !first.IsValid() || first.BitLen() != last.BitLen() || first.Compare(last) > 0 {
+			return false
+		}
+		if !slices.ContainsFunc(scope.InternetDestinations, func(prefix netip.Prefix) bool {
+			return prefix.Contains(first) && prefix.Contains(last)
+		}) {
+			return false
+		}
+		for _, prefixes := range [][]netip.Prefix{scope.InternalDestinations, scope.ManagementDestinations} {
+			for _, prefix := range prefixes {
+				if prefix.Addr().BitLen() == first.BitLen() && prefix.Addr().Compare(last) <= 0 && domain.LastPrefixAddress(prefix).Compare(first) >= 0 {
+					return false
+				}
 			}
 		}
 	}

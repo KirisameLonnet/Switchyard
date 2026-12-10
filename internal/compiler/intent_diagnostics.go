@@ -16,7 +16,9 @@ const MaxIntentDiagnostics = 4096
 
 // MaxIntentMatchWork bounds the total rules and resolved match members used
 // to compute equality keys, including repeated members before deduplication.
-const MaxIntentMatchWork = 16384
+// It tracks the snapshot prefix budget so a pinned rule-source list can be
+// compared as one rule match.
+const MaxIntentMatchWork = 4 * MaxIPRuleSourceTotalPrefixes
 
 // analyzeIntentDiagnostics covers only the provable cases below. It consumes
 // the original already-validated document for duplicate locations and the

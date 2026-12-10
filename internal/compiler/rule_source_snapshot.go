@@ -20,9 +20,17 @@ import (
 
 const IPRuleSourcesCompileSchema = "switchyard.compile-rule-sources.v2"
 const IPRuleSourceFormat = "cidr-list.v1"
-const MaxIPRuleSourcePrefixes = 4096
+
+// MaxIPRuleSourcePrefixes is the per-source budget. A single list may hold
+// the complete chnroutes-style table without being split.
+const MaxIPRuleSourcePrefixes = 16384
+
+// MaxIPRuleSourceTotalPrefixes bounds one snapshot. Several sources pinned
+// into the same intent snapshot share this budget.
+const MaxIPRuleSourceTotalPrefixes = 65536
+
 const MaxIPRuleSources = 64
-const MaxIPRuleSourceBytes = 1 << 20
+const MaxIPRuleSourceBytes = 8 << 20
 
 // NormalizeIPRuleSource verifies and parses one complete text list. Its
 // caller supplies the observed time and pinned metadata from operator input.
@@ -117,7 +125,8 @@ func VerifyIPRuleSourceSnapshot(tenant string, document domain.IPRuleSourceSnaps
 		if !validPlanID(source.SourceID) || source.SourceID <= previous || !validPlanID(source.GroupID) || groups[source.GroupID] ||
 			source.Format != IPRuleSourceFormat || !validPlanID(source.UpstreamVersion) || !validPathDigest(source.UpstreamDigest) ||
 			err != nil || imported.IsZero() || imported.UTC().Format(time.RFC3339) != source.ImportedAt ||
-			len(source.Prefixes) == 0 || len(source.Prefixes) > MaxIPRuleSourcePrefixes-total ||
+			len(source.Prefixes) == 0 || len(source.Prefixes) > MaxIPRuleSourcePrefixes ||
+			total+len(source.Prefixes) > MaxIPRuleSourceTotalPrefixes ||
 			!verifyIPRuleSourceAttestation(tenant, source) {
 			return false
 		}

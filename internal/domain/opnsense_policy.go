@@ -82,6 +82,15 @@ type OPNsensePolicyRule struct {
 	Gateway      *OPNsenseGateway `json:"gateway,omitempty"`
 	DNSAlias     string           `json:"dnsAlias,omitempty"`
 }
+
+// OPNsensePolicyTable is one owned PF table. Its name carries a content
+// digest, so the node only ever replaces a table with the same member set or
+// creates a new one; it never rewrites a table another rule still reads.
+type OPNsensePolicyTable struct {
+	Name    string         `json:"name"`
+	Members []netip.Prefix `json:"members"`
+}
+
 type OPNsensePolicyProgram struct {
 	SchemaVersion string               `json:"schemaVersion"`
 	Model         OPNsensePolicyModel  `json:"model"`

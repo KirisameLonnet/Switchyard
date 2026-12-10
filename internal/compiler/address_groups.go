@@ -15,7 +15,10 @@ import (
 // indexing counts only groups belonging to the requested tenant.
 const (
 	MaxAddressGroupDepth = 128
-	MaxAddressGroupWork  = 16384
+	// MaxAddressGroupWork bounds the total visited groups and members. A
+	// single snapshot may pin MaxIPRuleSourceTotalPrefixes prefixes, so the
+	// budget must admit the direct prefix list plus its resolved copy.
+	MaxAddressGroupWork = 4 * MaxIPRuleSourceTotalPrefixes
 )
 
 // ExpandAddressGroups expands the referenced groups for one tenant into

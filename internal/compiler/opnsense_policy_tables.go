@@ -1,0 +1,263 @@
+package compiler
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/netip"
+	"slices"
+	"strings"
+
+	"switchyard/internal/domain"
+)
+
+// OPNsensePolicyTablePrefix marks the PF tables a policy program owns. The
+// name carries a content digest so a table is created once per exact member
+// set and replaced atomically with pfctl -T replace only when its content
+// changes.
+const OPNsensePolicyTablePrefix = "sy_pt_"
+
+// MaxOPNsensePolicyTables bounds the owned PF tables in one program.
+const MaxOPNsensePolicyTables = 64
+
+// opnsensePolicyTableThreshold is the per-rule destination prefix count above
+// which the rule references one owned PF table instead of listing prefixes. It
+// matches the interval-set threshold, so every smaller list keeps its existing
+// inline rendering and stays readable as a plain PF rule.
+const opnsensePolicyTableThreshold = addressClassSetThreshold
+
+// OPNsensePolicyTableName derives the content-addressed PF table name.
+func OPNsensePolicyTableName(members []netip.Prefix) string {
+	canonical, err := canonicalAddressSetPrefixes(members)
+	if err != nil || len(canonical) == 0 {
+		return ""
+	}
+	digest := sha256.New()
+	digest.Write([]byte("switchyard.opnsense-policy-table.v1\x00"))
+	var raw [4]byte
+	for _, prefix := range canonical {
+		digest.Write(prefix.Addr().AsSlice())
+		raw[0], raw[1] = byte(prefix.Bits()>>8), byte(prefix.Bits())
+		digest.Write(raw[:2])
+	}
+	return OPNsensePolicyTablePrefix + hex.EncodeToString(digest.Sum(nil)[:8])
+}
+
+// validOPNsensePolicyTableName accepts only compiler-derived table names.
+func validOPNsensePolicyTableName(name string) bool {
+	digest, found := strings.CutPrefix(name, OPNsensePolicyTablePrefix)
+	if !found || len(digest) != 16 || strings.ToLower(digest) != digest {
+		return false
+	}
+	_, err := hex.DecodeString(digest)
+	return err == nil
+}
+
+// OPNsensePolicyRuleTableName is the table a rule's destination matches, or
+// an empty string when the rule lists few prefixes. The table is derived from
+// the rule, never stored on it, so an existing rule identity and every signed
+// program digest stay unchanged.
+func OPNsensePolicyRuleTableName(rule domain.OPNsensePolicyRule) string {
+	if rule.DNSAlias != "" || len(rule.Destinations) <= opnsensePolicyTableThreshold {
+		return ""
+	}
+	return OPNsensePolicyTableName(rule.Destinations)
+}
+
+// OPNsensePolicyTables lists the owned PF tables the program's rules
+// reference, deduplicated by content-addressed name and sorted by name so the
+// declaration order is stable.
+func OPNsensePolicyTables(program domain.OPNsensePolicyProgram) []domain.OPNsensePolicyTable {
+	byName := map[string][]netip.Prefix{}
+	for _, rule := range program.Rules {
+		name := OPNsensePolicyRuleTableName(rule)
+		if name == "" {
+			continue
+		}
+		if _, ok := byName[name]; ok {
+			continue
+		}
+		canonical, err := canonicalAddressSetPrefixes(rule.Destinations)
+		if err != nil {
+			continue
+		}
+		byName[name] = canonical
+	}
+	tables := make([]domain.OPNsensePolicyTable, 0, len(byName))
+	for name, members := range byName {
+		tables = append(tables, domain.OPNsensePolicyTable{Name: name, Members: members})
+	}
+	slices.SortFunc(tables, func(a, b domain.OPNsensePolicyTable) int { return strings.Compare(a.Name, b.Name) })
+	return tables
+}
+
+// validOPNsensePolicyTables checks the owned table budget and every derived
+// table name.
+func validOPNsensePolicyTables(program domain.OPNsensePolicyProgram) bool {
+	for _, rule := range program.Rules {
+		name := OPNsensePolicyRuleTableName(rule)
+		if name != "" && !validOPNsensePolicyTableName(name) {
+			return false
+		}
+	}
+	return len(OPNsensePolicyTables(program)) <= MaxOPNsensePolicyTables
+}
+
+// RenderOPNsenseTableDeclarations emits the PF table declarations that must
+// precede any rule that references them.
+func RenderOPNsenseTableDeclarations(program domain.OPNsensePolicyProgram) string {
+	var out strings.Builder
+	for _, table := range OPNsensePolicyTables(program) {
+		values := make([]string, 0, len(table.Members))
+		for _, member := range table.Members {
+			values = append(values, member.String())
+		}
+		fmt.Fprintf(&out, "table <%s> persist { %s }\n", table.Name, strings.Join(values, ", "))
+	}
+	return out.String()
+}
+
+// appendOPNsensePolicyTables lowers a policy that holds at least one large
+// destination list into ordered PF rules. PF evaluates rules in order and stops
+// at the first match, so each rule keeps its own protocol, port and source
+// predicates and only its destination becomes a table reference.
+func appendOPNsensePolicyTables(program *domain.OPNsensePolicyProgram, source domain.OPNsensePolicySource, policy domain.Policy,
+	scope domain.LinuxBlockScope, exits map[opnsensePolicyEgressKey]domain.OPNsensePolicyEgress, seen *map[string]bool,
+) error {
+	rules, _, err := addressClassLargeRules(policy)
+	if err != nil {
+		return err
+	}
+	bits := source.Source.Addr().BitLen()
+	allowed := normalizeAddressIntervals(linuxPolicyDestinations(AddressClass{
+		First: minimumAddress(bits), Last: maximumAddress(bits)}, &scope))
+	appendRule := func(rule domain.Rule) error {
+		if rule.Action.Kind != domain.ActionRoute && rule.Action.Kind != domain.ActionBlock {
+			return ErrInvalidPlan
+		}
+		// The role classification already narrowed this source to one host, so
+		// a source predicate either admits it or excludes it entirely.
+		admits, err := orderedRuleSourceAdmits(rule.Match, source.Source.Addr())
+		if err != nil {
+			return err
+		}
+		if !admits {
+			return nil
+		}
+		destinations := allowed
+		if len(rule.Match.Destinations) != 0 {
+			if rule.Match.NegateDestinations {
+				return hostRouteUnsupported("intent.rules."+rule.ID, "a negated destination predicate cannot be expressed in a PF table rule")
+			}
+			destinations = intersectAddressIntervals(prefixAddressIntervals(rule.Match.Destinations), allowed)
+		}
+		if len(destinations) == 0 {
+			return nil
+		}
+		protocol, ports, err := opnsenseRuleTransport(rule)
+		if err != nil {
+			return err
+		}
+		// An ordered candidate list is preinstalled as one row per candidate.
+		// Exactly one row is enabled, so PF holds every approved route-to and
+		// a switch is one vendor-model commit, not a recompile.
+		group, selects, err := pfSelectorGroup(rule.ID, rule.Action, exits, bits)
+		if err != nil {
+			return err
+		}
+		if !selects {
+			var gateway *domain.OPNsenseGateway
+			if rule.Action.Kind == domain.ActionRoute {
+				egress, known := exits[opnsensePolicyEgressKey{rule.Action.Egress, bits}]
+				if !known {
+					return ErrInvalidPlan
+				}
+				g := egress.Gateway
+				gateway = &g
+			}
+			return appendOPNsenseTableRule(program, source, rule, destinations, protocol, ports, gateway, "", nil, false, seen)
+		}
+		for _, candidate := range group.Candidates {
+			egress, known := exits[opnsensePolicyEgressKey{candidate.EgressID, bits}]
+			if !known {
+				return ErrInvalidPlan
+			}
+			g := egress.Gateway
+			position := candidate.Position
+			if err := appendOPNsenseTableRule(program, source, rule, destinations, protocol, ports, &g,
+				group.ID, &position, position != group.Initial, seen); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	for _, rule := range rules {
+		if err := appendRule(rule); err != nil {
+			return err
+		}
+	}
+	if policy.Default == nil {
+		return ErrInvalidPlan
+	}
+	if policy.Default.Kind == domain.ActionBlock {
+		return nil
+	}
+	return appendRule(domain.Rule{ID: "default", Action: *policy.Default, Match: domain.Match{}})
+}
+
+// opnsenseRuleTransport splits one rule's protocol and port predicates into the
+// single protocol and optional port range a PF row carries.
+func opnsenseRuleTransport(rule domain.Rule) (*uint8, *domain.PortRange, error) {
+	match := rule.Match
+	if match.NegateProtocols || match.NegateDestinationPorts {
+		return nil, nil, hostRouteUnsupported("intent.rules."+rule.ID, "a negated protocol or port predicate cannot be expressed in a PF rule")
+	}
+	if len(match.Protocols) > 1 || len(match.DestinationPorts) > 1 || len(match.Protocols) == 1 && len(match.DestinationPorts) == 1 && !hasPorts(match.Protocols[0]) {
+		return nil, nil, hostRouteUnsupported("intent.rules."+rule.ID,
+			"a PF rule carries one protocol and one destination port range; split the rule")
+	}
+	if len(match.Protocols) == 0 && len(match.DestinationPorts) != 0 {
+		return nil, nil, hostRouteUnsupported("intent.rules."+rule.ID, "a destination port predicate requires an explicit TCP, UDP or SCTP protocol")
+	}
+	if len(match.Protocols) == 0 {
+		return nil, nil, nil
+	}
+	protocol := match.Protocols[0]
+	if len(match.DestinationPorts) == 0 {
+		return &protocol, nil, nil
+	}
+	ports := match.DestinationPorts[0]
+	return &protocol, &ports, nil
+}
+
+// appendOPNsenseTableRule derives one PF row whose destination is either one
+// table or a short inline list.
+func appendOPNsenseTableRule(program *domain.OPNsensePolicyProgram, source domain.OPNsensePolicySource, rule domain.Rule,
+	destinations []domain.LinuxAddressInterval, protocol *uint8, ports *domain.PortRange, gateway *domain.OPNsenseGateway,
+	groupID string, position *domain.SelectorPosition, disabled bool, seen *map[string]bool,
+) error {
+	prefixes := intervalAddressPrefixes(destinations)
+	row := domain.OPNsensePolicyRule{SubjectID: source.SubjectID, RuleID: rule.ID, InterfaceKey: source.InterfaceKey,
+		Device: source.Device, Source: source.Source, Destinations: prefixes, Protocol: protocol, Ports: ports,
+		Action: rule.Action.Kind, EgressID: rule.Action.Egress, Gateway: gateway}
+	if position != nil {
+		candidate := uint32(*position)
+		row.SelectorID, row.CandidatePosition, row.Disabled = groupID, &candidate, disabled
+	}
+	encoded, _ := json.Marshal(row)
+	sum := sha256.Sum256(append([]byte("switchyard/pf-policy/v2/"+program.Model.Lease.ID+"\x00"), encoded...))
+	sum[6] = (sum[6] & 15) | 0x50
+	sum[8] = (sum[8] & 63) | 0x80
+	id := hex.EncodeToString(sum[:16])
+	row.UUID = id[:8] + "-" + id[8:12] + "-" + id[12:16] + "-" + id[16:20] + "-" + id[20:]
+	if (*seen)[row.UUID] {
+		return ErrInvalidPlan
+	}
+	(*seen)[row.UUID] = true
+	program.Rules = append(program.Rules, row)
+	if len(program.Rules) > MaxOPNsensePolicyRules {
+		return ErrPolicyClassLimit
+	}
+	return nil
+}

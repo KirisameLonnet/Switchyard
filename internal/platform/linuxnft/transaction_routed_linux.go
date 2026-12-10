@@ -53,6 +53,21 @@ func routedBatchWithComment(generation uint32, program domain.LinuxRoutedProgram
 		return nil, err
 	}
 	batch := []netlink.Message{start, flush}
+	setIDs := make(map[string]uint32, len(program.AddressSets))
+	if stage == installForwarding {
+		// Sets are created before any rule references them. The set name is
+		// content-addressed, so an already installed identical set is an
+		// idempotent upsert and the complete replacement stays in one batch.
+		for i, set := range program.AddressSets {
+			id := uint32(i + 1)
+			setIDs[set.Name] = id
+			messages, err := encodeRoutedAddressSet(chain.Table, set, id)
+			if err != nil {
+				return nil, err
+			}
+			batch = append(batch, messages...)
+		}
+	}
 	add := func(rule []byte, err error) error {
 		if err != nil {
 			return ErrRoutedProgram
@@ -88,6 +103,10 @@ func routedBatchWithComment(generation uint32, program domain.LinuxRoutedProgram
 		}
 	}
 	for _, route := range program.Routes {
+		setID := uint32(0)
+		if stage == installForwarding {
+			setID = setIDs[route.DestinationSet]
+		}
 		if group, selected := compiler.SelectorOf(program, route); selected && stage == installPrerouting {
 			// The group decides the mark and leaves from the selected
 			// candidate, so no later rule can reclassify the packet.
@@ -102,7 +121,7 @@ func routedBatchWithComment(generation uint32, program domain.LinuxRoutedProgram
 		}
 		if group, selected := compiler.SelectorOf(program, route); selected {
 			for _, candidate := range group.Candidates {
-				encoded, err := encodeSelectorGuard(chain, route, program.GuardNextHop, candidate)
+				encoded, err := encodeSelectorGuard(chain, route, program.GuardNextHop, candidate, setID)
 				if err != nil {
 					return nil, err
 				}
@@ -112,7 +131,7 @@ func routedBatchWithComment(generation uint32, program domain.LinuxRoutedProgram
 			}
 			continue
 		}
-		if err := add(encodeRouteSelection(chain, route, stage, program.GuardNextHop)); err != nil {
+		if err := add(encodeRouteSelection(chain, route, stage, program.GuardNextHop, setIDs)); err != nil {
 			return nil, err
 		}
 	}
@@ -128,7 +147,9 @@ func routedBatchWithComment(generation uint32, program domain.LinuxRoutedProgram
 	return append(batch, batchBoundary(unix.NFNL_MSG_BATCH_END, nil)), nil
 }
 
-func encodeRouteSelection(chain domain.LinuxRouteChain, route domain.LinuxRouteSelection, stage routeStage, guardNextHop bool) ([]byte, error) {
+func encodeRouteSelection(chain domain.LinuxRouteChain, route domain.LinuxRouteSelection, stage routeStage, guardNextHop bool,
+	setIDs map[string]uint32,
+) ([]byte, error) {
 	return encodeRule(chain.Table, chain.Chain, func(list *netlink.AttributeEncoder) error {
 		metaCompare(list, unix.NFT_META_IIFNAME, append([]byte(route.Ingress), 0))
 		family := byte(unix.NFPROTO_IPV6)
@@ -137,7 +158,7 @@ func encodeRouteSelection(chain domain.LinuxRouteChain, route domain.LinuxRouteS
 		}
 		metaCompare(list, unix.NFT_META_NFPROTO, []byte{family})
 		compareRoutedAddress(list, route.Source, route.SourceLast, 12, 8)
-		compareRoutedAddress(list, route.Destination, route.DestinationLast, 16, 24)
+		compareRouteDestination(list, route, setIDs[route.DestinationSet])
 		loadMeta(list, unix.NFT_META_LEN)
 		addExpression(list, "byteorder", func(args *netlink.AttributeEncoder) error {
 			args.Uint32(unix.NFTA_BYTEORDER_SREG, unix.NFT_REG_1)
@@ -300,7 +321,7 @@ func encodeSelectorDispatch(chain domain.LinuxRouteChain, route domain.LinuxRout
 	group domain.LinuxSelectorGroup,
 ) ([]byte, error) {
 	return encodeRule(chain.Table, chain.Chain, func(list *netlink.AttributeEncoder) error {
-		if err := appendRouteMatches(list, route); err != nil {
+		if err := appendRouteMatches(list, route, 0); err != nil {
 			return err
 		}
 		appendVerdictChain(list, unix.NFT_GOTO, compiler.LinuxSelectorGroupName(group.ID))
@@ -311,10 +332,10 @@ func encodeSelectorDispatch(chain domain.LinuxRouteChain, route domain.LinuxRout
 // encodeSelectorGuard admits one preinstalled candidate in the forwarding
 // chain. Every candidate is guarded so a switch never needs a recompile.
 func encodeSelectorGuard(chain domain.LinuxRouteChain, route domain.LinuxRouteSelection, guardNextHop bool,
-	candidate domain.LinuxSelectorCandidate,
+	candidate domain.LinuxSelectorCandidate, setID uint32,
 ) ([]byte, error) {
 	return encodeRule(chain.Table, chain.Chain, func(list *netlink.AttributeEncoder) error {
-		if err := appendRouteMatches(list, route); err != nil {
+		if err := appendRouteMatches(list, route, setID); err != nil {
 			return err
 		}
 		if err := appendRoutePayloadMatches(list, route); err != nil {
@@ -337,7 +358,7 @@ func encodeSelectorGuard(chain domain.LinuxRouteChain, route domain.LinuxRouteSe
 }
 
 // appendRouteMatches writes the shared ingress and address predicates.
-func appendRouteMatches(list *netlink.AttributeEncoder, route domain.LinuxRouteSelection) error {
+func appendRouteMatches(list *netlink.AttributeEncoder, route domain.LinuxRouteSelection, setID uint32) error {
 	metaCompare(list, unix.NFT_META_IIFNAME, append([]byte(route.Ingress), 0))
 	family := byte(unix.NFPROTO_IPV6)
 	if route.Source.Is4() {
@@ -345,8 +366,19 @@ func appendRouteMatches(list *netlink.AttributeEncoder, route domain.LinuxRouteS
 	}
 	metaCompare(list, unix.NFT_META_NFPROTO, []byte{family})
 	compareRoutedAddress(list, route.Source, route.SourceLast, 12, 8)
-	compareRoutedAddress(list, route.Destination, route.DestinationLast, 16, 24)
+	compareRouteDestination(list, route, setID)
 	return nil
+}
+
+// compareRouteDestination matches either one address interval or the members
+// of the program set the route names.
+func compareRouteDestination(list *netlink.AttributeEncoder, route domain.LinuxRouteSelection, setID uint32) {
+	if route.DestinationSet != "" {
+		loadRoutedAddress(list, route.Source, 16, 24)
+		compareRoutedAddressSet(list, route.DestinationSet, setID)
+		return
+	}
+	compareRoutedAddress(list, route.Destination, route.DestinationLast, 16, 24)
 }
 
 // appendRoutePayloadMatches writes the packet bound and transport predicates.

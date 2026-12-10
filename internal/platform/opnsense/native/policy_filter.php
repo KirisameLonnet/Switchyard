@@ -73,6 +73,62 @@ function policyCandidate(SimpleXMLElement $root, array $request, array $original
     policyReplace($root, $lease, $original);
     return $result;
 }
+// policyTableAliases declares the owned PF tables in the native alias model so
+// a filter reload keeps them populated. Each alias is content-addressed and
+// carries its exact member list; a restore removes only the named tables.
+function policyTableAliases(SimpleXMLElement $root, array $tables, bool $restore): void {
+    if ($tables === []) return;
+    if (!array_is_list($tables) || count($tables) > 64) throw new RuntimeException('invalid table batch');
+    new Alias();
+    $parent = $root->OPNsense->Firewall->Alias->aliases;
+    $last = '';
+    foreach ($tables as $table) {
+        if (array_keys($table) !== ['name', 'members', 'description']
+            || !preg_match('/^sy_pt_([a-f0-9]{16})$/D', $table['name'])
+            || $table['description'] !== 'switchyard:policy-table:v1:' . $table['name']
+            || !is_array($table['members']) || $table['members'] === [] || count($table['members']) > 65536
+            || strcmp($table['name'], $last) <= 0) {
+            throw new RuntimeException('invalid policy table identity');
+        }
+        $last = $table['name'];
+        $lastMember = '';
+        foreach ($table['members'] as $member) {
+            if (!is_string($member) || strcmp($member, $lastMember) <= 0) throw new RuntimeException('invalid policy table members');
+            $lastMember = $member;
+        }
+        $digest = hash('sha256', 'switchyard:policy-table-uuid:v1:' . $table['name']);
+        $uuid = substr($digest, 0, 8) . '-' . substr($digest, 8, 4) . '-5' . substr($digest, 13, 3)
+            . '-a' . substr($digest, 17, 3) . '-' . substr($digest, 20, 12);
+        $existing = $parent->xpath("./alias[name='{$table['name']}' or @uuid='$uuid']");
+        if ($restore) {
+            if (count($existing) === 0) continue;
+            if (count($existing) !== 1 || (string)$existing[0]['uuid'] !== $uuid
+                || (string)$existing[0]->name !== $table['name'] || (string)$existing[0]->description !== $table['description']
+                || (string)$existing[0]->type !== 'network' || (string)$existing[0]->enabled !== '1') {
+                throw new RuntimeException('policy table changed before rollback');
+            }
+            unset($existing[0][0]);
+            continue;
+        }
+        if (count($existing) === 1) {
+            // The content-addressed name proves the members. Only the exact
+            // row this helper created may be adopted.
+            if ((string)$existing[0]['uuid'] !== $uuid || (string)$existing[0]->type !== 'network'
+                || (string)$existing[0]->enabled !== '1' || (string)$existing[0]->description !== $table['description']) {
+                throw new RuntimeException('policy table identity in use');
+            }
+            continue;
+        }
+        if (count($existing) !== 0) throw new RuntimeException('policy table identity in use');
+        $row = $parent->addChild('alias');
+        $row->addAttribute('uuid', $uuid);
+        foreach (['name'=>$table['name'], 'description'=>$table['description'], 'enabled'=>'1', 'type'=>'network', 'content'=>implode(' ', $table['members'])] as $k=>$v) {
+            $row->addChild($k, $v);
+        }
+    }
+    if (count((new Alias())->performValidation()) !== 0) throw new RuntimeException('native policy table validation');
+}
+
 function policyDNSAliases(SimpleXMLElement $root, array $aliases, bool $restore): void {
     if ($aliases === []) return;
     if (count($aliases) > 8 || !array_is_list($aliases)) throw new RuntimeException('invalid DNS alias batch');
@@ -139,8 +195,10 @@ function policyRun(array $request): array {
             $candidate = $request['restoreRows']; policyReplace($root, $lease, $candidate);
             if (count((new Filter())->performValidation()) !== 0) throw new RuntimeException('restore validation');
             policyDNSAliases($root, $request['dnsAliases'] ?? [], true);
+            policyTableAliases($root, $request['policyTables'] ?? [], true);
         } else {
             policyDNSAliases($root, $request['dnsAliases'] ?? [], false);
+            policyTableAliases($root, $request['policyTables'] ?? [], false);
             $candidate = policyCandidate($root, $request, $original);
         }
         if ($request['operation'] === 'prepare') return ['status'=>'prepared','groupSha256'=>policyDigest($candidate)];

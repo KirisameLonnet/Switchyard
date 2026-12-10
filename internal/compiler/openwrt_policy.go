@@ -41,6 +41,18 @@ func RenderOpenWrtPolicy(p domain.OpenWrtPolicyProgram) ([]byte, error) {
 		}
 	}
 	chain := "swy_" + p.Lease.LeaseID
+	for _, set := range program.AddressSets {
+		kind := "ipv4_addr"
+		if set.Family() == domain.PathIPv6 {
+			kind = "ipv6_addr"
+		}
+		members := make([]string, 0, len(set.Prefixes))
+		for _, prefix := range set.Prefixes {
+			members = append(members, prefix.String())
+		}
+		fmt.Fprintf(&out, "set %s { type %s; flags interval; elements = { %s }\n}\n",
+			set.Name, kind, strings.Join(members, ", "))
+	}
 	fmt.Fprintf(&out, "chain %s_cls {\n", chain)
 	for i, rule := range OpenWrtPolicyScopeRules(p, true) {
 		renderOpenWrtScopeRule(&out, rule, "return", fmt.Sprintf("switchyard:%s:bypass:%d", p.Lease.LeaseID, i))
@@ -107,6 +119,9 @@ func RenderOpenWrtPolicy(p domain.OpenWrtPolicyProgram) ([]byte, error) {
 		fmt.Fprintf(&out, "\t%s daddr @%s counter drop comment %q\n", family, name, fmt.Sprintf("switchyard:%s:dns-guard:%d", p.Lease.LeaseID, i))
 	}
 	out.WriteString("}\n")
+	// A set-backed classification references a set declared in the same file,
+	// so the fragment must stay within the fixed egress window even when the
+	// member lists are large.
 	if out.Len() > MaxOpenWrtFW4Fragment {
 		return nil, ErrInvalidPlan
 	}
@@ -153,12 +168,19 @@ func ValidateOpenWrtPolicy(p domain.OpenWrtPolicyProgram) error {
 			return ErrInvalidPlan
 		}
 		for _, route := range p.Routing.Routes {
-			if !domain.PrefixesCoverAddressRange(p.Scope.InternetDestinations, route.Destination, route.LastDestination()) {
+			intervals := routeDestinationIntervals(p.Routing, route)
+			if len(intervals) == 0 {
 				return ErrInvalidPlan
 			}
-			for _, excluded := range append(append([]netip.Prefix{}, p.Scope.InternalDestinations...), p.Scope.ManagementDestinations...) {
-				if excluded.Addr().BitLen() == route.Destination.BitLen() && (excluded.Contains(route.Destination) || excluded.Contains(route.LastDestination()) || excluded.Addr().Compare(route.Destination) >= 0 && excluded.Addr().Compare(route.LastDestination()) <= 0) {
+			for _, interval := range intervals {
+				first, last := interval.First, interval.Last
+				if !domain.PrefixesCoverAddressRange(p.Scope.InternetDestinations, first, last) {
 					return ErrInvalidPlan
+				}
+				for _, excluded := range append(append([]netip.Prefix{}, p.Scope.InternalDestinations...), p.Scope.ManagementDestinations...) {
+					if excluded.Addr().BitLen() == first.BitLen() && (excluded.Contains(first) || excluded.Contains(last) || excluded.Addr().Compare(first) >= 0 && excluded.Addr().Compare(last) <= 0) {
+						return ErrInvalidPlan
+					}
 				}
 			}
 		}
@@ -247,8 +269,12 @@ func openWrtPolicyPacket(route domain.LinuxRouteSelection, checkLength bool) str
 		}
 		return first.String()
 	}
+	destination := address(route.Destination, route.DestinationLast)
+	if route.DestinationSet != "" {
+		destination = "@" + route.DestinationSet
+	}
 	parts := []string{fmt.Sprintf("iifname %q", route.Ingress), family + " saddr " + address(route.Source, route.SourceLast),
-		family + " daddr " + address(route.Destination, route.DestinationLast)}
+		family + " daddr " + destination}
 	if checkLength {
 		parts = append(parts, fmt.Sprintf("meta length <= %d", route.MaxPacketBytes))
 	}
