@@ -1,12 +1,16 @@
 package main
 
 import (
+	"context"
 	"net"
 	"net/netip"
+	"strconv"
 	"testing"
 
+	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/domain"
 	"switchyard/internal/inventory"
+	"switchyard/internal/platform/openwrt"
 )
 
 func TestEnrolledOpenWrtIPv6IngressUsesKnownLANClientAndOnLinkReply(t *testing.T) {
@@ -31,5 +35,28 @@ func TestEnrolledOpenWrtIPv6IngressUsesKnownLANClientAndOnLinkReply(t *testing.T
 	conflict.MAC = "02:00:00:00:00:02"
 	if _, _, err := enrolledOpenWrtIPv6Ingress("lan", lan, clients, append(neighbors, conflict)); err == nil {
 		t.Fatal("accepted two owners for the same IPv6 address")
+	}
+}
+
+func TestDiscoverEnrolledManagementTreatsLoopbackAsLocalPath(t *testing.T) {
+	caCert, caKey, caPEM := enrolledTestCA(t)
+	server := enrolledTestServerCertificate(t, caCert, caKey, []string{"controller.test"})
+	client := enrolledTestClientCertificate(t, caCert, caKey)
+	listener := enrolledTestTLSListener(t, server, caPEM)
+	defer listener.Close()
+	port := listener.Addr().(*net.TCPAddr).Port
+	state := localEnrollmentState{Controller: "https://controller.test", CAPEM: string(caPEM), TLSPrivateKey: client.key}
+	credential := &v1.NodeCredential{CertificatePem: string(client.pem), InventoryEndpoint: net.JoinHostPort("127.0.0.1", strconv.Itoa(port))}
+
+	management, err := discoverEnrolledManagement(context.Background(), state, credential, nil)
+	if err != nil {
+		t.Fatalf("loopback management path: %v", err)
+	}
+	if management.Network != openwrt.ManagementLoopbackNetwork || !management.Source.IsLoopback() ||
+		!management.Endpoint.Addr().IsLoopback() || management.TLSName != "controller.test" {
+		t.Fatalf("loopback management path: %+v", management)
+	}
+	if _, err := openwrt.ObserveManagementPath(context.Background(), management, "br-lan"); err != nil {
+		t.Fatalf("loopback path was not accepted as local: %v", err)
 	}
 }

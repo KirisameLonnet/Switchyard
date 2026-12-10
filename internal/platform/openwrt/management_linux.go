@@ -32,14 +32,19 @@ type managementLink struct {
 
 func ObserveManagementPath(ctx context.Context, path ManagementPath, dataDevice string) (string, error) {
 	if ctx == nil || !nativeIdentifier(path.Network) || !nativeIdentifier(dataDevice) ||
-		!managementAddress(path.Source) || !managementAddress(path.Endpoint.Addr()) || path.Source == path.Endpoint.Addr() ||
-		path.Source.BitLen() != path.Endpoint.Addr().BitLen() || path.Endpoint.Port() == 0 ||
-		path.TLSName == "" || len(path.TLSName) > 253 || len(path.CAPEM) > 64<<10 {
+		path.Endpoint.Port() == 0 || path.TLSName == "" || len(path.TLSName) > 253 || len(path.CAPEM) > 64<<10 {
 		return "", ErrManagementPath
 	}
 	key, err := hex.DecodeString(path.PeerKeyDigest)
 	ca := x509.NewCertPool()
 	if err != nil || len(key) != 32 || hex.EncodeToString(key) != path.PeerKeyDigest || !ca.AppendCertsFromPEM([]byte(path.CAPEM)) {
+		return "", ErrManagementPath
+	}
+	if path.Source.IsLoopback() && path.Endpoint.Addr().IsLoopback() {
+		return observeLocalManagementPath(ctx, path, ca)
+	}
+	if !managementAddress(path.Source) || !managementAddress(path.Endpoint.Addr()) || path.Source == path.Endpoint.Addr() ||
+		path.Source.BitLen() != path.Endpoint.Addr().BitLen() {
 		return "", ErrManagementPath
 	}
 	before, err := observeManagementLink(ctx, path, dataDevice)
@@ -55,17 +60,7 @@ func ObserveManagementPath(ctx context.Context, path ManagementPath, dataDevice 
 				})
 				return errors.Join(err, bindErr)
 			}},
-		Config: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: ca, ServerName: path.TLSName,
-			VerifyConnection: func(state tls.ConnectionState) error {
-				if len(state.PeerCertificates) == 0 || observationDigest(state.PeerCertificates[0].RawSubjectPublicKeyInfo) != path.PeerKeyDigest {
-					return ErrManagementPath
-				}
-				return nil
-			}},
-	}
-	if path.ClientCertificate != nil {
-		dialer.Config.Certificates = []tls.Certificate{*path.ClientCertificate}
-		dialer.Config.NextProtos = []string{"h2"}
+		Config: managementTLSConfig(path, ca),
 	}
 	network := "tcp4"
 	if path.Source.Is6() {
@@ -99,6 +94,62 @@ func ObserveManagementPath(ctx context.Context, path ManagementPath, dataDevice 
 		return "", ErrManagementPath
 	}
 	return observationDigest(raw), nil
+}
+
+// observeLocalManagementPath verifies a management endpoint on the same
+// loopback. That connection never reaches a data-plane interface, so no link
+// or data-device separation applies.
+func observeLocalManagementPath(ctx context.Context, path ManagementPath, ca *x509.CertPool) (string, error) {
+	if !path.Source.IsLoopback() || !path.Endpoint.Addr().IsLoopback() ||
+		path.Source.BitLen() != path.Endpoint.Addr().BitLen() || path.Source.Zone() != "" || path.Endpoint.Addr().Zone() != "" {
+		return "", ErrManagementPath
+	}
+	network := "tcp4"
+	if path.Source.Is6() {
+		network = "tcp6"
+	}
+	dialer := tls.Dialer{
+		NetDialer: &net.Dialer{Timeout: 4 * time.Second, LocalAddr: &net.TCPAddr{IP: path.Source.AsSlice()}},
+		Config:    managementTLSConfig(path, ca),
+	}
+	probe, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	connection, err := dialer.DialContext(probe, network, path.Endpoint.String())
+	if err != nil {
+		return "", ErrManagementPath
+	}
+	local, localErr := netip.ParseAddrPort(connection.LocalAddr().String())
+	remote, remoteErr := netip.ParseAddrPort(connection.RemoteAddr().String())
+	_ = connection.Close()
+	if localErr != nil || remoteErr != nil || local.Addr() != path.Source || remote != path.Endpoint {
+		return "", ErrManagementPath
+	}
+	raw, err := json.Marshal(struct {
+		Network  string
+		Source   netip.Addr
+		Endpoint netip.AddrPort
+		TLSName  string
+		PeerKey  string
+	}{path.Network, path.Source, path.Endpoint, path.TLSName, path.PeerKeyDigest})
+	if err != nil {
+		return "", ErrManagementPath
+	}
+	return observationDigest(raw), nil
+}
+
+func managementTLSConfig(path ManagementPath, ca *x509.CertPool) *tls.Config {
+	config := &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: ca, ServerName: path.TLSName,
+		VerifyConnection: func(state tls.ConnectionState) error {
+			if len(state.PeerCertificates) == 0 || observationDigest(state.PeerCertificates[0].RawSubjectPublicKeyInfo) != path.PeerKeyDigest {
+				return ErrManagementPath
+			}
+			return nil
+		}}
+	if path.ClientCertificate != nil {
+		config.Certificates = []tls.Certificate{*path.ClientCertificate}
+		config.NextProtos = []string{"h2"}
+	}
+	return config
 }
 
 func managementAddress(a netip.Addr) bool {

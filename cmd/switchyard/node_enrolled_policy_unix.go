@@ -12,6 +12,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"log/slog"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -64,6 +65,17 @@ const enrolledManualPolicyProfile = "device-policy.json"
 const enrolledDerivedPolicyProfile = "device-policy.auto.json"
 const enrolledOpenWrtPreparationFile = "openwrt-path-prepared.json"
 const enrolledOPNsensePreparationFile = "opnsense-path-prepared.json"
+
+// managementDestinationPrefixes keeps the local source and the endpoint out
+// of blocked traffic. A loopback endpoint uses the same host address for
+// both, so the duplicate prefix is dropped.
+func managementDestinationPrefixes(source, endpoint netip.Addr) []netip.Prefix {
+	prefixes := []netip.Prefix{netip.PrefixFrom(source, source.BitLen())}
+	if prefix := netip.PrefixFrom(endpoint, endpoint.BitLen()); prefix != prefixes[0] {
+		prefixes = append(prefixes, prefix)
+	}
+	return prefixes
+}
 
 func runEnrolledPolicyPreparation(ctx context.Context, directory string) {
 	var initial, policy enrolledPolicyProof

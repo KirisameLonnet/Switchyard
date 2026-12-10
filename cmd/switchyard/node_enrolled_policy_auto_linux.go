@@ -330,7 +330,7 @@ func enrolledOpenWrtDestinations(links map[string]enrolledOpenWrtLink, managemen
 	}
 	return (domain.LinuxBlockScope{SchemaVersion: domain.LinuxBlockScopeVersion,
 		InternetDestinations: internet, InternalDestinations: excluded,
-		ManagementDestinations: []netip.Prefix{netip.PrefixFrom(management.Source, 32), netip.PrefixFrom(management.Endpoint.Addr(), 32)},
+		ManagementDestinations: managementDestinationPrefixes(management.Source, management.Endpoint.Addr()),
 	}).Canonical()
 }
 
@@ -357,12 +357,17 @@ func discoverEnrolledManagement(ctx context.Context, state localEnrollmentState,
 	if err != nil {
 		return empty, err
 	}
-	if !connection.endpoint.Addr().Is4() {
-		return empty, openwrt.ErrManagementPath
+	if connection.endpoint.Addr().IsLoopback() {
+		if !connection.source.IsLoopback() || connection.source.BitLen() != connection.endpoint.Addr().BitLen() {
+			return empty, openwrt.ErrManagementPath
+		}
+		return openwrt.ManagementPath{Network: openwrt.ManagementLoopbackNetwork, Source: connection.source, Endpoint: connection.endpoint,
+			TLSName: connection.name, CAPEM: state.CAPEM, PeerKeyDigest: connection.peerDigest, ClientCertificate: connection.certificate}, nil
 	}
 	network := ""
 	for name, link := range links {
-		if slices.ContainsFunc(link.v4, func(p netip.Prefix) bool { return p.Addr() == connection.source }) {
+		if slices.ContainsFunc(link.v4, func(p netip.Prefix) bool { return p.Addr() == connection.source }) ||
+			slices.ContainsFunc(link.v6, func(p netip.Prefix) bool { return p.Addr() == connection.source }) {
 			if network != "" {
 				return empty, openwrt.ErrManagementPath
 			}
@@ -378,9 +383,11 @@ func discoverEnrolledManagement(ctx context.Context, state localEnrollmentState,
 
 func bindDerivedPolicyCredential(state localEnrollmentState, credential *v1.NodeCredential, options *enrolledPolicyConfig) error {
 	management := options.OpenWrtManagement
-	endpoint, endpointErr := netip.ParseAddrPort(credential.GetInventoryEndpoint())
+	probe, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	target, targetErr := resolveEnrolledManagementTarget(probe, credential.GetInventoryEndpoint())
+	cancel()
 	origin, originErr := enrollmentOrigin(state.Controller)
-	if endpointErr != nil || originErr != nil || management == nil || management.Endpoint != endpoint || management.TLSName != origin.Hostname() ||
+	if targetErr != nil || originErr != nil || management == nil || !target.contains(management.Endpoint) || management.TLSName != origin.Hostname() ||
 		management.CAPEM != state.CAPEM || options.OpenWrtModel == nil || options.OpenWrtModel.NodeID != credential.GetNodeId() ||
 		options.OpenWrtModel.NamespaceID != credential.GetNamespaceId() || options.OpenWrtModel.OwnerTenant != state.Tenant {
 		return openwrt.ErrManagementPath

@@ -226,17 +226,18 @@ func enrolledOPNsenseModel(scope domain.NodeRecoveryScope, anchor opnsense.Enrol
 	}
 	var err error
 	model.Scope, err = (domain.LinuxBlockScope{SchemaVersion: domain.LinuxBlockScopeVersion, InternetDestinations: internet,
-		InternalDestinations: excluded, ManagementDestinations: []netip.Prefix{
-			netip.PrefixFrom(management.Source, management.Source.BitLen()), netip.PrefixFrom(management.Endpoint.Addr(), management.Endpoint.Addr().BitLen()),
-		}}).Canonical()
+		InternalDestinations: excluded, ManagementDestinations: managementDestinationPrefixes(management.Source, management.Endpoint.Addr()),
+	}).Canonical()
 	return model, err
 }
 
 func bindDerivedPolicyCredential(state localEnrollmentState, credential *v1.NodeCredential, options *enrolledPolicyConfig) error {
 	management, model := options.OPNsenseManagement, options.OPNsenseModel
-	endpoint, endpointErr := netip.ParseAddrPort(credential.GetInventoryEndpoint())
+	probe, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	target, targetErr := resolveEnrolledManagementTarget(probe, credential.GetInventoryEndpoint())
+	cancel()
 	origin, originErr := enrollmentOrigin(state.Controller)
-	if endpointErr != nil || originErr != nil || management == nil || management.Endpoint != endpoint || management.TLSName != origin.Hostname() ||
+	if targetErr != nil || originErr != nil || management == nil || !target.contains(management.Endpoint) || management.TLSName != origin.Hostname() ||
 		management.CAPEM != state.CAPEM || model == nil || model.NodeID != credential.GetNodeId() || model.NamespaceID != credential.GetNamespaceId() || model.TenantID != state.Tenant {
 		return opnsense.ErrManagementPath
 	}

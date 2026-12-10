@@ -5,6 +5,10 @@ import (
 	"net/netip"
 )
 
+// ManagementLoopbackNetwork marks a management path that stays on the local
+// loopback and therefore never shares a data-plane interface.
+const ManagementLoopbackNetwork = "loopback"
+
 // ManagementPath pins the independently reachable TLS management endpoint
 // and the native network that reaches it.
 type ManagementPath struct {
