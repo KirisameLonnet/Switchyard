@@ -96,7 +96,7 @@ func testDevicePolicyPFContinuation(t *testing.T, failureCode string) {
 			ConfirmationRevision: 1, Visibility: domain.SubjectIndividual, InternetDestinations: model.Scope.InternetDestinations,
 			InternalDestinations: model.Scope.InternalDestinations, ManagementDestinations: model.Scope.ManagementDestinations}}
 	change := domain.DevicePolicyDeploymentChange{Scope: scope, Binding: binding}
-	replica, err := NewFencedCommitStore(f.ctx, f.primary, f.root, f.store.writer)
+	replica, err := NewFencedCommitStore(f.ctx, f.primary, f.root, f.store.writer, Timeouts{})
 	if err != nil {
 		t.Fatal(err)
 	}

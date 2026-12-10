@@ -61,7 +61,7 @@ func TestWriterFenceUsesIndependentAuthority(t *testing.T) {
 		return sum
 	}
 	open := func(epoch string, certificate tls.Certificate) (*WriterFence, error) {
-		return NewWriterFence(ctx, authority, key, clusterID(authority), "authority", epoch, certificate)
+		return NewWriterFence(ctx, authority, key, clusterID(authority), "authority", epoch, certificate, Timeouts{})
 	}
 
 	// The clusters are real etcd. This test uses fixture clients over private
@@ -80,11 +80,11 @@ func TestWriterFenceUsesIndependentAuthority(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := NewFencedCommitStore(ctx, primary, root, fence); !errors.Is(err, ErrWriterClosed) {
+	if _, err := NewFencedCommitStore(ctx, primary, root, fence, Timeouts{}); !errors.Is(err, ErrWriterClosed) {
 		t.Fatalf("unmirrored authority opened: %v", err)
 	}
 	put(primary, writerHeadKey(root), mirror)
-	store, err := NewFencedCommitStore(ctx, primary, root, fence)
+	store, err := NewFencedCommitStore(ctx, primary, root, fence, Timeouts{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestWriterFenceUsesIndependentAuthority(t *testing.T) {
 
 	// Even if old business state is still reachable, the independent
 	// maintenance head closes existing writers immediately.
-	maintenance, err := LoadWriterMaintenance(ctx, authority, key, clusterID(authority), "authority", head.Epoch)
+	maintenance, err := LoadWriterMaintenance(ctx, authority, key, clusterID(authority), "authority", head.Epoch, Timeouts{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestWriterFenceUsesIndependentAuthority(t *testing.T) {
 	if replay, found, err := store.LookupReplay(ctx, request); found || replay != (controller.CommitResult{}) || err == nil {
 		t.Fatalf("independent maintenance leaked replay before the local seal: %+v, %t, %v", replay, found, err)
 	}
-	maintenance, err = LoadWriterMaintenance(ctx, authority, key, clusterID(authority), "authority", head.Epoch)
+	maintenance, err = LoadWriterMaintenance(ctx, authority, key, clusterID(authority), "authority", head.Epoch, Timeouts{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestWriterFenceUsesIndependentAuthority(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	newStore, err := NewFencedCommitStore(ctx, primary, root, next)
+	newStore, err := NewFencedCommitStore(ctx, primary, root, next, Timeouts{})
 	if err != nil {
 		t.Fatal(err)
 	}

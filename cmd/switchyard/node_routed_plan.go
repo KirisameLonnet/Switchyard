@@ -28,7 +28,7 @@ func openActiveNodeAuthority(ctx context.Context, config blockAuthorityConfig) (
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	authority, err := etcd.OpenNodeBlockAuthority(ctx, headClient, recovery.HeadKey, recovery.ClusterID, recovery.AuthorityID, recovery.Epoch)
+	authority, err := etcd.OpenNodeBlockAuthority(ctx, headClient, recovery.HeadKey, recovery.ClusterID, recovery.AuthorityID, recovery.Epoch, etcd.Timeouts{})
 	if err != nil {
 		_ = headClient.Close()
 		return nil, nil, nil, err

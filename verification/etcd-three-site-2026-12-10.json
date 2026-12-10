@@ -1,0 +1,33 @@
+{
+  "date": "2026-12-10",
+  "requirements": ["icsm-1389"],
+  "branch": "swy-1415-etcd-sites",
+  "environment": {
+    "go": "go1.27.4-X linux/amd64",
+    "etcd": "3.6.17 (official linux/amd64, sha256 b185e71ff67f3f35661fea57967bca11225b3e6268288fccae0cf5d23aecf8c8)",
+    "host": "Linux 6.18.60-2-cachyos-lts, non-privileged user network namespace (unshare -rn) with CAP_NET_ADMIN on loopback",
+    "tc": "iproute2 u32 filter + netem, 80 ms one-way on the arbitrated member's client and peer ports (160 ms round trip)"
+  },
+  "runs": [
+    {
+      "command": "go test ./internal/adapters/etcd/ -run TestLeaderThreeSitesWithNetem -count=1 (in unshare -rn with lo up; SWITCHYARD_ETCD_TEST_BINARY=etcd-v3.6.17)",
+      "exit": 0,
+      "scope": "Three real local etcd members start with heartbeat-interval=250 and election-timeout=3000. Leadership is placed on the 160 ms arbitrated member, ReconcileLeader moves it to a domestic member, a write succeeds after the move, the arbitrated member is killed, and a quorum write and read still succeed.",
+      "durationSeconds": 16.47
+    },
+    {
+      "command": "go test ./internal/adapters/etcd/ -count=1 with SWITCHYARD_ETCD_TEST_BINARY",
+      "scope": "Full adapter package with the opt-in single-member etcd fixture and the three-site netem case."
+    },
+    {
+      "command": "go test ./cmd/switchyard/ -run 'TestEtcdTimeout|TestValidateLeaderPreference|TestServeConfig|TestReconcileLeaderClusters' -count=1",
+      "exit": 0,
+      "scope": "Configuration parsing with defaults and rejected out-of-range values, leader preference validation, and the single-replica-per-cycle lease plus failure-keeps-serving decision logic."
+    }
+  ],
+  "limitations": [
+    "All three members and the netem delay run on one host in a user network namespace; site-to-site routing, asymmetric loss and the actual 8 ms/159 ms WAN paths are not exercised.",
+    "Only the netem scenario from the requirement is automated. Stopping each site, cutting inter-site links and post-recovery consistency checks still need the planned three-site hosts.",
+    "Leadership transfer failure is verified through the fake cluster and unit decision logic, not by refusing a real transfer."
+  ]
+}

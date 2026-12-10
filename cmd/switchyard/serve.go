@@ -13,7 +13,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -23,7 +22,6 @@ import (
 
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	"github.com/jackc/pgx/v5/pgxpool"
-	clientv3 "go.etcd.io/etcd/client/v3"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/peer"
 
@@ -63,6 +61,8 @@ type serveConfig struct {
 	BootstrapSocket     string                        `json:"bootstrapSocket"`
 	WebRoot             string                        `json:"webRoot,omitempty"`
 	ETCD                serveETCD                     `json:"etcd"`
+	ETCDTimeouts        *etcdTimeoutSettings          `json:"etcdTimeouts,omitempty"`
+	LeaderPreference    []string                      `json:"leaderPreference,omitempty"`
 	Recovery            serveRecovery                 `json:"recoveryAuthority"`
 	Ory                 serveOry                      `json:"ory"`
 	Postgres            servePG                       `json:"postgres"`
@@ -186,6 +186,11 @@ func runServe(args []string) error {
 	}
 	bootCtx, bootCancel := context.WithTimeout(process, 10*time.Second)
 	defer bootCancel()
+	leadership, err := pgxpool.New(context.Background(), c.Postgres.DSN)
+	if err != nil {
+		return errors.New("cannot configure the leadership lease database")
+	}
+	defer leadership.Close()
 	if err := verifyProductIdentity(bootCtx, pool, c.Ory.PrincipalBinding, store); err != nil {
 		return err
 	}
@@ -580,6 +585,15 @@ func runServe(args []string) error {
 		return err
 	}
 	defer probe.close()
+	leadershipWaits, err := c.etcdTimeouts()
+	if err != nil {
+		return err
+	}
+	leaderReconciler := startLeaderReconciler(ctx, leadershipWaits.authorityTimeouts(),
+		store.IntentMaintenance(), store.RecoveryMaintenance(), c.LeaderPreference,
+		func(ctx context.Context) (func(), bool, error) {
+			return postgres.TryHoldLeadershipTransfer(ctx, leadership)
+		})
 	coordinator := startRoutedCoordinator(ctx, store, c.RoutedCoordinator, mode == componentAll)
 	var refresher *sync.WaitGroup
 	if c.RuleSourceRefresh != nil && mode == componentAll {
@@ -620,6 +634,7 @@ func runServe(args []string) error {
 		err = errors.Join(err, closeErr)
 	}
 	<-drained
+	leaderReconciler.Wait()
 	coordinator.Wait()
 	bindingCoordinator.Wait()
 	if refresher != nil {
@@ -744,6 +759,12 @@ func readServeComponentConfig(path string, component serveComponent) (serveConfi
 			c.Postgres.DSN == "" || c.Postgres.Key == "") {
 		return serveConfig{}, errors.New("serve config incomplete")
 	}
+	if _, err := c.etcdTimeouts(); err != nil {
+		return serveConfig{}, err
+	}
+	if err := validateLeaderPreference(c.LeaderPreference); err != nil {
+		return serveConfig{}, err
+	}
 	if err := validateRoutedCoordinator(c.RoutedCoordinator); err != nil {
 		return serveConfig{}, err
 	}
@@ -768,21 +789,4 @@ func etcdClientTLS(config serveETCD) (*tls.Config, error) {
 		return nil, errors.New("invalid etcd mTLS key pair")
 	}
 	return &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, Certificates: []tls.Certificate{certificate}}, nil
-}
-
-func connectETCD(endpoints []string, transport *tls.Config) (*clientv3.Client, error) {
-	if len(endpoints) == 0 {
-		return nil, errors.New("etcd endpoints are required")
-	}
-	for _, endpoint := range endpoints {
-		u, err := url.Parse(endpoint)
-		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.Port() == "" || u.User != nil ||
-			u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
-			return nil, errors.New("invalid HTTPS etcd endpoint")
-		}
-	}
-	return clientv3.New(clientv3.Config{
-		Endpoints: endpoints, TLS: transport,
-		DialTimeout: 3 * time.Second, DialKeepAliveTime: 6 * time.Second, DialKeepAliveTimeout: time.Second,
-	})
 }

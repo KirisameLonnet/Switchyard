@@ -55,7 +55,7 @@ func runAuthorityCheckpoint(command string, args []string, out io.Writer) error 
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	maintenance, err := etcd.LoadWriterMaintenance(ctx, authority, config.Recovery.HeadKey, config.Recovery.ClusterID,
-		config.Recovery.AuthorityID, config.Recovery.Epoch)
+		config.Recovery.AuthorityID, config.Recovery.Epoch, etcd.Timeouts{})
 	if err != nil {
 		return err
 	}

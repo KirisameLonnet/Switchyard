@@ -26,11 +26,11 @@ const maxBlockPermitLife = 3 * time.Minute
 // node's exact assignment key. Per-key ACLs are configured in etcd.
 type NodeBlockAuthority struct{ fence *WriterFence }
 
-func OpenNodeBlockAuthority(ctx context.Context, client *clientv3.Client, key string, clusterID uint64, authorityID, epoch string) (*NodeBlockAuthority, error) {
+func OpenNodeBlockAuthority(ctx context.Context, client *clientv3.Client, key string, clusterID uint64, authorityID, epoch string, timeouts Timeouts) (*NodeBlockAuthority, error) {
 	if ctx == nil || client == nil || key == "" || clusterID == 0 || authorityID == "" || epoch == "" {
 		return nil, ErrWriterClosed
 	}
-	fence := &WriterFence{client: client, key: key, epoch: epoch, clusterID: clusterID}
+	fence := &WriterFence{client: client, key: key, epoch: epoch, clusterID: clusterID, timeouts: timeouts}
 	head, revision, digest, err := fence.readHead(ctx)
 	if err != nil || head.AuthorityID != authorityID || head.State != "active" {
 		return nil, ErrWriterClosed

@@ -48,7 +48,7 @@ func runNodeRecovery(command string, args []string, out io.Writer) error {
 		return err
 	}
 	defer authority.Close()
-	maintenance, err := etcd.LoadWriterMaintenance(ctx, authority, recovery.HeadKey, recovery.ClusterID, recovery.AuthorityID, recovery.Epoch)
+	maintenance, err := etcd.LoadWriterMaintenance(ctx, authority, recovery.HeadKey, recovery.ClusterID, recovery.AuthorityID, recovery.Epoch, etcd.Timeouts{})
 	if err != nil {
 		return err
 	}

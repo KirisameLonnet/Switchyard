@@ -127,7 +127,7 @@ func TestOpenWrtPolicyAutomaticAssignmentAndReadback(t *testing.T) {
 		}
 	}
 	reconcile(1)
-	node, err := OpenNodeBlockAuthority(f.ctx, f.authority, f.headKey, f.authorityID, f.head.AuthorityID, f.head.Epoch)
+	node, err := OpenNodeBlockAuthority(f.ctx, f.authority, f.headKey, f.authorityID, f.head.AuthorityID, f.head.Epoch, Timeouts{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -48,6 +48,7 @@ type Store struct {
 	releaseObjects releaseObjectStore
 	compiler       compileworker.Executor
 	enrollment     *enrolledPolicyExecutionFence
+	timeouts       Timeouts
 }
 
 var _ controller.CommitStore = (*Store)(nil)

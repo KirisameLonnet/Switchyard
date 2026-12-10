@@ -53,7 +53,7 @@ func verifyBindingInstallationAssignment(t *testing.T, f inventoryAuthorityFixtu
 	if observed, err := f.store.ReconcileRoleBindingResource(f.ctx, resourceScope); err != nil || observed.Unfinished != 1 || observed.Blocked != 0 {
 		t.Fatalf("live first assignment was replaced: %+v %v", observed, err)
 	}
-	node, err := OpenNodeBlockAuthority(f.ctx, f.authority, f.headKey, f.authorityID, f.head.AuthorityID, f.head.Epoch)
+	node, err := OpenNodeBlockAuthority(f.ctx, f.authority, f.headKey, f.authorityID, f.head.AuthorityID, f.head.Epoch, Timeouts{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -20,11 +20,11 @@ type WriterMaintenance struct {
 
 // LoadWriterMaintenance uses the operator's independent-authority client.
 // Repeating the command after an unknown result can resume the local seal.
-func LoadWriterMaintenance(ctx context.Context, authority *clientv3.Client, key string, clusterID uint64, authorityID, epoch string) (*WriterMaintenance, error) {
+func LoadWriterMaintenance(ctx context.Context, authority *clientv3.Client, key string, clusterID uint64, authorityID, epoch string, timeouts Timeouts) (*WriterMaintenance, error) {
 	if authority == nil || key == "" || clusterID == 0 || authorityID == "" || epoch == "" {
 		return nil, ErrWriterClosed
 	}
-	fence := &WriterFence{client: authority, key: key, epoch: epoch, clusterID: clusterID}
+	fence := &WriterFence{client: authority, key: key, epoch: epoch, clusterID: clusterID, timeouts: timeouts}
 	head, revision, digest, err := fence.readHead(ctx)
 	if err != nil || head.AuthorityID != authorityID {
 		return nil, ErrWriterClosed

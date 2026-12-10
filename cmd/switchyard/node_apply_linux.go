@@ -74,13 +74,13 @@ func runNodeOperation(command string, args []string, out io.Writer) error {
 	var maintenance *etcd.WriterMaintenance
 	var authority *etcd.NodeBlockAuthority
 	if command == "node-inspect" {
-		maintenance, err = etcd.LoadWriterMaintenance(ctx, headClient, recovery.HeadKey, recovery.ClusterID, recovery.AuthorityID, recovery.Epoch)
+		maintenance, err = etcd.LoadWriterMaintenance(ctx, headClient, recovery.HeadKey, recovery.ClusterID, recovery.AuthorityID, recovery.Epoch, etcd.Timeouts{})
 		if err != nil {
 			return err
 		}
 		intentTLS.VerifyConnection = maintenance.VerifyPeer
 	} else {
-		authority, err = etcd.OpenNodeBlockAuthority(ctx, headClient, recovery.HeadKey, recovery.ClusterID, recovery.AuthorityID, recovery.Epoch)
+		authority, err = etcd.OpenNodeBlockAuthority(ctx, headClient, recovery.HeadKey, recovery.ClusterID, recovery.AuthorityID, recovery.Epoch, etcd.Timeouts{})
 		if err != nil {
 			return err
 		}

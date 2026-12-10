@@ -72,7 +72,7 @@ func TestObjectLibraryAuthorityPreviewCommitReplayAndCAS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	secondStore, err := NewFencedCommitStore(f.ctx, f.primary, f.root, f.store.writer)
+	secondStore, err := NewFencedCommitStore(f.ctx, f.primary, f.root, f.store.writer, Timeouts{})
 	if err != nil {
 		t.Fatal(err)
 	}

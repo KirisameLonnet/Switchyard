@@ -62,6 +62,8 @@
 | 配置键 | 含义 |
 | --- | --- |
 | `etcd` | 意图集群的 mTLS 连接配置。意图集群和独立恢复权威均须使用 mTLS。 |
+| `etcdTimeouts` | 可选，覆盖 etcd 写入栅栏、拨号与 keepalive 的毫秒值，见[三地 etcd 成员](#三地-etcd-成员)。 |
+| `leaderPreference` | 可选，首选 etcd leader 的原生成员名列表；leader 不在其中时由控制面迁回，见下文。 |
 | `recoveryAuthority` | 独立权威的地址，以及固定的 `headKey`、`clusterId`、`authorityId` 和 `epoch`。 |
 | `bootstrapSocket` | 指向初始化时使用的同一 admin socket 路径。 |
 | `postgres.dsn` | 保存初始化状态的产品身份存储。 |
@@ -77,6 +79,23 @@
 | `webRoot` | 控制台构建目录的绝对路径，见[控制台](#控制台)。 |
 | `releaseObjects` | 可选，大制品使用的 S3 存储，见[大制品发布](#大制品发布)。 |
 | `probeListen` | 提供 `/livez`、`/readyz` 和 `/metrics`。 |
+
+### 三地 etcd 成员
+
+意图 etcd 与恢复权威 etcd 各三个投票成员：公司 PVE 的 Switchyard 专用 LXC、宿舍 wrtdorm、德国 nosla-fra。2026-12-10 实测宿舍与公司往返约 8 ms，国内到 nosla-fra 约 159 ms 且无丢包。启动参数以 [deploy/etcd/three-site-member.env](../../deploy/etcd/three-site-member.env) 为例，关键项是 `heartbeat-interval=250` 与 `election-timeout=3000`：心跳是仲裁站往返的 1.5 倍以上数量级，选举超时是心跳的 12 倍、仲裁往返的 18 倍，延迟抖动不会把仲裁成员误判下线。两套集群使用同一组参数。
+
+`serve` 的 etcd 超时可按部署覆盖，单位为毫秒；缺省值等于此前的固定值，未配置时行为不变：
+
+| `etcdTimeouts` 字段 | 缺省 | 作用 |
+| --- | --- | --- |
+| `writeMs` | 2000 | 恢复权威读取与栅栏内意图写入的单次上限。 |
+| `dialMs` | 3000 | 建立 etcd 连接的上限。 |
+| `keepAliveTimeMs` | 6000 | gRPC keepalive 探测间隔。 |
+| `keepAliveTimeoutMs` | 1000 | keepalive 应答等待。 |
+
+取值有下界与上界，非法值让 `serve` 在启动时拒绝配置。三地部署把 `writeMs` 调到不低于 4000，使栅栏检查在 159 ms 往返下仍有余量，并相应放宽 `dialMs`。
+
+`leaderPreference` 列出首选 leader 的原生 etcd 成员名（例如 `["company", "dorm"]`）。`serve` 每 30 秒检查意图与恢复权威两套集群的 leader；leader 不在列表内时，通过当前 leader 的 `MoveLeader` 迁到列表中第一个可用成员。多副本之间用产品身份存储上的非阻塞咨询锁串行化，每轮只有一个副本执行迁移；该循环随 `api` 或 `all` 组件运行，`coordinator` 只处理协调范围。迁移失败只写日志并增加 `switchyard_events_total{component="authority",event="leader_migration_failed"}`，不影响服务；成功迁移记录 `leader_migrated`。
 
 ## 登录与会话
 

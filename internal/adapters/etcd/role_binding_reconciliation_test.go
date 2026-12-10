@@ -82,7 +82,7 @@ func verifyExpiredBindingReconciliation(t *testing.T, f inventoryAuthorityFixtur
 	if err != nil || len(replayed.Kvs) != 1 || replayed.Kvs[0].ModRevision != rows[3].ModRevision {
 		t.Fatal("exact retry advanced the confirmed waterline")
 	}
-	node, err := OpenNodeBlockAuthority(f.ctx, f.authority, f.headKey, f.authorityID, f.head.AuthorityID, f.head.Epoch)
+	node, err := OpenNodeBlockAuthority(f.ctx, f.authority, f.headKey, f.authorityID, f.head.AuthorityID, f.head.Epoch, Timeouts{})
 	if err != nil {
 		t.Fatal(err)
 	}

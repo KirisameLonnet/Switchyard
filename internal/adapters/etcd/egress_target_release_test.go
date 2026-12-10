@@ -114,7 +114,7 @@ func TestEgressTargetAuthorityPinsInputsIdentityAndReadGrants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	peerStore, err := NewFencedCommitStore(f.ctx, f.primary, f.root, f.store.writer)
+	peerStore, err := NewFencedCommitStore(f.ctx, f.primary, f.root, f.store.writer, Timeouts{})
 	if err != nil {
 		t.Fatal(err)
 	}

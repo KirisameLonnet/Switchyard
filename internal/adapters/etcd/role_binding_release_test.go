@@ -71,7 +71,7 @@ func testRoleBindingRelease(t *testing.T, expiredReconciliation bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	replicaStore, err := NewFencedCommitStore(f.ctx, f.primary, f.root, f.store.writer)
+	replicaStore, err := NewFencedCommitStore(f.ctx, f.primary, f.root, f.store.writer, Timeouts{})
 	if err != nil {
 		t.Fatal(err)
 	}

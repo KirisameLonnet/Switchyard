@@ -440,11 +440,11 @@ func TestPFScopeRetirementAtomicStoreAndRecoveryFence(t *testing.T) {
 	if err != nil || stored.RetiredFence != 3 {
 		t.Fatalf("retirement fence: %+v %v", stored, err)
 	}
-	maintenance, err := LoadWriterMaintenance(f.ctx, f.authority, f.headKey, f.authorityID, f.head.AuthorityID, f.head.Epoch)
+	maintenance, err := LoadWriterMaintenance(f.ctx, f.authority, f.headKey, f.authorityID, f.head.AuthorityID, f.head.Epoch, Timeouts{})
 	if err != nil || maintenance.Enter(f.ctx, f.primary, f.root) != nil {
 		t.Fatalf("cannot enter recovery maintenance: %v", err)
 	}
-	maintenance, err = LoadWriterMaintenance(f.ctx, f.authority, f.headKey, f.authorityID, f.head.AuthorityID, f.head.Epoch)
+	maintenance, err = LoadWriterMaintenance(f.ctx, f.authority, f.headKey, f.authorityID, f.head.AuthorityID, f.head.Epoch, Timeouts{})
 	if err != nil {
 		t.Fatal(err)
 	}

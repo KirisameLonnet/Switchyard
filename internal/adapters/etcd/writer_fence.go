@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"time"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
 
@@ -47,13 +46,14 @@ type WriterFence struct {
 	digest                  string
 	revision                int64
 	writerCertificateDigest string
+	timeouts                Timeouts
 }
 
-func NewWriterFence(ctx context.Context, client *clientv3.Client, key string, clusterID uint64, authorityID, epoch string, writerCertificate tls.Certificate) (*WriterFence, error) {
+func NewWriterFence(ctx context.Context, client *clientv3.Client, key string, clusterID uint64, authorityID, epoch string, writerCertificate tls.Certificate, timeouts Timeouts) (*WriterFence, error) {
 	if ctx == nil || client == nil || key == "" || clusterID == 0 || authorityID == "" || epoch == "" || len(writerCertificate.Certificate) == 0 {
 		return nil, ErrWriterClosed
 	}
-	fence := &WriterFence{client: client, key: key, epoch: epoch, clusterID: clusterID}
+	fence := &WriterFence{client: client, key: key, epoch: epoch, clusterID: clusterID, timeouts: timeouts}
 	head, revision, digest, err := fence.readHead(ctx)
 	certificateDigest := sha256.Sum256(writerCertificate.Certificate[0])
 	if err != nil || head.AuthorityID != authorityID || head.Epoch != epoch || head.State != "active" ||
@@ -70,7 +70,7 @@ func (f *WriterFence) readHead(ctx context.Context) (WriterHead, int64, string, 
 	if f == nil || f.client == nil || ctx == nil {
 		return head, 0, "", ErrWriterClosed
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, f.timeouts.write())
 	defer cancel()
 	response, err := f.client.Txn(ctx).Then(clientv3.OpGet(f.key), clientv3.OpGet(writerEpochKey(f.key, f.epoch))).Commit()
 	if err != nil || response == nil || response.Header == nil || response.Header.ClusterId != f.clusterID {
@@ -167,7 +167,7 @@ func writerEpochKey(headKey, epoch string) string { return headKey + "/epochs/" 
 // NewFencedCommitStore requires both the pinned recovery head and its local
 // mirror before opening the control plane. The mirror is compared in every
 // transaction, including reads, idempotency lookups and retries.
-func NewFencedCommitStore(ctx context.Context, client *clientv3.Client, root string, fence *WriterFence) (*Store, error) {
+func NewFencedCommitStore(ctx context.Context, client *clientv3.Client, root string, fence *WriterFence, timeouts Timeouts) (*Store, error) {
 	if fence == nil {
 		return nil, ErrWriterClosed
 	}
@@ -176,10 +176,39 @@ func NewFencedCommitStore(ctx context.Context, client *clientv3.Client, root str
 		return nil, err
 	}
 	s.writer = fence
+	s.timeouts = timeouts
 	if err := s.CheckControlWriter(ctx); err != nil {
 		return nil, err
 	}
 	return s, nil
+}
+
+// Timeouts reports the bounded waits the store applies to every authority
+// operation. Containers that assemble their own connections reuse the value.
+func (s *Store) Timeouts() Timeouts {
+	if s == nil {
+		return Timeouts{}
+	}
+	return s.timeouts
+}
+
+// IntentMaintenance exposes the pinned intent client for raft leadership
+// inspection. The client keeps its issued peer verification.
+func (s *Store) IntentMaintenance() ClusterMaintenance {
+	if s == nil || s.client == nil {
+		return nil
+	}
+	return etcdCluster{s.client}
+}
+
+// RecoveryMaintenance exposes the independent authority client that issued the
+// pinned head. It is only readable through this store, so a transfer still
+// depends on a live, verified recovery connection.
+func (s *Store) RecoveryMaintenance() ClusterMaintenance {
+	if s == nil || s.writer == nil || s.writer.client == nil {
+		return nil
+	}
+	return etcdCluster{s.writer.client}
 }
 
 // CheckControlWriter performs a quorum read guarded by both authority heads.
@@ -295,7 +324,7 @@ func (t *fencedTxn) Commit() (*clientv3.TxnResponse, error) {
 		}
 		enrollmentConditions = enrollment.guards
 	}
-	ctx, cancel := context.WithTimeout(t.ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(t.ctx, t.store.timeouts.write())
 	defer cancel()
 	key := writerHeadKey(t.store.root)
 	conditions := []clientv3.Cmp{clientv3.Compare(clientv3.Value(key), "=", fence.digest),

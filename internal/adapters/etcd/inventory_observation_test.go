@@ -180,7 +180,7 @@ func TestInventoryObservationsUseIndependentAuthority(t *testing.T) {
 	}
 	reject(node, fixture.observation(t, uuid.NewString(), "", 1, start.Add(6*time.Second)), ErrInventoryState)
 
-	maintenance, err := LoadWriterMaintenance(fixture.ctx, fixture.authority, fixture.headKey, fixture.authorityID, fixture.head.AuthorityID, fixture.head.Epoch)
+	maintenance, err := LoadWriterMaintenance(fixture.ctx, fixture.authority, fixture.headKey, fixture.authorityID, fixture.head.AuthorityID, fixture.head.Epoch, Timeouts{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,11 +250,11 @@ func newInventoryAuthorityFixtureWithSigners(t *testing.T, nodeID string, timeou
 	if err := BootstrapWriterHead(ctx, authority, primary, headKey, root, authorityID, head); err != nil {
 		t.Fatal(err)
 	}
-	fence, err := NewWriterFence(ctx, authority, headKey, authorityID, head.AuthorityID, head.Epoch, writer)
+	fence, err := NewWriterFence(ctx, authority, headKey, authorityID, head.AuthorityID, head.Epoch, writer, Timeouts{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := NewFencedCommitStore(ctx, primary, root, fence)
+	store, err := NewFencedCommitStore(ctx, primary, root, fence, Timeouts{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -41,6 +41,14 @@ groups:
         annotations:
           summary: 'IP 规则源刷新无法取得执行权或读取状态：{{ $labels.instance }}'
           description: '核对 etcd 租约与意图权威。刷新循环只在持有租约的单个副本上获取来源，多副本不会重复下载。'
+      - alert: SwitchyardLeaderMigrationFailed
+        expr: increase(switchyard_events_total{component="authority",event="leader_migration_failed"}[10m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'etcd leader 未迁回首选成员：{{ $labels.instance }}'
+          description: 核对 leader 与首选成员、站间链路和仲裁可达性；迁移失败不阻断服务，但 leader 长时间停留在高延迟站点会放大写入与选举抖动。
       - alert: SwitchyardOperationErrors
         expr: sum by (component) (rate(switchyard_operation_duration_seconds_count{result="error"}[5m])) / clamp_min(sum by (component) (rate(switchyard_operation_duration_seconds_count[5m])), 0.001) > 0.1
         for: 2m

@@ -98,7 +98,11 @@ func serveCompilerWorker(c serveConfig) error {
 }
 
 func openRuntimeStore(ctx context.Context, c serveConfig) (*etcd.Store, func(), error) {
-	store, closeStore, err := openFencedStore(ctx, c.ETCD, c.Recovery)
+	waits, err := c.etcdTimeouts()
+	if err != nil {
+		return nil, nil, err
+	}
+	store, closeStore, err := openFencedStore(ctx, c.ETCD, c.Recovery, waits)
 	if err != nil {
 		return nil, nil, err
 	}
