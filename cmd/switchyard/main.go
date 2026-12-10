@@ -333,6 +333,15 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "register-object-library-sources" {
 		return runRegisterObjectLibrarySources(args[1:])
 	}
+	if len(args) != 0 && args[0] == "refresh-rule-source" {
+		return runRefreshRuleSource(args[1:])
+	}
+	if len(args) != 0 && args[0] == "confirm-rule-source" {
+		return runConfirmRuleSource(args[1:])
+	}
+	if len(args) != 0 && args[0] == "rule-source-refresh-status" {
+		return runRuleSourceRefreshStatus(args[1:])
+	}
 	if len(args) != 0 && args[0] == "register-ingress-subject" {
 		return runRegisterIngressSubject(args[1:])
 	}

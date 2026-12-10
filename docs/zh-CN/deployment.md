@@ -264,6 +264,39 @@ switchyard import-rule-sources --config PRIVATE_FILE
 输出的 `snapshot` 用于登记的 `sources`，`addressGroups` 用于候选意图。编译时使用这些组须保留完整成员。任何一项导入失败均返回错误，原登记代次可继续使用。
 证据：[本地规则源和实际路由验收](../../verification/linux-routed-ip-source-2026-11-25.json)
 
+### 定时刷新 IP 规则源
+
+已通过 `register-object-library-sources` 登记的来源可以按 HTTPS 定时重新获取。`serve` 配置新增可选的 `ruleSourceRefresh`：
+
+```json
+{
+  "ruleSourceRefresh": {
+    "ruleSourceHosts": ["assets.example.net"],
+    "targets": [
+      {"tenantId": "tenant-a", "libraryId": "chnroutes", "sourceId": "chnroutes",
+       "url": "https://assets.example.net/chnroutes.txt", "intervalSeconds": 86400, "mode": "manual", "dropPercent": 50}
+    ]
+  }
+}
+```
+
+- `ruleSourceHosts` 与 DNS 规则源共用同一 HTTPS 获取器：仅允许这些主机名、仅 HTTPS、重定向不得跨主机，解析结果不得是私网、回环、链路本地或保留地址，响应有大小上限且拒绝压缩炸弹。`url` 中的主机必须在该列表内，且不得带用户名、非 443 端口或片段。
+- 刷新只替换已登记来源的内容，不新增来源；`sourceId` 必须已存在于该库的来源快照中，`groupId` 与租户沿用登记值。
+- 每次成功获取生成不可变来源代次（来源 URL、`sha256`、前缀数、获取时间），通过与 `register-object-library-sources` 相同的逐代推进写入；同一代次精确重试只读。已提交对象库引用的旧版本不被改写。
+- 空下载、格式错误、网络失败、超限以及前缀数比上一版下降超过 `dropPercent`（默认 50，可登记 1–100）时，保留上一版本并记录可告警事件 `switchyard_events_total{component="rule-source-refresh",event="rejected"}`，不改变已发布代次。
+- `mode` 为 `auto` 时直接发布新版本并在记录中给出新增/删除前缀数；为 `manual` 时只登记待确认候选并按 `sha256` 等待人工确认。`dropPercent` 与 `intervalSeconds` 按来源配置。
+- 所有副本均可运行 `serve`；刷新循环通过 etcd 租约去重，只有持有租约的副本获取来源，持有者退出后由其他副本在租约到期后接手。
+
+运维命令：
+
+```sh
+switchyard rule-source-refresh-status --config PRIVATE_FILE
+switchyard refresh-rule-source --config PRIVATE_FILE
+switchyard confirm-rule-source --config PRIVATE_FILE --source TENANT/LIBRARY/SOURCE --sha256 DIGEST
+```
+
+`refresh-rule-source` 立即执行一次并输出每个目标的结果、失败码与差异；`confirm-rule-source` 只发布与给定 `sha256` 完全一致的已登记候选。`rule-source-refresh-status` 输出最后尝试与待确认候选。
+
 离线分析与编译命令见 [intent-analysis.md](intent-analysis.md)。
 
 ## 大制品发布

@@ -27,6 +27,20 @@ groups:
         annotations:
           summary: '近期存在被阻止的协调：{{ $labels.instance }}'
           description: 查询对应 Work 的节点修订、依赖、冲突和签名回执；排除实际原因后沿原恢复流程继续，不将历史确认当作当前健康。
+      - alert: SwitchyardRuleSourceRefreshRejected
+        expr: increase(switchyard_events_total{component="rule-source-refresh",event="rejected"}[15m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: 'IP 规则源刷新被拒绝并保留上一版本：{{ $labels.instance }}'
+          description: '空下载、格式错误、网络失败或前缀骤降超过登记阈值时不会替换已发布来源。用 rule-source-refresh-status 查看最后的失败码与保留版本，核对上游与阈值后再决定是否重试。'
+      - alert: SwitchyardRuleSourceRefreshStalled
+        expr: increase(switchyard_events_total{component="rule-source-refresh",event="busy"}[15m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: 'IP 规则源刷新无法取得执行权或读取状态：{{ $labels.instance }}'
+          description: '核对 etcd 租约与意图权威。刷新循环只在持有租约的单个副本上获取来源，多副本不会重复下载。'
       - alert: SwitchyardOperationErrors
         expr: sum by (component) (rate(switchyard_operation_duration_seconds_count{result="error"}[5m])) / clamp_min(sum by (component) (rate(switchyard_operation_duration_seconds_count[5m])), 0.001) > 0.1
         for: 2m

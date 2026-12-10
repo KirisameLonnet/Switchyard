@@ -68,6 +68,7 @@ type serveConfig struct {
 	Postgres            servePG                       `json:"postgres"`
 	NodeEnrollment      *serveNodeEnrollment          `json:"nodeEnrollment,omitempty"`
 	DNSRuleSourceHosts  []string                      `json:"dnsRuleSourceHosts,omitempty"`
+	RuleSourceRefresh   *serveRuleSourceRefreshConfig `json:"ruleSourceRefresh,omitempty"`
 	RoutedReceiptNodes  []work.RoutedReceiptPrincipal `json:"routedReceiptNodes,omitempty"`
 	DevicePolicyTargets []devicePolicyTargetSetting   `json:"devicePolicyTargets,omitempty"`
 	RoutedCoordinator   []etcd.RoutedResourceScope    `json:"routedCoordinator,omitempty"`
@@ -580,6 +581,17 @@ func runServe(args []string) error {
 	}
 	defer probe.close()
 	coordinator := startRoutedCoordinator(ctx, store, c.RoutedCoordinator, mode == componentAll)
+	var refresher *sync.WaitGroup
+	if c.RuleSourceRefresh != nil && mode == componentAll {
+		targets, err := validateRuleSourceRefresh(c.RuleSourceRefresh.Targets, c.RuleSourceRefresh.RuleSourceHosts)
+		if err != nil {
+			return fmt.Errorf("rule source refresh: %w", err)
+		}
+		refresher, err = startRuleSourceRefresh(ctx, store, targets, c.RuleSourceRefresh.RuleSourceHosts)
+		if err != nil {
+			return fmt.Errorf("rule source refresh: %w", err)
+		}
+	}
 	bindingCoordinator := startBindingCoordinator(ctx, store, c.BindingCoordinator)
 	projector := startAuditProjection(ctx, store, auditProjection)
 
@@ -610,6 +622,9 @@ func runServe(args []string) error {
 	<-drained
 	coordinator.Wait()
 	bindingCoordinator.Wait()
+	if refresher != nil {
+		refresher.Wait()
+	}
 	projector.Wait()
 	return err
 }
@@ -711,7 +726,7 @@ func readServeComponentConfig(path string, component serveComponent) (serveConfi
 		return c, nil
 	case componentCoordinator, componentAll:
 	case componentAPI:
-		if c.Compiler == nil || len(c.RoutedCoordinator)+len(c.BindingCoordinator) != 0 {
+		if c.Compiler == nil || len(c.RoutedCoordinator)+len(c.BindingCoordinator) != 0 || c.RuleSourceRefresh != nil {
 			return serveConfig{}, errors.New("API component requires a compiler endpoint and separate coordinator scopes")
 		}
 	default:
@@ -734,6 +749,11 @@ func readServeComponentConfig(path string, component serveComponent) (serveConfi
 	}
 	if err := validateBindingCoordinator(c.BindingCoordinator); err != nil {
 		return serveConfig{}, err
+	}
+	if c.RuleSourceRefresh != nil {
+		if _, err := validateRuleSourceRefresh(c.RuleSourceRefresh.Targets, c.RuleSourceRefresh.RuleSourceHosts); err != nil {
+			return serveConfig{}, err
+		}
 	}
 	return c, nil
 }

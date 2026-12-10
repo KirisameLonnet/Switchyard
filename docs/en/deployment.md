@@ -264,6 +264,39 @@ The private JSON contains `tenantId`, `version`, the absolute directory `root`, 
 The output `snapshot` is used for the registered `sources`, and `addressGroups` for the candidate intent. When compiling with these groups, all members must be kept. Any failed import returns an error, and the previously registered generation remains usable.
 Evidence: [local rule source and real routing acceptance](../../verification/linux-routed-ip-source-2026-11-25.json)
 
+### Refreshing IP rule sources
+
+A source registered through `register-object-library-sources` can be fetched again over HTTPS on a schedule. `serve` accepts an optional `ruleSourceRefresh` block:
+
+```json
+{
+  "ruleSourceRefresh": {
+    "ruleSourceHosts": ["assets.example.net"],
+    "targets": [
+      {"tenantId": "tenant-a", "libraryId": "chnroutes", "sourceId": "chnroutes",
+       "url": "https://assets.example.net/chnroutes.txt", "intervalSeconds": 86400, "mode": "manual", "dropPercent": 50}
+    ]
+  }
+}
+```
+
+- `ruleSourceHosts` reuses the DNS rule-source fetcher: only those hostnames, HTTPS only, no cross-host redirects, no private, loopback, link-local or reserved answers, bounded response size and no gzip bombs. The `url` host must be listed, and the URL may not carry user info, a non-443 port or a fragment.
+- Refresh replaces the content of an already registered source; it never adds one. `sourceId` must exist in that library's source snapshot, and `groupId` and the tenant are taken from the registration.
+- Every successful fetch produces an immutable source generation (source URL, `sha256`, prefix count, fetch time) written through the same one-generation-at-a-time advance as `register-object-library-sources`; an exact retry of the same generation only reads. Old versions referenced by a committed object library are not rewritten.
+- An empty download, a format error, a network failure, an oversized body, or a prefix count falling by more than `dropPercent` (default 50, configurable 1-100) keeps the previous version and records an alertable event `switchyard_events_total{component="rule-source-refresh",event="rejected"}` without changing the published generation.
+- `mode` `auto` publishes the new version and records the added/removed prefix counts; `manual` only stages a candidate and waits for a confirmation by `sha256`. `intervalSeconds` and `dropPercent` are per source.
+- Any replica may run `serve`; the loop is deduplicated by an etcd lease, so only the holder fetches and another replica takes over after the lease expires.
+
+Operator commands:
+
+```sh
+switchyard rule-source-refresh-status --config PRIVATE_FILE
+switchyard refresh-rule-source --config PRIVATE_FILE
+switchyard confirm-rule-source --config PRIVATE_FILE --source TENANT/LIBRARY/SOURCE --sha256 DIGEST
+```
+
+`refresh-rule-source` performs one immediate pass and prints each target's outcome, fault and diff. `confirm-rule-source` publishes only the staged candidate whose digest matches exactly. `rule-source-refresh-status` prints the last attempt and any staged candidate.
+
 For the offline analysis and compile commands see [intent-analysis.md](intent-analysis.md).
 
 ## Large-artifact release

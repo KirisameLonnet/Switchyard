@@ -5,10 +5,12 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -134,6 +136,17 @@ func serveCoordinatorWorker(c serveConfig) error {
 	defer probe.close()
 	coordinator := startRoutedCoordinator(ctx, store, c.RoutedCoordinator, true)
 	bindingCoordinator := startBindingCoordinator(ctx, store, c.BindingCoordinator)
+	var refresher *sync.WaitGroup
+	if c.RuleSourceRefresh != nil {
+		targets, err := validateRuleSourceRefresh(c.RuleSourceRefresh.Targets, c.RuleSourceRefresh.RuleSourceHosts)
+		if err != nil {
+			return fmt.Errorf("rule source refresh: %w", err)
+		}
+		refresher, err = startRuleSourceRefresh(ctx, store, targets, c.RuleSourceRefresh.RuleSourceHosts)
+		if err != nil {
+			return fmt.Errorf("rule source refresh: %w", err)
+		}
+	}
 	select {
 	case <-ctx.Done():
 	case err = <-probe.errors:
@@ -141,5 +154,8 @@ func serveCoordinatorWorker(c serveConfig) error {
 	stop()
 	coordinator.Wait()
 	bindingCoordinator.Wait()
+	if refresher != nil {
+		refresher.Wait()
+	}
 	return err
 }

@@ -31,6 +31,7 @@ const (
 var (
 	ErrSourceOrigin = errors.New("rule source URL or resolved address is outside approved HTTPS origins")
 	ErrSourceSize   = errors.New("invalid or oversized rule source body")
+	ErrSourceEmpty  = errors.New("rule source body is empty")
 	ErrSourceFetch  = errors.New("could not retrieve rule source")
 )
 
@@ -206,8 +207,11 @@ func readSource(reader io.Reader) ([]byte, error) {
 
 func readBoundedSource(reader io.Reader, limit int) ([]byte, error) {
 	raw, err := io.ReadAll(io.LimitReader(reader, int64(limit)+1))
-	if err != nil || len(raw) == 0 || len(raw) > limit {
+	if err != nil || len(raw) > limit {
 		return nil, ErrSourceSize
+	}
+	if len(raw) == 0 {
+		return nil, ErrSourceEmpty
 	}
 	return raw, nil
 }
