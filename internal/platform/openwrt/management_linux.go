@@ -40,6 +40,11 @@ func ObserveManagementPath(ctx context.Context, path ManagementPath, dataDevice 
 	if err != nil || len(key) != 32 || hex.EncodeToString(key) != path.PeerKeyDigest || !ca.AppendCertsFromPEM([]byte(path.CAPEM)) {
 		return "", ErrManagementPath
 	}
+	// A loopback endpoint means the controller listens on this node. That only
+	// proves the first hop is local: a forwarder (socat, ssh -L, nft redirect)
+	// behind the loopback listener could still ride the data plane. Deployments
+	// must point loopback endpoints at a co-resident serve, never a forwarder;
+	// controller identity is still pinned by CA, TLS name and peer key.
 	if path.Source.IsLoopback() && path.Endpoint.Addr().IsLoopback() {
 		return observeLocalManagementPath(ctx, path, ca)
 	}

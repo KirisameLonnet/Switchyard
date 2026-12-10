@@ -132,7 +132,16 @@ func discoverEnrolledManagementConnection(ctx context.Context, state localEnroll
 	dialer := tls.Dialer{NetDialer: &net.Dialer{Timeout: 4 * time.Second}, Config: &tls.Config{
 		MinVersion: tls.VersionTLS12, ServerName: origin.Hostname(), RootCAs: roots, Certificates: []tls.Certificate{cert}, NextProtos: []string{"h2"},
 	}}
-	connection, err := dialer.DialContext(ctx, "tcp", target.String())
+	// Dial the addresses resolved above instead of the name, so a second lookup
+	// cannot pick an address the first one filtered out. TLS still verifies the
+	// controller name, not the inventory host.
+	var connection net.Conn
+	for _, address := range target.addrs {
+		connection, err = dialer.DialContext(ctx, "tcp", netip.AddrPortFrom(address, target.port).String())
+		if err == nil {
+			break
+		}
+	}
 	if err != nil {
 		return empty, fmt.Errorf("verify enrolled management endpoint: %w", err)
 	}
@@ -146,4 +155,39 @@ func discoverEnrolledManagementConnection(ctx context.Context, state localEnroll
 	peer := sha256.Sum256(observed.VerifiedChains[0][0].RawSubjectPublicKeyInfo)
 	return enrolledManagementConnection{source: local.Addr(), endpoint: remote, name: origin.Hostname(),
 		peerDigest: hex.EncodeToString(peer[:]), certificate: &cert}, nil
+}
+
+// enrolledManagementEndpointBound reports whether a stored management endpoint
+// still belongs to the credential's inventory endpoint. A literal host must
+// match exactly. For a DNS name the stored address was checked against the
+// resolution at discovery time; if DNS is unavailable now, the endpoint is
+// kept as long as it is a valid management address on the same port, because
+// every connection still pins the controller CA, TLS name and peer key. A
+// successful lookup that no longer contains the address rejects it so the
+// node rediscovers the path.
+func enrolledManagementEndpointBound(raw string, endpoint netip.AddrPort) bool {
+	host, port, err := net.SplitHostPort(raw)
+	if err != nil {
+		return false
+	}
+	if _, err := netip.ParseAddr(host); err == nil {
+		target, err := resolveEnrolledManagementTarget(context.Background(), raw)
+		return err == nil && target.contains(endpoint)
+	}
+	if !enrolledManagementHostname(host) || port != strconv.FormatUint(uint64(endpoint.Port()), 10) ||
+		!enrolledManagementAddress(endpoint.Addr()) {
+		return false
+	}
+	probe, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	resolved, err := net.DefaultResolver.LookupNetIP(probe, "ip", host)
+	if err != nil {
+		return true
+	}
+	for _, address := range resolved {
+		if address.Unmap() == endpoint.Addr() {
+			return true
+		}
+	}
+	return false
 }

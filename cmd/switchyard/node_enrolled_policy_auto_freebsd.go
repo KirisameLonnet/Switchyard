@@ -233,11 +233,8 @@ func enrolledOPNsenseModel(scope domain.NodeRecoveryScope, anchor opnsense.Enrol
 
 func bindDerivedPolicyCredential(state localEnrollmentState, credential *v1.NodeCredential, options *enrolledPolicyConfig) error {
 	management, model := options.OPNsenseManagement, options.OPNsenseModel
-	probe, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	target, targetErr := resolveEnrolledManagementTarget(probe, credential.GetInventoryEndpoint())
-	cancel()
 	origin, originErr := enrollmentOrigin(state.Controller)
-	if targetErr != nil || originErr != nil || management == nil || !target.contains(management.Endpoint) || management.TLSName != origin.Hostname() ||
+	if originErr != nil || management == nil || !enrolledManagementEndpointBound(credential.GetInventoryEndpoint(), management.Endpoint) || management.TLSName != origin.Hostname() ||
 		management.CAPEM != state.CAPEM || model == nil || model.NodeID != credential.GetNodeId() || model.NamespaceID != credential.GetNamespaceId() || model.TenantID != state.Tenant {
 		return opnsense.ErrManagementPath
 	}

@@ -17,6 +17,7 @@ User=switchyard
 Group=switchyard
 RuntimeDirectory=switchyard
 RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
 StateDirectory=switchyard
 StateDirectoryMode=0700
 UMask=0077

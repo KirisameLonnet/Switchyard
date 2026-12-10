@@ -54,6 +54,7 @@ func TestResolveEnrolledManagementTarget(t *testing.T) {
 		"0.0.0.0:8444", "[::]:8444", "224.0.0.1:8444", "::1:8444",
 		"[::ffff:127.0.0.1]:8444", "bad host:8444", "-bad.example:8444",
 		"bad-.example:8444", "a..b:8444", ":8444", "",
+		"169.254.1.1:8444", "[fe80::1]:8444", "[fe80::1%eth0]:8444",
 	}
 	for _, raw := range rejected {
 		if _, err := resolveEnrolledManagementTarget(context.Background(), raw); err == nil {
@@ -250,4 +251,28 @@ func enrolledTestTLSListenerAt(t *testing.T, address string, server tls.Certific
 		}
 	}()
 	return listener
+}
+
+func TestEnrolledManagementEndpointBound(t *testing.T) {
+	rows := []struct {
+		raw      string
+		endpoint string
+		want     bool
+	}{
+		{"127.0.0.1:8444", "127.0.0.1:8444", true},
+		{"127.0.0.1:8444", "127.0.0.2:8444", false},
+		{"10.0.2.15:8444", "10.0.2.15:9444", false},
+		{"localhost:8444", "127.0.0.1:8444", true},
+		{"localhost:8444", "10.0.2.15:8444", false},
+		{"localhost:8444", "127.0.0.1:9444", false},
+		{"switchyard-unresolvable.invalid:8444", "10.0.2.15:8444", true},
+		{"switchyard-unresolvable.invalid:8444", "224.0.0.1:8444", false},
+		{"switchyard-unresolvable.invalid:8444", "10.0.2.15:9444", false},
+		{"bad host:8444", "10.0.2.15:8444", false},
+	}
+	for _, row := range rows {
+		if got := enrolledManagementEndpointBound(row.raw, netip.MustParseAddrPort(row.endpoint)); got != row.want {
+			t.Fatalf("bound(%q, %q) = %v, want %v", row.raw, row.endpoint, got, row.want)
+		}
+	}
 }

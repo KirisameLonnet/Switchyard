@@ -383,11 +383,8 @@ func discoverEnrolledManagement(ctx context.Context, state localEnrollmentState,
 
 func bindDerivedPolicyCredential(state localEnrollmentState, credential *v1.NodeCredential, options *enrolledPolicyConfig) error {
 	management := options.OpenWrtManagement
-	probe, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	target, targetErr := resolveEnrolledManagementTarget(probe, credential.GetInventoryEndpoint())
-	cancel()
 	origin, originErr := enrollmentOrigin(state.Controller)
-	if targetErr != nil || originErr != nil || management == nil || !target.contains(management.Endpoint) || management.TLSName != origin.Hostname() ||
+	if originErr != nil || management == nil || !enrolledManagementEndpointBound(credential.GetInventoryEndpoint(), management.Endpoint) || management.TLSName != origin.Hostname() ||
 		management.CAPEM != state.CAPEM || options.OpenWrtModel == nil || options.OpenWrtModel.NodeID != credential.GetNodeId() ||
 		options.OpenWrtModel.NamespaceID != credential.GetNamespaceId() || options.OpenWrtModel.OwnerTenant != state.Tenant {
 		return openwrt.ErrManagementPath
