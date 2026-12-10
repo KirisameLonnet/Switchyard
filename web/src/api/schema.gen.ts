@@ -322,6 +322,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/egress-health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EgressHealthService_ListEgressHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/egress-health:limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EgressHealthService_LimitEgressHealth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/egress-health:pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EgressHealthService_PinEgressHealth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/egress-health:release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EgressHealthService_ReleaseEgressHealth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/egress-registration": {
         parameters: {
             query?: never;
@@ -1361,7 +1425,7 @@ export interface components {
              * Format: enum
              * @enum {string}
              */
-            mutation?: "AUDIT_MUTATION_UNSPECIFIED" | "AUDIT_MUTATION_INTENT" | "AUDIT_MUTATION_ROLE_BINDING" | "AUDIT_MUTATION_OBJECT_LIBRARY" | "AUDIT_MUTATION_EGRESS_TARGET" | "AUDIT_MUTATION_CLIENT_REGISTRATION";
+            mutation?: "AUDIT_MUTATION_UNSPECIFIED" | "AUDIT_MUTATION_INTENT" | "AUDIT_MUTATION_ROLE_BINDING" | "AUDIT_MUTATION_OBJECT_LIBRARY" | "AUDIT_MUTATION_EGRESS_TARGET" | "AUDIT_MUTATION_CLIENT_REGISTRATION" | "AUDIT_MUTATION_EGRESS_DIRECTIVE";
             /**
              * Format: enum
              * @enum {string}
@@ -1694,6 +1758,107 @@ export interface components {
             ingressPointId?: string;
             subjectId?: string;
             name?: string;
+        };
+        /**
+         * @description EgressDirective is one signed instruction the node applies locally. It
+         *      expires with the published version named by plan_hash.
+         */
+        "switchyard.v1.EgressDirective": {
+            operationId?: string;
+            state?: string;
+            issuedAt?: string;
+            expiresAt?: string;
+            planHash?: string;
+            groupKey?: string;
+            mode?: string;
+            egressId?: string;
+            /** Format: uint32 */
+            position?: number;
+            failureCode?: string;
+        };
+        "switchyard.v1.EgressHealthAlert": {
+            at?: string;
+            /**
+             * @description suspect-stalled, fixed-fault, pinned-fault, switch-rate-limited, or
+             *      all-candidates-faulted.
+             */
+            kind?: string;
+            egressId?: string;
+            alias?: string;
+            reason?: string;
+        };
+        "switchyard.v1.EgressHealthDrift": {
+            observedAt?: string;
+            expectedEgressId?: string;
+            expectedAlias?: string;
+            observedEgressId?: string;
+            observedAlias?: string;
+        };
+        "switchyard.v1.EgressHealthEgress": {
+            egressId?: string;
+            alias?: string;
+            /** @description healthy, suspect, down, or recovering. */
+            phase?: string;
+            latencyMillis?: string;
+            observedAt?: string;
+            /** @description Empty when the last probe succeeded. */
+            failure?: string;
+            /** Format: uint32 */
+            position?: number;
+            carrierUp?: boolean;
+        };
+        /** @description EgressHealthGroup is one published policy group's local selector. */
+        "switchyard.v1.EgressHealthGroup": {
+            /**
+             * @description Stable, non-reversible view key for this node, namespace and selector.
+             *      Operators address a group by it; it is not a native identifier.
+             */
+            groupKey?: string;
+            /** @description Operator-facing title derived from the rules that share the selector. */
+            title?: string;
+            /** @description Approved candidates in the published order. */
+            egresses?: components["schemas"]["switchyard.v1.EgressHealthEgress"][];
+            /** @description The candidate currently carrying the group, empty when blocked. */
+            effectiveEgressId?: string;
+            mode?: string;
+            blocked?: boolean;
+            /** @description Recent authorized switches, newest first, in operator language. */
+            switches?: components["schemas"]["switchyard.v1.EgressHealthSwitch"][];
+            /** @description Present only when an unauthorized selector change was recorded. */
+            drift?: components["schemas"]["switchyard.v1.EgressHealthDrift"];
+            /** @description The published version this view describes; a directive must name it. */
+            planHash?: string;
+            /** @description Alerts the node raised since the last switch. */
+            alerts?: components["schemas"]["switchyard.v1.EgressHealthAlert"][];
+            /** @description Time of the last authorized observation; empty when the node signed none. */
+            lastObservedAt?: string;
+            /**
+             * @description The last observation replaced older queued ones, so the evidence is not
+             *      continuous across it.
+             */
+            evidenceGap?: boolean;
+        };
+        "switchyard.v1.EgressHealthNamespace": {
+            namespaceId?: string;
+            alias?: string;
+            groups?: components["schemas"]["switchyard.v1.EgressHealthGroup"][];
+        };
+        "switchyard.v1.EgressHealthNode": {
+            nodeId?: string;
+            /** @description Independently registered display name; the ID is shown only when empty. */
+            alias?: string;
+            namespaces?: components["schemas"]["switchyard.v1.EgressHealthNamespace"][];
+        };
+        "switchyard.v1.EgressHealthSwitch": {
+            at?: string;
+            fromEgressId?: string;
+            fromAlias?: string;
+            toEgressId?: string;
+            toAlias?: string;
+            reason?: string;
+            mode?: string;
+            /** @description Operator-facing probe evidence, e.g. "连续 3 次探测失败". */
+            evidence?: string;
         };
         "switchyard.v1.EgressPolicyReference": {
             resourceId?: string;
@@ -2107,6 +2272,19 @@ export interface components {
              */
             egressPaths?: components["schemas"]["switchyard.v1.InventoryObservedEgressPath"][];
         };
+        "switchyard.v1.LimitEgressHealthRequest": {
+            tenantId: string;
+            nodeId: string;
+            namespaceId: string;
+            groupKey: string;
+            planHash: string;
+            /** Format: uint32 */
+            maxSwitches: number;
+            switchWindowSeconds: string;
+            /** @description Zero clears a stored limit back to the site default. */
+            cooldownSeconds?: string;
+            requestId?: string;
+        };
         "switchyard.v1.ListAuditEventsResponse": {
             events?: components["schemas"]["switchyard.v1.AuditEvent"][];
             /** @description A bounded search page can be empty while more history remains. */
@@ -2133,6 +2311,16 @@ export interface components {
             complete?: boolean;
             /** @description Display name from the authenticated, locally admitted session. */
             displayName?: string;
+        };
+        "switchyard.v1.ListEgressHealthResponse": {
+            tenantId?: string;
+            authorizationRevision?: string;
+            nodes?: components["schemas"]["switchyard.v1.EgressHealthNode"][];
+            /**
+             * @description False when an evidence record could not be verified; the listed groups
+             *      then do not describe every node.
+             */
+            complete?: boolean;
         };
         "switchyard.v1.ListInventoryResponse": {
             snapshotHash?: string;
@@ -2510,6 +2698,16 @@ export interface components {
             isolationState?: string;
             peerCleanupState?: string;
         };
+        "switchyard.v1.PinEgressHealthRequest": {
+            tenantId: string;
+            nodeId: string;
+            namespaceId: string;
+            groupKey: string;
+            planHash: string;
+            egressId: string;
+            /** @description Idempotency: a repeated request with the same ID is answered once. */
+            requestId?: string;
+        };
         "switchyard.v1.PolicyPackage": {
             tenantId?: string;
             resourceId?: string;
@@ -2836,6 +3034,14 @@ export interface components {
              * @enum {string}
              */
             meshNativeHealth?: "ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED" | "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED" | "ROLE_BINDING_NATIVE_HEALTH_FRESH" | "ROLE_BINDING_NATIVE_HEALTH_STALE" | "ROLE_BINDING_NATIVE_HEALTH_CONFLICTED" | "ROLE_BINDING_NATIVE_HEALTH_UNKNOWN";
+        };
+        "switchyard.v1.ReleaseEgressHealthRequest": {
+            tenantId: string;
+            nodeId: string;
+            namespaceId: string;
+            groupKey: string;
+            planHash: string;
+            requestId?: string;
         };
         "switchyard.v1.RenameObjectLibraryRequest": {
             tenantId: string;
@@ -3757,6 +3963,100 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["switchyard.v1.DnsRuntimeDiagnostic"];
+                };
+            };
+        };
+    };
+    EgressHealthService_ListEgressHealth: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.ListEgressHealthResponse"];
+                };
+            };
+        };
+    };
+    EgressHealthService_LimitEgressHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.LimitEgressHealthRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.EgressDirective"];
+                };
+            };
+        };
+    };
+    EgressHealthService_PinEgressHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.PinEgressHealthRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.EgressDirective"];
+                };
+            };
+        };
+    };
+    EgressHealthService_ReleaseEgressHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.ReleaseEgressHealthRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.EgressDirective"];
                 };
             };
         };

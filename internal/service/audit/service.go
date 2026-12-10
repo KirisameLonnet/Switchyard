@@ -213,6 +213,8 @@ func encodeEvent(event domain.AuditEvent) *v1.AuditEvent {
 		out.Mutation = v1.AuditMutation_AUDIT_MUTATION_EGRESS_TARGET
 	case domain.AuditClientRegistration:
 		out.Mutation = v1.AuditMutation_AUDIT_MUTATION_CLIENT_REGISTRATION
+	case domain.AuditEgressDirective:
+		out.Mutation = v1.AuditMutation_AUDIT_MUTATION_EGRESS_DIRECTIVE
 	}
 	if a := event.Authorization; a != nil {
 		out.Authorization = &v1.AuditAuthorization{AuthorityEpoch: a.AuthorityEpoch, Generation: a.Generation,

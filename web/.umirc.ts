@@ -9,6 +9,7 @@ export default defineConfig({
     { path: '/policies', component: 'policies' },
     { path: '/objects', component: 'objects' },
     { path: '/egresses', component: 'egresses' },
+    { path: '/egress-health', component: 'egress-health' },
     { path: '/audit', component: 'audit' },
     { path: '/settings', component: 'settings' },
     { path: '/installations', component: 'installations' },

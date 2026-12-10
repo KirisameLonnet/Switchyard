@@ -227,6 +227,7 @@ export type NavRouteKey =
   | '/nodes'
   | '/objects'
   | '/egresses'
+  | '/egress-health'
   | '/audit'
   | '/settings';
 
@@ -253,6 +254,7 @@ const NAV_GROUPS: Array<{
       { key: '/nodes',    icon: <ClusterOutlined />,  label: '节点与接口' },
       { key: '/objects',  icon: <DatabaseOutlined />, label: '对象库' },
       { key: '/egresses', icon: <GatewayOutlined />,  label: '稳定出口' },
+      { key: '/egress-health', icon: <GatewayOutlined />,  label: '出口健康' },
     ],
   },
   {

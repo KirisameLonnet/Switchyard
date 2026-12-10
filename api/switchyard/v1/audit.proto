@@ -63,6 +63,8 @@ enum AuditMutation {
   AUDIT_MUTATION_OBJECT_LIBRARY = 3;
   AUDIT_MUTATION_EGRESS_TARGET = 4;
   AUDIT_MUTATION_CLIENT_REGISTRATION = 5;
+  // A signed directive to a node: a local choice, not intent.
+  AUDIT_MUTATION_EGRESS_DIRECTIVE = 6;
 }
 
 message AuditAuthorization {

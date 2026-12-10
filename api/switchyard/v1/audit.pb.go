@@ -83,6 +83,8 @@ const (
 	AuditMutation_AUDIT_MUTATION_OBJECT_LIBRARY      AuditMutation = 3
 	AuditMutation_AUDIT_MUTATION_EGRESS_TARGET       AuditMutation = 4
 	AuditMutation_AUDIT_MUTATION_CLIENT_REGISTRATION AuditMutation = 5
+	// A signed directive to a node: a local choice, not intent.
+	AuditMutation_AUDIT_MUTATION_EGRESS_DIRECTIVE AuditMutation = 6
 )
 
 // Enum value maps for AuditMutation.
@@ -94,6 +96,7 @@ var (
 		3: "AUDIT_MUTATION_OBJECT_LIBRARY",
 		4: "AUDIT_MUTATION_EGRESS_TARGET",
 		5: "AUDIT_MUTATION_CLIENT_REGISTRATION",
+		6: "AUDIT_MUTATION_EGRESS_DIRECTIVE",
 	}
 	AuditMutation_value = map[string]int32{
 		"AUDIT_MUTATION_UNSPECIFIED":         0,
@@ -102,6 +105,7 @@ var (
 		"AUDIT_MUTATION_OBJECT_LIBRARY":      3,
 		"AUDIT_MUTATION_EGRESS_TARGET":       4,
 		"AUDIT_MUTATION_CLIENT_REGISTRATION": 5,
+		"AUDIT_MUTATION_EGRESS_DIRECTIVE":    6,
 	}
 )
 
@@ -857,14 +861,15 @@ const file_switchyard_v1_audit_proto_rawDesc = "" +
 	"\x18AUDIT_RESULT_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16AUDIT_RESULT_COMMITTED\x10\x01\x12\x19\n" +
 	"\x15AUDIT_RESULT_REJECTED\x10\x02\x12\x18\n" +
-	"\x14AUDIT_RESULT_UNKNOWN\x10\x03*\xd8\x01\n" +
+	"\x14AUDIT_RESULT_UNKNOWN\x10\x03*\xfd\x01\n" +
 	"\rAuditMutation\x12\x1e\n" +
 	"\x1aAUDIT_MUTATION_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15AUDIT_MUTATION_INTENT\x10\x01\x12\x1f\n" +
 	"\x1bAUDIT_MUTATION_ROLE_BINDING\x10\x02\x12!\n" +
 	"\x1dAUDIT_MUTATION_OBJECT_LIBRARY\x10\x03\x12 \n" +
 	"\x1cAUDIT_MUTATION_EGRESS_TARGET\x10\x04\x12&\n" +
-	"\"AUDIT_MUTATION_CLIENT_REGISTRATION\x10\x052\xff\x01\n" +
+	"\"AUDIT_MUTATION_CLIENT_REGISTRATION\x10\x05\x12#\n" +
+	"\x1fAUDIT_MUTATION_EGRESS_DIRECTIVE\x10\x062\xff\x01\n" +
 	"\fAuditService\x12z\n" +
 	"\x0fListAuditEvents\x12%.switchyard.v1.ListAuditEventsRequest\x1a&.switchyard.v1.ListAuditEventsResponse\"\x18\x82\xd3\xe4\x93\x02\x12\x12\x10/v1/audit/events\x12s\n" +
 	"\rGetAuditEvent\x12#.switchyard.v1.GetAuditEventRequest\x1a$.switchyard.v1.GetAuditEventResponse\"\x17\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/audit/eventB!Z\x1fswitchyard/api/switchyard/v1;v1b\x06proto3"

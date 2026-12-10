@@ -628,6 +628,77 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.DnsRuntimeDiagnostic'
+    /v1/egress-health:
+        get:
+            tags:
+                - EgressHealthService
+            operationId: EgressHealthService_ListEgressHealth
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.ListEgressHealthResponse'
+    /v1/egress-health:limit:
+        post:
+            tags:
+                - EgressHealthService
+            operationId: EgressHealthService_LimitEgressHealth
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.LimitEgressHealthRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.EgressDirective'
+    /v1/egress-health:pin:
+        post:
+            tags:
+                - EgressHealthService
+            operationId: EgressHealthService_PinEgressHealth
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.PinEgressHealthRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.EgressDirective'
+    /v1/egress-health:release:
+        post:
+            tags:
+                - EgressHealthService
+            operationId: EgressHealthService_ReleaseEgressHealth
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.ReleaseEgressHealthRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.EgressDirective'
     /v1/egress-registration:
         get:
             tags:
@@ -2035,6 +2106,7 @@ components:
                         - AUDIT_MUTATION_OBJECT_LIBRARY
                         - AUDIT_MUTATION_EGRESS_TARGET
                         - AUDIT_MUTATION_CLIENT_REGISTRATION
+                        - AUDIT_MUTATION_EGRESS_DIRECTIVE
                     type: string
                     format: enum
                 result:
@@ -2691,6 +2763,176 @@ components:
                     type: string
                 name:
                     type: string
+        switchyard.v1.EgressDirective:
+            type: object
+            properties:
+                operationId:
+                    type: string
+                state:
+                    type: string
+                issuedAt:
+                    type: string
+                expiresAt:
+                    type: string
+                planHash:
+                    type: string
+                groupKey:
+                    type: string
+                mode:
+                    type: string
+                egressId:
+                    type: string
+                position:
+                    type: integer
+                    format: uint32
+                failureCode:
+                    type: string
+            description: |-
+                EgressDirective is one signed instruction the node applies locally. It
+                 expires with the published version named by plan_hash.
+        switchyard.v1.EgressHealthAlert:
+            type: object
+            properties:
+                at:
+                    type: string
+                kind:
+                    type: string
+                    description: |-
+                        suspect-stalled, fixed-fault, pinned-fault, switch-rate-limited, or
+                         all-candidates-faulted.
+                egressId:
+                    type: string
+                alias:
+                    type: string
+                reason:
+                    type: string
+        switchyard.v1.EgressHealthDrift:
+            type: object
+            properties:
+                observedAt:
+                    type: string
+                expectedEgressId:
+                    type: string
+                expectedAlias:
+                    type: string
+                observedEgressId:
+                    type: string
+                observedAlias:
+                    type: string
+        switchyard.v1.EgressHealthEgress:
+            type: object
+            properties:
+                egressId:
+                    type: string
+                alias:
+                    type: string
+                phase:
+                    type: string
+                    description: healthy, suspect, down, or recovering.
+                latencyMillis:
+                    type: string
+                observedAt:
+                    type: string
+                failure:
+                    type: string
+                    description: Empty when the last probe succeeded.
+                position:
+                    type: integer
+                    format: uint32
+                carrierUp:
+                    type: boolean
+        switchyard.v1.EgressHealthGroup:
+            type: object
+            properties:
+                groupKey:
+                    type: string
+                    description: |-
+                        Stable, non-reversible view key for this node, namespace and selector.
+                         Operators address a group by it; it is not a native identifier.
+                title:
+                    type: string
+                    description: Operator-facing title derived from the rules that share the selector.
+                egresses:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.EgressHealthEgress'
+                    description: Approved candidates in the published order.
+                effectiveEgressId:
+                    type: string
+                    description: The candidate currently carrying the group, empty when blocked.
+                mode:
+                    type: string
+                blocked:
+                    type: boolean
+                switches:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.EgressHealthSwitch'
+                    description: Recent authorized switches, newest first, in operator language.
+                drift:
+                    allOf:
+                        - $ref: '#/components/schemas/switchyard.v1.EgressHealthDrift'
+                    description: Present only when an unauthorized selector change was recorded.
+                planHash:
+                    type: string
+                    description: The published version this view describes; a directive must name it.
+                alerts:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.EgressHealthAlert'
+                    description: Alerts the node raised since the last switch.
+                lastObservedAt:
+                    type: string
+                    description: Time of the last authorized observation; empty when the node signed none.
+                evidenceGap:
+                    type: boolean
+                    description: |-
+                        The last observation replaced older queued ones, so the evidence is not
+                         continuous across it.
+            description: EgressHealthGroup is one published policy group's local selector.
+        switchyard.v1.EgressHealthNamespace:
+            type: object
+            properties:
+                namespaceId:
+                    type: string
+                alias:
+                    type: string
+                groups:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.EgressHealthGroup'
+        switchyard.v1.EgressHealthNode:
+            type: object
+            properties:
+                nodeId:
+                    type: string
+                alias:
+                    type: string
+                    description: Independently registered display name; the ID is shown only when empty.
+                namespaces:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.EgressHealthNamespace'
+        switchyard.v1.EgressHealthSwitch:
+            type: object
+            properties:
+                at:
+                    type: string
+                fromEgressId:
+                    type: string
+                fromAlias:
+                    type: string
+                toEgressId:
+                    type: string
+                toAlias:
+                    type: string
+                reason:
+                    type: string
+                mode:
+                    type: string
+                evidence:
+                    type: string
+                    description: Operator-facing probe evidence, e.g. "连续 3 次探测失败".
         switchyard.v1.EgressPolicyReference:
             type: object
             properties:
@@ -3470,6 +3712,37 @@ components:
                     description: |-
                         Signed native default routes for a currently confirmed interface. They
                          are read-only observations and carry no reachability or installation lease.
+        switchyard.v1.LimitEgressHealthRequest:
+            required:
+                - tenantId
+                - nodeId
+                - namespaceId
+                - groupKey
+                - planHash
+                - maxSwitches
+                - switchWindowSeconds
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                nodeId:
+                    type: string
+                namespaceId:
+                    type: string
+                groupKey:
+                    type: string
+                planHash:
+                    type: string
+                maxSwitches:
+                    type: integer
+                    format: uint32
+                switchWindowSeconds:
+                    type: string
+                cooldownSeconds:
+                    type: string
+                    description: Zero clears a stored limit back to the site default.
+                requestId:
+                    type: string
         switchyard.v1.ListAuditEventsResponse:
             type: object
             properties:
@@ -3520,6 +3793,22 @@ components:
                 displayName:
                     type: string
                     description: Display name from the authenticated, locally admitted session.
+        switchyard.v1.ListEgressHealthResponse:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                authorizationRevision:
+                    type: string
+                nodes:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.EgressHealthNode'
+                complete:
+                    type: boolean
+                    description: |-
+                        False when an evidence record could not be verified; the listed groups
+                         then do not describe every node.
         switchyard.v1.ListInventoryResponse:
             type: object
             properties:
@@ -4287,6 +4576,31 @@ components:
                     type: string
                 peerCleanupState:
                     type: string
+        switchyard.v1.PinEgressHealthRequest:
+            required:
+                - tenantId
+                - nodeId
+                - namespaceId
+                - groupKey
+                - planHash
+                - egressId
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                nodeId:
+                    type: string
+                namespaceId:
+                    type: string
+                groupKey:
+                    type: string
+                planHash:
+                    type: string
+                egressId:
+                    type: string
+                requestId:
+                    type: string
+                    description: 'Idempotency: a repeated request with the same ID is answered once.'
         switchyard.v1.PolicyPackage:
             type: object
             properties:
@@ -5002,6 +5316,27 @@ components:
                         - ROLE_BINDING_NATIVE_HEALTH_UNKNOWN
                     type: string
                     format: enum
+        switchyard.v1.ReleaseEgressHealthRequest:
+            required:
+                - tenantId
+                - nodeId
+                - namespaceId
+                - groupKey
+                - planHash
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                nodeId:
+                    type: string
+                namespaceId:
+                    type: string
+                groupKey:
+                    type: string
+                planHash:
+                    type: string
+                requestId:
+                    type: string
         switchyard.v1.RenameObjectLibraryRequest:
             required:
                 - tenantId
@@ -5975,6 +6310,12 @@ tags:
     - name: DnsRuleSourceService
       description: Stages and saves independent object-library DNS source snapshots.
     - name: DnsRuntimeService
+    - name: EgressHealthService
+      description: |-
+        The console view of node-local egress selection. Every field is derived from
+         evidence the nodes already signed and reported; no operation here writes
+         intent. Fixed choices and limits become signed directives the node applies
+         locally and expires with its published version.
     - name: EgressRegistrationService
     - name: EgressTargetService
       description: Stable definitions of existing candidates. No operation installs routes.

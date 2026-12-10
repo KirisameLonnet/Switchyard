@@ -1,0 +1,172 @@
+syntax = "proto3";
+
+package switchyard.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+
+option go_package = "switchyard/api/switchyard/v1;v1";
+
+// The console view of node-local egress selection. Every field is derived from
+// evidence the nodes already signed and reported; no operation here writes
+// intent. Fixed choices and limits become signed directives the node applies
+// locally and expires with its published version.
+service EgressHealthService {
+  rpc ListEgressHealth(ListEgressHealthRequest) returns (ListEgressHealthResponse) {
+    option (google.api.http) = { get: "/v1/egress-health" };
+  }
+  rpc PinEgressHealth(PinEgressHealthRequest) returns (EgressDirective) {
+    option (google.api.http) = { post: "/v1/egress-health:pin" body: "*" };
+  }
+  rpc ReleaseEgressHealth(ReleaseEgressHealthRequest) returns (EgressDirective) {
+    option (google.api.http) = { post: "/v1/egress-health:release" body: "*" };
+  }
+  rpc LimitEgressHealth(LimitEgressHealthRequest) returns (EgressDirective) {
+    option (google.api.http) = { post: "/v1/egress-health:limit" body: "*" };
+  }
+}
+
+message ListEgressHealthRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ListEgressHealthResponse {
+  string tenant_id = 1;
+  uint64 authorization_revision = 2;
+  repeated EgressHealthNode nodes = 3;
+  // False when an evidence record could not be verified; the listed groups
+  // then do not describe every node.
+  bool complete = 4;
+}
+
+message EgressHealthNode {
+  string node_id = 1;
+  // Independently registered display name; the ID is shown only when empty.
+  string alias = 2;
+  repeated EgressHealthNamespace namespaces = 3;
+}
+
+message EgressHealthNamespace {
+  string namespace_id = 1;
+  string alias = 2;
+  repeated EgressHealthGroup groups = 3;
+}
+
+// EgressHealthGroup is one published policy group's local selector.
+message EgressHealthGroup {
+  // Stable, non-reversible view key for this node, namespace and selector.
+  // Operators address a group by it; it is not a native identifier.
+  string group_key = 1;
+  // Operator-facing title derived from the rules that share the selector.
+  string title = 2;
+  // Approved candidates in the published order.
+  repeated EgressHealthEgress egresses = 3;
+  // The candidate currently carrying the group, empty when blocked.
+  string effective_egress_id = 4;
+  string mode = 5;
+  bool blocked = 6;
+  // Recent authorized switches, newest first, in operator language.
+  repeated EgressHealthSwitch switches = 7;
+  // Present only when an unauthorized selector change was recorded.
+  EgressHealthDrift drift = 8;
+  // The published version this view describes; a directive must name it.
+  string plan_hash = 9;
+  // Alerts the node raised since the last switch.
+  repeated EgressHealthAlert alerts = 10;
+  // Time of the last authorized observation; empty when the node signed none.
+  string last_observed_at = 11;
+  // The last observation replaced older queued ones, so the evidence is not
+  // continuous across it.
+  bool evidence_gap = 12;
+}
+
+message EgressHealthEgress {
+  string egress_id = 1;
+  string alias = 2;
+  // healthy, suspect, down, or recovering.
+  string phase = 3;
+  uint64 latency_millis = 4;
+  string observed_at = 5;
+  // Empty when the last probe succeeded.
+  string failure = 6;
+  uint32 position = 7;
+  bool carrier_up = 8;
+}
+
+message EgressHealthSwitch {
+  string at = 1;
+  string from_egress_id = 2;
+  string from_alias = 3;
+  string to_egress_id = 4;
+  string to_alias = 5;
+  string reason = 6;
+  string mode = 7;
+  // Operator-facing probe evidence, e.g. "连续 3 次探测失败".
+  string evidence = 8;
+}
+
+message EgressHealthAlert {
+  string at = 1;
+  // suspect-stalled, fixed-fault, pinned-fault, switch-rate-limited, or
+  // all-candidates-faulted.
+  string kind = 2;
+  string egress_id = 3;
+  string alias = 4;
+  string reason = 5;
+}
+
+message EgressHealthDrift {
+  string observed_at = 1;
+  string expected_egress_id = 2;
+  string expected_alias = 3;
+  string observed_egress_id = 4;
+  string observed_alias = 5;
+}
+
+// EgressDirective is one signed instruction the node applies locally. It
+// expires with the published version named by plan_hash.
+message EgressDirective {
+  string operation_id = 1;
+  string state = 2;
+  string issued_at = 3;
+  string expires_at = 4;
+  string plan_hash = 5;
+  string group_key = 6;
+  string mode = 7;
+  string egress_id = 8;
+  uint32 position = 9;
+  string failure_code = 10;
+}
+
+message PinEgressHealthRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string node_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string namespace_id = 3 [(google.api.field_behavior) = REQUIRED];
+  string group_key = 4 [(google.api.field_behavior) = REQUIRED];
+  string plan_hash = 5 [(google.api.field_behavior) = REQUIRED];
+  string egress_id = 6 [(google.api.field_behavior) = REQUIRED];
+  // Idempotency: a repeated request with the same ID is answered once.
+  string request_id = 7;
+}
+
+message ReleaseEgressHealthRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string node_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string namespace_id = 3 [(google.api.field_behavior) = REQUIRED];
+  string group_key = 4 [(google.api.field_behavior) = REQUIRED];
+  string plan_hash = 5 [(google.api.field_behavior) = REQUIRED];
+  string request_id = 6;
+}
+
+message LimitEgressHealthRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string node_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string namespace_id = 3 [(google.api.field_behavior) = REQUIRED];
+  string group_key = 4 [(google.api.field_behavior) = REQUIRED];
+  string plan_hash = 5 [(google.api.field_behavior) = REQUIRED];
+  uint32 max_switches = 6 [(google.api.field_behavior) = REQUIRED];
+  uint64 switch_window_seconds = 7 [(google.api.field_behavior) = REQUIRED];
+  // Zero clears a stored limit back to the site default.
+  uint64 cooldown_seconds = 8;
+  string request_id = 9;
+}

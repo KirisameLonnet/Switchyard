@@ -279,3 +279,10 @@ func (q consoleDirectoryQuery) roleNames(ctx context.Context, actor, tenant stri
 		}
 	}
 }
+
+// DeploymentScope resolves one enrolled deployment resource to its node and
+// namespace from the recorded enrollment. The console never derives a scope
+// from an opaque identifier.
+func (q consoleDirectoryQuery) DeploymentScope(ctx context.Context, tenant, resource string) (domain.NodeRecoveryScope, bool) {
+	return q.store.DeploymentScope(ctx, tenant, resource)
+}

@@ -43,6 +43,7 @@ import (
 	"switchyard/internal/service/console"
 	"switchyard/internal/service/currentintent"
 	egressservice "switchyard/internal/service/egress"
+	"switchyard/internal/service/egresshealth"
 	"switchyard/internal/service/inventory"
 	"switchyard/internal/service/nativeimport"
 	objectservice "switchyard/internal/service/objects"
@@ -336,6 +337,34 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("egress target service: %w", err)
 	}
+	// The directive authority signs with the control-plane key the nodes
+	// already trust. Without the key the egress page is read-only.
+	var egressIssuer *etcd.EgressSwitchDirectiveIssuer
+	if signingKey, err := c.egressDirectiveSigningKey(); err != nil {
+		return err
+	} else if signingKey != nil {
+		egressIssuer, err = etcd.NewEgressSwitchDirectiveIssuer(store, signingKey)
+		clear(signingKey)
+		if err != nil {
+			return fmt.Errorf("egress directive authority: %w", err)
+		}
+		egressIssuer.WithAuthorization(func(ctx context.Context, actor, tenant string) error {
+			_, err := authz.AuthorizeCommit(ctx, actor, tenant, tenant)
+			return err
+		})
+	}
+	healthQuery := egressHealthQuery{
+		authz: authz, reader: store,
+		lister: consoleDirectoryQuery{store: store, ledger: grantLedger, authorizer: authz, intents: ciService, commits: commitService},
+		now:    func() time.Time { return time.Now().UTC() },
+	}
+	if egressIssuer != nil {
+		healthQuery.issuer = egressIssuer
+	}
+	egressHealthService, err := egresshealth.New(controlAuth, healthQuery)
+	if err != nil {
+		return fmt.Errorf("egress health service: %w", err)
+	}
 	currentIntentService, err := currentintent.New(controlAuth, ciService)
 	if err != nil {
 		return fmt.Errorf("current intent service: %w", err)
@@ -441,6 +470,13 @@ func runServe(args []string) error {
 	for _, path := range []string{"/v1/object-library", "/v1/object-library/sources", "/v1/object-library:preview", "/v1/object-library:submit"} {
 		httpServer.Handle(path, objectsHTTP)
 	}
+	egressHealthHTTP, err := egresshealth.NewHTTPHandler(c.BrowserOrigin, egressHealthService)
+	if err != nil {
+		return fmt.Errorf("egress health HTTP handler: %w", err)
+	}
+	for _, path := range []string{"/v1/egress-health", "/v1/egress-health:pin", "/v1/egress-health:release", "/v1/egress-health:limit"} {
+		httpServer.Handle(path, egressHealthHTTP)
+	}
 	egressHTTP, err := egressservice.NewHTTPHandler(c.BrowserOrigin, egressTargetService)
 	if err != nil {
 		return fmt.Errorf("egress target HTTP handler: %w", err)
@@ -516,21 +552,8 @@ func runServe(args []string) error {
 				return store.StaticRouteStageStore(ctx, scope)
 			})
 		}
-		// The operator directive authority signs with the same Ed25519 key the
-		// nodes already trust for route permits, so a node needs no new key.
-		if signingKey, err := c.egressDirectiveSigningKey(); err != nil {
-			return err
-		} else if signingKey != nil {
-			issuer, err := etcd.NewEgressSwitchDirectiveIssuer(store, signingKey)
-			clear(signingKey)
-			if err != nil {
-				return fmt.Errorf("egress directive authority: %w", err)
-			}
-			issuer.WithAuthorization(func(ctx context.Context, actor, tenant string) error {
-				_, err := authz.AuthorizeCommit(ctx, actor, tenant, tenant)
-				return err
-			})
-			receipts.WithEgressSwitchDirectives(issuer)
+		if egressIssuer != nil {
+			receipts.WithEgressSwitchDirectives(egressIssuer)
 		}
 		workGRPC, err = work.NewGRPCServerWithReceipts(workService, receipts, serverCreds, observability.GRPC)
 	}
