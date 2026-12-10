@@ -30,6 +30,14 @@ func up(t *Topology) error {
 	}
 	s := &State{Created: time.Now().UTC().Format(time.RFC3339), Prefix: t.NamespacePrefix,
 		RuntimeDir: t.RuntimeDir, Wireguard: map[string]string{}}
+	if len(t.Guests) > 0 {
+		if err := verifyGuestImages(t); err != nil {
+			return err
+		}
+		if err := qemuAvailable(); err != nil {
+			return err
+		}
+	}
 	for _, sw := range t.Switches {
 		if err := createSwitch(t, sw); err != nil {
 			return err
@@ -37,6 +45,9 @@ func up(t *Topology) error {
 		s.Namespaces = append(s.Namespaces, sw.Name)
 	}
 	for _, n := range t.Nodes {
+		if n.Guest != "" {
+			continue
+		}
 		if err := createNode(t, n); err != nil {
 			return err
 		}
@@ -49,10 +60,28 @@ func up(t *Topology) error {
 	if err := connectLinks(t, s); err != nil {
 		return err
 	}
+	keys, err := generateWireguardKeys(t)
+	if err != nil {
+		return err
+	}
+	t.runtimeKeys = keys
+	s.WireguardPrivate = keys.private
+	s.WireguardPublic = keys.public
+	if len(t.Guests) > 0 {
+		steps := renderGuestSteps(t, t.Guests[0])
+		seed, err := buildSeedDisk(t, t.Guests[0], stepFiles(t, t.Guests[0], steps), resolvePayloads(t.Guests[0]))
+		if err != nil {
+			return err
+		}
+		t.runtimeSeed = seed
+	}
+	if err := startGuests(t, s); err != nil {
+		return err
+	}
 	if err := applyAddresses(t); err != nil {
 		return err
 	}
-	if err := configureWireguard(t, s); err != nil {
+	if err := configureWireguard(t, s, keys); err != nil {
 		return err
 	}
 	if err := applyRoutes(t); err != nil {
@@ -149,6 +178,9 @@ func connectLinks(t *Topology, s *State) error {
 			if i.Type != "veth" || i.Peer == "" {
 				continue
 			}
+			if guestNodes(t)[n.Name] {
+				continue
+			}
 			peerNode, peerIface, _ := strings.Cut(i.Peer, ":")
 			if !t.isSwitch(peerNode) && n.Name > peerNode {
 				continue
@@ -191,8 +223,51 @@ func createVeth(t *Topology, node string, i Iface, peerNode, peerIface string) e
 
 // applyAddresses assigns every declared address after all links exist and
 // brings non-GRE links up. GRE and WireGuard links are already up.
+// guestNodes returns the node names provided by virtual machines.
+func guestNodes(t *Topology) map[string]bool {
+	out := map[string]bool{}
+	for _, g := range t.Guests {
+		out[g.Node] = true
+	}
+	return out
+}
+
+// startGuests boots every virtual machine and attaches its TAPs.
+func startGuests(t *Topology, s *State) error {
+	if len(t.Guests) == 0 {
+		return nil
+	}
+	logPath := filepath.Join(t.RuntimeDir, "guests.log")
+	log, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	defer log.Close()
+	for _, g := range t.Guests {
+		st, err := startGuest(t, g, s)
+		if err != nil {
+			return err
+		}
+		s.Guests = append(s.Guests, *st)
+		if err := saveState(s); err != nil {
+			return err
+		}
+		if err := attachGuestTaps(t, g, st); err != nil {
+			return err
+		}
+		if err := configureGuest(t, g, st, log); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func applyAddresses(t *Topology) error {
+	guests := guestNodes(t)
 	for _, n := range t.Nodes {
+		if guests[n.Name] {
+			continue
+		}
 		ns := nsName(t, n.Name)
 		for _, i := range n.Ifaces {
 			if err := ipIn(ns, "link", "set", i.Name, "up"); err != nil {
@@ -217,26 +292,63 @@ func switchBridge(t *Topology, name string) string {
 	return ""
 }
 
-func configureWireguard(t *Topology, s *State) error {
-	// Generate one key pair per declared endpoint first, so peerRef can point
-	// at a real public key instead of an unrelated one.
-	keys := map[string]string{}
-	pubs := map[string]string{}
+// wireguardKeys holds the generated key material for every declared endpoint.
+// Keys are generated once, before either side is configured, so namespaces and
+// guests share the same public keys.
+type wireguardKeys struct {
+	private map[string]string
+	public  map[string]string
+	peer    map[string]string
+}
+
+func generateWireguardKeys(t *Topology) (*wireguardKeys, error) {
+	k := &wireguardKeys{private: map[string]string{}, public: map[string]string{}, peer: map[string]string{}}
 	for _, w := range t.Wireguard {
 		out, err := command("wg", "genkey")
 		if err != nil {
-			return err
+			return nil, err
 		}
 		priv := strings.TrimSpace(out)
 		pub, err := piped(priv, "wg", "pubkey")
 		if err != nil {
-			return err
+			return nil, err
 		}
 		key := w.Node + ":" + w.Interface
-		keys[key] = priv
-		pubs[key] = strings.TrimSpace(pub)
+		k.private[key] = priv
+		k.public[key] = strings.TrimSpace(pub)
+		for _, p := range w.Peers {
+			if p.PeerRef != "" {
+				continue
+			}
+			peerOut, err := command("wg", "genkey")
+			if err != nil {
+				return nil, err
+			}
+			peerPriv := strings.TrimSpace(peerOut)
+			derived, err := piped(peerPriv, "wg", "pubkey")
+			if err != nil {
+				return nil, err
+			}
+			k.peer[w.Node+":"+w.Interface+":"+p.Name] = strings.TrimSpace(derived)
+			k.private[w.Node+":"+p.Name] = peerPriv
+		}
 	}
+	return k, nil
+}
+
+// publicKeyFor returns the public key a configured peer presents.
+func (k *wireguardKeys) publicKeyFor(w Wireguard, p WGPeer) string {
+	if p.PeerRef != "" {
+		return k.public[p.PeerRef]
+	}
+	return k.peer[w.Node+":"+w.Interface+":"+p.Name]
+}
+
+func configureWireguard(t *Topology, s *State, keys *wireguardKeys) error {
 	for _, w := range t.Wireguard {
+		if guestNodes(t)[w.Node] {
+			continue
+		}
 		ns := nsName(t, w.Node)
 		dir := filepath.Join(t.RuntimeDir, w.Node)
 		if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -244,38 +356,19 @@ func configureWireguard(t *Topology, s *State) error {
 		}
 		key := w.Node + ":" + w.Interface
 		keyPath := filepath.Join(dir, w.Interface+".key")
-		if err := os.WriteFile(keyPath, []byte(keys[key]+"\n"), 0o600); err != nil {
+		if err := os.WriteFile(keyPath, []byte(keys.private[key]+"\n"), 0o600); err != nil {
 			return err
 		}
-		s.Wireguard[key] = pubs[key]
+		s.Wireguard[key] = keys.public[key]
 		if err := ipIn(ns, "link", "set", w.Interface, "up"); err != nil {
 			return err
 		}
 		args := []string{"netns", "exec", ns, "wg", "set", w.Interface, "private-key", keyPath,
 			"listen-port", fmt.Sprint(w.ListenPort)}
 		for _, p := range w.Peers {
-			peerPub := ""
-			if p.PeerRef != "" {
-				peerPub = pubs[p.PeerRef]
-				if peerPub == "" {
-					return fmt.Errorf("wireguard %s on %s: peerRef %s has no key", w.Interface, w.Node, p.PeerRef)
-				}
-			} else {
-				peerOut, err := command("wg", "genkey")
-				if err != nil {
-					return err
-				}
-				peerPriv := strings.TrimSpace(peerOut)
-				derived, err := piped(peerPriv, "wg", "pubkey")
-				if err != nil {
-					return err
-				}
-				peerPub = strings.TrimSpace(derived)
-				peerPath := filepath.Join(dir, w.Interface+"-"+p.Name+".key")
-				if err := os.WriteFile(peerPath, []byte(peerPriv+"\n"), 0o600); err != nil {
-					return err
-				}
-				s.Wireguard[w.Node+":"+p.Name] = peerPub
+			peerPub := keys.publicKeyFor(w, p)
+			if peerPub == "" {
+				return fmt.Errorf("wireguard %s on %s: peer %s has no key", w.Interface, w.Node, p.Name)
 			}
 			args = append(args, "peer", peerPub, "allowed-ips", strings.Join(p.AllowedIPs, ","))
 			if p.Endpoint != "" {
@@ -306,6 +399,9 @@ func piped(stdin, name string, args ...string) (string, error) {
 
 func applyRoutes(t *Topology) error {
 	for _, r := range t.Routes {
+		if guestNodes(t)[r.Node] {
+			continue
+		}
 		args := []string{"route", "replace"}
 		detail := r.Args
 		// `ip route replace TYPE PREFIX` keeps the type before the prefix,
@@ -322,6 +418,9 @@ func applyRoutes(t *Topology) error {
 		}
 	}
 	for _, r := range t.Rules {
+		if guestNodes(t)[r.Node] {
+			continue
+		}
 		args := append([]string{"rule", "add"}, r.Args...)
 		if _, err := ipInOut(nsName(t, r.Node), args...); err != nil {
 			return fmt.Errorf("rule %s: %w", r.Node, err)
@@ -340,6 +439,9 @@ func isRouteType(t string) bool {
 
 func applyFirewall(t *Topology) error {
 	for _, f := range t.Firewall {
+		if guestNodes(t)[f.Node] {
+			continue
+		}
 		var b strings.Builder
 		fmt.Fprintf(&b, "add table inet %s\n", f.Table)
 		for _, set := range f.Sets {
@@ -365,6 +467,9 @@ func applyFirewall(t *Topology) error {
 
 func applyNetem(t *Topology) error {
 	for _, n := range t.Netem {
+		if guestNodes(t)[n.Node] {
+			continue
+		}
 		ns := nsName(t, n.Node)
 		out, err := command("ip", "netns", "exec", ns, "tc", "qdisc", "replace", "dev", n.Iface,
 			"root", "netem", "delay", fmt.Sprintf("%dms", n.DelayMs))
@@ -385,6 +490,13 @@ func down(t *Topology) error {
 		for _, svc := range s.Services {
 			stopPID(svc.PID)
 		}
+		for _, guest := range s.Guests {
+			stopGuest(Guest{Name: guest.Name})
+		}
+	}
+	// A guest container can outlive a crashed labctl; remove by name anyway.
+	for _, g := range t.Guests {
+		stopGuest(g)
 	}
 	names := t.AllNames()
 	if s != nil && len(s.Namespaces) > 0 {

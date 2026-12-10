@@ -13,7 +13,36 @@
     "bird": "3.4.1",
     "isolation": "每个节点一个独立网络命名空间，前缀 swy1422-，运行目录 /var/tmp/swy-takeover-lab，仅本机回环与夹具内部 veth/GRE 互通",
     "production_contact": "无。未连接宿舍路由器、公司 PVE 宿主与公网仲裁节点及其上的 VM/LXC",
-    "addressing": "全部使用 198.18.0.0/15、172.30.0.0/16、172.31.0.0/16、203.0.113.0/24 文档地址，凭据仅有测试口令"
+    "addressing": "全部使用 198.18.0.0/15、172.30.0.0/16、172.31.0.0/16、203.0.113.0/24 文档地址，凭据仅有测试口令",
+    "guests": {
+      "immortalwrt": {
+        "image": "immortalwrt-24.10.4-x86-64-generic-ext4-combined-efi.qcow2",
+        "archiveSHA256": "25d4aa49b287e7533c151e9ed728ddbdbf26d7f10c10528e13c6f0bf28bc3d80",
+        "imageSHA256": "b93a1a4746e4e8ca3cc15e5aac8403899f614e6317a65e970bdf965b06124b29",
+        "source": "https://downloads.immortalwrt.org/releases/24.10.4/targets/x86/64/immortalwrt-24.10.4-x86-64-generic-ext4-combined-efi.qcow2.gz",
+        "runtime": "QEMU 10.0 inside the pinned container, KVM, 384 MiB, 2 vCPU, three virtio NICs on TAPs bridged into the replica switch namespaces",
+        "verified": [
+          "DISTRIB_DESCRIPTION=ImmortalWrt 24.10.4 on the guest console",
+          "nft table inet fw4 present",
+          "ubus call system board answers",
+          "six GRE TUN devices tun0..tun5 exist",
+          "WireGuard kernel module loads from the release kmods feed",
+          "opkg installs kmod-gre/kmod-wireguard/kmod-tun/wireguard-tools/bird2/ip-full from the official release feed",
+          "dnsmasq answers dorm.internal over the replica LAN"
+        ]
+      },
+      "opnsense": {
+        "image": "OPNsense-26.1.6-serial-amd64.img",
+        "archiveSHA256": "60e698b7f935b647b72a424c78acaa1772a050bb4bd593ca001ea9a1634d5643",
+        "imageSHA256": "5971bddbc1ca2a1ce09df5a5675fa782b34963e8c7a2adc5fe11b8523a0f1c60",
+        "source": "https://pkg.opnsense.org/releases/26.1/OPNsense-26.1.6-serial-amd64.img.bz2",
+        "runtime": "QEMU 10.0 inside the pinned container, KVM, 1536 MiB, 2 vCPU, two virtio NICs on TAPs bridged into the replica switch namespaces",
+        "verified": [
+          "boots the official serial image to the console menu in the replica"
+        ],
+        "blocked": "the 26.1 series publishes 26.1.6; 26.1.11 is an in-guest upgrade, and the console menu cannot be driven unattended yet, so PF/Unbound/frr are not configured by the replica"
+      }
+    }
   },
   "commands": {
     "up": "sh internal/integration/takeoverlab/lab.sh up",
@@ -182,9 +211,9 @@
     {
       "area": "总体",
       "fact": "GNS3 拓扑与 QEMU 来宾",
-      "replica": "无",
-      "state": "未复刻",
-      "note": "本机没有 gns3server、uBridge、qemu-system-x86_64 及任何来宾镜像，且不联网安装。改用 Linux 命名空间承载同一内核对象；设备界面、串口控制台、快照与 GNS3 工程文件不在本次范围内。"
+      "replica": "宿舍 ImmortalWrt 24.10.4 与公司 OPNsense 26.1 以 QEMU 来宾机运行（容器内 QEMU 10.0 + KVM）；GNS3 工程与设备界面未复刻",
+      "state": "差异",
+      "note": "本机没有 gns3server、uBridge 与 QEMU 系统包，也没有来宾镜像，因此 QEMU 放在固定容器镜像中运行（挂 /dev/kvm 与 /dev/net/tun），来宾镜像只从官方源下载并按官方 sha256 校验后缓存在 ~/.cache/switchyard/images。家具脚本与镜像放仓库，镜像不入库。GNS3 工程文件、设备界面、快照与串口控制台界面不在本次范围内。"
     },
     {
       "area": "总体",

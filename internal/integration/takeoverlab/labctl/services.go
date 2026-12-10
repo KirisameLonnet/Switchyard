@@ -20,7 +20,12 @@ func startServices(t *Topology, s *State) error {
 	if err != nil {
 		return err
 	}
+	guests := guestNodes(t)
 	for _, svc := range t.Services {
+		// Services on a guest node are started by that firmware's own init.
+		if guests[svc.Node] {
+			continue
+		}
 		if err := os.MkdirAll(filepath.Join(t.RuntimeDir, svc.Node), 0o700); err != nil {
 			return err
 		}
@@ -70,7 +75,12 @@ func specPath(t *Topology, node string) string {
 // startBird runs BIRD inside the namespace with a generated configuration so
 // the eBGP session between the dorm router and the upstream is real.
 func startBird(t *Topology, s *State) error {
+	guests := guestNodes(t)
 	for _, b := range t.Birds {
+		// A guest runs BIRD itself, configured by its first-boot step.
+		if guests[b.Node] {
+			continue
+		}
 		ns := nsName(t, b.Node)
 		dir := filepath.Join(t.RuntimeDir, b.Node)
 		if err := os.MkdirAll(dir, 0o700); err != nil {

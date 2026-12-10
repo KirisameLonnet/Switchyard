@@ -73,17 +73,20 @@ go test ./...
 验收结果以 JSON 记录在 [`verification/`](../../verification)，写明环境、版本、命令及适用范围。文档或规范校验通过不能记为路由、隔离、故障恢复或吞吐测试通过。
 ### 现网接管复刻环境
 
-按 2026-12-10 现场核查重建的接管演练环境位于 [`internal/integration/takeoverlab`](../../internal/integration/takeoverlab)，以 Linux 网络命名空间物化真实内核对象：六条 TUN 出口、dnsmasq→门控→mosdns 解析链、既有 fwmark 与路由表、宿舍与 Ailelix 的 eBGP、公司 OPNsense 的 route-to、CT 120 伪装、Unbound 转发，以及三地控制面 netem 延迟。全部地址为文档地址，不连接任何生产设备。
+按 2026-12-10 现场核查重建的接管演练环境位于 [`internal/integration/takeoverlab`](../../internal/integration/takeoverlab)。宿舍路由器与公司防火墙以 QEMU 来宾机运行与现场同版本的固件，其余对象（TUN 后端、隧道、对端、三地控制面）以 Linux 网络命名空间物化真实内核对象：六条 TUN 出口、dnsmasq→门控→mosdns 解析链、既有 fwmark 与路由表、宿舍与 Ailelix 的 eBGP、公司 OPNsense 的 route-to 到不做地址转换的 LXC 110、CT 120 伪装、Unbound 转发，以及三地控制面 netem 延迟。全部地址为文档地址，不连接任何生产设备。
+
+固件只从官方源下载并按官方 sha256 校验，缓存在 `~/.cache/switchyard/images`；仓库只放下载与校验脚本，不放镜像。QEMU 放在固定容器镜像中运行（挂 `/dev/kvm` 与 `/dev/net/tun`），不需要在宿主安装系统包。
 
 ```sh
-sh internal/integration/takeoverlab/lab.sh up      # 建好全部命名空间与服务（需要 root）
-sh internal/integration/takeoverlab/lab.sh verify  # 连通性、TUN 通断、DNS 链与延迟
+sh internal/integration/takeoverlab/fetch-images.sh  # 下载并校验固件与离线包
+docker build -t switchyard-qemu:local internal/integration/takeoverlab/qemu
+sh internal/integration/takeoverlab/lab.sh up      # 建好全部命名空间与来宾机（需要 root）
+sh internal/integration/takeoverlab/lab.sh verify  # 连通性、来宾固件、TUN 通断、DNS 链与延迟
 sh internal/integration/takeoverlab/lab.sh toggle tun2 down   # 后端不可达、链路仍 UP
-sh internal/integration/takeoverlab/lab.sh reset   # 删除全部命名空间与服务
+sh internal/integration/takeoverlab/lab.sh reset   # 删除全部命名空间、来宾机与 TAP
 ```
 
-运行时目录默认为 `/var/tmp/swy-takeover-lab`，`verify` 的机器可读结果写在该目录下的 `verify.json`。逐项对照现场事实的复刻清单见 [`verification/takeover-replica-2026-12-10.json`](../../verification/takeover-replica-2026-12-10.json)；其中列出未复刻项及原因，主要是 GNS3 工程与 QEMU 来宾机。切换演练的场景与记录要求见 `spec/modules/verification/real-network-takeover.yaml`。
-
+运行时目录默认为 `/var/tmp/swy-takeover-lab`，`verify` 的机器可读结果写在该目录下的 `verify.json`。当前状态：ImmortalWrt 24.10.4 来宾机已完成首启配置（网络、六条 TUN、WireGuard、fwmark 与路由表、eBGP、dnsmasq 链）并通过验证；OPNsense 26.1 来宾机可启动到控制台，但其 PF/route-to 与 Unbound 配置尚未能无人值守导入（26.1 系列官方只发布 26.1.6，26.1.11 需在来宾内升级），复刻清单按实际状态记录。逐项对照现场事实的清单见 [`verification/takeover-replica-2026-12-10.json`](../../verification/takeover-replica-2026-12-10.json)。切换演练的场景与记录要求见 `spec/modules/verification/real-network-takeover.yaml`。
 
 ### 本机控制台调试环境
 

@@ -27,6 +27,21 @@ type Topology struct {
 	Netem           []Netem     `json:"netem"`
 	Pings           []Ping      `json:"pings"`
 	DNSProbes       []DNSProbe  `json:"dnsProbes"`
+	Guests          []Guest     `json:"guests"`
+	// runtimeKeys is populated before guests are configured and is never
+	// serialised as part of the declarative document.
+	runtimeKeys *wireguardKeys
+	runtimeSeed *seedDisk
+	GuestChecks []GuestCheck `json:"guestChecks"`
+}
+
+// GuestCheck asserts something only the guest firmware can answer.
+type GuestCheck struct {
+	Guest   string `json:"guest"`
+	Name    string `json:"name"`
+	Command string `json:"command"`
+	Want    string `json:"want"`
+	Note    string `json:"note"`
 }
 
 type Switch struct {
@@ -35,8 +50,11 @@ type Switch struct {
 }
 
 type Node struct {
-	Name    string            `json:"name"`
-	Kind    string            `json:"kind"`
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+	// Guest names the virtual machine that provides this node instead of a
+	// namespace created by the driver.
+	Guest   string            `json:"guest"`
 	Ifaces  []Iface           `json:"ifaces"`
 	Sysctls map[string]string `json:"sysctls"`
 }
@@ -440,6 +458,46 @@ func (t *Topology) Validate() error {
 			}
 		}
 	}
+	guestNodes := map[string]bool{}
+	for _, g := range t.Guests {
+		if t.NodeByName(g.Node) == nil {
+			return fmt.Errorf("guest %s replaces unknown node %s", g.Name, g.Node)
+		}
+		if guestNodes[g.Node] {
+			return fmt.Errorf("node %s replaced by two guests", g.Node)
+		}
+		guestNodes[g.Node] = true
+		if g.Product == "" || g.Version == "" || g.Image == "" || len(g.ImageSHA256) != 64 || len(g.ArchiveSHA256) != 64 {
+			return fmt.Errorf("guest %s needs product, version, image and both digests", g.Name)
+		}
+		if g.MemoryMB < 128 || g.MemoryMB > 4096 {
+			return fmt.Errorf("guest %s memory out of range", g.Name)
+		}
+		if len(g.NICs) == 0 {
+			return fmt.Errorf("guest %s has no NICs", g.Name)
+		}
+		for _, nic := range g.NICs {
+			if !t.isSwitch(nic.Namespace) {
+				return fmt.Errorf("guest %s NIC target %s is not a switch", g.Name, nic.Namespace)
+			}
+		}
+	}
+	for _, n := range t.Nodes {
+		if n.Guest != "" && !guestNodes[n.Name] {
+			return fmt.Errorf("node %s references undeclared guest %s", n.Name, n.Guest)
+		}
+	}
+	for _, c := range t.GuestChecks {
+		found := false
+		for _, g := range t.Guests {
+			if g.Name == c.Guest {
+				found = true
+			}
+		}
+		if !found {
+			return fmt.Errorf("guest check %s references unknown guest %s", c.Name, c.Guest)
+		}
+	}
 	for _, n := range t.Netem {
 		node := t.NodeByName(n.Node)
 		if node == nil || !hasIface(node, n.Iface) {
@@ -462,4 +520,50 @@ func hasIface(n *Node, name string) bool {
 		}
 	}
 	return false
+}
+
+// Guest declares a QEMU virtual machine that provides one replica node with the
+// firmware under test instead of a namespace stand-in.
+type Guest struct {
+	Name string `json:"name"`
+	Node string `json:"node"`
+	// Product and Version must match what the guest reports.
+	Product string `json:"product"`
+	Version string `json:"version"`
+	// Image, ImageSHA256 and ImageKind describe the verified base disk.
+	Image         string `json:"image"`
+	ImageSHA256   string `json:"imageSHA256"`
+	DownloadURL   string `json:"downloadURL"`
+	ArchiveSHA256 string `json:"archiveSHA256"`
+	ImageKind     string `json:"imageKind"`
+	DiskSize      string `json:"diskSize"`
+	// Payloads are directories of extracted package trees copied to the guest.
+	Payloads []string     `json:"payloads"`
+	MemoryMB int          `json:"memoryMB"`
+	CPUs     int          `json:"cpus"`
+	Machine  string       `json:"machine"`
+	NICs     []GuestNIC   `json:"nics"`
+	Console  GuestConsole `json:"console"`
+	Config   GuestConfig  `json:"config"`
+}
+
+type GuestNIC struct {
+	Namespace string `json:"namespace"`
+	Interface string `json:"interface"`
+}
+
+type GuestConsole struct {
+	Login    string `json:"login"`
+	Password string `json:"password"`
+	Prompt   string `json:"prompt"`
+}
+
+type GuestConfig struct {
+	Scripts []GuestStep `json:"scripts"`
+}
+
+type GuestStep struct {
+	Name    string   `json:"name"`
+	Lines   []string `json:"lines"`
+	Timeout int      `json:"timeout"`
 }

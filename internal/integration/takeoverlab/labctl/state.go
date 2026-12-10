@@ -21,7 +21,26 @@ type State struct {
 	RuntimeDir string            `json:"runtimeDir"`
 	Namespaces []string          `json:"namespaces"`
 	Services   []ServiceRef      `json:"services"`
+	Guests     []GuestState      `json:"guests"`
 	Wireguard  map[string]string `json:"wireguard"`
+	// WireguardPrivate and WireguardPublic are keyed node:interface and
+	// node:peerName; private keys stay in the 0700 runtime directory.
+	WireguardPrivate map[string]string `json:"wireguardPrivate"`
+	WireguardPublic  map[string]string `json:"wireguardPublic"`
+}
+
+// GuestState records one running virtual machine.
+type GuestState struct {
+	Name     string   `json:"name"`
+	Node     string   `json:"node"`
+	PID      int      `json:"pid"`
+	Socket   string   `json:"socket"`
+	QMP      string   `json:"qmp"`
+	Disk     string   `json:"disk"`
+	Seed     string   `json:"seed,omitempty"`
+	Taps     []string `json:"taps"`
+	BootedAt string   `json:"bootedAt"`
+	Version  string   `json:"version,omitempty"`
 }
 
 type ServiceRef struct {

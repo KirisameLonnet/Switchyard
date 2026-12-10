@@ -72,6 +72,23 @@ Many of these tests create network namespaces or virtual machines and need privi
 
 Acceptance runs are recorded as JSON in [`verification/`](../../verification). A record states the environment, versions, commands and the scope it covers. A passing documentation or specification check is never recorded as a routing, isolation, recovery or throughput result.
 
+### Field takeover replica
+
+The takeover rehearsal environment rebuilt from the 2026-12-10 read-only survey lives in [`internal/integration/takeoverlab`](../../internal/integration/takeoverlab). The dorm router and the company firewall run as QEMU guests on the same firmware releases as the field; every other object (TUN backends, tunnels, peers, the three-site control plane) is materialised in Linux network namespaces with real kernel objects: six TUN exits, the dnsmasq → gate → mosdns chain, the existing fwmarks and routing tables, the dorm eBGP session to Ailelix, the company OPNsense route-to toward LXC 110 which does no address translation, CT 120 masquerading, Unbound forwarding, and the three-site netem latency. All addresses are documentation addresses; no production device is contacted.
+
+Firmware is downloaded only from the official sources and checked against their sha256, then cached in `~/.cache/switchyard/images`; the repository holds only the fetch and verification scripts, never the images. QEMU runs in a pinned container image with `/dev/kvm` and `/dev/net/tun`, so no system package is installed on the host.
+
+```sh
+sh internal/integration/takeoverlab/fetch-images.sh  # fetch and verify firmware and offline packages
+docker build -t switchyard-qemu:local internal/integration/takeoverlab/qemu
+sh internal/integration/takeoverlab/lab.sh up      # build every namespace and guest (needs root)
+sh internal/integration/takeoverlab/lab.sh verify  # reachability, guest firmware, TUN toggle, DNS chain, latency
+sh internal/integration/takeoverlab/lab.sh toggle tun2 down   # backend unreachable while the link stays UP
+sh internal/integration/takeoverlab/lab.sh reset   # remove every namespace, guest and TAP
+```
+
+The runtime directory defaults to `/var/tmp/swy-takeover-lab`, and `verify` writes its machine-readable result to `verify.json` there. Current state: the ImmortalWrt 24.10.4 guest completes its first-boot configuration (network, six TUNs, WireGuard, fwmarks and routing tables, eBGP, dnsmasq chain) and passes verification; the OPNsense 26.1 guest boots to its console, but its PF/route-to and Unbound configuration cannot yet be imported unattended (the 26.1 series publishes only 26.1.6 officially, and 26.1.11 needs an in-guest upgrade), which the checklist records as it stands. The item-by-item checklist is [`verification/takeover-replica-2026-12-10.json`](../../verification/takeover-replica-2026-12-10.json). The rehearsal scenarios and their recording requirements are in `spec/modules/verification/real-network-takeover.yaml`.
+
 ### Local console debug stack
 
 [`tools/console-debug.sh`](../../tools/console-debug.sh) starts an isolated Kratos, PostgreSQL (via Docker, so `DOCKER_HOST` must be set), two etcd instances and a real `serve`. It needs `SWITCHYARD_ETCD_TEST_BINARY`, `SWITCHYARD_CHROMIUM` and a built console. The default URL is `https://127.0.0.1:8443/login`. Set `SWITCHYARD_CONSOLE_DEBUG_LISTEN_IP` to listen on another local IPv4 address. The test database has a single account `admin` / `admin`, which is reset on restart and must never be used outside this stack.

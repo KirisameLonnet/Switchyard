@@ -14,6 +14,11 @@ set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 repo=$(CDPATH= cd -- "$here/../../.." && pwd -P)
 topology=${SWITCHYARD_TAKEOVER_TOPOLOGY:-$here/topology.json}
+# The image cache belongs to the invoking user; root must reuse the same path.
+if [ -z "${SWITCHYARD_TAKEOVER_IMAGES:-}" ] && [ -n "${SUDO_USER:-}" ]; then
+  SWITCHYARD_TAKEOVER_IMAGES=$(sudo -u "$SUDO_USER" sh -c 'printf %s "$HOME"')/.cache/switchyard/images
+  export SWITCHYARD_TAKEOVER_IMAGES
+fi
 runtime=$(sed -n 's/.*"runtimeDir"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$topology")
 if [ -z "$runtime" ]; then
   echo "cannot read runtimeDir from $topology" >&2
@@ -21,17 +26,28 @@ if [ -z "$runtime" ]; then
 fi
 
 sudo_run() {
+  # -E keeps SWITCHYARD_TAKEOVER_IMAGES (and other lab paths) pointing at the
+  # invoking user's cache instead of root's home.
   if [ "$(id -u)" -eq 0 ]; then
     "$@"
   else
-    sudo -n "$@"
+    sudo -n -E "$@"
   fi
 }
 
 build() {
   work=${TMPDIR:-/tmp}/swy-takeover-labctl
   mkdir -p "$work"
-  (cd "$repo" && CGO_ENABLED=0 go build -o "$work/labctl" ./internal/integration/takeoverlab/labctl)
+  # Build as the invoking user: running go build as root would let git update
+  # the worktree index and leave root-owned files behind. -buildvcs=false also
+  # keeps Go from invoking git at all.
+  if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ]; then
+    sudo -u "$SUDO_USER" env CGO_ENABLED=0 GOFLAGS=-buildvcs=false \
+      go -C "$repo" build -o "$work/labctl" ./internal/integration/takeoverlab/labctl
+  else
+    ( cd "$repo" && CGO_ENABLED=0 GOFLAGS=-buildvcs=false \
+        go build -o "$work/labctl" ./internal/integration/takeoverlab/labctl )
+  fi
   printf '%s\n' "$work/labctl"
 }
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"time"
 )
@@ -49,7 +50,7 @@ func main() {
 	}
 	switch os.Args[1] {
 	case "up":
-		err = up(t)
+		err = withTrace("up", func() error { return up(t) })
 		if err == nil {
 			fmt.Printf("replica up: %d namespaces in %s\n", len(t.AllNames()), t.RuntimeDir)
 		}
@@ -73,6 +74,17 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+// withTrace turns a panic into a normal error so a failing run always prints a
+// reason instead of dying silently behind sudo or a timeout wrapper.
+func withTrace(name string, fn func() error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%s panicked: %v\n%s", name, r, debug.Stack())
+		}
+	}()
+	return fn()
 }
 
 func status(t *Topology) error {
@@ -206,6 +218,7 @@ func verify(t *Topology) error {
 		check.Detail = strings.TrimSpace(lastLine(out))
 		r.Netem = append(r.Netem, check)
 	}
+	r.Toggle = append(r.Toggle, guestChecks(t)...)
 	r.Toggle = append(r.Toggle, toggleCycle(t)...)
 	r.Toggle = append(r.Toggle, birdAndPeerChecks(t)...)
 	r.AllPassed = true
@@ -269,6 +282,40 @@ func toggleCycle(t *Topology) []Check {
 // birdAndPeerChecks confirms the eBGP session is Established and the number of
 // WireGuard peers matches the topology, so later failure rehearsal starts from
 // a known state.
+// guestChecks proves the firmware-level facts inside each virtual machine: the
+// exact release, the native firewall table or PF state, and the tunnel/TUN
+// state the field device would show.
+func guestChecks(t *Topology) []Check {
+	var checks []Check
+	for _, g := range t.Guests {
+		st := guestStateFor(t, g.Name)
+		if st == nil {
+			checks = append(checks, Check{Name: "guest " + g.Name, Detail: "not running"})
+			continue
+		}
+		for _, want := range guestCheckCommands(t, g) {
+			out, err := guestRunScript(g, st, want.Command, 60*time.Second)
+			ok := err == nil && strings.Contains(out, want.Want)
+			checks = append(checks, Check{Name: "guest " + g.Name + " " + want.Name,
+				Command: want.Command, Detail: want.Note + ": " + serialTail(out), Passed: ok})
+		}
+	}
+	return checks
+}
+
+func guestStateFor(t *Topology, name string) *GuestState {
+	s, err := loadState(t.RuntimeDir)
+	if err != nil {
+		return nil
+	}
+	for i := range s.Guests {
+		if s.Guests[i].Name == name {
+			return &s.Guests[i]
+		}
+	}
+	return nil
+}
+
 func birdAndPeerChecks(t *Topology) []Check {
 	var checks []Check
 	for _, b := range t.Birds {
