@@ -342,9 +342,11 @@ switchyard confirm-rule-source --config PRIVATE_FILE --source TENANT/LIBRARY/SOU
 | --- | --- |
 | [deploy/systemd/switchyard-etcd-intent.service](../../deploy/systemd/switchyard-etcd-intent.service) | 意图 etcd 成员。 |
 | [deploy/systemd/switchyard-etcd-recovery.service](../../deploy/systemd/switchyard-etcd-recovery.service) | 恢复权威 etcd 成员。 |
+| [deploy/systemd/switchyard-backup.service](../../deploy/systemd/switchyard-backup.service)、[.timer](../../deploy/systemd/switchyard-backup.timer) | 两套 etcd 的小时级快照与异地复制，见 [etcd 快照与异地备份](backup.md)。 |
 | [deploy/systemd/switchyard-serve.service](../../deploy/systemd/switchyard-serve.service) | 一体运行的 `serve`。 |
 | [deploy/systemd/switchyard-serve-api.service](../../deploy/systemd/switchyard-serve-api.service)、[compiler](../../deploy/systemd/switchyard-serve-compiler.service)、[coordinator](../../deploy/systemd/switchyard-serve-coordinator.service) | 拆分运行的 `serve` 组件。 |
 | [deploy/native/etc/switchyard/etcd-intent.yaml](../../deploy/native/etc/switchyard/etcd-intent.yaml)、[etcd-recovery.yaml](../../deploy/native/etc/switchyard/etcd-recovery.yaml) | 两套 etcd 的配置模板。 |
+| [deploy/native/etc/switchyard/backup.json](../../deploy/native/etc/switchyard/backup.json) | 备份作业配置模板，只含路径与标签。 |
 | [deploy/native/etc/switchyard/serve.json](../../deploy/native/etc/switchyard/serve.json)、[serve-api.json](../../deploy/native/etc/switchyard/serve-api.json)、[serve-compiler.json](../../deploy/native/etc/switchyard/serve-compiler.json)、[serve-coordinator.json](../../deploy/native/etc/switchyard/serve-coordinator.json) | `serve` 配置模板。 |
 | [deploy/openwrt/etc/init.d/switchyard](../../deploy/openwrt/etc/init.d/switchyard) | procd 启动脚本。 |
 | [deploy/openwrt/etc/config/switchyard](../../deploy/openwrt/etc/config/switchyard) | UCI 配置模板。 |
@@ -491,7 +493,7 @@ helm upgrade --install switchyard deploy/chart/switchyard -f PRIVATE_VALUES
 
 `probeListen` 提供 `/livez`、`/readyz` 和 `/metrics`，OTLP 使用标准 `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` 配置。
 
-Prometheus 的 `rule_files` 可载入[基础告警](../../deploy/observability/alerts.yaml)，采集作业名使用 `switchyard` 前缀；默认规则覆盖进程不可采集、权威核对失败、协调阻止及操作错误比例，阈值按部署流量调整。
+Prometheus 的 `rule_files` 可载入[基础告警](../../deploy/observability/alerts.yaml)，采集作业名使用 `switchyard` 前缀；默认规则覆盖进程不可采集、权威核对失败、协调阻止、操作错误比例，以及备份失败、备份过期（三小时）与异地副本缺失。备份指标由 `switchyard etcd-backup` 写入 textfile collector，细节见 [etcd 快照与异地备份](backup.md)。阈值按部署流量调整。
 
 ## 审计
 

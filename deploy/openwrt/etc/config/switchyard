@@ -29,3 +29,12 @@ config serve 'compiler'
 	option binary '/usr/sbin/switchyard'
 	option config_file '/etc/switchyard/serve-compiler.json'
 	option component 'compiler'
+
+# Hourly snapshot of both etcd clusters, off-site copy and metric textfile
+# update. The job is a one-shot scheduled by cron, not a procd daemon.
+# interval is in seconds and must be a multiple of 60 that divides an hour.
+config backup 'main'
+	option enabled '1'
+	option binary '/usr/sbin/switchyard'
+	option config_file '/etc/switchyard/backup.json'
+	option interval '3600'

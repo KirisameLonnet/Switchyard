@@ -61,6 +61,7 @@ Integration tests run against real etcd, PostgreSQL, Kratos, Linux network names
 | Variable | Enables |
 | --- | --- |
 | `SWITCHYARD_ETCD_TEST_BINARY` | Path to a verified etcd v3.6.17 linux/amd64 binary for the etcd adapter and controller tests |
+| `SWITCHYARD_ETCDCTL_TEST_BINARY`, `SWITCHYARD_ETCDUTL_TEST_BINARY` | Verified etcdctl and etcdutl v3.6.17 binaries for `TestSnapshotRestoreDrill`; the test runs only when all three variables are set and skips otherwise. Steps are in [etcd snapshots and off-site backup](backup.md#restore-drill). |
 | `SWITCHYARD_ISOLATED_PG_ICS432=only-network-none-v1` | PostgreSQL identity store tests in an isolated container |
 | `SWITCHYARD_SERVE_TEST_MODE`, `SWITCHYARD_SERVE_ISOLATED` | End-to-end `serve` tests |
 | `SWITCHYARD_CHROMIUM` | Browser tests (`npm --prefix web run test:browser` and console workflows) |

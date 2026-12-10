@@ -67,6 +67,63 @@ start_serve_instance() {
 	procd_close_instance
 }
 
+# The backup job runs from cron rather than procd: it is a short one-shot, and
+# a crashed procd instance would respawn in a tight loop. The cron entry is
+# derived from the UCI option so the schedule stays in one place.
+remove_backup_block() {
+	[ -f /etc/crontabs/root ] || return 0
+	sed -i '/^# switchyard-backup begin$/,/^# switchyard-backup end$/d' /etc/crontabs/root
+	/etc/init.d/cron reload >/dev/null 2>&1 || true
+}
+
+start_backup() {
+	local enabled binary config_file interval minute schedule cron block
+	cron=/etc/crontabs/root
+	config_get_bool enabled "$1" enabled 1
+	if [ "$enabled" -ne 1 ]; then
+		remove_backup_block
+		return 0
+	fi
+	config_get binary "$1" binary /usr/sbin/switchyard
+	config_get config_file "$1" config_file /etc/switchyard/backup.json
+	config_get interval "$1" interval 3600
+	case "$interval" in
+		''|*[!0-9]*)
+			logger -t switchyard "backup interval $interval is not a number of seconds"
+			return 0
+			;;
+	esac
+	minute=$((interval / 60))
+	if [ "$interval" -lt 300 ] || [ "$minute" -gt 60 ] || [ $((60 % minute)) -ne 0 ]; then
+		logger -t switchyard "backup interval $interval must be a multiple of 60 that divides an hour, and at least 300"
+		return 0
+	fi
+	if [ "$minute" -eq 60 ]; then
+		schedule="0 * * * *"
+	else
+		schedule="*/$minute * * * *"
+	fi
+	if [ ! -x "$binary" ] || [ ! -f "$config_file" ]; then
+		logger -t switchyard "backup skipped: $binary or $config_file is missing"
+		return 0
+	fi
+	# A marked block keeps the entry idempotent without owning the whole file.
+	block="# switchyard-backup begin
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+$schedule $binary etcd-backup --config $config_file >/dev/null 2>&1
+# switchyard-backup end"
+	mkdir -p /etc/crontabs
+	touch "$cron"
+	sed -i '/^# switchyard-backup begin$/,/^# switchyard-backup end$/d' "$cron"
+	# Keep cron's own path and reboot lines; append the marked block once.
+	{
+		sed '/^[[:space:]]*$/d' "$cron"
+		printf '%s\n' "$block"
+	} > "$cron.switchyard"
+	mv "$cron.switchyard" "$cron"
+	/etc/init.d/cron reload >/dev/null 2>&1 || true
+}
+
 start_service() {
 	config_load "$CONFIG_NAME"
 	config_get SWITCHYARD_DATA_DIR main data_dir "$DEFAULT_DATA_DIR"
@@ -78,6 +135,7 @@ start_service() {
 	start_etcd intent
 	start_etcd recovery
 	config_foreach start_serve_instance serve
+	config_foreach start_backup backup
 }
 
 reload_service() {

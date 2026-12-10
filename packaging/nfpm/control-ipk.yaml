@@ -33,6 +33,11 @@ contents:
     type: config
     file_info:
       mode: 0600
+  - src: deploy/native/etc/switchyard/backup.json
+    dst: /etc/switchyard/backup.json
+    type: config
+    file_info:
+      mode: 0600
   - src: deploy/native/etc/switchyard/serve.json
     dst: /etc/switchyard/serve.json
     type: config

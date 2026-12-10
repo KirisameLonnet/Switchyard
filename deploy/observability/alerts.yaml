@@ -57,3 +57,27 @@ groups:
         annotations:
           summary: 'Switchyard 操作错误比例升高：{{ $labels.component }}'
           description: 在追踪和请求结果中定位具体操作与版本，区分权限拒绝、容量和实际故障；按部署流量调整本告警阈值。
+      - alert: SwitchyardBackupFailed
+        expr: switchyard_backup_success{target=~"intent|recovery"} == 0
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: '{{ $labels.target }} etcd 快照或异地复制失败：{{ $labels.site }}'
+          description: '查看 switchyard-backup.service 或路由器 cron 输出、磁盘空间、目标 etcd 可达性和对端 ssh 授权。文案中的 success=0 由备份作业在任一环节失败时写入；上一次成功时间戳保留，便于判断最近可信备份的年龄。'
+      - alert: SwitchyardBackupStale
+        expr: time() - switchyard_backup_last_success_timestamp_seconds{target=~"intent|recovery"} > 10800
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $labels.target }} etcd 快照已超过三小时未成功：{{ $labels.site }}'
+          description: '确认定时器或 cron 是否运行、复制目标是否可达。三小时的阈值对应每小时一次的计划周期，允许两次连续失败；更久的空白说明备份链路实际已中断，不能把存在旧文件当作当前备份。'
+      - alert: SwitchyardBackupOffsiteMissing
+        expr: switchyard_backup_offsite_success{target=~"intent|recovery"} == 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $labels.target }} etcd 快照未复制到另一站点：{{ $labels.site }}'
+          description: '本地快照仍可用于原地恢复，但缺少异地副本时站点级故障不可恢复。核对 rsync 退出码、ssh 密钥与 known_hosts，以及对端目录权限和可用空间。'

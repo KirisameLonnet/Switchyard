@@ -61,6 +61,7 @@ go test ./...
 | 变量 | 启用内容 |
 | --- | --- |
 | `SWITCHYARD_ETCD_TEST_BINARY` | 已核对的 etcd v3.6.17 linux/amd64 二进制路径，用于 etcd 适配器与控制器测试。三地 leader 测试还需要在回环上使用 `tc netem` 的权限，可在非特权网络命名空间中运行；缺少该权限时测试跳过并输出原因。 |
+| `SWITCHYARD_ETCDCTL_TEST_BINARY`、`SWITCHYARD_ETCDUTL_TEST_BINARY` | 已核对的 etcdctl 与 etcdutl v3.6.17 二进制，供 `TestSnapshotRestoreDrill` 使用；与 `SWITCHYARD_ETCD_TEST_BINARY` 一起设置才运行，缺省跳过。演练步骤见 [etcd 快照与异地备份](backup.md#恢复演练)。 |
 | `SWITCHYARD_ISOLATED_PG_ICS432=only-network-none-v1` | 隔离容器中的 PostgreSQL 身份库测试 |
 | `SWITCHYARD_SERVE_TEST_MODE`、`SWITCHYARD_SERVE_ISOLATED` | `serve` 端到端测试 |
 | `SWITCHYARD_CHROMIUM` | 浏览器测试（`npm --prefix web run test:browser` 及控制台流程） |

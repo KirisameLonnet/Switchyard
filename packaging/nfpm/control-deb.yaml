@@ -22,6 +22,14 @@ contents:
     dst: /etc/systemd/system/switchyard-etcd-recovery.service
     file_info:
       mode: 0644
+  - src: deploy/systemd/switchyard-backup.service
+    dst: /etc/systemd/system/switchyard-backup.service
+    file_info:
+      mode: 0644
+  - src: deploy/systemd/switchyard-backup.timer
+    dst: /etc/systemd/system/switchyard-backup.timer
+    file_info:
+      mode: 0644
   - src: deploy/systemd/switchyard-serve.service
     dst: /etc/systemd/system/switchyard-serve.service
     file_info:
@@ -48,6 +56,11 @@ contents:
     type: config
     file_info:
       mode: 0600
+  - src: deploy/native/etc/switchyard/backup.json
+    dst: /etc/switchyard/backup.json
+    type: config
+    file_info:
+      mode: 0600
   - src: deploy/native/etc/switchyard/serve.json
     dst: /etc/switchyard/serve.json
     type: config
@@ -70,6 +83,10 @@ contents:
       mode: 0600
   - src: docs/zh-CN/deployment.md
     dst: /usr/share/doc/switchyard/deployment.md
+    file_info:
+      mode: 0644
+  - src: docs/zh-CN/backup.md
+    dst: /usr/share/doc/switchyard/backup.md
     file_info:
       mode: 0644
   - src: docs/zh-CN/compatibility.md

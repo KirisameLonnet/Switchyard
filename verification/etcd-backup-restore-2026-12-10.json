@@ -1,0 +1,53 @@
+{
+  "date": "2026-12-10",
+  "requirements": [
+    "icsm-1395"
+  ],
+  "branch": "swy-1427-etcd-backup",
+  "environment": {
+    "go": "go1.27.4-X linux/amd64",
+    "etcd": "3.6.17 official linux/amd64",
+    "binaries": {
+      "etcd": "sha256 b185e71ff67f3f35661fea57967bca11225b3e6268288fccae0cf5d23aecf8c8",
+      "etcdctl": "sha256 fc2721bb95ba175a550b6da208b58822c104d58b9e1659a8b0b4897f080b533c",
+      "etcdutl": "sha256 6ed0d9dbc0cc24274461feffca5badbeed23e10144b50fe983ef86ea0b25e6cc"
+    },
+    "host": "Linux 6.18.60-2-cachyos-lts, non-privileged user",
+    "isolation": "two single-member etcd clusters, each on a private Unix socket with an unused loopback peer port; no environment-provided endpoint is used"
+  },
+  "runs": [
+    {
+      "command": "go test ./internal/backup/ -count=1",
+      "exit": 0,
+      "scope": "Snapshot scheduling, 0600 permissions, SHA-256, observed cluster/member/revision, off-site copy invocation through RSYNC_RSH, prune-to-keep, textfile metrics on success and failure (previous success timestamp preserved), off-site failure gauge, and rejection of unsafe sites, paths, hosts and duplicate or missing targets."
+    },
+    {
+      "command": "SWITCHYARD_ETCD_TEST_BINARY=etcd SWITCHYARD_ETCDCTL_TEST_BINARY=etcdctl SWITCHYARD_ETCDUTL_TEST_BINARY=etcdutl go test ./internal/adapters/etcd/ -run TestSnapshotRestoreDrill -count=1 -v",
+      "exit": 0,
+      "durationSeconds": 9.85,
+      "scope": "Real intent and recovery clusters: commit intent and record a signed inventory observation through the product paths, run the product backup job for both clusters, stop them, restore each snapshot with etcdutl into a new data directory, restart with --initial-cluster-state=existing, and verify byte-identical intent content digest and revision, a byte-identical issued head (authority, epoch, generation, intent cluster id, routed signers), a readable node proof that verifies against the restored signer, and a new commit accepted by the restored cluster."
+    },
+    {
+      "command": "switchyard etcd-backup --config backup.json against two local members, with remote host 127.0.0.1:2222 served by a non-root sshd using an ed25519 client key and a pinned known_hosts",
+      "exit": 0,
+      "result": "Both targets reported copied=true; sha256 of the off-site files equals the reported digest and the local snapshot digest (intent 6a1d0b5b…, recovery 309d1b45…). A second run with an unreachable member exited 1, wrote success=0 and offsite_success=0 while keeping the previous last_success timestamp.",
+      "scope": "Real etcdctl snapshot save, 0600 permissions, rsync over ssh with RSYNC_RSH, textfile metrics, non-zero exit on failure."
+    },
+    {
+      "command": "sh -n deploy/openwrt/etc/init.d/switchyard",
+      "exit": 0,
+      "scope": "procd script syntax after adding the cron-based backup schedule."
+    },
+    {
+      "command": "python3 -c 'yaml.safe_load(open(\"deploy/observability/alerts.yaml\"))'",
+      "exit": 0,
+      "scope": "Alert file parses after adding three backup rules."
+    }
+  ],
+  "limitations": [
+    "Both clusters are single-member on one host. Three-member quorum loss, member remove/add after restore, and cross-site replication are not exercised.",
+    "The off-site copy was exercised manually through the CLI against a local non-root sshd with a pinned known_hosts; the automated drill does not start sshd, so the copy path stays covered by unit tests plus this manual run.",
+    "The systemd timer and OpenWrt cron entry are verified by syntax and unit-file inspection, not by waiting for a scheduled fire on the production hosts.",
+    "audit-restore is not used: etcdutl snapshot restore preserves the original cluster_id, which that path intentionally rejects."
+  ]
+}

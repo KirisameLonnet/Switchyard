@@ -1,0 +1,13 @@
+[Unit]
+Description=Hourly Switchyard etcd snapshot and off-site copy
+Documentation=file:/usr/share/doc/switchyard/backup.md
+
+[Timer]
+OnCalendar=hourly
+AccuracySec=1min
+RandomizedDelaySec=60
+Persistent=true
+Unit=switchyard-backup.service
+
+[Install]
+WantedBy=timers.target

@@ -6,6 +6,8 @@ This document describes how to hand the control plane to a new successor authori
 
 ## Overview
 
+Periodic snapshots, off-site copies, backup metrics and restoring from a snapshot are covered in [etcd snapshots and off-site backup](backup.md). The maintenance and restore audit below handle authority migration; routine snapshots do not replace them.
+
 ### What recovery achieves
 
 After recovery, the new successor epoch (`nextEpoch`) holds write authority in the independent authority, and the production `serve` runs with the new epoch, the restored storage and restricted runtime credentials. Rules already installed on nodes stay in place, and the persistent node fence rejects the previous epoch. Except for the final `activate-recovered-authority`, the control plane stays in maintenance throughout.

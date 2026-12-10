@@ -16,6 +16,7 @@ Operator guides for Switchyard. For an overview of the project, see the [reposit
 | [Linux nodes](platform-linux.md) | Block install, resident routed node, coordination, route and WireGuard diagnostics |
 | [OpenWrt nodes](platform-openwrt.md) | `fw4` leases, block and routed install, `procd` service, failure behaviour |
 | [OPNsense nodes](platform-opnsense.md) | Scoped PF rules, install and receipts, local recovery, upstream guard |
+| [etcd snapshots and off-site backup](backup.md) | Periodic snapshots of both etcd clusters, off-site copy, metrics and alerts, restore drill and snapshot restore |
 | [Backup, recovery and takeover](recovery.md) | Maintenance, checkpoints, restore audit, successor authority, node takeover |
 | [Development](development.md) | Build, tests, API generation, repository checks, specification workflow |
 

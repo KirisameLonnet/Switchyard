@@ -1,0 +1,25 @@
+[Unit]
+Description=Switchyard etcd snapshot, off-site copy and drift verification
+Documentation=file:/usr/share/doc/switchyard/backup.md
+Wants=network-online.target
+After=network-online.target switchyard-etcd-intent.service switchyard-etcd-recovery.service
+ConditionPathExists=/etc/switchyard/backup.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/switchyard etcd-backup --config /etc/switchyard/backup.json
+User=switchyard
+Group=switchyard
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# The textfile directory is created by the package; the leading - keeps the
+# unit startable when the operator writes metrics elsewhere.
+ReadWritePaths=/var/lib/switchyard/backup -/var/lib/node_exporter/textfile_collector
+StateDirectory=switchyard/backup
+StateDirectoryMode=0700
+
+[Install]
+WantedBy=multi-user.target

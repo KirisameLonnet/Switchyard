@@ -1,0 +1,29 @@
+{
+  "site": "company",
+  "directory": "/var/lib/switchyard/backup",
+  "keep": 24,
+  "targets": [
+    {
+      "target": "intent",
+      "endpoints": ["https://127.0.0.1:2379"],
+      "caPem": "/etc/switchyard/pki/ca.pem",
+      "clientCertFile": "/etc/switchyard/pki/backup-intent.pem",
+      "clientKeyFile": "/etc/switchyard/pki/backup-intent-key.pem"
+    },
+    {
+      "target": "recovery",
+      "endpoints": ["https://127.0.0.1:2479"],
+      "caPem": "/etc/switchyard/pki/ca.pem",
+      "clientCertFile": "/etc/switchyard/pki/backup-recovery.pem",
+      "clientKeyFile": "/etc/switchyard/pki/backup-recovery-key.pem"
+    }
+  ],
+  "remote": {
+    "host": "dorm-backup",
+    "directory": "/srv/switchyard/backup",
+    "sshKeyFile": "/etc/switchyard/pki/backup-rsync",
+    "knownHostsFile": "/etc/switchyard/pki/backup-known-hosts",
+    "port": 22
+  },
+  "metricsTextfile": "/var/lib/node_exporter/textfile_collector/switchyard-backup.prom"
+}
