@@ -49,11 +49,12 @@ func TestEgressHealthMetricKeepsOnlyTheCurrentPhase(t *testing.T) {
 }
 
 func TestEgressSwitchCountsOnlyCandidateSwitches(t *testing.T) {
-	ObserveEgressSwitch("tenant-a", "egress-a", domain.EgressHealthHealthy, domain.EgressHealthDown)
-	ObserveEgressSwitch("tenant-a", "egress-a", domain.EgressHealthHealthy, domain.EgressHealthDown)
-	ObserveEgressSwitch("tenant-a", "egress-a", "", domain.EgressHealthDown)
+	ObserveEgressSwitch("tenant-a", "egress-a", "primary", "backup")
+	ObserveEgressSwitch("tenant-a", "egress-a", "primary", "backup")
+	ObserveEgressSwitch("tenant-a", "egress-a", "", "backup")
+	ObserveEgressSwitch("tenant-a", "egress-a", "primary", "primary")
 	body := scrape(t)
-	if value, ok := metricValue(t, body, `switchyard_egress_switch_total{egress_id="egress-a",from="healthy",tenant="tenant-a",to="down"}`); !ok || value != "2" {
+	if value, ok := metricValue(t, body, `switchyard_egress_switch_total{egress_id="egress-a",from="primary",tenant="tenant-a",to="backup"}`); !ok || value != "2" {
 		t.Fatalf("switch count = %q %v", value, ok)
 	}
 }
@@ -64,5 +65,25 @@ func TestEgressProbeMetricKeepsLastSuccessOnFailure(t *testing.T) {
 	body := scrape(t)
 	if value, ok := metricValue(t, body, `switchyard_egress_probe_last_success_timestamp_seconds{egress_id="egress-a",tenant="tenant-a"}`); !ok || value != "1000" {
 		t.Fatalf("probe success = %q %v", value, ok)
+	}
+}
+
+func TestEgressPhaseSinceTracksTheCurrentPhaseOnly(t *testing.T) {
+	ObserveEgressHealth("tenant-b", domain.EgressHealthState{EgressID: "egress-b",
+		Phase: domain.EgressHealthSuspect, ChangedAt: time.Unix(300, 0)})
+	body := scrape(t)
+	suspect := `switchyard_egress_phase_since_timestamp_seconds{egress_id="egress-b",phase="suspect",tenant="tenant-b"}`
+	if value, ok := metricValue(t, body, suspect); !ok || value != "300" {
+		t.Fatalf("suspect phase start = %q %v", value, ok)
+	}
+	ObserveEgressHealth("tenant-b", domain.EgressHealthState{EgressID: "egress-b",
+		Phase: domain.EgressHealthHealthy, ChangedAt: time.Unix(900, 0)})
+	body = scrape(t)
+	if _, ok := metricValue(t, body, suspect); ok {
+		t.Fatal("a stale phase start survived the transition")
+	}
+	if value, ok := metricValue(t, body,
+		`switchyard_egress_phase_since_timestamp_seconds{egress_id="egress-b",phase="healthy",tenant="tenant-b"}`); !ok || value != "900" {
+		t.Fatalf("healthy phase start = %q %v", value, ok)
 	}
 }

@@ -65,6 +65,8 @@ tests:
         values: '0 1 2 3'
       - series: 'switchyard_egress_probe_last_success_timestamp_seconds{tenant="tenant-a",egress_id="egress-a"}'
         values: '-100000 -100000 -100000 -100000'
+      - series: 'switchyard_egress_phase_since_timestamp_seconds{tenant="tenant-a",egress_id="egress-a",phase="suspect"}'
+        values: '-100000 -100000 -100000 -100000'
     alert_rule_test:
       - eval_time: 2m
         alertname: SwitchyardEgressDown
@@ -89,6 +91,17 @@ tests:
             exp_annotations:
               summary: '出口发生切换：egress-a（primary → backup）'
               description: '核对切换原因、新出口探测结果和已建立连接；切换告警恢复不自动改变策略意图。'
+      - eval_time: 1m
+        alertname: SwitchyardEgressSuspectStalled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              tenant: tenant-a
+              egress_id: egress-a
+              phase: suspect
+            exp_annotations:
+              summary: '出口持续可疑超过五分钟：egress-a'
+              description: '出口探测未证明可用也未判故障；节点保持当前出口不切换，核对探测目标与链路质量。'
       - eval_time: 2m
         alertname: SwitchyardEgressProbeStale
         exp_alerts:

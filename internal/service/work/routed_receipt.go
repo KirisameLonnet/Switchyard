@@ -25,6 +25,9 @@ type RoutedReceiptPrincipal struct {
 type RoutedReceiptWriter interface {
 	RecordRoutedInstallation(context.Context, domain.SignedRoutedInstallation) error
 	RecordRoutedConflict(context.Context, domain.SignedRoutedConflict) error
+	RecordEgressSwitchObservation(context.Context, domain.SignedEgressSwitchObservation) error
+	RecordEgressSwitchAlert(context.Context, domain.SignedEgressSwitchAlert) error
+	RecordEgressSwitchConflict(context.Context, domain.SignedEgressSwitchConflict) error
 	RecordOPNsenseInstallation(context.Context, domain.SignedOPNsenseInstallation) error
 	RecordOPNsenseReadiness(context.Context, domain.SignedOPNsenseReadiness) error
 	RecordOpenWrtBlockInstallation(context.Context, domain.SignedOpenWrtBlockInstallation) error
@@ -108,6 +111,75 @@ func (s *RoutedReceiptService) RecordRoutedConflict(ctx context.Context, request
 		return nil, status.Error(codes.Unavailable, "node conflict authority is unavailable")
 	}
 	return &v1.RecordRoutedConflictResponse{}, nil
+}
+
+// RecordEgressSwitch accepts an authorized local switch. It is evidence, not
+// intent: the handler verifies the node scope and signature, and the writer
+// appends it without touching any intent key.
+func (s *RoutedReceiptService) RecordEgressSwitch(ctx context.Context, request *v1.RecordEgressSwitchRequest) (*v1.RecordEgressSwitchResponse, error) {
+	scope, err := s.nodeScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var observation domain.SignedEgressSwitchObservation
+	if !decodeRoutedObservation(request.GetSignedObservation(), &observation) {
+		return nil, status.Error(codes.InvalidArgument, "invalid signed egress switch observation")
+	}
+	o := observation.Observation
+	if o.TenantID != scope.TenantID || o.NodeID != scope.NodeID || o.NamespaceID != scope.NamespaceID {
+		return nil, status.Error(codes.PermissionDenied, "node switch scope is not authorized")
+	}
+	if err := s.writer.RecordEgressSwitchObservation(ctx, observation); err != nil {
+		if errors.Is(err, domain.ErrEgressSwitch) {
+			return nil, status.Error(codes.FailedPrecondition, "node switch observation verification failed")
+		}
+		return nil, status.Error(codes.Unavailable, "node switch authority is unavailable")
+	}
+	return &v1.RecordEgressSwitchResponse{}, nil
+}
+
+func (s *RoutedReceiptService) RecordEgressSwitchAlert(ctx context.Context, request *v1.RecordEgressSwitchAlertRequest) (*v1.RecordEgressSwitchAlertResponse, error) {
+	scope, err := s.nodeScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var alert domain.SignedEgressSwitchAlert
+	if !decodeRoutedObservation(request.GetSignedAlert(), &alert) {
+		return nil, status.Error(codes.InvalidArgument, "invalid signed egress switch alert")
+	}
+	a := alert.Alert
+	if a.TenantID != scope.TenantID || a.NodeID != scope.NodeID || a.NamespaceID != scope.NamespaceID {
+		return nil, status.Error(codes.PermissionDenied, "node alert scope is not authorized")
+	}
+	if err := s.writer.RecordEgressSwitchAlert(ctx, alert); err != nil {
+		if errors.Is(err, domain.ErrEgressSwitch) {
+			return nil, status.Error(codes.FailedPrecondition, "node alert verification failed")
+		}
+		return nil, status.Error(codes.Unavailable, "node alert authority is unavailable")
+	}
+	return &v1.RecordEgressSwitchAlertResponse{}, nil
+}
+
+func (s *RoutedReceiptService) RecordEgressSwitchConflict(ctx context.Context, request *v1.RecordEgressSwitchConflictRequest) (*v1.RecordEgressSwitchConflictResponse, error) {
+	scope, err := s.nodeScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var conflict domain.SignedEgressSwitchConflict
+	if !decodeRoutedObservation(request.GetSignedConflict(), &conflict) {
+		return nil, status.Error(codes.InvalidArgument, "invalid signed egress switch conflict")
+	}
+	c := conflict.Conflict
+	if c.TenantID != scope.TenantID || c.NodeID != scope.NodeID || c.NamespaceID != scope.NamespaceID {
+		return nil, status.Error(codes.PermissionDenied, "node conflict scope is not authorized")
+	}
+	if err := s.writer.RecordEgressSwitchConflict(ctx, conflict); err != nil {
+		if errors.Is(err, domain.ErrEgressSwitch) {
+			return nil, status.Error(codes.FailedPrecondition, "node conflict verification failed")
+		}
+		return nil, status.Error(codes.Unavailable, "node conflict authority is unavailable")
+	}
+	return &v1.RecordEgressSwitchConflictResponse{}, nil
 }
 
 func (s *RoutedReceiptService) RecordOPNsenseReceipt(ctx context.Context, request *v1.RecordOPNsenseReceiptRequest) (*v1.RecordOPNsenseReceiptResponse, error) {

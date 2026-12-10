@@ -89,6 +89,9 @@ service RoutedReceiptService {
   rpc RecordRoleBindingReceipt(RecordRoleBindingReceiptRequest) returns (RecordRoleBindingReceiptResponse);
   rpc RecordRoutedReceipt(RecordRoutedReceiptRequest) returns (RecordRoutedReceiptResponse);
   rpc RecordRoutedConflict(RecordRoutedConflictRequest) returns (RecordRoutedConflictResponse);
+  rpc RecordEgressSwitch(RecordEgressSwitchRequest) returns (RecordEgressSwitchResponse);
+  rpc RecordEgressSwitchAlert(RecordEgressSwitchAlertRequest) returns (RecordEgressSwitchAlertResponse);
+  rpc RecordEgressSwitchConflict(RecordEgressSwitchConflictRequest) returns (RecordEgressSwitchConflictResponse);
   rpc RecordOPNsenseReceipt(RecordOPNsenseReceiptRequest) returns (RecordOPNsenseReceiptResponse);
   rpc RecordOPNsenseReadiness(RecordOPNsenseReadinessRequest) returns (RecordOPNsenseReadinessResponse);
   rpc RecordOpenWrtBlockReceipt(RecordOpenWrtBlockReceiptRequest) returns (RecordOpenWrtBlockReceiptResponse);
@@ -219,6 +222,30 @@ message RecordRoutedConflictRequest {
 
 // Success acknowledges the durable withdrawal for the referenced observation.
 message RecordRoutedConflictResponse {}
+
+message RecordEgressSwitchRequest {
+  // Canonical switchyard.egress-switch-observation.v1 signed envelope.
+  bytes signed_observation = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// An empty success acknowledges the durable authorized switch or its exact
+// replay. The control plane never rewrites intent to match it.
+message RecordEgressSwitchResponse {}
+
+message RecordEgressSwitchAlertRequest {
+  // Canonical switchyard.egress-switch-alert.v1 signed envelope.
+  bytes signed_alert = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message RecordEgressSwitchAlertResponse {}
+
+message RecordEgressSwitchConflictRequest {
+  // Canonical switchyard.egress-switch-conflict.v1 signed envelope. This is
+  // external drift, not an authorized local switch.
+  bytes signed_conflict = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message RecordEgressSwitchConflictResponse {}
 
 message RecordOPNsenseReceiptRequest {
   // Canonical switchyard.opnsense-installation-receipt.v1 signed envelope.

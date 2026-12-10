@@ -264,6 +264,9 @@ const (
 	RoutedReceiptService_RecordRoleBindingReceipt_FullMethodName         = "/switchyard.v1.RoutedReceiptService/RecordRoleBindingReceipt"
 	RoutedReceiptService_RecordRoutedReceipt_FullMethodName              = "/switchyard.v1.RoutedReceiptService/RecordRoutedReceipt"
 	RoutedReceiptService_RecordRoutedConflict_FullMethodName             = "/switchyard.v1.RoutedReceiptService/RecordRoutedConflict"
+	RoutedReceiptService_RecordEgressSwitch_FullMethodName               = "/switchyard.v1.RoutedReceiptService/RecordEgressSwitch"
+	RoutedReceiptService_RecordEgressSwitchAlert_FullMethodName          = "/switchyard.v1.RoutedReceiptService/RecordEgressSwitchAlert"
+	RoutedReceiptService_RecordEgressSwitchConflict_FullMethodName       = "/switchyard.v1.RoutedReceiptService/RecordEgressSwitchConflict"
 	RoutedReceiptService_RecordOPNsenseReceipt_FullMethodName            = "/switchyard.v1.RoutedReceiptService/RecordOPNsenseReceipt"
 	RoutedReceiptService_RecordOPNsenseReadiness_FullMethodName          = "/switchyard.v1.RoutedReceiptService/RecordOPNsenseReadiness"
 	RoutedReceiptService_RecordOpenWrtBlockReceipt_FullMethodName        = "/switchyard.v1.RoutedReceiptService/RecordOpenWrtBlockReceipt"
@@ -304,6 +307,9 @@ type RoutedReceiptServiceClient interface {
 	RecordRoleBindingReceipt(ctx context.Context, in *RecordRoleBindingReceiptRequest, opts ...grpc.CallOption) (*RecordRoleBindingReceiptResponse, error)
 	RecordRoutedReceipt(ctx context.Context, in *RecordRoutedReceiptRequest, opts ...grpc.CallOption) (*RecordRoutedReceiptResponse, error)
 	RecordRoutedConflict(ctx context.Context, in *RecordRoutedConflictRequest, opts ...grpc.CallOption) (*RecordRoutedConflictResponse, error)
+	RecordEgressSwitch(ctx context.Context, in *RecordEgressSwitchRequest, opts ...grpc.CallOption) (*RecordEgressSwitchResponse, error)
+	RecordEgressSwitchAlert(ctx context.Context, in *RecordEgressSwitchAlertRequest, opts ...grpc.CallOption) (*RecordEgressSwitchAlertResponse, error)
+	RecordEgressSwitchConflict(ctx context.Context, in *RecordEgressSwitchConflictRequest, opts ...grpc.CallOption) (*RecordEgressSwitchConflictResponse, error)
 	RecordOPNsenseReceipt(ctx context.Context, in *RecordOPNsenseReceiptRequest, opts ...grpc.CallOption) (*RecordOPNsenseReceiptResponse, error)
 	RecordOPNsenseReadiness(ctx context.Context, in *RecordOPNsenseReadinessRequest, opts ...grpc.CallOption) (*RecordOPNsenseReadinessResponse, error)
 	RecordOpenWrtBlockReceipt(ctx context.Context, in *RecordOpenWrtBlockReceiptRequest, opts ...grpc.CallOption) (*RecordOpenWrtBlockReceiptResponse, error)
@@ -438,6 +444,36 @@ func (c *routedReceiptServiceClient) RecordRoutedConflict(ctx context.Context, i
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RecordRoutedConflictResponse)
 	err := c.cc.Invoke(ctx, RoutedReceiptService_RecordRoutedConflict_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routedReceiptServiceClient) RecordEgressSwitch(ctx context.Context, in *RecordEgressSwitchRequest, opts ...grpc.CallOption) (*RecordEgressSwitchResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecordEgressSwitchResponse)
+	err := c.cc.Invoke(ctx, RoutedReceiptService_RecordEgressSwitch_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routedReceiptServiceClient) RecordEgressSwitchAlert(ctx context.Context, in *RecordEgressSwitchAlertRequest, opts ...grpc.CallOption) (*RecordEgressSwitchAlertResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecordEgressSwitchAlertResponse)
+	err := c.cc.Invoke(ctx, RoutedReceiptService_RecordEgressSwitchAlert_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routedReceiptServiceClient) RecordEgressSwitchConflict(ctx context.Context, in *RecordEgressSwitchConflictRequest, opts ...grpc.CallOption) (*RecordEgressSwitchConflictResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecordEgressSwitchConflictResponse)
+	err := c.cc.Invoke(ctx, RoutedReceiptService_RecordEgressSwitchConflict_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -662,6 +698,9 @@ type RoutedReceiptServiceServer interface {
 	RecordRoleBindingReceipt(context.Context, *RecordRoleBindingReceiptRequest) (*RecordRoleBindingReceiptResponse, error)
 	RecordRoutedReceipt(context.Context, *RecordRoutedReceiptRequest) (*RecordRoutedReceiptResponse, error)
 	RecordRoutedConflict(context.Context, *RecordRoutedConflictRequest) (*RecordRoutedConflictResponse, error)
+	RecordEgressSwitch(context.Context, *RecordEgressSwitchRequest) (*RecordEgressSwitchResponse, error)
+	RecordEgressSwitchAlert(context.Context, *RecordEgressSwitchAlertRequest) (*RecordEgressSwitchAlertResponse, error)
+	RecordEgressSwitchConflict(context.Context, *RecordEgressSwitchConflictRequest) (*RecordEgressSwitchConflictResponse, error)
 	RecordOPNsenseReceipt(context.Context, *RecordOPNsenseReceiptRequest) (*RecordOPNsenseReceiptResponse, error)
 	RecordOPNsenseReadiness(context.Context, *RecordOPNsenseReadinessRequest) (*RecordOPNsenseReadinessResponse, error)
 	RecordOpenWrtBlockReceipt(context.Context, *RecordOpenWrtBlockReceiptRequest) (*RecordOpenWrtBlockReceiptResponse, error)
@@ -724,6 +763,15 @@ func (UnimplementedRoutedReceiptServiceServer) RecordRoutedReceipt(context.Conte
 }
 func (UnimplementedRoutedReceiptServiceServer) RecordRoutedConflict(context.Context, *RecordRoutedConflictRequest) (*RecordRoutedConflictResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RecordRoutedConflict not implemented")
+}
+func (UnimplementedRoutedReceiptServiceServer) RecordEgressSwitch(context.Context, *RecordEgressSwitchRequest) (*RecordEgressSwitchResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RecordEgressSwitch not implemented")
+}
+func (UnimplementedRoutedReceiptServiceServer) RecordEgressSwitchAlert(context.Context, *RecordEgressSwitchAlertRequest) (*RecordEgressSwitchAlertResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RecordEgressSwitchAlert not implemented")
+}
+func (UnimplementedRoutedReceiptServiceServer) RecordEgressSwitchConflict(context.Context, *RecordEgressSwitchConflictRequest) (*RecordEgressSwitchConflictResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RecordEgressSwitchConflict not implemented")
 }
 func (UnimplementedRoutedReceiptServiceServer) RecordOPNsenseReceipt(context.Context, *RecordOPNsenseReceiptRequest) (*RecordOPNsenseReceiptResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RecordOPNsenseReceipt not implemented")
@@ -1000,6 +1048,60 @@ func _RoutedReceiptService_RecordRoutedConflict_Handler(srv interface{}, ctx con
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RoutedReceiptServiceServer).RecordRoutedConflict(ctx, req.(*RecordRoutedConflictRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutedReceiptService_RecordEgressSwitch_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecordEgressSwitchRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutedReceiptServiceServer).RecordEgressSwitch(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutedReceiptService_RecordEgressSwitch_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutedReceiptServiceServer).RecordEgressSwitch(ctx, req.(*RecordEgressSwitchRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutedReceiptService_RecordEgressSwitchAlert_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecordEgressSwitchAlertRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutedReceiptServiceServer).RecordEgressSwitchAlert(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutedReceiptService_RecordEgressSwitchAlert_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutedReceiptServiceServer).RecordEgressSwitchAlert(ctx, req.(*RecordEgressSwitchAlertRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutedReceiptService_RecordEgressSwitchConflict_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecordEgressSwitchConflictRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutedReceiptServiceServer).RecordEgressSwitchConflict(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutedReceiptService_RecordEgressSwitchConflict_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutedReceiptServiceServer).RecordEgressSwitchConflict(ctx, req.(*RecordEgressSwitchConflictRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1414,6 +1516,18 @@ var RoutedReceiptService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RecordRoutedConflict",
 			Handler:    _RoutedReceiptService_RecordRoutedConflict_Handler,
+		},
+		{
+			MethodName: "RecordEgressSwitch",
+			Handler:    _RoutedReceiptService_RecordEgressSwitch_Handler,
+		},
+		{
+			MethodName: "RecordEgressSwitchAlert",
+			Handler:    _RoutedReceiptService_RecordEgressSwitchAlert_Handler,
+		},
+		{
+			MethodName: "RecordEgressSwitchConflict",
+			Handler:    _RoutedReceiptService_RecordEgressSwitchConflict_Handler,
 		},
 		{
 			MethodName: "RecordOPNsenseReceipt",

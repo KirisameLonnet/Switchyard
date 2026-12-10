@@ -123,6 +123,14 @@ groups:
         annotations:
           summary: '出口发生切换：{{ $labels.egress_id }}（{{ $labels.from }} → {{ $labels.to }}）'
           description: 核对切换原因、新出口探测结果和已建立连接；切换告警恢复不自动改变策略意图。
+      - alert: SwitchyardEgressSuspectStalled
+        expr: time() - switchyard_egress_phase_since_timestamp_seconds{phase="suspect"} > 300
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: '出口持续可疑超过五分钟：{{ $labels.egress_id }}'
+          description: '出口探测未证明可用也未判故障；节点保持当前出口不切换，核对探测目标与链路质量。'
       - alert: SwitchyardEgressProbeStale
         expr: time() - switchyard_egress_probe_last_success_timestamp_seconds > 60
         for: 1m

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"net/netip"
 	"reflect"
@@ -577,4 +578,96 @@ func coalesceOPNsensePolicyRules(lease string, rules []domain.OPNsensePolicyRule
 		r.UUID = id[:8] + "-" + id[8:12] + "-" + id[12:16] + "-" + id[16:20] + "-" + id[20:]
 	}
 	return result
+}
+
+// OPNsensePolicySelectorPositions returns each published group's currently
+// enabled position. A group whose enablement is not exactly one approved row is
+// omitted, so a caller never treats a malformed group as a choice.
+func OPNsensePolicySelectorPositions(program domain.OPNsensePolicyProgram) map[string]domain.SelectorPosition {
+	positions := make(map[string]domain.SelectorPosition)
+	enabled := make(map[string]int)
+	for _, rule := range program.Rules {
+		if rule.SelectorID == "" || rule.CandidatePosition == nil || rule.Disabled {
+			continue
+		}
+		enabled[rule.SelectorID]++
+		positions[rule.SelectorID] = domain.SelectorPosition(*rule.CandidatePosition)
+	}
+	for group, count := range enabled {
+		if count != 1 {
+			delete(positions, group)
+		}
+	}
+	return positions
+}
+
+// MergeOPNsenseSelectorPositions returns the program with each listed position
+// enabled. It only flips enablement inside the published candidate set, so a
+// stale or foreign position is refused instead of enabling an unapproved
+// egress. A group missing from the map keeps its current enablement.
+func MergeOPNsenseSelectorPositions(program domain.OPNsensePolicyProgram,
+	positions map[string]domain.SelectorPosition,
+) (domain.OPNsensePolicyProgram, bool) {
+	merged := program
+	for groupID, position := range positions {
+		next, err := SelectOPNsensePolicyPosition(merged, groupID, position)
+		if err != nil {
+			return domain.OPNsensePolicyProgram{}, false
+		}
+		merged = next
+	}
+	return merged, len(RenderOPNsensePolicy(merged)) != 0
+}
+
+// MergeOPNsenseApprovedSelection returns the published program with each group
+// set to the position the appliance currently enables. It accepts only a
+// selection the published version could itself have produced: the same owned
+// row set, every row outside a group unchanged, and exactly one enabled
+// approved candidate per group. Anything else is native drift and is refused,
+// so a replay never adopts foreign configuration and never resets an authorized
+// local switch to the published initial position.
+func MergeOPNsenseApprovedSelection(published domain.OPNsensePolicyProgram, rows []string) (domain.OPNsensePolicyProgram, bool) {
+	enabled := make(map[string]bool, len(rows))
+	for _, raw := range rows {
+		var row struct {
+			UUID    string `xml:"uuid,attr"`
+			Enabled string `xml:"enabled"`
+		}
+		if xml.Unmarshal([]byte(raw), &row) != nil || row.UUID == "" || enabled[row.UUID] {
+			return domain.OPNsensePolicyProgram{}, false
+		}
+		if row.Enabled != "0" && row.Enabled != "1" {
+			return domain.OPNsensePolicyProgram{}, false
+		}
+		enabled[row.UUID] = row.Enabled == "1"
+	}
+	known := make(map[string]bool, len(published.Rules))
+	chosen := make(map[string]domain.SelectorPosition)
+	counted := make(map[string]int)
+	for _, rule := range published.Rules {
+		known[rule.UUID] = true
+		on, observed := enabled[rule.UUID]
+		if !observed {
+			return domain.OPNsensePolicyProgram{}, false
+		}
+		if rule.SelectorID == "" || rule.CandidatePosition == nil {
+			if on == rule.Disabled {
+				return domain.OPNsensePolicyProgram{}, false
+			}
+			continue
+		}
+		if on {
+			counted[rule.SelectorID]++
+			chosen[rule.SelectorID] = domain.SelectorPosition(*rule.CandidatePosition)
+		}
+	}
+	if len(enabled) != len(known) {
+		return domain.OPNsensePolicyProgram{}, false
+	}
+	for _, count := range counted {
+		if count != 1 {
+			return domain.OPNsensePolicyProgram{}, false
+		}
+	}
+	return MergeOPNsenseSelectorPositions(published, chosen)
 }

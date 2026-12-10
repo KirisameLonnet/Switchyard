@@ -1,6 +1,7 @@
 package compiler
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -132,5 +133,65 @@ func TestOPNsenseSingleChoiceStaysFixed(t *testing.T) {
 		if rule.SelectorID != "" || rule.Disabled {
 			t.Fatalf("a fixed egress row carries selector state: %+v", rule)
 		}
+	}
+}
+
+// opnsenseSelectorRows projects a program into the owned rows configd returns,
+// so the merge is exercised with exactly the vendor model's shape.
+func opnsenseSelectorRows(program domain.OPNsensePolicyProgram) []string {
+	rows := make([]string, 0, len(program.Rules))
+	for _, fields := range OPNsensePolicyRows(program) {
+		row := `<rule uuid="` + fields["uuid"] + `">`
+		for _, key := range []string{"description", "sequence", "enabled", "action"} {
+			row += `<` + key + `>` + fields[key] + `</` + key + `>`
+		}
+		rows = append(rows, row+`</rule>`)
+	}
+	return rows
+}
+
+func TestOPNsenseReplayKeepsTheAuthorizedSwitch(t *testing.T) {
+	model, policy := opnsenseCandidatesFixture()
+	published, err := CompileOPNsensePolicyProgram("tenant", policy, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	group := OPNsensePolicySelectorGroups(published)[0]
+	switched, err := SelectOPNsensePolicyPosition(published, group.ID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Replaying the version merges the enabled candidate, so the approved
+	// local switch survives instead of resetting to the initial position.
+	merged, ok := MergeOPNsenseApprovedSelection(published, opnsenseSelectorRows(switched))
+	if !ok || !reflect.DeepEqual(merged, switched) {
+		t.Fatalf("the replay did not preserve the authorized switch: %+v %v", merged, ok)
+	}
+	// The merged program is the switch, and the published version is untouched.
+	if position, ok := OPNsensePolicySelectorPosition(merged, group.ID); !ok || position != 1 {
+		t.Fatalf("the merged program lost the switch: %d %v", position, ok)
+	}
+	if position, ok := OPNsensePolicySelectorPosition(published, group.ID); !ok || position != 0 {
+		t.Fatalf("the merge mutated the published version: %d %v", position, ok)
+	}
+	// A program that is not this version is drift: another UUID, a missing
+	// row, or two enabled candidates is refused rather than adopted.
+	foreign := opnsenseSelectorRows(switched)
+	foreign[0] = strings.Replace(foreign[0], `uuid="`, `uuid="0`, 1)
+	if _, ok := MergeOPNsenseApprovedSelection(published, foreign); ok {
+		t.Fatal("a foreign row set was merged into the version")
+	}
+	if _, ok := MergeOPNsenseApprovedSelection(published, opnsenseSelectorRows(switched)[1:]); ok {
+		t.Fatal("a missing candidate row was merged into the version")
+	}
+	both, err := SelectOPNsensePolicyPosition(published, group.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for index := range both.Rules {
+		both.Rules[index].Disabled = false
+	}
+	if _, ok := MergeOPNsenseApprovedSelection(published, opnsenseSelectorRows(both)); ok {
+		t.Fatal("a group with two enabled candidates was merged")
 	}
 }

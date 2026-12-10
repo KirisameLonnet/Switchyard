@@ -526,6 +526,35 @@ func observeOwnedAndUnmanagedPF(ctx context.Context, p domain.OPNsensePolicyPrep
 	return digest, verifyPolicyUnmanagedFrom(ctx, p, read)
 }
 
+// ObserveReplayPolicy attests a replayed published version without rewriting
+// it. The published program is the version; the enabled candidate is the
+// operator's authorized local choice. A replay therefore merges the appliance's
+// current enablement into the version and verifies that merged program is PF
+// active, instead of writing the published initial position back. A selection
+// the version could not have produced is native drift and is refused, never
+// adopted and never reset.
+func ObserveReplayPolicy(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPreparation) (string, error) {
+	defer pfstage.Step(ctx, pfstage.Readback)()
+	if !compiler.ValidOPNsensePolicyPreparation(p) || ctx == nil || lock == nil {
+		return "", ErrPolicy
+	}
+	current, err := policyModel(ctx, lock, policyModelRequest{Operation: "read", Program: p.Program})
+	if err != nil {
+		return "", errors.Join(ErrPolicy, err)
+	}
+	if current.ExternalDigest != p.ExternalModelDigest {
+		return "", errors.Join(ErrPolicy, ErrScopedConfig)
+	}
+	merged, ok := compiler.MergeOPNsenseApprovedSelection(p.Program, current.Rows)
+	if !ok {
+		return "", ErrPolicy
+	}
+	if _, err := expectedPolicyRules(ctx, merged); err != nil {
+		return "", err
+	}
+	return observeOwnedAndUnmanagedPF(ctx, p, merged, true)
+}
+
 func WritePolicy(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPreparation, protect bool, authorize func() error) error {
 	if !compiler.ValidOPNsensePolicyPreparation(p) || authorize == nil || lock == nil {
 		return ErrPolicy

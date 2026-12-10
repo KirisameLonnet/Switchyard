@@ -24,10 +24,17 @@ var (
 		Name: "switchyard_egress_probe_last_success_timestamp_seconds",
 		Help: "Unix timestamp of the last successful probe of one egress.",
 	}, []string{"tenant", "egress_id"})
+	// egressPhaseSince is when the current phase began. The node alerts on a
+	// candidate that stays suspect past its stall threshold, which needs the
+	// phase's age rather than only which phase it is.
+	egressPhaseSince = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "switchyard_egress_phase_since_timestamp_seconds",
+		Help: "Unix timestamp at which one egress entered its current phase.",
+	}, []string{"tenant", "egress_id", "phase"})
 )
 
 func init() {
-	registry.MustRegister(egressHealth, egressSwitch, egressProbeSuccess)
+	registry.MustRegister(egressHealth, egressSwitch, egressProbeSuccess, egressPhaseSince)
 }
 
 func validEgressPhase(phase domain.EgressHealthPhase) bool {
@@ -50,18 +57,23 @@ func ObserveEgressHealth(tenant string, state domain.EgressHealthState) {
 	for _, phase := range egressPhases {
 		if phase != state.Phase {
 			egressHealth.DeleteLabelValues(tenant, state.EgressID, string(phase))
+			egressPhaseSince.DeleteLabelValues(tenant, state.EgressID, string(phase))
 		}
 	}
 	egressHealth.WithLabelValues(tenant, state.EgressID, string(state.Phase)).Set(1)
+	if !state.ChangedAt.IsZero() {
+		egressPhaseSince.WithLabelValues(tenant, state.EgressID, string(state.Phase)).Set(float64(state.ChangedAt.Unix()))
+	}
 }
 
-// ObserveEgressSwitch counts one local switch between two egresses. A blocked
-// or pinned transition has no target egress, so it is not a candidate switch.
-func ObserveEgressSwitch(tenant, egressID string, from, to domain.EgressHealthPhase) {
-	if tenant == "" || egressID == "" || !validEgressPhase(from) || !validEgressPhase(to) || from == to {
+// ObserveEgressSwitch counts one local switch from one egress to another. Both
+// labels are egress IDs, which is what the alert rule reports; a managed block
+// has no target egress, so it is not a candidate switch.
+func ObserveEgressSwitch(tenant, egressID, from, to string) {
+	if tenant == "" || egressID == "" || from == "" || to == "" || from == to {
 		return
 	}
-	egressSwitch.WithLabelValues(tenant, egressID, string(from), string(to)).Inc()
+	egressSwitch.WithLabelValues(tenant, egressID, from, to).Inc()
 }
 
 // ObserveEgressProbe records the last successful probe. A failed probe leaves

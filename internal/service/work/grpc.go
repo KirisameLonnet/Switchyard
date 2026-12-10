@@ -78,7 +78,8 @@ func (strictCodec) Unmarshal(data []byte, value any) error {
 	case *v1.RecordRoutedReceiptRequest, *v1.RecordRoutedConflictRequest, *v1.RecordOPNsenseReceiptRequest,
 		*v1.RecordOPNsenseReadinessRequest, *v1.RecordOpenWrtBlockReceiptRequest, *v1.RecordOpenWrtRoutedReceiptRequest,
 		*v1.RecordOpenWrtPolicyReadinessRequest, *v1.RecordOPNsenseConflictRequest, *v1.RecordRoleBindingReceiptRequest,
-		*v1.ClaimPFScopeRetirementPeerRequest, *v1.RecordPFScopeRetirementPeerRequest:
+		*v1.ClaimPFScopeRetirementPeerRequest, *v1.RecordPFScopeRetirementPeerRequest,
+		*v1.RecordEgressSwitchRequest, *v1.RecordEgressSwitchAlertRequest, *v1.RecordEgressSwitchConflictRequest:
 		if len(data) <= routedReceiptMessageLimit+8 && validBytesWire(data, 1) {
 			return proto.Unmarshal(data, value.(proto.Message))
 		}

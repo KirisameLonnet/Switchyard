@@ -134,9 +134,19 @@ func ApplyOPNsensePolicy(ctx context.Context, management opnsense.ManagementPath
 		if !reflect.DeepEqual(old.Preparation, *a.Policy) {
 			return empty, ErrOPNsenseNode
 		}
-		digest, err := opnsense.ObservePolicy(ctx, *a.Policy)
-		if err != nil || digest != old.Result.RulesDigest {
+		// A replayed version keeps the authorized local switch: the observation
+		// merges the appliance's current enablement into the published program
+		// instead of rewriting the initial position. The recorded digest follows
+		// that observation, because a switch is evidence, not a new version.
+		digest, err := opnsense.ObserveReplayPolicy(ctx, j.lock, *a.Policy)
+		if err != nil {
 			return empty, errors.Join(ErrOPNsenseNode, err)
+		}
+		if digest != old.Result.RulesDigest {
+			old.Result.RulesDigest = digest
+			if err := old.save(j); err != nil {
+				return empty, err
+			}
 		}
 		path, err := opnsense.ObserveManagementPath(ctx, management, a.DataDevices)
 		if err != nil || path != old.Management {

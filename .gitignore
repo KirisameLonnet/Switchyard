@@ -19,3 +19,4 @@ coverage/
 bin/
 *.test
 .DS_Store
+/switchyard
