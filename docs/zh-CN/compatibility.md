@@ -28,7 +28,106 @@
 | OPNsense | 26.1.11_10（FreeBSD 14.3） | amd64 | `switchyard_0.1.0_freebsd_amd64.tar.gz` 与仓库内原生脚本 |
 | Debian | 12 及以上 | amd64 | `switchyard-node` deb |
 
-未列入上表的固件版本继续拒绝安装。升级路由器固件前先在复刻环境验证新版本，验证通过后再更新本表；流程见 [deployment.md](deployment.md#原生部署)。
+未列入上表的固件版本继续拒绝安装。升级路由器固件前先在复刻环境验证新版本，验证通过后再更新本表；流程见[固件升级与回退](#固件升级与回退)。
+
+## 固件升级与回退
+
+节点只接受上表中的精确发行版、版本和目标架构。升级路由器固件前按以下顺序执行；未完成复刻验证的镜像不要进入生产。
+
+### 1. 复刻环境验证
+
+用与生产相同的固件镜像（记录 `sha256sum`）在 GNS3 或虚拟机中复刻目标设备，接口角色、存储布局和启动方式保持一致。
+
+OpenWrt / ImmortalWrt：
+
+1. 启动后核对 `ubus call system board` 的 `distribution`、`version`、`target`，以及 `nft --version`、`bird --version`、`ip -V`。
+2. 运行 `switchyard node-openwrt-inspect`，再完成一次阻断或路由策略的准备、安装和回读。
+3. 确认 `sysupgrade -l` 的保留列表包含下文路径；执行一次 `sysupgrade` 到同一镜像，确认配置、`/srv/switchyard` 和服务自启都能恢复。
+
+可复用的复刻脚本见 [openwrt_formal_node_guest.sh](../../internal/integration/virtual/openwrt_formal_node_guest.sh) 和 [gns3_routed_lab.cjs](../../internal/integration/virtual/gns3_routed_lab.cjs)。
+
+OPNsense：
+
+1. 使用同一份签名 sets 与包介质，按 [test_opnsense_offline_upgrade.sh](../../internal/integration/virtual/test_opnsense_offline_upgrade.sh) 的流程更新 base、kernel 和 `opnsense`/`os-frr` 包。
+2. 核对 `opnsense-version`、`uname -r` 和 `pkg-static query` 的版本，运行 `switchyard node-opnsense-inspect` 及一次受管规则安装/回读。
+3. 记录介质校验和与命令输出。
+
+验证未通过时停止，不更新支持列表，也不升级生产设备。
+
+### 2. 更新支持列表
+
+支持列表编译在二进制中，没有单独的运行时数据文件。更新时必须同时修改判定入口、测试和本文表格：
+
+| 平台 | 实际位置 | 修改方式 |
+| --- | --- | --- |
+| OpenWrt / ImmortalWrt 运行时 | `internal/platform/openwrt/observation_linux.go` 的 `supportedNativeRelease` | 修改接受的 `Distribution`、`Version`、`Target`；`inventory_linux.go` 复用同一函数。 |
+| OpenWrt / ImmortalWrt 编译 | `internal/compiler/openwrt_block.go` 的 `validOpenWrtBuild` | 与运行时同步修改；阻断、路由和策略编译都调用该函数。 |
+| OPNsense 版本 | `internal/domain/native_opnsense.go` 的 `OPNsenseScopedRuleVersion`、`internal/platform/opnsense/observe_freebsd.go` 的 `systemVersion` | 修改精确版本和 `26.1.` 前缀判定。 |
+| OPNsense 内核 | `internal/platform/opnsense/inventory_freebsd.go` | 修改精确的 `FreeBSD` 内核版本。 |
+| OPNsense 原生安装 | `internal/platform/opnsense/native_install_freebsd.go`、`internal/platform/opnsense/native/policy_filter.php`、`scoped_filter.php` | 修改 `opnsense-version` 精确字符串；PHP 入口也会拒绝未验证版本。 |
+
+修改后同步更新本文“节点平台”表、测试夹具和 `internal/integration/virtual` 中的版本断言，然后运行：
+
+```sh
+go test ./internal/platform/openwrt ./internal/platform/opnsense ./internal/compiler
+```
+
+重新构建二进制和安装包，并在复刻环境重跑第 1 节。只改文档、只改运行时或只改编译入口都会造成支持范围不一致。
+
+### 3. 生产 sysupgrade
+
+1. 确认 etcd 多数派：公司和 nosla-fra 仲裁在线。宿舍路由器升级期间该成员不可用，三成员集群仍有 2/3 可写；不要在公司和宿舍同时升级 etcd 成员。
+2. 备份配置、etcd 快照和成员清单：
+
+   ```sh
+   sysupgrade -b /tmp/switchyard-backup.tar.gz
+   etcdctl --endpoints=ENDPOINTS --cacert=CA --cert=CERT --key=KEY snapshot save /srv/switchyard/backup-intent.db
+   etcdctl --endpoints=RECOVERY_ENDPOINTS --cacert=CA --cert=CERT --key=KEY snapshot save /srv/switchyard/backup-recovery.db
+   etcdctl --endpoints=ENDPOINTS --cacert=CA --cert=CERT --key=KEY member list -w table
+   ```
+
+3. 对照 [sysupgrade.conf](../../deploy/openwrt/etc/sysupgrade.conf) 核对保留项，至少包含：
+
+   ```
+   /etc/config/switchyard
+   /etc/switchyard/
+   /etc/init.d/switchyard
+   /usr/sbin/switchyard
+   /usr/sbin/etcd
+   /srv/switchyard/
+   ```
+
+4. 执行 `sysupgrade -v IMAGE`，不要加 `-n`（该选项会丢弃配置）。
+5. 启动后检查 `logread -e switchyard`、`/etc/init.d/switchyard status`、`etcdctl endpoint health` 和 `member list`，确认成员 ID、数据目录和服务状态。
+
+### 4. etcd 数据目录陈旧时的处置
+
+`sysupgrade` 会保留 `/srv/switchyard/etcd-intent` 和 `etcd-recovery`，因此升级后的成员会带着旧数据重新加入。按日志和成员清单判断：
+
+- 正常重入：`member list` 中仍是升级前的同一成员 ID，`endpoint health` 正常，日志没有 `member ... has been removed`、`required revision has been compacted` 或 `cluster ID mismatch`。此时不需要移除成员。
+- 需要移除重加：升级期间该成员被集群移除、被替换，或日志报告成员已移除、数据落后于压缩点、cluster ID 不一致。不要用旧数据强启：
+  1. 保留当前数据目录副本，并尽可能对仍可用的成员做快照。
+  2. 若旧成员仍在集群中，先 `etcdctl member remove MEMBER_ID`。
+  3. 把 `/srv/switchyard/etcd-intent`（以及恢复权威对应目录）移到备份位置，创建空目录。
+  4. 用 `etcdctl member add NAME --peer-urls=PEER_URL` 重新加入，按输出的 `ETCD_INITIAL_CLUSTER` 启动，`initial-cluster-state` 使用 `existing`。
+  5. 用 `endpoint health`、`member list` 和节点重新上报确认。
+- 多数派已丢失时不要升级或重加成员；先恢复公司和仲裁的 etcd，再处理宿舍成员。
+- 恢复权威 etcd 与意图 etcd 分别检查、分别处置，不要只恢复其中一套。
+
+### 5. 回退
+
+1. 保留升级前的固件镜像、`switchyard-backup.tar.gz` 和两套 etcd 快照，记录旧镜像 `sha256`。
+2. 用 `sysupgrade -F OLD_IMAGE` 回刷旧固件；需要清空新配置时加 `-n`，随后从备份恢复 `/etc/config/switchyard` 和 `/etc/switchyard/`。
+3. 恢复 `/srv/switchyard` 或 etcd 快照。若升级后已经移除并重加过成员，先按第 4 节核对成员 ID；不要把旧数据目录直接覆盖到正在运行的成员上。
+4. 启动后运行 `node-openwrt-inspect`、一次策略回读和 `etcdctl endpoint health`，确认节点重新上报。
+
+### 6. OPNsense opnsense-update
+
+1. 在复刻环境用同一签名介质执行 base/kernel 和包更新，核对 `OPNsense 26.1.11_10 (amd64)`、`14.3-RELEASE-p16`、`opnsense 26.1.11_10`、`os-frr 1.53_3`、`frr10 10.6.1`。
+2. 生产升级前备份 `/conf`（含 `/conf/switchyard`）、当前包版本和 PF/FRR 状态。记录 `opnsense-version` 与 `uname -r`。
+3. 使用 OPNsense 官方 `opnsense-update` 和签名仓库更新；示例命令见 [opnsense_offline_console.cjs](../../internal/integration/virtual/opnsense_offline_console.cjs)。不要关闭签名校验。
+4. 更新后核对版本、PF/FRR 和 `switchyard node-opnsense-inspect`，并重新安装或确认 configd 动作与 `switchyard_gateway` 服务；升级可能覆盖 `/usr/local/opnsense` 下的原生文件。
+5. 回退时恢复旧 base/kernel 与包版本，或从 `/conf` 备份恢复配置；重启后重新核对版本、受管规则和 `switchyard_gateway`。PF/FRR 版本变化时先回退包，再恢复受管规则。
 
 ## 控制面平台
 

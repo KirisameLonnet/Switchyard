@@ -25,8 +25,11 @@ var previousPolicyActionDigests = []string{
 
 func InstallNativeActions(ctx context.Context) error {
 	version, err := query(ctx, "/usr/local/sbin/opnsense-version")
-	if err != nil || os.Geteuid() != 0 || strings.TrimSpace(version) != "OPNsense 26.1.11_10 (amd64)" {
+	if err != nil || os.Geteuid() != 0 {
 		return ErrInventoryPlatform
+	}
+	if strings.TrimSpace(version) != "OPNsense 26.1.11_10 (amd64)" {
+		return unsupportedOPNsensePlatform(version, "")
 	}
 	const scripts = "/usr/local/opnsense/scripts/Switchyard"
 	const registry = "/usr/local/opnsense/service/conf/actions.d"

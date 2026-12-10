@@ -149,7 +149,8 @@ function policyRun(array $request): array {
     } finally { $config->unlock(); }
 }
 try {
-    if (PHP_SAPI !== 'cli' || PHP_OS_FAMILY !== 'BSD' || trim((string)shell_exec('/usr/bin/id -u')) !== '0' || trim((string)shell_exec('/usr/local/sbin/opnsense-version')) !== 'OPNsense 26.1.11_10 (amd64)') throw new RuntimeException('unsupported platform');
+    $version = trim((string)shell_exec('/usr/local/sbin/opnsense-version'));
+    if (PHP_SAPI !== 'cli' || PHP_OS_FAMILY !== 'BSD' || trim((string)shell_exec('/usr/bin/id -u')) !== '0' || $version !== 'OPNsense 26.1.11_10 (amd64)') throw new RuntimeException('unsupported platform: detected ' . ($version !== '' ? $version : 'unknown version') . '; supported OPNsense 26.1.11_10 (amd64); see docs/zh-CN/compatibility.md#固件升级与回退');
     require_once('/usr/local/opnsense/mvc/script/load_phalcon.php');
     if (($argv[1] ?? '') === 'request' && preg_match('/^[a-f0-9]{48}$/D', $argv[2] ?? '')) {
         $file = '/conf/switchyard/gateway-request-' . $argv[2] . '.json'; $stat = lstat($file);

@@ -27,3 +27,25 @@ func TestNativeNetworkStatusRequiresExplicitState(t *testing.T) {
 		}
 	}
 }
+
+func TestUnsupportedNativeReleaseReportsDetectedBuild(t *testing.T) {
+	supported := boardRelease{Distribution: "OpenWrt", Version: "25.12.6", Revision: "r1", Target: "x86/64"}
+	if !supportedNativeRelease(supported) {
+		t.Fatal("the listed OpenWrt release is no longer accepted")
+	}
+	for _, release := range []boardRelease{
+		{Distribution: "OpenWrt", Version: "25.12.7", Revision: "r1", Target: "x86/64"},
+		{Distribution: "ImmortalWrt", Version: "24.10.5", Revision: "r1", Target: "x86/64"},
+		{Distribution: "OpenWrt", Version: "25.12.6", Revision: "r1", Target: "arm64"},
+	} {
+		err := unsupportedNativeRelease(release)
+		if !errors.Is(err, ErrPlatform) {
+			t.Fatalf("unsupported release %+v did not keep ErrPlatform: %v", release, err)
+		}
+		for _, want := range []string{release.Distribution + " " + release.Version + " " + release.Target, "not in the supported list", "docs/zh-CN/compatibility.md#固件升级与回退"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("unsupported release %+v message %q lacks %q", release, err, want)
+			}
+		}
+	}
+}

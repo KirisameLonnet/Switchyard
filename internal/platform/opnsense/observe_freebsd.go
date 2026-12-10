@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -52,9 +53,12 @@ func Observe(ctx context.Context, gateway string) (Capabilities, error) {
 		return result, ErrScope
 	}
 	system, err := query(ctx, "/usr/local/sbin/opnsense-version")
-	version, supported := systemVersion(system)
-	if err != nil || !supported {
+	if err != nil {
 		return result, ErrScope
+	}
+	version, supported := systemVersion(system)
+	if !supported {
+		return result, fmt.Errorf("%w: %w", ErrScope, unsupportedOPNsensePlatform(system, ""))
 	}
 	result.SystemVersion = version
 	result.GatewayName = gateway

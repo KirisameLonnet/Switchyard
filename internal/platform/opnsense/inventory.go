@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -13,6 +14,19 @@ import (
 
 var ErrInventory = errors.New("OPNsense native inventory configuration or running state is unavailable")
 var ErrInventoryPlatform = errors.New("unsupported-capability: native inventory requires OPNsense 26.1.11_10 / FreeBSD 14.3-RELEASE-p16 in the root jail")
+
+// unsupportedOPNsensePlatform reports the exact detected release without
+// changing which releases are accepted.
+func unsupportedOPNsensePlatform(version, kernel string) error {
+	detected := strings.TrimSpace(version)
+	if detected == "" {
+		detected = "unknown version"
+	}
+	if k := strings.TrimSpace(kernel); k != "" {
+		detected += " / " + k
+	}
+	return fmt.Errorf("%w: detected %s is not in the supported list (OPNsense 26.1.11_10 / FreeBSD 14.3-RELEASE-p16); see docs/zh-CN/compatibility.md#固件升级与回退", ErrInventoryPlatform, detected)
+}
 
 type InventoryDeclaration struct {
 	ConfigurationID string `json:"nativeConfigId"`

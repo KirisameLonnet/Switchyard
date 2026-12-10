@@ -10,7 +10,7 @@ Switchyard 的运维指南。项目概览见[仓库 README](../../README.zh-CN.m
 | --- | --- |
 | [交付状态](status.md) | 已验证能力、证据及其不能证明的范围、已知限制 |
 | [部署与运维](deployment.md) | 安装与升级、`serve` 配置、登录与账户、授权、节点接入、控制台、可观测性、审计 |
-| [版本兼容表](compatibility.md) | 安装包、支持的平台与组件版本、安装与升级步骤 |
+| [版本兼容表](compatibility.md) | 安装包、支持的平台与组件版本、安装与升级步骤、固件升级与回退 |
 | [清单与角色绑定](inventory-and-binding.md) | 各平台原生清单、接口身份确认、角色绑定 |
 | [离线意图分析](intent-analysis.md) | `analyze`、`evaluate`、`compare`、`diff`、`compile` |
 | [混合路由](mixed-routing.md) | Linux 与 OPNsense 分阶段发布：回程、出口、入口保护、激活 |

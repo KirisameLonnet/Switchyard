@@ -131,7 +131,7 @@ func readSupportedRelease(ctx context.Context) (boardRelease, error) {
 	}
 	version := system.Release
 	if !supportedNativeRelease(version) {
-		return boardRelease{}, ErrPlatform
+		return boardRelease{}, unsupportedNativeRelease(version)
 	}
 	return version, nil
 }
@@ -139,6 +139,22 @@ func readSupportedRelease(ctx context.Context) (boardRelease, error) {
 func supportedNativeRelease(v boardRelease) bool {
 	return (v.Distribution == "OpenWrt" && v.Version == "25.12.6" || v.Distribution == "ImmortalWrt" && v.Version == "24.10.4") &&
 		v.Target == "x86/64" && nativeIdentifier(v.Revision)
+}
+
+// unsupportedNativeRelease reports the exact board release that the node
+// detected while keeping the support decision unchanged.
+func unsupportedNativeRelease(v boardRelease) error {
+	distribution, version, target := strings.TrimSpace(v.Distribution), strings.TrimSpace(v.Version), strings.TrimSpace(v.Target)
+	if distribution == "" {
+		distribution = "unknown distribution"
+	}
+	if version == "" {
+		version = "unknown version"
+	}
+	if target == "" {
+		target = "unknown target"
+	}
+	return fmt.Errorf("%w: detected %s %s %s is not in the supported list (OpenWrt 25.12.6 or ImmortalWrt 24.10.4, target x86/64); see docs/zh-CN/compatibility.md#固件升级与回退", ErrPlatform, distribution, version, target)
 }
 
 func readUCIDigest(ctx context.Context, name string) (string, error) {

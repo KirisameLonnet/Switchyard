@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/netip"
 	"slices"
 
@@ -87,7 +88,7 @@ func compileOpenWrtBlocks(tenant string, manifest domain.SnapshotManifest, byKin
 			return empty, CompileDiagnostic{Code: "ownership-conflict", NodeID: row.NodeID, Field: "capabilities.nodes", Details: "one verified root fw4 lease per node is required"}
 		}
 		if !validOpenWrtBuild(row.Distribution, row.System, row.Target) {
-			return empty, CompileDiagnostic{Code: "unsupported-capability", NodeID: row.NodeID, Field: "capabilities.nodes", Details: "a verified OpenWrt 25.12.6 or ImmortalWrt 24.10.4 x86/64 build is required"}
+			return empty, CompileDiagnostic{Code: "unsupported-capability", NodeID: row.NodeID, Field: "capabilities.nodes", Details: unsupportedOpenWrtBuild(row.Distribution, row.System, row.Target)}
 		}
 		byNode[row.NodeID] = row
 	}
@@ -280,4 +281,19 @@ func openWrtBlockCapabilitiesSchema() *intentJSONSchema {
 func validOpenWrtBuild(distribution, version, target string) bool {
 	return target == "x86/64" && ((distribution == "" || distribution == "OpenWrt") && version == "25.12.6" ||
 		distribution == "ImmortalWrt" && version == "24.10.4")
+}
+
+// unsupportedOpenWrtBuild reports the exact detected build while keeping the
+// accepted release list unchanged.
+func unsupportedOpenWrtBuild(distribution, version, target string) string {
+	if distribution == "" {
+		distribution = "OpenWrt"
+	}
+	if version == "" {
+		version = "unknown version"
+	}
+	if target == "" {
+		target = "unknown target"
+	}
+	return fmt.Sprintf("detected %s %s %s is not in the supported list (OpenWrt 25.12.6 or ImmortalWrt 24.10.4, target x86/64); see docs/zh-CN/compatibility.md#固件升级与回退", distribution, version, target)
 }

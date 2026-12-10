@@ -51,19 +51,19 @@ func ReadInventory(ctx context.Context, expectedJail uint32) (NativeInventory, e
 		return empty, ErrInventoryPlatform
 	}
 	rawVersion, err := query(ctx, "/usr/local/sbin/opnsense-version")
-	version, valid := systemVersion(rawVersion)
 	if err != nil {
 		return empty, ErrInventory
 	}
+	version, valid := systemVersion(rawVersion)
 	if !valid || version != "26.1.11_10" {
-		return empty, ErrInventoryPlatform
+		return empty, unsupportedOPNsensePlatform(rawVersion, "")
 	}
 	kernel, err := query(ctx, "/bin/freebsd-version", "-k")
 	if err != nil || len(strings.Fields(kernel)) != 1 {
 		return empty, ErrInventory
 	}
 	if strings.TrimSpace(kernel) != "14.3-RELEASE-p16" {
-		return empty, ErrInventoryPlatform
+		return empty, unsupportedOPNsensePlatform(rawVersion, kernel)
 	}
 	boot, err := unix.SysctlRaw("kern.boot_id")
 	if err != nil || len(boot) != 16 {

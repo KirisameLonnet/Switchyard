@@ -389,6 +389,10 @@ switchyard import-rule-sources --config PRIVATE_FILE
    sh -n /etc/init.d/switchyard
    ```
 
+### 路由器固件升级
+
+路由器固件升级不得直接在生产设备上试。先按 [compatibility.md](compatibility.md#固件升级与回退) 的复刻验证步骤确认同一镜像；通过后更新代码中的支持列表和兼容表，再执行 `sysupgrade`。升级前确认 etcd 多数派、备份配置与两套 etcd 快照、核对 [sysupgrade.conf](../../deploy/openwrt/etc/sysupgrade.conf) 的保留项；升级后检查 etcd 成员 ID 与数据目录，陈旧数据按文档移除并重加。OPNsense 使用 `opnsense-update`，步骤见同一章节。
+
 ### 启动顺序与依赖重试
 
 systemd 单元通过 `After=` 和 `Wants=` 表达顺序：etcd 在 `serve` 之前，公司 LXC 的 `serve` 在 `postgresql.service` 与 `kratos.service` 之后；PostgreSQL 和 Kratos 由发行版或官方包管理，本仓库只提供依赖与顺序，不提供它们的单元。procd 脚本在同一服务内按实例顺序启动 etcd 和 `serve`。

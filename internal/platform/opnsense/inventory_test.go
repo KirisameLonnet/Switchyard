@@ -38,3 +38,24 @@ func TestInventoryMediaDoesNotInferCarrierFromAdministrativeFlags(t *testing.T) 
 		t.Fatal("contradictory media states were silently overwritten")
 	}
 }
+
+func TestUnsupportedOPNsensePlatformReportsDetectedRelease(t *testing.T) {
+	for _, row := range []struct {
+		version string
+		kernel  string
+		want    string
+	}{
+		{"OPNsense 25.7.1 (amd64)", "", "OPNsense 25.7.1 (amd64)"},
+		{"OPNsense 26.1.11_10 (amd64)", "13.2-RELEASE", "OPNsense 26.1.11_10 (amd64) / 13.2-RELEASE"},
+	} {
+		err := unsupportedOPNsensePlatform(row.version, row.kernel)
+		if !errors.Is(err, ErrInventoryPlatform) {
+			t.Fatalf("unsupported release %q did not keep ErrInventoryPlatform: %v", row.version, err)
+		}
+		for _, want := range []string{row.want, "not in the supported list", "docs/zh-CN/compatibility.md#固件升级与回退"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("unsupported release %q message %q lacks %q", row.version, err, want)
+			}
+		}
+	}
+}

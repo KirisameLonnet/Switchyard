@@ -82,7 +82,7 @@ func readInventorySupportedRelease(ctx context.Context) (boardRelease, error) {
 	}
 	v := system.Release
 	if !supportedNativeRelease(v) {
-		return boardRelease{}, ErrPlatform
+		return boardRelease{}, unsupportedNativeRelease(v)
 	}
 	return v, nil
 }
