@@ -129,6 +129,8 @@ Reconciliation generates tasks and gates from the specification. Do not delete t
 
 ## Git workflow
 
+Commit metadata was cleaned up before the first public push on 2026-12-10. Historical verification records retain their original commit IDs; the [commit map](../commit-map-2026-12-10.tsv) maps those IDs to the published history (old ID in the first column, new ID in the second). All 852 mapped commits retain the same file trees and parent relationships. The map does not change artifact digests or the scope of the recorded tests.
+
 - Keep `main` reviewable; work on short-lived feature branches.
 - A commit carries the matching specification, implementation and verification changes together.
 - Never commit keys, tokens, real proxy credentials or unredacted device configuration. `tools/check-workspace.mjs` rejects common private-key and token patterns.
