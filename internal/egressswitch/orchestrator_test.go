@@ -235,7 +235,7 @@ func TestDecideEnforcesSwitchCap(t *testing.T) {
 			if decision.Action != ActionNone || decision.Position != state.Position {
 				t.Fatalf("rate-limited round moved the group: %+v", decision)
 			}
-		case len(decision.Alerts) == 0 && decision.NewState.AlertKind == domain.EgressSwitchRateLimited:
+		case len(decision.Alerts) == 0 && decision.NewState.InAlert(domain.EgressSwitchRateLimited):
 			// The same condition lasting another round is silent, so the
 			// control plane never receives the same alert twice.
 			if decision.Action != ActionNone || decision.Position != state.Position {
@@ -531,8 +531,8 @@ func TestDecideAlertsOncePerConditionEntry(t *testing.T) {
 		t.Fatalf("a sustained fault alerted twice: %+v", decision.Alerts)
 	}
 	recover(now.Add(20 * time.Second))
-	if state.AlertKind != "" {
-		t.Fatalf("recovery kept the fault condition: %q", state.AlertKind)
+	if state.InAlert(domain.EgressSwitchFixedFault) {
+		t.Fatalf("recovery kept the fault condition: %+v", state.AlertKinds)
 	}
 	decision := fault(now.Add(30 * time.Second))
 	if len(decision.Alerts) != 1 || decision.Alerts[0].Kind != domain.EgressSwitchFixedFault {
@@ -654,5 +654,67 @@ func TestDecideBlockLiftHasNoSourceEgress(t *testing.T) {
 	if !decision.Observation.FromBlocked || decision.Observation.FromEgressID != "" ||
 		decision.Observation.FromPosition != 0 || decision.Observation.ToEgressID != "primary" {
 		t.Fatalf("the lift reported a source egress: %+v", decision.Observation)
+	}
+}
+
+// D5: fixed mode with an expired pin and a fault must alert once per
+// condition, not flood every round, and the conditions must not clear each
+// other.
+func TestDecideAlertsPerConditionWithoutFlooding(t *testing.T) {
+	fixed := fixedDirective()
+	state := stateAt(1, testEpoch)
+	now := testEpoch
+	pin := &domain.EgressSwitchPin{GroupID: testGroupID, Position: 1, PlanHash: testPlan, IssuedAt: now}
+	// The pinned candidate faults while fixed mode forbids switching; the
+	// operator choice is still pinned, and the pin's own expiry does not
+	// invent a second condition.
+	input := func(at time.Time) Input {
+		in := baseInput(fixed, at, candidate(0, "primary", domain.EgressHealthHealthy, at),
+			candidate(1, "backup", domain.EgressHealthDown, at))
+		in.State, in.Pin = state, pin
+		return in
+	}
+	alerts := 0
+	for round := range 5 {
+		decision, err := Decide(input(now.Add(time.Duration(round) * 10 * time.Second)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		alerts += len(decision.Alerts)
+		state = decision.NewState
+	}
+	if alerts != 1 {
+		t.Fatalf("a sustained pinned fault alerted %d times", alerts)
+	}
+	// Recovering the pin clears only its own condition.
+	recovered := baseInput(fixed, now.Add(time.Minute), candidate(0, "primary", domain.EgressHealthHealthy, now),
+		candidate(1, "backup", domain.EgressHealthHealthy, now))
+	recovered.State, recovered.Pin = state, pin
+	decision, err := Decide(recovered)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decision.NewState.InAlert(domain.EgressSwitchPinnedFault) {
+		t.Fatalf("recovery kept the pinned fault: %+v", decision.NewState.AlertKinds)
+	}
+}
+
+// N9: a block may keep the operator's pin, and a returning candidate lifts
+// the block straight onto that choice.
+func TestDecideBlockKeepsPinAndResumesOnIt(t *testing.T) {
+	now := testEpoch
+	pin := &domain.EgressSwitchPin{GroupID: testGroupID, Position: 1, PlanHash: testPlan, IssuedAt: now}
+	state := domain.EgressSwitchState{GroupID: testGroupID, PlanHash: testPlan, Blocked: true,
+		Since: now, Sequence: 3, SwitchTimes: []time.Time{now}, Pin: pin}
+	input := baseInput(autoDirective(), now, candidate(0, "primary", domain.EgressHealthDown, now),
+		candidate(1, "backup", domain.EgressHealthHealthy, now))
+	input.State = state
+	decision, err := Decide(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decision.Action != ActionSwitch || decision.Position != 1 || decision.Observation == nil ||
+		!decision.Observation.FromBlocked {
+		t.Fatalf("the pin did not resume the blocked group: %+v", decision)
 	}
 }

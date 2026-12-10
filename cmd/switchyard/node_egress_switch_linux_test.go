@@ -3,8 +3,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http/httptest"
@@ -39,15 +41,21 @@ func writeEgressSwitchConfig(t *testing.T, config map[string]any) string {
 
 func egressSwitchConfigFixture() map[string]any {
 	return map[string]any{
-		"scope":            map[string]string{"tenantId": "tenant", "nodeId": "router", "namespaceId": "root"},
-		"planHash":         strings.Repeat("a", 64),
-		"interval":         int64(time.Second),
-		"probeMark":        0x03000000,
-		"egressMark":       0x01000000,
-		"journalDirectory": "/var/lib/switchyard",
-		"signingKey":       "/etc/switchyard/egress.key",
-		"probes":           []map[string]any{{"egressId": "primary"}},
+		"scope":              map[string]string{"tenantId": "tenant", "nodeId": "router", "namespaceId": "root"},
+		"planHash":           strings.Repeat("a", 64),
+		"interval":           int64(time.Second),
+		"probeMark":          0x03000000,
+		"egressMark":         0x01000000,
+		"journalDirectory":   "/var/lib/switchyard",
+		"signingKey":         "/etc/switchyard/egress.key",
+		"authorityPublicKey": egressSwitchTestAuthorityKey(),
+		"probes":             []map[string]any{{"egressId": "primary"}},
 	}
+}
+
+// egressSwitchTestAuthorityKey is a fixed control plane directive key.
+func egressSwitchTestAuthorityKey() string {
+	return base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{9}, ed25519.PublicKeySize))
 }
 
 func TestEgressSwitchConfigAcceptsSiteAndPin(t *testing.T) {
@@ -295,5 +303,30 @@ func TestEgressSwitchBackoffDoublesAndCaps(t *testing.T) {
 		if delay != want {
 			t.Fatalf("backoff = %s, want %s", delay, want)
 		}
+	}
+}
+
+// N9: an offline pin for a group this version does not publish is reported
+// once, not silently ignored and not repeated every round.
+func TestEgressPinsReportUnknownGroupsOnce(t *testing.T) {
+	var out bytes.Buffer
+	watch := nodeEgressSwitchWatch{
+		program: domain.LinuxRoutedProgram{Selectors: []domain.LinuxSelectorGroup{{ID: "0123456789abcdef"}}},
+		config: nodeEgressSwitchConfig{Pins: []domain.EgressSwitchPin{
+			{GroupID: "0123456789abcdef", Position: 1},
+			{GroupID: "fedcba9876543210", Position: 1},
+		}},
+		out: json.NewEncoder(&out),
+	}
+	pins := watch.pins()
+	if len(pins) != 1 || pins["0123456789abcdef"].Position != 1 {
+		t.Fatalf("the published group's pin was lost: %+v", pins)
+	}
+	// A second round does not repeat the report.
+	_ = watch.pins()
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 1 || !strings.Contains(lines[0], "pin-unknown-group") ||
+		!strings.Contains(lines[0], "fedcba9876543210") {
+		t.Fatalf("the unknown pin was not reported once: %q", out.String())
 	}
 }

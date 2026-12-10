@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"time"
 
@@ -19,9 +20,12 @@ import (
 )
 
 // MaxEgressSwitchQueue bounds the durable local report queue. When it is full
-// the node refuses new records instead of dropping evidence, so an operator
-// notices the backlog rather than silently losing switch history.
+// the newest snapshot for each group is kept and older ones are dropped with a
+// gap marker, so a slow control plane never blocks switching.
 const MaxEgressSwitchQueue = 256
+
+// MaxEgressSwitchDeadLetter bounds the retired records kept for inspection.
+const MaxEgressSwitchDeadLetter = 128
 
 const egressSwitchJournalFile = "egress-switch.json"
 const maxEgressSwitchJournalBytes = 1 << 20
@@ -38,16 +42,6 @@ var (
 	ErrEgressSwitchDirective = domain.ErrEgressSwitchDirective
 	ErrEgressSwitchQueue     = errors.New("node egress switch report queue is full")
 )
-
-// egressSwitchApply is one recorded selector change. It is persisted before the
-// dataplane is touched, so a restart replays it instead of guessing.
-type egressSwitchApply struct {
-	GroupID    string                  `json:"groupId"`
-	Action     egressswitch.Action     `json:"action"`
-	Previous   domain.SelectorPosition `json:"previous"`
-	Position   domain.SelectorPosition `json:"position"`
-	WasBlocked bool                    `json:"wasBlocked,omitempty"`
-}
 
 // EgressSwitchQueued is one signed observation or alert waiting for the control
 // plane. Records are delivered in sequence order; a delivery failure keeps the
@@ -69,12 +63,10 @@ type egressSwitchJournal struct {
 	// are kept for inspection and never retried, so one rejected record cannot
 	// stop later evidence forever.
 	DeadLetter []EgressSwitchQueued `json:"deadLetter,omitempty"`
-	// Pending marks a round whose selector changes were recorded before they
-	// were applied. PendingApplies names exactly what to replay after a
-	// restart, so a decision that may or may not have reached the dataplane is
-	// not lost.
-	Pending        bool                `json:"pending,omitempty"`
-	PendingApplies []egressSwitchApply `json:"pendingApplies,omitempty"`
+	// NextSequence is the next record number per group. It is persisted and
+	// only increases, so a restart never reuses a sequence and the control
+	// plane never has to guess.
+	NextSequence map[string]uint64 `json:"nextSequence,omitempty"`
 }
 
 // SelectorDataplane moves one policy group's local selector. The Linux
@@ -102,6 +94,29 @@ type EgressSwitchEngine struct {
 	Observe func(domain.EgressSwitchObservation)
 }
 
+// DeadLetter returns the retired records kept for inspection. They are never
+// retried; the count is reported so an operator sees refused evidence.
+func (e EgressSwitchEngine) DeadLetter(planHash string) ([]EgressSwitchQueued, error) {
+	if e.JournalDirectory == "" || planHash == "" {
+		return nil, ErrEgressSwitchState
+	}
+	journal, err := openNodeJournal(e.JournalDirectory)
+	if err != nil {
+		return nil, err
+	}
+	defer journal.close()
+	record, found, err := readEgressSwitchRecord(journal, planHash)
+	if err != nil || !found {
+		return nil, err
+	}
+	return record.DeadLetter, nil
+}
+
+// Scope is the node this engine is bound to.
+func (e EgressSwitchEngine) Scope() domain.NodeRecoveryScope {
+	return domain.NodeRecoveryScope{TenantID: e.TenantID, NodeID: e.NodeID, NamespaceID: e.NamespaceID}
+}
+
 // Load returns the persisted states of the current plan keyed by group and the
 // pending signed queue. States from another plan are dropped: a new release
 // invalidates every position and pin.
@@ -117,11 +132,13 @@ func (e EgressSwitchEngine) Load(planHash string) (map[string]domain.EgressSwitc
 	return readEgressSwitchJournal(journal, planHash)
 }
 
-// Resume replays a round that was pre-written but not confirmed before the
-// process stopped. Every dataplane operation is idempotent, so replaying one
-// that already landed is harmless and one that did not is repaired. Load never
-// touches the dataplane: reconciliation is an explicit step.
-func (e EgressSwitchEngine) Resume(ctx context.Context, planHash string) (int, error) {
+// Resume aligns the dataplane with the persisted group state after a restart.
+// The state, not a replay log, is authoritative: a group whose plan still
+// matches is re-applied at its recorded position, and a group from another
+// plan is dropped so it restarts from its published initial. Every dataplane
+// operation is idempotent, so re-applying a position that already landed is
+// harmless and repairing one that did not is the point.
+func (e EgressSwitchEngine) Resume(ctx context.Context, planHash string, program domain.LinuxRoutedProgram) (int, error) {
 	if ctx == nil || e.JournalDirectory == "" || planHash == "" {
 		return 0, ErrEgressSwitchState
 	}
@@ -131,24 +148,54 @@ func (e EgressSwitchEngine) Resume(ctx context.Context, planHash string) (int, e
 	}
 	defer journal.close()
 	record, found, err := readEgressSwitchRecord(journal, planHash)
-	if err != nil || !found || !record.Pending {
+	if err != nil {
 		return 0, err
 	}
-	replayed := 0
-	for _, change := range record.PendingApplies {
-		if err := e.replay(ctx, change); err != nil {
-			return replayed, err
+	if !found || record.PlanHash != planHash {
+		// Nothing persisted for this version: the published initial is what
+		// the version's own install already holds.
+		return 0, nil
+	}
+	applied := 0
+	for _, group := range program.Selectors {
+		state, ok := record.stateOf(group.ID)
+		if !ok || state.PlanHash != planHash {
+			continue
 		}
-		replayed++
+		// A recorded state is re-applied even when it equals the initial:
+		// the install may not have landed before the crash.
+		if err := e.replayState(ctx, state); err != nil {
+			// One group that cannot be aligned must not stop the others, and
+			// it must not end the process: the next round retries it.
+			continue
+		}
+		applied++
 	}
-	record.Pending = false
-	record.PendingApplies = nil
-	if err := journal.writeRecord(egressSwitchJournalFile, maxEgressSwitchJournalBytes, record); err != nil {
-		return replayed, err
-	}
-	return replayed, nil
+	return applied, nil
 }
 
+func (r egressSwitchJournal) stateOf(groupID string) (domain.EgressSwitchState, bool) {
+	for _, state := range r.States {
+		if state.GroupID == groupID {
+			return state, true
+		}
+	}
+	return domain.EgressSwitchState{}, false
+}
+
+// replayState re-applies one recorded group state to the dataplane.
+func (e EgressSwitchEngine) replayState(ctx context.Context, state domain.EgressSwitchState) error {
+	if state.Blocked {
+		return e.Dataplane.Block(ctx, state.GroupID)
+	}
+	return e.Dataplane.Select(ctx, state.GroupID, state.Position)
+}
+
+// Reconcile decides every switchable group and, only when a group actually
+// changes, writes its new state together with the queued observation in one
+// atomic journal write, then applies it. Reporting never blocks switching: a
+// full or unreadable queue is coalesced to one snapshot per group, and a
+// failed apply rolls that group back to its previous state.
 func (e EgressSwitchEngine) Reconcile(ctx context.Context, planHash string, program domain.LinuxRoutedProgram,
 	directives map[string]domain.EgressSwitchDirective, pins map[string]domain.EgressSwitchPin,
 	health map[string]domain.EgressHealthState, now time.Time,
@@ -161,39 +208,37 @@ func (e EgressSwitchEngine) Reconcile(ctx context.Context, planHash string, prog
 		return nil, 0, err
 	}
 	defer journal.close()
-	states, _, err := readEgressSwitchJournal(journal, planHash)
-	if err != nil {
-		return nil, 0, err
-	}
 	record, found, err := readEgressSwitchRecord(journal, planHash)
 	if err != nil {
 		return nil, 0, err
 	}
 	if !found {
-		record = egressSwitchJournal{SchemaVersion: egressSwitchJournalSchema, PlanHash: planHash}
+		record = egressSwitchJournal{SchemaVersion: egressSwitchJournalSchema, PlanHash: planHash,
+			NextSequence: map[string]uint64{}}
 	}
 	// A new plan invalidates every earlier position: each group restarts at the
-	// plan's own initial candidate and its pin, cap history and cooldown start
-	// fresh. Already queued evidence is kept so it is still reported.
+	// plan's own initial candidate, and its pin, cap history and cooldown start
+	// fresh. Queued evidence is kept so it is still reported.
 	if record.PlanHash != planHash {
-		states = map[string]domain.EgressSwitchState{}
-		record.States = nil
 		record.PlanHash = planHash
+		record.States = nil
 	}
-	type planned struct {
-		group    domain.LinuxSelectorGroup
-		previous domain.EgressSwitchState
-		decision egressswitch.Decision
+	states := make(map[string]domain.EgressSwitchState, len(program.Selectors))
+	for _, group := range program.Selectors {
+		if state, ok := record.stateOf(group.ID); ok && state.PlanHash == planHash {
+			states[group.ID] = state
+		}
 	}
-	// Plan every group before touching the dataplane. The capacity check and
-	// the pre-write happen first, so a full queue or an unwritable journal
-	// cannot leave a selector moved with no durable record of it.
-	plans := make([]planned, 0, len(program.Selectors))
+	if record.NextSequence == nil {
+		record.NextSequence = map[string]uint64{}
+	}
+
 	queued := 0
+	var observed []domain.EgressSwitchObservation
 	for _, group := range program.Selectors {
 		// A group with one candidate has no alternative, so it is not
-		// orchestrated at all. Treating it as an error would stop switching
-		// for every other group on the node.
+		// orchestrated at all. A pin for an unknown group is refused with one
+		// alert instead of ending the node.
 		if !egressswitch.Switchable(len(group.Candidates)) {
 			continue
 		}
@@ -202,15 +247,13 @@ func (e EgressSwitchEngine) Reconcile(ctx context.Context, planHash string, prog
 			directive = domain.DefaultEgressSwitchDirective()
 		}
 		if !directive.Valid() {
-			return nil, 0, ErrEgressSwitchState
+			return nil, 0, errors.Join(ErrEgressSwitchState, domain.ErrEgressSwitch)
 		}
+		previous := states[group.ID]
 		input := egressswitch.Input{TenantID: e.TenantID, NodeID: e.NodeID, NamespaceID: e.NamespaceID,
-			PlanHash: planHash, GroupID: group.ID, Directive: directive, State: states[group.ID],
+			PlanHash: planHash, GroupID: group.ID, Directive: directive, State: previous,
 			Candidates: egressCandidates(group, health, now), Now: now, Initial: group.Initial}
 		if pin, ok := pins[group.ID]; ok {
-			// A pin outside this version's approved set is refused, but that
-			// must not stop the node: the group runs under its directive and
-			// the rejection is reported by the caller.
 			if pin.ValidFor(group.ID, planHash, len(group.Candidates)) {
 				input.Pin = &pin
 			} else {
@@ -221,75 +264,42 @@ func (e EgressSwitchEngine) Reconcile(ctx context.Context, planHash string, prog
 		if err != nil {
 			return nil, 0, errors.Join(ErrEgressSwitchState, err)
 		}
-		// Every round's resulting state must still describe this plan, or the
-		// node would persist a position the control plane cannot map back.
-		if !decision.NewState.ValidFor(planHash, len(group.Candidates)) || !egressswitch.Switchable(len(group.Candidates)) {
+		if !decision.NewState.ValidFor(planHash, len(group.Candidates)) {
 			return nil, 0, errors.Join(ErrEgressSwitchState, domain.ErrEgressSwitch)
 		}
-		plans = append(plans, planned{group: group, previous: states[group.ID], decision: decision})
-		queued += len(decision.Alerts)
+		// A round that changed nothing writes nothing: a steady group does
+		// not rewrite the journal every interval.
+		if decision.Action == egressswitch.ActionNone && len(decision.Alerts) == 0 &&
+			sameEgressSwitchState(previous, decision.NewState) {
+			continue
+		}
+		next := decision.NewState
+		next.Sequence = record.nextSequence(group.ID)
+		record.setNextSequence(group.ID, next.Sequence+1)
 		if decision.Observation != nil {
-			queued++
+			decision.Observation.Sequence = next.Sequence
 		}
-	}
-	if len(record.Queue)+queued > MaxEgressSwitchQueue {
-		return nil, 0, ErrEgressSwitchQueue
-	}
-	record.PendingApplies = record.PendingApplies[:0]
-	for _, item := range plans {
-		if item.decision.Action == egressswitch.ActionNone {
-			continue
+		for index := range decision.Alerts {
+			next.Sequence++
+			record.setNextSequence(group.ID, next.Sequence+1)
+			decision.Alerts[index].Sequence = next.Sequence
 		}
-		record.PendingApplies = append(record.PendingApplies, egressSwitchApply{GroupID: item.group.ID,
-			Action: item.decision.Action, Previous: item.previous.Position, Position: item.decision.Position,
-			WasBlocked: item.previous.Blocked})
-	}
-	// Pre-write: the states now say what the dataplane is about to hold, and
-	// the journal is marked pending so a restart re-applies rather than
-	// forgets a change that may already have reached the dataplane.
-	for _, item := range plans {
-		states[item.group.ID] = item.decision.NewState
-	}
-	record.States = record.States[:0]
-	for _, group := range program.Selectors {
-		if state, ok := states[group.ID]; ok {
-			record.States = append(record.States, state)
-		}
-	}
-	record.Pending = true
-	if err := journal.writeRecord(egressSwitchJournalFile, maxEgressSwitchJournalBytes, record); err != nil {
-		return nil, 0, err
-	}
-	// Apply, then record the outcome. A group that fails keeps its previous
-	// state and contributes no record, so a later round retries it.
-	failed := false
-	// Metrics are published only after the journal holds the outcome, so a
-	// counter can never claim a switch the node did not persist.
-	var observed []domain.EgressSwitchObservation
-	for _, item := range plans {
-		if err := e.apply(ctx, item.group, item.previous, item.decision); err != nil {
-			states[item.group.ID] = item.previous
-			failed = true
-			continue
-		}
-		if item.decision.Observation != nil {
-			signed, err := domain.SignEgressSwitchObservation(*item.decision.Observation, e.Key)
+		// The state and its records are one atomic write. If it cannot be
+		// written, this group is untouched and the round fails only for it.
+		queuedRecord := make([]EgressSwitchQueued, 0, len(decision.Alerts)+1)
+		if decision.Observation != nil {
+			signed, err := domain.SignEgressSwitchObservation(*decision.Observation, e.Key)
 			if err != nil {
-				states[item.group.ID] = item.previous
-				failed = true
 				continue
 			}
 			raw, err := json.Marshal(signed)
 			if err != nil {
-				states[item.group.ID] = item.previous
-				failed = true
 				continue
 			}
-			record.Queue = append(record.Queue, EgressSwitchQueued{GroupID: item.group.ID, PlanHash: planHash,
-				Sequence: item.decision.Observation.Sequence, Observation: true, Raw: raw})
-			observed = append(observed, *item.decision.Observation)
+			queuedRecord = append(queuedRecord, EgressSwitchQueued{GroupID: group.ID, PlanHash: planHash,
+				Sequence: decision.Observation.Sequence, Observation: true, Raw: raw})
 		}
-		for _, alert := range item.decision.Alerts {
+		for _, alert := range decision.Alerts {
 			signed, err := domain.SignEgressSwitchAlert(alert, e.Key)
 			if err != nil {
 				continue
@@ -298,28 +308,44 @@ func (e EgressSwitchEngine) Reconcile(ctx context.Context, planHash string, prog
 			if err != nil {
 				continue
 			}
-			record.Queue = append(record.Queue, EgressSwitchQueued{GroupID: item.group.ID, PlanHash: planHash,
+			queuedRecord = append(queuedRecord, EgressSwitchQueued{GroupID: group.ID, PlanHash: planHash,
 				Sequence: alert.Sequence, Observation: false, Raw: raw})
 		}
-	}
-	// A change that landed is confirmed and leaves the pending set; a change
-	// that failed is rolled back and stays pending, so the next start replays
-	// exactly what the dataplane did not take.
-	record.PendingApplies = slices.DeleteFunc(record.PendingApplies, func(change egressSwitchApply) bool {
-		return states[change.GroupID].Position == change.Position && states[change.GroupID].Blocked == (change.Action == egressswitch.ActionBlock)
-	})
-	record.Pending = len(record.PendingApplies) != 0
-	record.States = record.States[:0]
-	for _, group := range program.Selectors {
-		if state, ok := states[group.ID]; ok {
-			record.States = append(record.States, state)
+		record.putState(group.ID, next)
+		record.enqueue(queuedRecord)
+		if err := journal.writeRecord(egressSwitchJournalFile, maxEgressSwitchJournalBytes, record); err != nil {
+			// The journal refused the round: this group keeps its previous
+			// state and the next round retries it. Other groups are unaffected.
+			record.putState(group.ID, previous)
+			record.dropQueued(queuedRecord)
+			record.restoreNextSequence(group.ID, next.Sequence)
+			continue
+		}
+		states[group.ID] = next
+		if err := e.apply(ctx, group, previous, decision); err != nil {
+			// The dataplane rejected the change. Roll the group back and
+			// record the revert, so the persisted state matches the dataplane.
+			rollback := previous
+			if rollback.GroupID == "" {
+				// The group had no recorded state, so rolling it back means
+				// the version's own initial position, which is what the
+				// dataplane still holds.
+				rollback = domain.EgressSwitchState{GroupID: group.ID, PlanHash: planHash,
+					Position: group.Initial, Since: now, Sequence: next.Sequence}
+			}
+			states[group.ID] = rollback
+			record.putState(group.ID, rollback)
+			e.enqueueRevert(&record, group.ID, planHash, rollback)
+			_ = journal.writeRecord(egressSwitchJournalFile, maxEgressSwitchJournalBytes, record)
+			continue
+		}
+		queued += len(queuedRecord)
+		if decision.Observation != nil {
+			observed = append(observed, *decision.Observation)
 		}
 	}
 	if err := journal.writeRecord(egressSwitchJournalFile, maxEgressSwitchJournalBytes, record); err != nil {
 		return nil, 0, err
-	}
-	if failed {
-		return nil, 0, ErrEgressSwitchState
 	}
 	if e.Observe != nil {
 		for _, observation := range observed {
@@ -327,6 +353,154 @@ func (e EgressSwitchEngine) Reconcile(ctx context.Context, planHash string, prog
 		}
 	}
 	return states, queued, nil
+}
+
+// nextSequence returns this group's next record number, at least 1.
+func (r egressSwitchJournal) nextSequence(groupID string) uint64 {
+	if sequence := r.NextSequence[groupID]; sequence != 0 {
+		return sequence
+	}
+	// A journal written before sequences were tracked restarts at 1 for the
+	// group; the state's own sequence is already persisted there.
+	for _, state := range r.States {
+		if state.GroupID == groupID && state.Sequence != 0 {
+			return state.Sequence + 1
+		}
+	}
+	return 1
+}
+
+func (r *egressSwitchJournal) setNextSequence(groupID string, sequence uint64) {
+	if r.NextSequence == nil {
+		r.NextSequence = map[string]uint64{}
+	}
+	r.NextSequence[groupID] = sequence
+}
+
+func (r *egressSwitchJournal) restoreNextSequence(groupID string, sequence uint64) {
+	if state, ok := r.stateOf(groupID); ok && state.Sequence != 0 {
+		r.setNextSequence(groupID, state.Sequence+1)
+		return
+	}
+	r.setNextSequence(groupID, sequence)
+}
+
+// putState replaces one group's persisted state. The group is named
+// explicitly, because a rollback restores a state that may be empty.
+func (r *egressSwitchJournal) putState(groupID string, state domain.EgressSwitchState) {
+	if state.GroupID == "" {
+		// No previous state exists: the group is simply removed.
+		r.dropState(groupID)
+		return
+	}
+	for index := range r.States {
+		if r.States[index].GroupID == groupID {
+			r.States[index] = state
+			return
+		}
+	}
+	r.States = append(r.States, state)
+}
+
+func (r *egressSwitchJournal) dropState(groupID string) {
+	for index := range r.States {
+		if r.States[index].GroupID == groupID {
+			r.States = slices.Delete(r.States, index, index+1)
+			return
+		}
+	}
+}
+
+// enqueue appends records, coalescing per group when the queue is full: the
+// newest observation for a group replaces the group's older queued records and
+// carries a gap marker, so a slow control plane never blocks switching and
+// never grows the journal without bound.
+func (r *egressSwitchJournal) enqueue(items []EgressSwitchQueued) {
+	r.Queue = append(r.Queue, items...)
+	if len(r.Queue) <= MaxEgressSwitchQueue {
+		return
+	}
+	for _, item := range items {
+		if !item.Observation {
+			continue
+		}
+		r.coalesce(item.GroupID)
+	}
+	if len(r.Queue) > MaxEgressSwitchQueue {
+		// Only alerts for one group remain: drop the oldest, which is the
+		// least useful evidence once the control plane catches up.
+		r.Queue = r.Queue[len(r.Queue)-MaxEgressSwitchQueue:]
+	}
+}
+
+// coalesce drops one group's older queued records, keeping its newest
+// observation and marking it as a gap snapshot.
+func (r *egressSwitchJournal) coalesce(groupID string) {
+	kept := make([]EgressSwitchQueued, 0, len(r.Queue))
+	var newest *EgressSwitchQueued
+	for _, item := range r.Queue {
+		if item.GroupID != groupID || !item.Observation {
+			kept = append(kept, item)
+			continue
+		}
+		copy := item
+		newest = &copy
+	}
+	if newest == nil {
+		r.Queue = kept
+		return
+	}
+	var observation domain.SignedEgressSwitchObservation
+	if json.Unmarshal(newest.Raw, &observation) != nil {
+		r.Queue = kept
+		return
+	}
+	observation.Observation.Gap = true
+	raw, err := json.Marshal(observation)
+	if err != nil {
+		r.Queue = kept
+		return
+	}
+	newest.Raw = raw
+	r.Queue = append(kept, *newest)
+}
+
+func (r *egressSwitchJournal) dropQueued(items []EgressSwitchQueued) {
+	for _, item := range items {
+		for index := 0; index < len(r.Queue); index++ {
+			if sameEgressSwitchQueued(r.Queue[index], item) {
+				r.Queue = slices.Delete(r.Queue, index, index+1)
+				break
+			}
+		}
+	}
+}
+
+// enqueueRevert records that a group's change was rolled back because the
+// dataplane refused it, so the control plane sees the state that actually holds.
+func (e EgressSwitchEngine) enqueueRevert(r *egressSwitchJournal, groupID, planHash string,
+	previous domain.EgressSwitchState,
+) {
+	sequence := r.nextSequence(groupID)
+	r.setNextSequence(groupID, sequence+1)
+	observation := domain.EgressSwitchObservation{SchemaVersion: domain.EgressSwitchObservationVersion,
+		TenantID: e.TenantID, NodeID: e.NodeID, NamespaceID: e.NamespaceID, PlanHash: planHash,
+		GroupID: groupID, Sequence: sequence, Reason: "apply-failed", Blocked: previous.Blocked,
+		ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Mode: domain.EgressSwitchAuto,
+		Evidence: domain.EgressSwitchEvidence{FromPhase: domain.EgressHealthHealthy,
+			FromObservedAt: time.Now().UTC(), ToPhase: domain.EgressHealthHealthy,
+			ToObservedAt: time.Now().UTC()}}
+	if !previous.Blocked {
+		observation.ToPosition = previous.Position
+	}
+	signed, err := domain.SignEgressSwitchObservation(observation, e.Key)
+	if err != nil {
+		return
+	}
+	if raw, err := json.Marshal(signed); err == nil {
+		r.Queue = append(r.Queue, EgressSwitchQueued{GroupID: groupID, PlanHash: planHash,
+			Sequence: sequence, Observation: true, Raw: raw})
+	}
 }
 
 // Deliver sends queued records in order. The journal lock is held only to read
@@ -400,8 +574,8 @@ func (e EgressSwitchEngine) confirmDelivered(planHash string, item EgressSwitchQ
 	record.Queue = record.Queue[1:]
 	if rejected {
 		record.DeadLetter = append(record.DeadLetter, item)
-		if len(record.DeadLetter) > MaxEgressSwitchQueue {
-			record.DeadLetter = record.DeadLetter[len(record.DeadLetter)-MaxEgressSwitchQueue:]
+		if len(record.DeadLetter) > MaxEgressSwitchDeadLetter {
+			record.DeadLetter = record.DeadLetter[len(record.DeadLetter)-MaxEgressSwitchDeadLetter:]
 		}
 	}
 	return journal.writeRecord(egressSwitchJournalFile, maxEgressSwitchJournalBytes, record)
@@ -410,26 +584,26 @@ func (e EgressSwitchEngine) confirmDelivered(planHash string, item EgressSwitchQ
 func (e EgressSwitchEngine) apply(ctx context.Context, group domain.LinuxSelectorGroup, previous domain.EgressSwitchState,
 	decision egressswitch.Decision,
 ) error {
-	return e.replay(ctx, egressSwitchApply{GroupID: group.ID, Action: decision.Action,
-		Previous: previous.Position, Position: decision.Position, WasBlocked: previous.Blocked})
-}
-
-// replay re-applies one recorded selector change. The dataplane operations are
-// idempotent, so replaying a change that already landed is harmless.
-func (e EgressSwitchEngine) replay(ctx context.Context, change egressSwitchApply) error {
-	switch change.Action {
+	switch decision.Action {
 	case egressswitch.ActionNone:
 		return nil
 	case egressswitch.ActionSwitch:
-		if change.WasBlocked {
-			return e.Dataplane.Restore(ctx, change.GroupID, change.Position)
+		if previous.Blocked {
+			return e.Dataplane.Restore(ctx, group.ID, decision.Position)
 		}
-		return e.Dataplane.Select(ctx, change.GroupID, change.Position)
+		return e.Dataplane.Select(ctx, group.ID, decision.Position)
 	case egressswitch.ActionBlock:
-		return e.Dataplane.Block(ctx, change.GroupID)
+		return e.Dataplane.Block(ctx, group.ID)
 	default:
 		return ErrEgressSwitchState
 	}
+}
+
+// sameEgressSwitchState compares the persisted part of two states, ignoring
+// the sequence that a change would advance.
+func sameEgressSwitchState(previous, next domain.EgressSwitchState) bool {
+	previous.Sequence, next.Sequence = 0, 0
+	return reflect.DeepEqual(previous, next)
 }
 
 func nonNilDataplane(dataplane SelectorDataplane) bool {
@@ -492,7 +666,7 @@ func readEgressSwitchRecord(journal *nodeJournal, planHash string) (egressSwitch
 	}
 	if record.SchemaVersion != egressSwitchJournalSchema || len(record.PlanHash) != 64 ||
 		len(record.States) > maxEgressSwitchGroups || len(record.Queue) > MaxEgressSwitchQueue ||
-		len(record.DeadLetter) > MaxEgressSwitchQueue {
+		len(record.DeadLetter) > MaxEgressSwitchDeadLetter {
 		return egressSwitchJournal{}, false, ErrEgressSwitchState
 	}
 	return record, true, nil
@@ -633,7 +807,20 @@ type egressSwitchDirectiveRecord struct {
 const egressSwitchDirectiveSchema = "switchyard.node-egress-switch-directive.v1"
 
 // LoadEgressSwitchDirectives returns the persisted operator directives of one
-// plan keyed by group. Directives from another plan are dropped.
+// plan keyed by group. Directives from another plan are dropped, and an
+// expired directive is returned as a release so the group falls back to the
+// site default without waiting for a new command.
+func (e EgressSwitchEngine) effectiveDirective(directive domain.EgressSwitchGroupDirective,
+	now time.Time,
+) domain.EgressSwitchGroupDirective {
+	if directive.ValidAt(now) {
+		return directive
+	}
+	// Expiry is a release: the group keeps its mode and cap but its pin is
+	// gone, which is exactly what the directive said before it lapsed.
+	directive.Pin, directive.Clear = nil, true
+	return directive
+}
 func (e EgressSwitchEngine) LoadEgressSwitchDirectives(planHash string) (map[string]domain.EgressSwitchGroupDirective, error) {
 	if e.JournalDirectory == "" || planHash == "" {
 		return nil, ErrEgressSwitchState
@@ -652,18 +839,22 @@ func (e EgressSwitchEngine) LoadEgressSwitchDirectives(planHash string) (map[str
 		return map[string]domain.EgressSwitchGroupDirective{}, nil
 	}
 	directives := make(map[string]domain.EgressSwitchGroupDirective, len(record.Directives))
+	now := time.Now()
 	for group, directive := range record.Directives {
-		if group == directive.GroupID && directive.PlanHash == planHash && directive.Valid() {
-			directives[group] = directive
+		if group != directive.GroupID || directive.PlanHash != planHash || !directive.Valid() {
+			continue
 		}
+		// A directive that has expired is a release: the gesture it recorded
+		// ends, and the group returns to its site default without a command.
+		directives[group] = e.effectiveDirective(directive, now)
 	}
 	return directives, nil
 }
 
 // ApplyEgressSwitchDirective verifies one signed operator command, persists it
-// for this plan, and returns the directives now in force. The signature and the
-// plan version are both required: a directive for another plan or an unsigned
-// one is refused and the persisted set is left unchanged.
+// for this plan, and returns the directives now in force. The signature, the
+// plan version and a strictly newer per-group version are all required: a
+// replayed or reordered directive can never undo a newer choice.
 func (e EgressSwitchEngine) ApplyEgressSwitchDirective(ctx context.Context, planHash string,
 	signed domain.SignedEgressSwitchGroupDirective, signer domain.NodeRecoverySigner, now time.Time,
 	groups map[string]bool,
@@ -693,6 +884,14 @@ func (e EgressSwitchEngine) ApplyEgressSwitchDirective(ctx context.Context, plan
 	}
 	if record.Directives == nil {
 		record.Directives = map[string]domain.EgressSwitchGroupDirective{}
+	}
+	// A directive only ever moves forward. An equal version is an idempotent
+	// replay and an older one is stale; neither changes the node.
+	if previous, ok := record.Directives[directive.GroupID]; ok && directive.Version <= previous.Version {
+		if directive.Version == previous.Version {
+			return record.Directives, nil
+		}
+		return nil, ErrEgressSwitchDirective
 	}
 	record.Directives[directive.GroupID] = directive
 	if err := journal.writeRecord(egressSwitchDirectiveFile, maxEgressSwitchDirectiveBytes, record); err != nil {

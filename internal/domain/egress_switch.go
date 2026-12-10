@@ -137,25 +137,31 @@ func (e EgressSwitchEvidence) Valid() bool {
 // target is the managed block: the dataplane removes the group's selector
 // element and its traffic is dropped, never sent through a default route.
 type EgressSwitchObservation struct {
-	SchemaVersion string           `json:"schemaVersion"`
-	TenantID      string           `json:"tenantId"`
-	NodeID        string           `json:"nodeId"`
-	NamespaceID   string           `json:"namespaceId"`
-	PlanHash      string           `json:"planHash"`
-	GroupID       string           `json:"groupId"`
-	Sequence      uint64           `json:"sequence"`
-	ObservedAt    string           `json:"observedAt"`
-	FromPosition  SelectorPosition `json:"fromPosition"`
-	ToPosition    SelectorPosition `json:"toPosition"`
-	FromEgressID  string           `json:"fromEgressId"`
-	ToEgressID    string           `json:"toEgressId"`
-	Blocked       bool             `json:"blocked,omitempty"`
+	SchemaVersion string `json:"schemaVersion"`
+	TenantID      string `json:"tenantId"`
+	NodeID        string `json:"nodeId"`
+	NamespaceID   string `json:"namespaceId"`
+	PlanHash      string `json:"planHash"`
+	GroupID       string `json:"groupId"`
+	// Sequence is this group's monotonic record number. It is persisted and
+	// never goes backwards across a restart, so a lost or retired record
+	// cannot poison later evidence.
+	Sequence     uint64           `json:"sequence"`
+	ObservedAt   string           `json:"observedAt"`
+	FromPosition SelectorPosition `json:"fromPosition"`
+	ToPosition   SelectorPosition `json:"toPosition"`
+	FromEgressID string           `json:"fromEgressId"`
+	ToEgressID   string           `json:"toEgressId"`
+	Blocked      bool             `json:"blocked,omitempty"`
 	// FromBlocked records that the previous state was the managed block. It
 	// makes "block lifted onto candidate 0" distinguishable from a no-op.
-	FromBlocked bool                 `json:"fromBlocked,omitempty"`
-	Reason      string               `json:"reason"`
-	Mode        EgressSwitchMode     `json:"mode"`
-	Evidence    EgressSwitchEvidence `json:"evidence"`
+	FromBlocked bool `json:"fromBlocked,omitempty"`
+	// Gap marks a snapshot that replaced older queued observations for this
+	// group. The control plane must not infer continuity across it.
+	Gap      bool                 `json:"gap,omitempty"`
+	Reason   string               `json:"reason"`
+	Mode     EgressSwitchMode     `json:"mode"`
+	Evidence EgressSwitchEvidence `json:"evidence"`
 }
 
 // EgressSwitchAlert is one signed alert. Alerts are observations, not
@@ -237,14 +243,13 @@ func (o EgressSwitchObservation) valid() bool {
 		o.Reason == "" || len(o.Reason) > 256 {
 		return false
 	}
+	// The record is the group's absolute state: blocked, or serving one
+	// approved candidate. The source fields are informational, so a lost or
+	// retired predecessor record cannot invalidate it.
 	if o.Blocked {
-		return o.ToEgressID == "" && o.ToPosition == 0 && !o.FromBlocked
+		return o.ToEgressID == "" && o.ToPosition == 0
 	}
-	if o.FromBlocked {
-		// A lift starts from the managed block, which has no source egress.
-		return o.ToEgressID != "" && o.FromEgressID == ""
-	}
-	return o.ToEgressID != "" && o.FromEgressID != "" && o.FromEgressID != o.ToEgressID
+	return o.ToEgressID != "" && o.ToPosition.ValidFor(maxEgressSwitchCandidates)
 }
 
 func (a EgressSwitchAlert) valid() bool {
@@ -318,9 +323,33 @@ type EgressSwitchState struct {
 	// Sequence is the last sequence assigned to an observation or alert. It only
 	// advances when a record is produced, so the control plane never sees two
 	// different records claiming the same sequence.
-	Sequence     uint64                `json:"sequence"`
-	SuspectSince time.Time             `json:"suspectSince,omitempty"`
-	AlertKind    EgressSwitchAlertKind `json:"alertKind,omitempty"`
+	Sequence     uint64    `json:"sequence"`
+	SuspectSince time.Time `json:"suspectSince,omitempty"`
+	// AlertKinds is the set of alert conditions currently active for the
+	// group. Conditions are independent: entering one does not clear another,
+	// and leaving one does not suppress the rest.
+	AlertKinds []EgressSwitchAlertKind `json:"alertKinds,omitempty"`
+}
+
+// InAlert reports whether one condition is currently active.
+func (s EgressSwitchState) InAlert(kind EgressSwitchAlertKind) bool {
+	return slices.Contains(s.AlertKinds, kind)
+}
+
+// SetAlert adds or removes one condition. It keeps a deterministic order so a
+// persisted state and its signature stay stable.
+func (s *EgressSwitchState) SetAlert(kind EgressSwitchAlertKind, active bool) {
+	if s == nil || !kind.Valid() {
+		return
+	}
+	index := slices.Index(s.AlertKinds, kind)
+	switch {
+	case active && index < 0:
+		s.AlertKinds = append(s.AlertKinds, kind)
+		slices.Sort(s.AlertKinds)
+	case !active && index >= 0:
+		s.AlertKinds = slices.Delete(s.AlertKinds, index, index+1)
+	}
 }
 
 // ValidFor proves a persisted state belongs to the current published plan.
@@ -332,7 +361,9 @@ func (s EgressSwitchState) ValidFor(planHash string, candidates int) bool {
 		return false
 	}
 	if s.Blocked {
-		return s.Position == 0 && s.Pin == nil
+		// A pin may stay recorded while the group is blocked: it is the
+		// operator's choice to resume when a candidate returns.
+		return s.Position == 0 && (s.Pin == nil || s.Pin.ValidFor(s.GroupID, s.PlanHash, candidates))
 	}
 	if !s.Position.ValidFor(candidates) {
 		return false
@@ -340,8 +371,10 @@ func (s EgressSwitchState) ValidFor(planHash string, candidates int) bool {
 	if s.Pin != nil && !s.Pin.ValidFor(s.GroupID, s.PlanHash, candidates) {
 		return false
 	}
-	if s.AlertKind != "" && !s.AlertKind.Valid() {
-		return false
+	for _, kind := range s.AlertKinds {
+		if !kind.Valid() {
+			return false
+		}
 	}
 	return len(s.SwitchTimes) <= int(EgressSwitchMaxPerLimit) &&
 		!slices.ContainsFunc(s.SwitchTimes, func(at time.Time) bool { return at.IsZero() })
@@ -427,13 +460,17 @@ const maxEgressSwitchCandidates = MaxLinuxRoutedEgresses
 // revocation. It is signed by the control plane, verified by the node against
 // its trusted signer, then persisted locally. A new plan invalidates it.
 type EgressSwitchGroupDirective struct {
-	SchemaVersion string                `json:"schemaVersion"`
-	TenantID      string                `json:"tenantId"`
-	NodeID        string                `json:"nodeId"`
-	NamespaceID   string                `json:"namespaceId"`
-	PlanHash      string                `json:"planHash"`
-	GroupID       string                `json:"groupId"`
-	Directive     EgressSwitchDirective `json:"directive"`
+	SchemaVersion string `json:"schemaVersion"`
+	TenantID      string `json:"tenantId"`
+	NodeID        string `json:"nodeId"`
+	NamespaceID   string `json:"namespaceId"`
+	PlanHash      string `json:"planHash"`
+	GroupID       string `json:"groupId"`
+	// Version is assigned by the control plane and increases per group. A node
+	// accepts only a strictly newer version, so a replayed or reordered
+	// directive can never undo a newer choice.
+	Version   uint64                `json:"version"`
+	Directive EgressSwitchDirective `json:"directive"`
 	// Pin is the manual choice in force, or nil. Clear revokes any persisted
 	// pin, so releasing a choice needs no separate command.
 	Pin         *EgressSwitchPin `json:"pin,omitempty"`
@@ -447,7 +484,7 @@ func (d EgressSwitchGroupDirective) Valid() bool {
 	issued, expires := canonicalEgressSwitchTime(d.IssuedAt), canonicalEgressSwitchTime(d.ExpiresAt)
 	if d.SchemaVersion != EgressSwitchDirectiveVersion ||
 		!validEgressSwitchScope(d.TenantID, d.NodeID, d.NamespaceID, d.PlanHash, d.GroupID) ||
-		!d.Directive.Valid() || !validEgressSwitchID(d.OperationID) || issued.IsZero() || !expires.After(issued) ||
+		!d.Directive.Valid() || d.Version == 0 || !validEgressSwitchID(d.OperationID) || issued.IsZero() || !expires.After(issued) ||
 		expires.Sub(issued) > time.Hour {
 		return false
 	}

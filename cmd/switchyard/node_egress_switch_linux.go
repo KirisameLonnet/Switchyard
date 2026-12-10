@@ -6,13 +6,13 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
 	"io"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -46,13 +46,17 @@ type nodeEgressSwitchConfig struct {
 	DefaultMode domain.EgressSwitchMode                 `json:"defaultMode,omitempty"`
 	// Pins are the offline fallback manual choices, used only when the control
 	// plane has never issued a directive for the group.
-	Pins        []domain.EgressSwitchPin `json:"pins,omitempty"`
-	Probes      []nodeEgressProbeConfig  `json:"probes"`
-	Journal     string                   `json:"journalDirectory"`
-	ProbeListen string                   `json:"probeListen,omitempty"`
-	SigningKey  string                   `json:"signingKey"`
-	Executors   agent.RoutedExecutor     `json:"routedExecutor"`
-	Receipt     nodeReceiptEndpoint      `json:"receipt"`
+	Pins   []domain.EgressSwitchPin `json:"pins,omitempty"`
+	Probes []nodeEgressProbeConfig  `json:"probes"`
+	// AuthorityPublicKey is the control plane's directive-signing key, in
+	// raw URL-safe base64. It is the node's enrolled trust root, never the
+	// node's own key: a directive signed by this node must be refused.
+	AuthorityPublicKey string               `json:"authorityPublicKey"`
+	Journal            string               `json:"journalDirectory"`
+	ProbeListen        string               `json:"probeListen,omitempty"`
+	SigningKey         string               `json:"signingKey"`
+	Executors          agent.RoutedExecutor `json:"routedExecutor"`
+	Receipt            nodeReceiptEndpoint  `json:"receipt"`
 }
 
 type nodeEgressProbeConfig struct {
@@ -113,6 +117,9 @@ func readNodeEgressSwitchConfig(path string, config *nodeEgressSwitchConfig) boo
 		len(config.PlanHash) != 64 || config.Interval < 100*time.Millisecond ||
 		config.ProbeMark == 0 || config.ProbeMark == config.EgressMark || len(config.Probes) == 0 ||
 		config.Journal == "" || config.SigningKey == "" {
+		return false
+	}
+	if _, _, err := domain.NodeRecoveryPublicKey(config.AuthorityPublicKey); err != nil {
 		return false
 	}
 	if config.DefaultMode != "" && !config.DefaultMode.Valid() {
@@ -190,8 +197,15 @@ type nodeEgressSwitchWatch struct {
 	send     func(context.Context, agent.EgressSwitchQueued) error
 	out      *json.Encoder
 	// issued holds the signed operator directives in force, loaded from the
-	// journal at startup and refreshed from the control plane.
-	issued map[string]domain.EgressSwitchGroupDirective
+	// journal at startup and refreshed from the control plane. It is replaced
+	// wholesale under its mutex, so the decision loop never reads a torn map.
+	issuedMu sync.RWMutex
+	issued   map[string]domain.EgressSwitchGroupDirective
+	// deadLettered is the last reported dead-letter count, so the event is
+	// emitted when it changes rather than every round.
+	deadLettered int
+	// unknownGroupPins tracks the offline pins already reported as unknown.
+	unknownGroupPins map[string]bool
 }
 
 func newNodeEgressSwitchWatch(config nodeEgressSwitchConfig, out io.Writer) (*nodeEgressSwitchWatch, error) {
@@ -253,23 +267,23 @@ func (w *nodeEgressSwitchWatch) run(ctx context.Context) error {
 			return err
 		}
 	}
-	// Re-apply a pre-written round that a crash interrupted before its
-	// confirmation; every dataplane operation is idempotent.
-	if _, err := w.engine.Resume(ctx, w.config.PlanHash); err != nil {
+	// Align the dataplane with the persisted group state. The state is
+	// authoritative, so a restart resumes exactly the positions the node
+	// recorded and a group from another plan restarts at its initial.
+	if _, err := w.engine.Resume(ctx, w.config.PlanHash, w.program); err != nil {
 		return err
 	}
 	wait := w.config.Interval
+	// Operator directives are claimed in their own loop: a slow control plane
+	// must never delay a local switch. The decision loop only reads what is
+	// already persisted.
+	go w.claimDirectives(ctx)
 	for ctx.Err() == nil {
 		now := time.Now()
 		w.probes.probe(ctx, w.config.Scope.TenantID, machine, now)
 		health := make(map[string]domain.EgressHealthState)
 		for _, state := range machine.States() {
 			health[state.EgressID] = state
-		}
-		// The control plane's signed operator directives are claimed first, so
-		// a pin or mode change takes effect without a restart.
-		if err := w.claimDirective(ctx); err != nil && ctx.Err() != nil {
-			return nil
 		}
 		// A transient failure (a busy journal, a fence, a dataplane hiccup)
 		// must not stop the local switching: it is reported and retried with
@@ -304,6 +318,16 @@ func (w *nodeEgressSwitchWatch) run(ctx context.Context) error {
 			return nil
 		} else if err != nil {
 			w.out.Encode(map[string]string{"state": "report-deferred"})
+		}
+		// Retired records are visible, so refused evidence is never silent.
+		if dead, err := w.engine.DeadLetter(w.config.PlanHash); err == nil {
+			if len(dead) != w.deadLettered {
+				w.deadLettered = len(dead)
+				w.out.Encode(struct {
+					State string `json:"state"`
+					Count int    `json:"count"`
+				}{"report-dead-lettered", len(dead)})
+			}
 		}
 		if !sleepOrDone(ctx, wait) {
 			return nil
@@ -343,14 +367,27 @@ func sleepOrDone(ctx context.Context, delay time.Duration) bool {
 // a directive that revoked its pin clears it. Each pin names its own group and
 // plan, so a stale one is refused rather than applied.
 func (w *nodeEgressSwitchWatch) pins() map[string]domain.EgressSwitchPin {
-	if len(w.config.Pins) == 0 && len(w.issued) == 0 {
+	w.issuedMu.RLock()
+	issued := w.issued
+	w.issuedMu.RUnlock()
+	if len(w.config.Pins) == 0 && len(issued) == 0 {
 		return nil
+	}
+	known := make(map[string]bool, len(w.program.Selectors))
+	for _, group := range w.program.Selectors {
+		known[group.ID] = true
 	}
 	pins := make(map[string]domain.EgressSwitchPin, len(w.config.Pins))
 	for _, pin := range w.config.Pins {
+		// An offline pin for a group this version does not publish is
+		// refused and reported once, rather than silently doing nothing.
+		if !known[pin.GroupID] {
+			w.reportUnknownGroupPin(pin.GroupID)
+			continue
+		}
 		pins[pin.GroupID] = pin
 	}
-	for group, directive := range w.issued {
+	for group, directive := range issued {
 		if directive.Pin != nil {
 			pins[group] = *directive.Pin
 		} else {
@@ -360,14 +397,33 @@ func (w *nodeEgressSwitchWatch) pins() map[string]domain.EgressSwitchPin {
 	return pins
 }
 
+// reportUnknownGroupPin records an offline pin that names no published group.
+// It is emitted once per group so a persistent typo does not flood.
+func (w *nodeEgressSwitchWatch) reportUnknownGroupPin(group string) {
+	if w.unknownGroupPins == nil {
+		w.unknownGroupPins = map[string]bool{}
+	}
+	if w.unknownGroupPins[group] {
+		return
+	}
+	w.unknownGroupPins[group] = true
+	w.out.Encode(struct {
+		State string `json:"state"`
+		Group string `json:"group"`
+	}{"pin-unknown-group", group})
+}
+
 // directives resolves every published group to one valid policy. A signed
 // control plane directive wins; otherwise the offline fallback applies, and a
 // group with neither uses the site default. A zero entry is not a policy, so an
 // omitted group can never make the engine refuse the round.
 func (w *nodeEgressSwitchWatch) directives() map[string]domain.EgressSwitchDirective {
+	w.issuedMu.RLock()
+	issuedDirectives := w.issued
+	w.issuedMu.RUnlock()
 	directives := make(map[string]domain.EgressSwitchDirective, len(w.program.Selectors))
 	for _, group := range w.program.Selectors {
-		issued, ok := w.issued[group.ID]
+		issued, ok := issuedDirectives[group.ID]
 		if ok {
 			directives[group.ID] = issued.Directive
 			continue
@@ -384,6 +440,20 @@ func (w *nodeEgressSwitchWatch) directives() map[string]domain.EgressSwitchDirec
 	return directives
 }
 
+// claimDirectives polls signed operator directives in the background. The
+// decision loop never waits for this: a slow or offline control plane must not
+// delay a local switch, and the loop reads only the persisted directives.
+func (w *nodeEgressSwitchWatch) claimDirectives(ctx context.Context) {
+	for ctx.Err() == nil {
+		if err := w.claimDirective(ctx); err != nil && ctx.Err() != nil {
+			return
+		}
+		if !sleepOrDone(ctx, w.config.Interval) {
+			return
+		}
+	}
+}
+
 // claimDirective polls one signed operator directive for this plan and applies
 // it. A refused directive is reported and left for the next round; a directive
 // for another plan is never returned by the control plane.
@@ -398,10 +468,7 @@ func (w *nodeEgressSwitchWatch) claimDirective(ctx context.Context) error {
 	if json.Unmarshal(response.GetDirective(), &signed) != nil {
 		return errors.New("invalid operator egress switch directive")
 	}
-	scope := domain.NodeRecoveryScope{TenantID: w.config.Scope.TenantID, NodeID: w.config.Scope.NodeID,
-		NamespaceID: w.config.Scope.NamespaceID}
-	signer := domain.NodeRecoverySigner{Scope: scope,
-		PublicKey: base64.RawURLEncoding.EncodeToString(w.key.Public().(ed25519.PublicKey))}
+	signer := domain.NodeRecoverySigner{Scope: w.config.Scope, PublicKey: w.config.AuthorityPublicKey}
 	groups := make(map[string]bool, len(w.program.Selectors))
 	for _, group := range w.program.Selectors {
 		groups[group.ID] = true
@@ -411,7 +478,9 @@ func (w *nodeEgressSwitchWatch) claimDirective(ctx context.Context) error {
 		w.out.Encode(map[string]string{"state": "directive-rejected", "error": err.Error()})
 		return nil
 	}
+	w.issuedMu.Lock()
 	w.issued = directives
+	w.issuedMu.Unlock()
 	// Confirm the applied directive so the control plane knows it reached the
 	// node. A failed confirmation is retried next round because the control
 	// plane reissues until it is acknowledged.

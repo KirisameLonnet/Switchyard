@@ -226,3 +226,35 @@ func TestOPNsenseReplayRefusesAnUnrecordedSelection(t *testing.T) {
 		t.Fatal("a missing record was adopted")
 	}
 }
+
+// Item 11: a same-version replay adopts the position the node recorded for the
+// group, not the published initial. A group without a recorded switch may only
+// stay at the version's own initial; anything else is drift.
+func TestOPNsenseReplayAdoptsTheRecordedPositionOnly(t *testing.T) {
+	model, policy := opnsenseCandidatesFixture()
+	published, err := CompileOPNsensePolicyProgram("tenant", policy, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	group := OPNsensePolicySelectorGroups(published)[0]
+	switched, err := SelectOPNsensePolicyPosition(published, group.ID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The appliance enables the position the node recorded: adopted.
+	if merged, observed, ok := MergeOPNsenseAuthorizedSelection(published, opnsenseSelectorRows(switched),
+		map[string]domain.SelectorPosition{group.ID: 1}); !ok || !reflect.DeepEqual(merged, observed) {
+		t.Fatalf("the recorded position was not adopted: %v", ok)
+	}
+	// The appliance enables the version's initial and nothing was recorded:
+	// that is the initial, adopted.
+	initial := opnsenseSelectorRows(published)
+	if _, _, ok := MergeOPNsenseAuthorizedSelection(published, initial, nil); !ok {
+		t.Fatal("the version's own initial was refused")
+	}
+	// The appliance enables a position the node never recorded while the
+	// version's initial is different: drift.
+	if _, _, ok := MergeOPNsenseAuthorizedSelection(published, opnsenseSelectorRows(switched), nil); ok {
+		t.Fatal("an unrecorded switch was adopted")
+	}
+}

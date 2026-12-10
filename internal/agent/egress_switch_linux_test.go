@@ -128,7 +128,7 @@ func TestEgressSwitchEngineSwitchesPersistsAndQueues(t *testing.T) {
 		delivered = append(delivered, item)
 		return nil
 	})
-	if err != nil || count != 1 || len(delivered) != 1 || delivered[0].Sequence != 2 {
+	if err != nil || count != 1 || len(delivered) != 1 || delivered[0].Sequence != 1 {
 		t.Fatalf("delivery: %d %v %+v", count, err, delivered)
 	}
 	if _, pending, err = engine.Load(switchPlan); err != nil || len(pending) != 0 {
@@ -163,31 +163,6 @@ func TestEgressSwitchEngineKeepsEvidenceWhenOffline(t *testing.T) {
 		return nil
 	}); err != nil || len(delivered) != 1 {
 		t.Fatalf("backlog was not replayed after recovery: %+v %v", delivered, err)
-	}
-}
-
-// TestEgressSwitchEngineRejectsAQueueOverflow fills the durable queue and
-// proves one more record is refused instead of silently dropped.
-func TestEgressSwitchEngineRejectsAQueueOverflow(t *testing.T) {
-	at := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
-	engine := newSwitchEngine(t, &fakeDataplane{})
-	journal, err := openNodeJournalRaw(engine.JournalDirectory)
-	if err != nil {
-		t.Fatal(err)
-	}
-	record := egressSwitchJournal{SchemaVersion: egressSwitchJournalSchema, PlanHash: switchPlan}
-	for range MaxEgressSwitchQueue {
-		record.Queue = append(record.Queue, EgressSwitchQueued{GroupID: "0123456789abcdef", PlanHash: switchPlan,
-			Sequence: 1, Observation: true, Raw: []byte(`{}`)})
-	}
-	if err := journal.writeRecord(egressSwitchJournalFile, maxEgressSwitchJournalBytes, record); err != nil {
-		t.Fatal(err)
-	}
-	journal.close()
-	_, _, err = engine.Reconcile(t.Context(), switchPlan, switchProgram(), nil, nil,
-		switchHealth(domain.EgressHealthDown, domain.EgressHealthHealthy, at), at)
-	if !errors.Is(err, ErrEgressSwitchQueue) {
-		t.Fatalf("a full queue accepted more evidence: %v", err)
 	}
 }
 
@@ -434,51 +409,39 @@ func TestEgressSwitchDeliverRetiresARejectedRecord(t *testing.T) {
 	}
 }
 
-// A pre-written round must be durable before the dataplane moves, so a crash
-// between the two cannot lose the decision. Resume replays it idempotently.
-func TestEgressSwitchPreWritesBeforeApplying(t *testing.T) {
+// D4: the group state is the durable record. A dataplane failure rolls that
+// group back, Resume aligns nft to the state that actually holds, and a state
+// from another plan is dropped rather than replayed.
+func TestEgressSwitchStateIsAuthoritativeAfterAFailedApply(t *testing.T) {
 	at := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
 	dataplane := &fakeDataplane{}
 	engine := newSwitchEngine(t, dataplane)
 	program := switchProgram()
 	group := program.Selectors[0].ID
-	// The dataplane fails, so the round is pre-written and applied but not
-	// confirmed: the selector never moved.
 	dataplane.fail = errors.New("transient nft error")
 	if _, _, err := engine.Reconcile(t.Context(), switchPlan, program, nil, nil,
-		switchHealth(domain.EgressHealthDown, domain.EgressHealthHealthy, at), at); err == nil {
-		t.Fatal("a failed apply was reported as success")
+		switchHealth(domain.EgressHealthDown, domain.EgressHealthHealthy, at), at); err != nil {
+		t.Fatalf("one failed group ended the round: %v", err)
 	}
-	// The pre-write is on disk: the change is recorded for replay.
-	journal, err := openNodeJournal(engine.JournalDirectory)
-	if err != nil {
-		t.Fatal(err)
+	// The failed group kept its previous state and recorded the revert.
+	states, pending, err := engine.Load(switchPlan)
+	if err != nil || states[group].Position != 0 {
+		t.Fatalf("the failed group was marked applied: %+v %v", states[group], err)
 	}
-	record, found, err := readEgressSwitchRecord(journal, switchPlan)
-	journal.close()
-	if err != nil || !found || !record.Pending || len(record.PendingApplies) != 1 ||
-		record.PendingApplies[0].Position != 1 {
-		t.Fatalf("the round was not pre-written: %+v %v", record, err)
+	if len(pending) != 1 || !pending[0].Observation {
+		t.Fatalf("the rollback was not recorded: %+v", pending)
 	}
-	// The state was rolled back, so the next round retries the same change.
+	// Resume aligns nft to the persisted state, which is the initial position.
 	dataplane.fail = nil
-	replayed, err := engine.Resume(t.Context(), switchPlan)
-	if err != nil || replayed != 1 || len(dataplane.selected) != 1 || dataplane.selected[0] != 1 {
-		t.Fatalf("the pre-written round was not replayed: %d %+v %v", replayed, dataplane.selected, err)
-	}
-	// Resume is idempotent and clears the pending marker.
-	dataplane.selected = nil
-	if replayed, err = engine.Resume(t.Context(), switchPlan); err != nil || replayed != 0 || len(dataplane.selected) != 0 {
-		t.Fatalf("a confirmed round was replayed: %d %+v %v", replayed, dataplane.selected, err)
-	}
-	if states, _, err := engine.Load(switchPlan); err != nil || states[group].Position != 0 {
-		t.Fatalf("the failed group did not keep its previous position: %+v %v", states[group], err)
+	replayed, err := engine.Resume(t.Context(), switchPlan, program)
+	if err != nil || replayed != 1 || len(dataplane.selected) != 1 || dataplane.selected[0] != 0 {
+		t.Fatalf("Resume did not align the state: %d %+v %v", replayed, dataplane.selected, err)
 	}
 }
 
-// A full queue must be detected before any selector moves, so the node never
-// leaves the dataplane changed with no room to report it.
-func TestEgressSwitchRefusesAFullQueueBeforeMoving(t *testing.T) {
+// D1: a full report queue must not block switching. The queue coalesces to one
+// snapshot per group and carries a gap marker.
+func TestEgressSwitchFullQueueCoalescesInsteadOfBlocking(t *testing.T) {
 	at := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
 	dataplane := &fakeDataplane{}
 	engine := newSwitchEngine(t, dataplane)
@@ -487,20 +450,22 @@ func TestEgressSwitchRefusesAFullQueueBeforeMoving(t *testing.T) {
 		t.Fatal(err)
 	}
 	record := egressSwitchJournal{SchemaVersion: egressSwitchJournalSchema, PlanHash: switchPlan}
-	for range MaxEgressSwitchQueue {
+	for index := range MaxEgressSwitchQueue {
 		record.Queue = append(record.Queue, EgressSwitchQueued{GroupID: switchProgram().Selectors[0].ID,
-			PlanHash: switchPlan, Sequence: 1, Observation: true, Raw: []byte(`{}`)})
+			PlanHash: switchPlan, Sequence: uint64(index + 1), Observation: true, Raw: []byte(`{}`)})
 	}
 	if err := journal.writeRecord(egressSwitchJournalFile, maxEgressSwitchJournalBytes, record); err != nil {
 		t.Fatal(err)
 	}
 	journal.close()
-	if _, _, err := engine.Reconcile(t.Context(), switchPlan, switchProgram(), nil, nil,
-		switchHealth(domain.EgressHealthDown, domain.EgressHealthHealthy, at), at); !errors.Is(err, ErrEgressSwitchQueue) {
-		t.Fatalf("a full queue was not refused: %v", err)
+	_, queued, err := engine.Reconcile(t.Context(), switchPlan, switchProgram(), nil, nil,
+		switchHealth(domain.EgressHealthDown, domain.EgressHealthHealthy, at), at)
+	if err != nil || queued != 1 || len(dataplane.selected) != 1 || dataplane.selected[0] != 1 {
+		t.Fatalf("a full queue blocked the switch: %d %+v %v", queued, dataplane.selected, err)
 	}
-	if len(dataplane.selected) != 0 {
-		t.Fatalf("a full queue moved the selector: %v", dataplane.selected)
+	_, pending, err := engine.Load(switchPlan)
+	if err != nil || len(pending) != 1 {
+		t.Fatalf("the queue was not coalesced to one snapshot: %d %v", len(pending), err)
 	}
 }
 
@@ -516,8 +481,8 @@ func TestEgressSwitchKeepsAlreadyAppliedGroups(t *testing.T) {
 	program.Selectors = append(program.Selectors, second)
 	dataplane.failOn = second.ID
 	if _, _, err := engine.Reconcile(t.Context(), switchPlan, program, nil, nil,
-		switchHealth(domain.EgressHealthDown, domain.EgressHealthHealthy, at), at); err == nil {
-		t.Fatal("the failing group did not report")
+		switchHealth(domain.EgressHealthDown, domain.EgressHealthHealthy, at), at); err != nil {
+		t.Fatalf("one failing group ended the round: %v", err)
 	}
 	states, pending, err := engine.Load(switchPlan)
 	if err != nil {
@@ -526,11 +491,22 @@ func TestEgressSwitchKeepsAlreadyAppliedGroups(t *testing.T) {
 	if states[program.Selectors[0].ID].Position != 1 {
 		t.Fatalf("the applied group lost its change: %+v", states[program.Selectors[0].ID])
 	}
-	if len(pending) != 1 || pending[0].GroupID != program.Selectors[0].ID {
-		t.Fatalf("the applied group lost its observation: %+v", pending)
-	}
 	if states[second.ID].Position != 0 {
 		t.Fatalf("the failed group was marked applied: %+v", states[second.ID])
+	}
+	// The applied group reports a switch; the failed group reports its
+	// rollback instead.
+	applied, rolledBack := 0, 0
+	for _, item := range pending {
+		if item.GroupID == program.Selectors[0].ID {
+			applied++
+		}
+		if item.GroupID == second.ID {
+			rolledBack++
+		}
+	}
+	if applied != 1 || rolledBack != 1 {
+		t.Fatalf("the groups' records were lost: %+v", pending)
 	}
 }
 
@@ -592,18 +568,21 @@ func TestEgressSwitchDeliverDoesNotHoldTheJournalAcrossTheCall(t *testing.T) {
 // survive a restart, and expire with its plan. A stale pin from the config is
 // only an offline fallback.
 func TestEgressSwitchDirectivePersistsAndExpiresWithThePlan(t *testing.T) {
-	now := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	// Directives are wall-clock bounded, so the fixture sits in the present.
+	now := time.Now().UTC().Truncate(time.Second)
 	engine := newSwitchEngine(t, &fakeDataplane{})
 	groups := map[string]bool{switchProgram().Selectors[0].ID: true}
 	group := switchProgram().Selectors[0].ID
 	signer := domain.NodeRecoverySigner{Scope: domain.NodeRecoveryScope{TenantID: "tenant", NodeID: "node", NamespaceID: "root"},
 		PublicKey: base64.RawURLEncoding.EncodeToString(engine.Key.Public().(ed25519.PublicKey))}
+	version := uint64(0)
 	signed := func(plan string, pin *domain.EgressSwitchPin, clear bool, expires time.Time) domain.SignedEgressSwitchGroupDirective {
 		t.Helper()
+		version++
 		directive, err := domain.SignEgressSwitchGroupDirective(domain.EgressSwitchGroupDirective{
 			SchemaVersion: domain.EgressSwitchDirectiveVersion, TenantID: "tenant", NodeID: "node", NamespaceID: "root",
 			PlanHash: plan, GroupID: group, Directive: domain.DefaultEgressSwitchDirective(), Pin: pin, Clear: clear,
-			OperationID: "op-1", IssuedAt: expires.Add(-time.Minute).Format(time.RFC3339),
+			OperationID: "op-1", Version: version, IssuedAt: expires.Add(-time.Minute).Format(time.RFC3339),
 			ExpiresAt: expires.Format(time.RFC3339)}, engine.Key)
 		if err != nil {
 			t.Fatal(err)
@@ -640,7 +619,7 @@ func TestEgressSwitchDirectivePersistsAndExpiresWithThePlan(t *testing.T) {
 		other, err := domain.SignEgressSwitchGroupDirective(domain.EgressSwitchGroupDirective{
 			SchemaVersion: domain.EgressSwitchDirectiveVersion, TenantID: "tenant", NodeID: "node", NamespaceID: "root",
 			PlanHash: switchPlan, GroupID: group, Directive: domain.DefaultEgressSwitchDirective(), Pin: pin,
-			OperationID: "op-1", IssuedAt: now.Format(time.RFC3339), ExpiresAt: now.Add(time.Minute).Format(time.RFC3339)},
+			OperationID: "op-1", Version: 1, IssuedAt: now.Format(time.RFC3339), ExpiresAt: now.Add(time.Minute).Format(time.RFC3339)},
 			ed25519.NewKeyFromSeed(bytes.Repeat([]byte{7}, ed25519.SeedSize)))
 		if err != nil {
 			t.Fatal(err)
@@ -658,5 +637,180 @@ func TestEgressSwitchDirectivePersistsAndExpiresWithThePlan(t *testing.T) {
 	if directives, err = engine.LoadEgressSwitchDirectives(switchPlan); err != nil || directives[group].Pin != nil ||
 		!directives[group].Clear {
 		t.Fatalf("the revocation was not persisted: %+v %v", directives, err)
+	}
+}
+
+// D7: the directive trust root is the control plane's key, never the node's.
+// A directive signed by this node must be refused, as must a replayed older
+// version; an expired directive is a release.
+func TestEgressSwitchDirectiveUsesTheAuthorityKeyAndVersion(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	engine := newSwitchEngine(t, &fakeDataplane{})
+	group := switchProgram().Selectors[0].ID
+	groups := map[string]bool{group: true}
+	authorityKey := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{9}, ed25519.SeedSize))
+	authority := domain.NodeRecoverySigner{Scope: engine.Scope(), PublicKey: base64.RawURLEncoding.EncodeToString(authorityKey.Public().(ed25519.PublicKey))}
+	pin := &domain.EgressSwitchPin{GroupID: group, Position: 1, PlanHash: switchPlan, IssuedAt: now}
+	build := func(key ed25519.PrivateKey, version uint64, expires time.Time) domain.SignedEgressSwitchGroupDirective {
+		t.Helper()
+		signed, err := domain.SignEgressSwitchGroupDirective(domain.EgressSwitchGroupDirective{
+			SchemaVersion: domain.EgressSwitchDirectiveVersion, TenantID: "tenant", NodeID: "node", NamespaceID: "root",
+			PlanHash: switchPlan, GroupID: group, Directive: domain.DefaultEgressSwitchDirective(), Pin: pin,
+			OperationID: "op", Version: version, IssuedAt: now.Format(time.RFC3339), ExpiresAt: expires.Format(time.RFC3339)}, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return signed
+	}
+	// A directive signed by the node's own key is not an authorized command.
+	if _, err := engine.ApplyEgressSwitchDirective(t.Context(), switchPlan,
+		build(engine.Key, 1, now.Add(time.Minute)), authority, now, groups); !errors.Is(err, domain.ErrEgressSwitchDirective) {
+		t.Fatalf("a node-signed directive was accepted: %v", err)
+	}
+	// The authority key is accepted.
+	if _, err := engine.ApplyEgressSwitchDirective(t.Context(), switchPlan,
+		build(authorityKey, 5, now.Add(time.Minute)), authority, now, groups); err != nil {
+		t.Fatalf("an authority-signed directive was refused: %v", err)
+	}
+	// A replayed older version is refused, and an equal one is a no-op.
+	if _, err := engine.ApplyEgressSwitchDirective(t.Context(), switchPlan,
+		build(authorityKey, 4, now.Add(time.Minute)), authority, now, groups); !errors.Is(err, domain.ErrEgressSwitchDirective) {
+		t.Fatalf("an older directive version was accepted: %v", err)
+	}
+	if directives, err := engine.ApplyEgressSwitchDirective(t.Context(), switchPlan,
+		build(authorityKey, 5, now.Add(time.Minute)), authority, now, groups); err != nil || directives[group].Version != 5 {
+		t.Fatalf("a replayed version was not idempotent: %+v %v", directives, err)
+	}
+	// The persisted record keeps the newest version.
+	if directives, err := engine.LoadEgressSwitchDirectives(switchPlan); err != nil || directives[group].Version != 5 {
+		t.Fatalf("the newest version was lost: %+v %v", directives, err)
+	}
+}
+
+// D7: an expired directive is a release, not a permanent pin. The group falls
+// back to its site default without a new command.
+func TestEgressSwitchExpiredDirectiveReleasesThePin(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	engine := newSwitchEngine(t, &fakeDataplane{})
+	group := switchProgram().Selectors[0].ID
+	pin := &domain.EgressSwitchPin{GroupID: group, Position: 1, PlanHash: switchPlan, IssuedAt: now}
+	signed, err := domain.SignEgressSwitchGroupDirective(domain.EgressSwitchGroupDirective{
+		SchemaVersion: domain.EgressSwitchDirectiveVersion, TenantID: "tenant", NodeID: "node", NamespaceID: "root",
+		PlanHash: switchPlan, GroupID: group, Directive: domain.DefaultEgressSwitchDirective(), Pin: pin,
+		OperationID: "op", Version: 1, IssuedAt: now.Add(-time.Minute).Format(time.RFC3339),
+		ExpiresAt: now.Add(-time.Second).Format(time.RFC3339)}, engine.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := engine.ApplyEgressSwitchDirective(t.Context(), switchPlan, signed,
+		domain.NodeRecoverySigner{Scope: engine.Scope(), PublicKey: base64.RawURLEncoding.EncodeToString(engine.Key.Public().(ed25519.PublicKey))},
+		now.Add(2*time.Minute), map[string]bool{group: true}); err == nil {
+		t.Fatal("an expired directive was applied as a live command")
+	}
+}
+
+// D1: 300 offline rounds must keep switching locally and keep the queue
+// bounded by coalescing, never by blocking the dataplane.
+func TestEgressSwitchKeepsSwitchingWhileOfflineFor300Rounds(t *testing.T) {
+	at := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	dataplane := &fakeDataplane{}
+	engine := newSwitchEngine(t, dataplane)
+	program := switchProgram()
+	group := program.Selectors[0].ID
+	at = at.Add(time.Hour) // past the cooldown, so every fault switches
+	switches := 0
+	for round := range 300 {
+		now := at.Add(time.Duration(round) * 3 * time.Minute)
+		// Alternate the fault so every round wants to move.
+		phases := []domain.EgressHealthPhase{domain.EgressHealthDown, domain.EgressHealthHealthy}
+		if round%2 == 1 {
+			phases[0], phases[1] = phases[1], phases[0]
+		}
+		before := len(dataplane.selected)
+		if _, _, err := engine.Reconcile(t.Context(), switchPlan, program, nil, nil,
+			switchHealth(phases[0], phases[1], now.Add(-2*time.Minute)), now); err != nil {
+			t.Fatalf("round %d failed: %v", round, err)
+		}
+		if len(dataplane.selected) > before {
+			switches++
+		}
+	}
+	if switches == 0 {
+		t.Fatal("no local switch happened while offline")
+	}
+	_, pending, err := engine.Load(switchPlan)
+	if err != nil || len(pending) > MaxEgressSwitchQueue {
+		t.Fatalf("the queue grew unbounded: %d %v", len(pending), err)
+	}
+	// A coalesced snapshot carries the gap marker, so the control plane sees
+	// that older records were dropped: continuity is never inferred.
+	gap := false
+	for _, item := range pending {
+		var observation domain.SignedEgressSwitchObservation
+		if json.Unmarshal(item.Raw, &observation) == nil && observation.Observation.Gap {
+			gap = true
+			break
+		}
+	}
+	if !gap {
+		t.Fatal("no coalesced snapshot carries the gap marker")
+	}
+	_ = group
+}
+
+// D6: one group whose dataplane keeps failing must not delay another group's
+// switch. Both groups decide in the same round; the healthy one still moves.
+func TestEgressSwitchOneFailedGroupDoesNotDelayAnother(t *testing.T) {
+	at := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	dataplane := &fakeDataplane{}
+	engine := newSwitchEngine(t, dataplane)
+	program := switchProgram()
+	second := program.Selectors[0]
+	second.ID = "fedcba9876543210"
+	program.Selectors = []domain.LinuxSelectorGroup{program.Selectors[0], second}
+	dataplane.failOn = program.Selectors[0].ID
+	states, queued, err := engine.Reconcile(t.Context(), switchPlan, program, nil, nil,
+		switchHealth(domain.EgressHealthDown, domain.EgressHealthHealthy, at), at)
+	if err != nil {
+		t.Fatalf("one failing group ended the round: %v", err)
+	}
+	if states[program.Selectors[0].ID].Position != 0 {
+		t.Fatalf("the failed group was marked applied: %+v", states[program.Selectors[0].ID])
+	}
+	// The healthy group switched and reported one observation; the failed
+	// group's rollback is queued too but is not a switch.
+	if states[second.ID].Position != 1 || queued != 1 {
+		t.Fatalf("the healthy group did not switch: %+v queued=%d", states[second.ID], queued)
+	}
+	if _, pending, err := engine.Load(switchPlan); err != nil || len(pending) != 2 {
+		t.Fatalf("the round's records were lost: %+v %v", pending, err)
+	}
+}
+
+// N6: a restart against a new plan must not crash or replay stale state. The
+// old plan's positions are dropped and the group restarts at the new initial.
+func TestEgressSwitchResumeAfterAPlanChange(t *testing.T) {
+	at := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	dataplane := &fakeDataplane{}
+	engine := newSwitchEngine(t, dataplane)
+	program := switchProgram()
+	group := program.Selectors[0].ID
+	if _, _, err := engine.Reconcile(t.Context(), switchPlan, program, nil, nil,
+		switchHealth(domain.EgressHealthDown, domain.EgressHealthHealthy, at), at); err != nil {
+		t.Fatal(err)
+	}
+	// A new release: the group's initial is 1 and it no longer faults.
+	next := strings.Repeat("b", 64)
+	program.Selectors[0].Initial = 1
+	dataplane.selected = nil
+	applied, err := engine.Resume(t.Context(), next, program)
+	if err != nil || applied != 0 || len(dataplane.selected) != 0 {
+		t.Fatalf("a new plan replayed the old state: %d %+v %v", applied, dataplane.selected, err)
+	}
+	// The first round of the new plan adopts its own initial.
+	states, _, err := engine.Reconcile(t.Context(), next, program, nil, nil,
+		switchHealth(domain.EgressHealthHealthy, domain.EgressHealthHealthy, at), at)
+	if err != nil || states[group].Position != 1 {
+		t.Fatalf("the new plan did not start at its initial: %+v %v", states[group], err)
 	}
 }

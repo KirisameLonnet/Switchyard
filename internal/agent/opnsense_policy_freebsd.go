@@ -31,6 +31,11 @@ type opnsensePolicyRecord struct {
 	Result           *OPNsenseInstallResult           `json:"result,omitempty"`
 	Previous         *opnsensePolicyRecord            `json:"previous,omitempty"`
 	Stage            *opnsensePolicyStage             `json:"stage,omitempty"`
+	// Selection is the local selector position this node last authorized for
+	// each group of this version. A same-version replay adopts exactly these
+	// positions; the published program's initial is never re-applied over an
+	// operator's supported switch.
+	Selection map[string]domain.SelectorPosition `json:"selection,omitempty"`
 }
 
 func (r opnsensePolicyRecord) valid() bool {
@@ -138,7 +143,7 @@ func ApplyOPNsensePolicy(ctx context.Context, management opnsense.ManagementPath
 		// merges the appliance's current enablement into the published program
 		// instead of rewriting the initial position. The recorded digest follows
 		// that observation, because a switch is evidence, not a new version.
-		digest, err := opnsense.ObserveReplayPolicy(ctx, j.lock, *a.Policy, authorizedOPNsenseSelection(*a.Policy))
+		digest, err := opnsense.ObserveReplayPolicy(ctx, j.lock, *a.Policy, old.Selection)
 		if err != nil {
 			return empty, errors.Join(ErrOPNsenseNode, err)
 		}
@@ -334,16 +339,31 @@ func opnsensePolicyPreparationMismatch(actual, expected domain.OPNsensePolicyPre
 	return ""
 }
 
-// authorizedOPNsenseSelection is the set of selections this node recorded for
-// the replayed version. A policy program may enable one of its approved
-// candidates; every group starts at the version's own initial position, so an
-// appliance that enables anything else without a recorded switch is drift.
-func authorizedOPNsenseSelection(p domain.OPNsensePolicyPreparation) map[string]domain.SelectorPosition {
-	authorized := compiler.OPNsensePolicySelectorPositions(p.Program)
-	if authorized == nil {
-		return map[string]domain.SelectorPosition{}
+// RecordOPNsenseSelection stores the position this node authorized for each
+// group, so a same-version replay adopts the operator's switch instead of
+// rewriting the published initial position.
+func RecordOPNsenseSelection(positions map[string]domain.SelectorPosition) error {
+	if len(positions) == 0 {
+		return nil
 	}
-	return authorized
+	journal, err := openNodeJournal(opnsense.GatewayJournalDirectory)
+	if err != nil {
+		return err
+	}
+	defer journal.close()
+	old, err := readOPNsensePolicy(journal)
+	if err != nil || old.Phase != "verified" || len(old.Preparation.Program.Rules) == 0 {
+		return ErrOPNsenseNode
+	}
+	selection := make(map[string]domain.SelectorPosition, len(old.Selection)+len(positions))
+	for group, position := range old.Selection {
+		selection[group] = position
+	}
+	for group, position := range positions {
+		selection[group] = position
+	}
+	old.Selection = selection
+	return old.save(journal)
 }
 
 func sameOPNsensePolicyTarget(previous, next domain.OPNsensePlanPermit) bool {

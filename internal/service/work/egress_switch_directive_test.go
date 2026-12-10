@@ -53,7 +53,7 @@ func signedDirectiveAsk(t *testing.T, scope domain.NodeRecoveryScope) domain.Sig
 	signed, err := domain.SignEgressSwitchGroupDirective(domain.EgressSwitchGroupDirective{
 		SchemaVersion: domain.EgressSwitchDirectiveVersion, TenantID: scope.TenantID, NodeID: scope.NodeID,
 		NamespaceID: scope.NamespaceID, PlanHash: strings.Repeat("a", 64), GroupID: "0123456789abcdef",
-		Directive: domain.DefaultEgressSwitchDirective(), OperationID: "op-1",
+		Directive: domain.DefaultEgressSwitchDirective(), OperationID: "op-1", Version: 1,
 		IssuedAt: now.Format(time.RFC3339), ExpiresAt: now.Add(time.Minute).Format(time.RFC3339)}, key)
 	if err != nil {
 		t.Fatal(err)

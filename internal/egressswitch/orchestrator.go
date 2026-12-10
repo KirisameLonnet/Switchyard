@@ -143,13 +143,12 @@ func Decide(in Input) (Decision, error) {
 	// keeps running under its directive.
 	if in.PinRejected {
 		state.Pin = nil
-		if state.AlertKind != domain.EgressSwitchPinRejected {
-			state.AlertKind = domain.EgressSwitchPinRejected
-			state.Sequence++
-			decision.Alerts = append(decision.Alerts, in.pinRejected(&state, current))
+		if !state.InAlert(domain.EgressSwitchPinRejected) {
+			decision.Alerts = append(decision.Alerts, in.raise(&state, domain.EgressSwitchPinRejected, current,
+				"manual pin is not valid for this version")...)
 		}
-	} else if state.AlertKind == domain.EgressSwitchPinRejected {
-		state.AlertKind = ""
+	} else {
+		state.SetAlert(domain.EgressSwitchPinRejected, false)
 	}
 	if in.Pin != nil {
 		if !in.Pin.ValidFor(in.GroupID, in.PlanHash, len(in.Candidates)) {
@@ -176,7 +175,11 @@ func Decide(in Input) (Decision, error) {
 			// Moving to an explicit choice is not a stall, so any suspect
 			// timer about the previous candidate ends with the move.
 			state.SuspectSince = time.Time{}
+			clearAlert(&state, domain.EgressSwitchPinnedFault)
 			return in.cappedMove(decision, state, pinned, "operator-pinned")
+		}
+		if in.Candidates[pinned].Phase == domain.EgressHealthHealthy {
+			clearAlert(&state, domain.EgressSwitchPinnedFault)
 		}
 		// A pin onto an unproven candidate while the current one is down has
 		// no safe target: the group keeps serving and the operator hears it.
@@ -271,11 +274,12 @@ func (in Input) move(decision Decision, state domain.EgressSwitchState, target i
 	previous := int(state.Position)
 	wasBlocked := state.Blocked
 	state.Sequence++
-	// A move resolves the conditions about the served candidate, but a stale
-	// operator choice is still stale until it is revoked.
-	if state.AlertKind != domain.EgressSwitchPinRejected {
-		state.AlertKind = ""
-	}
+	// A move resolves the conditions about the candidate that was served. The
+	// operator-choice conditions stay until the choice itself changes.
+	clearAlert(&state, domain.EgressSwitchFixedFault)
+	clearAlert(&state, domain.EgressSwitchRateLimited)
+	clearAlert(&state, domain.EgressSwitchSuspectStalled)
+	clearAlert(&state, domain.EgressSwitchAllFaulted)
 	state.Position, state.Blocked = domain.SelectorPosition(target), false
 	state.Since, state.SwitchedAt = in.Now.UTC(), in.Now.UTC()
 	state.SwitchTimes = appendSwitchTime(state.SwitchTimes, in.Now.UTC())
@@ -306,9 +310,8 @@ func (in Input) cappedMove(decision Decision, state domain.EgressSwitchState, ta
 func (in Input) block(decision Decision, state domain.EgressSwitchState) Decision {
 	previous := int(state.Position)
 	state.Sequence++
-	if state.AlertKind != domain.EgressSwitchPinRejected {
-		state.AlertKind = ""
-	}
+	clearAlert(&state, domain.EgressSwitchFixedFault)
+	clearAlert(&state, domain.EgressSwitchRateLimited)
 	state.Position, state.Blocked = 0, true
 	state.Since, state.SwitchedAt = in.Now.UTC(), in.Now.UTC()
 	state.SwitchTimes = appendSwitchTime(state.SwitchTimes, in.Now.UTC())
@@ -349,10 +352,10 @@ func (in Input) observation(sequence uint64, reason string, from, to int, blocke
 // so re-entering it alerts again. Each alert consumes the next durable
 // sequence, because the control plane refuses two records with one sequence.
 func (in Input) raise(state *domain.EgressSwitchState, kind domain.EgressSwitchAlertKind, position int, reason string) []domain.EgressSwitchAlert {
-	if state.AlertKind == kind {
+	if state.InAlert(kind) {
 		return nil
 	}
-	state.AlertKind = kind
+	state.SetAlert(kind, true)
 	state.Sequence++
 	candidate := in.Candidates[position]
 	return []domain.EgressSwitchAlert{{SchemaVersion: domain.EgressSwitchAlertVersion, TenantID: in.TenantID,
@@ -374,11 +377,10 @@ func (in Input) pinRejected(state *domain.EgressSwitchState, position int) domai
 		Evidence: evidence(candidate, candidate)}
 }
 
-// clearAlert leaves the alert condition, so a later re-entry alerts again.
+// clearAlert leaves one alert condition, so a later re-entry alerts again.
+// Independent conditions are untouched.
 func clearAlert(state *domain.EgressSwitchState, kind domain.EgressSwitchAlertKind) {
-	if state.AlertKind == kind {
-		state.AlertKind = ""
-	}
+	state.SetAlert(kind, false)
 }
 
 func evidence(from, to Candidate) domain.EgressSwitchEvidence {

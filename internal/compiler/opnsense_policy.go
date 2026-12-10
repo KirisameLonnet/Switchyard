@@ -715,13 +715,20 @@ func MergeOPNsenseAuthorizedSelection(published domain.OPNsensePolicyProgram, ro
 		return domain.OPNsensePolicyProgram{}, domain.OPNsensePolicyProgram{}, false
 	}
 	observed := OPNsensePolicySelectorPositions(merged)
+	expected := make(map[string]domain.SelectorPosition, len(observed))
 	for group, position := range observed {
 		recorded, known := authorized[group]
+		if !known {
+			// The node never recorded a switch for this group, so only the
+			// position the version itself installs is authorized.
+			recorded, known = OPNsensePolicySelectorPosition(published, group)
+		}
 		if !known || recorded != position {
 			return domain.OPNsensePolicyProgram{}, domain.OPNsensePolicyProgram{}, false
 		}
+		expected[group] = recorded
 	}
-	return merged, observedProgram(published, authorized), true
+	return merged, observedProgram(published, expected), true
 }
 
 func observedProgram(published domain.OPNsensePolicyProgram,
