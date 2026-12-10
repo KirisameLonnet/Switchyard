@@ -1,0 +1,26 @@
+name: switchyard
+arch: amd64
+platform: linux
+version: ${VERSION}
+section: net
+priority: optional
+maintainer: LonnetKirisame <szfsy06@gmail.com>
+description: |
+  Switchyard common runtime: the switchyard binary and license. Install
+  switchyard-node, switchyard-control or both for service units and templates.
+vendor: Switchyard
+homepage: https://github.com/KirisameLonnet/Switchyard
+license: Apache-2.0
+depends:
+  - ca-certificates
+contents:
+  - src: dist/bin/switchyard-linux-amd64
+    dst: /usr/local/sbin/switchyard
+    file_info:
+      mode: 0755
+  - src: LICENSE
+    dst: /usr/share/doc/switchyard/LICENSE
+    file_info:
+      mode: 0644
+scripts:
+  postinstall: packaging/scripts/switchyard-postinstall.sh

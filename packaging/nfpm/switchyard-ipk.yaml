@@ -1,0 +1,24 @@
+name: switchyard
+arch: x86_64
+platform: linux
+version: ${VERSION}
+section: net
+priority: optional
+maintainer: LonnetKirisame <szfsy06@gmail.com>
+description: |
+  Switchyard common runtime for ImmortalWrt: the switchyard binary and
+  license. Install switchyard-node, switchyard-control or both.
+vendor: Switchyard
+homepage: https://github.com/KirisameLonnet/Switchyard
+license: Apache-2.0
+depends:
+  - ca-bundle
+contents:
+  - src: dist/bin/switchyard-linux-amd64
+    dst: /usr/sbin/switchyard
+    file_info:
+      mode: 0755
+  - src: LICENSE
+    dst: /usr/share/doc/switchyard/LICENSE
+    file_info:
+      mode: 0644

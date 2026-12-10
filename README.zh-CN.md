@@ -37,6 +37,7 @@ Switchyard 是一个自托管的网络出口策略管理平台，支持 Linux、
 支持独立进程部署，也提供 Kubernetes / k3s Helm chart。Web 控制台适配桌面和移动端。
 
 - [安装部署](docs/zh-CN/deployment.md)
+- [版本兼容表](docs/zh-CN/compatibility.md)
 - [使用文档](docs/zh-CN/README.md)
 - [构建与开发](docs/zh-CN/development.md)
 

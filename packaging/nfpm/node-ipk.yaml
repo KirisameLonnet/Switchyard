@@ -1,0 +1,19 @@
+name: switchyard-node
+arch: x86_64
+platform: linux
+version: ${VERSION}
+section: net
+priority: optional
+maintainer: LonnetKirisame <szfsy06@gmail.com>
+description: |
+  Switchyard OpenWrt node agent and procd service.
+vendor: Switchyard
+homepage: https://github.com/KirisameLonnet/Switchyard
+license: Apache-2.0
+depends:
+  - switchyard
+contents:
+  - src: internal/platform/openwrt/native/switchyard_fw4
+    dst: /etc/init.d/switchyard_fw4
+    file_info:
+      mode: 0755

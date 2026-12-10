@@ -2,7 +2,7 @@
 
 [English](../en/deployment.md) | 简体中文
 
-本文是控制面的运维指南：前置条件、首次安装、`serve` 配置、登录与会话、账户管理、授权、节点接入、对象库与出口、控制台、编译输入与规则源、大制品发布、原生部署、Helm 部署与升级、可观测性、审计，以及数据库迁移的应用顺序。备份、封存与恢复流程见 [recovery.md](recovery.md)；各平台节点安装见 [platform-linux.md](platform-linux.md)、[platform-openwrt.md](platform-openwrt.md) 和 [platform-opnsense.md](platform-opnsense.md)；当前交付范围见 [status.md](status.md)。
+本文是控制面的运维指南：前置条件、首次安装、`serve` 配置、登录与会话、账户管理、授权、节点接入、对象库与出口、控制台、编译输入与规则源、大制品发布、原生部署、Helm 部署与升级、可观测性、审计，以及数据库迁移的应用顺序。安装包与平台版本见 [compatibility.md](compatibility.md)；备份、封存与恢复流程见 [recovery.md](recovery.md)；各平台节点安装见 [platform-linux.md](platform-linux.md)、[platform-openwrt.md](platform-openwrt.md) 和 [platform-opnsense.md](platform-opnsense.md)；当前交付范围见 [status.md](status.md)。
 
 ## 前置条件
 
@@ -279,7 +279,7 @@ switchyard import-rule-sources --config PRIVATE_FILE
 
 ## 原生部署
 
-除 Helm 外，控制面可以按主机原生部署。仓库提供 systemd 单元、procd 脚本和配置模板，模板中的 `REPLACE_` 值需要替换：
+除 Helm 外，控制面可以按主机原生部署。安装包、平台与组件版本矩阵见 [compatibility.md](compatibility.md)。仓库提供 systemd 单元、procd 脚本和配置模板，模板中的 `REPLACE_` 值需要替换：
 
 | 文件 | 用途 |
 | --- | --- |
@@ -296,7 +296,7 @@ switchyard import-rule-sources --config PRIVATE_FILE
 三种主机的角色：
 
 - 公司 Debian LXC：两套 etcd、PostgreSQL 17、Kratos 和 `serve`。
-- 宿舍 ImmortalWrt 路由器：两套 etcd 和 `serve`；`serve` 使用公司的 PostgreSQL 与 Kratos。
+- 宿舍 ImmortalWrt 路由器：两套 etcd、Kratos 和 `serve`；宿舍 Kratos 与 `serve` 的数据库均连接公司 PostgreSQL，`serve` 的 `ory.whoami` 指向本机 Kratos。
 - nosla-fra 仲裁（Fedora）：只运行两套 etcd。
 
 ### Debian LXC 与 Fedora 仲裁（systemd）
@@ -314,7 +314,7 @@ switchyard import-rule-sources --config PRIVATE_FILE
 
 2. 安装 etcd 3.6.17，把二进制放在 `/usr/local/bin/etcd`，按 [etcd-intent.yaml](../../deploy/native/etc/switchyard/etcd-intent.yaml) 和 [etcd-recovery.yaml](../../deploy/native/etc/switchyard/etcd-recovery.yaml) 生成 `/etc/switchyard/etcd-intent.yaml` 与 `/etc/switchyard/etcd-recovery.yaml`。两套集群的成员名、`initial-cluster-token`、端口和数据目录必须不同；数据目录由单元里的 `StateDirectory=` 创建，分别为 `/var/lib/switchyard/etcd-intent` 和 `/var/lib/switchyard/etcd-recovery`。证书放在 `/etc/switchyard/pki`。
 
-3. 公司 LXC 安装 PostgreSQL 17 和 Kratos 的发行版或官方包：
+3. 公司 LXC 安装 PostgreSQL 17 和 Kratos 的发行版或官方包；宿舍安装本机 Kratos，Kratos 的数据库 DSN 指向公司 PostgreSQL：
 
    ```sh
    systemctl enable --now postgresql.service
@@ -357,7 +357,7 @@ switchyard import-rule-sources --config PRIVATE_FILE
 
    这些目录由脚本以 `0700` 创建，`data_dir` 可在 UCI 的 `main` 段修改。运行态目录 `/var/run/switchyard` 和日志目录 `/var/log/switchyard` 每次开机重建。`nodeEnrollment.inventoryEndpoint` 填节点能到达的清单监听地址：wrtdorm 本机节点用 `127.0.0.1:8448`，其它节点用路由器在接入网中的地址。
 
-3. 宿舍的 `serve` 连接公司的 PostgreSQL 与 Kratos。PostgreSQL 直接使用站间链路，DSN 指向公司地址并保留 `sslmode=verify-full`。Kratos 必须通过本机回环 HTTPS 暴露，因此要在路由器上运行一个只监听 `127.0.0.1:4433` 的 TLS 代理（例如 stunnel），把请求转发到公司 Kratos；代理证书要包含 `127.0.0.1` 的 IP SAN，并由 `ory.caPem` 信任。`serve.json` 中 `ory.whoami` 保持 `https://127.0.0.1:4433`。
+3. 宿舍也运行本机 Kratos。把官方 Kratos 二进制与 `kratos.yml` 放到持久目录，数据库 DSN 指向公司 PostgreSQL，HTTPS 监听器绑定 `127.0.0.1:4433` 或 `[::1]:4433`，admin socket 放在 `/run/switchyard-kratos/admin.sock`。`serve.json` 的 `ory.whoami` 使用该本机地址，`ory.caPem` 信任 Kratos 证书；Kratos 与 `serve` 的 PostgreSQL 连接都经站间链路，保留 `sslmode=verify-full`。Kratos 由单独的 procd 服务或官方启动方式管理，`serve` 在其未就绪时重试。
 
 4. 把保留项加入 `/etc/sysupgrade.conf`。可以直接追加 [sysupgrade.conf](../../deploy/openwrt/etc/sysupgrade.conf) 的内容：
 
