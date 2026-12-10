@@ -152,14 +152,27 @@ func appendOpenWrtPolicyClass(program *domain.LinuxRoutedProgram, source domain.
 	if class.Action.Kind == domain.ActionBlock {
 		return nil
 	}
-	if class.Action.Kind != domain.ActionRoute || len(class.Action.Alternatives) != 0 {
+	if class.Action.Kind != domain.ActionRoute {
 		return hostRouteUnsupported("intent.rules."+class.RuleID, "a selected, native-verified egress is required")
 	}
 	destinations := linuxPolicyDestinations(class.Destination, scope)
 	if len(destinations) == 0 {
 		return nil
 	}
-	egress, exists := egresses[openWrtPolicyEgressKey{class.Action.Egress, source.Source.Addr().BitLen()}]
+	bits := source.Source.Addr().BitLen()
+	choices := append([]string{class.Action.Egress}, class.Action.Alternatives...)
+	group, selects, err := openWrtSelectorGroup(class.RuleID, choices, egresses, bits)
+	if err != nil {
+		return err
+	}
+	selected := choices[0]
+	if selects {
+		if !slices.ContainsFunc(program.Selectors, func(g domain.LinuxSelectorGroup) bool { return g.ID == group.ID }) {
+			program.Selectors = append(program.Selectors, group)
+		}
+		selected = group.Candidates[group.Initial].EgressID
+	}
+	egress, exists := egresses[openWrtPolicyEgressKey{selected, bits}]
 	if !exists {
 		return hostRouteUnsupported("intent.rules."+class.RuleID, "a selected, native-verified egress is required")
 	}
@@ -175,10 +188,14 @@ func appendOpenWrtPolicyClass(program *domain.LinuxRoutedProgram, source domain.
 		if rule == "" {
 			rule = "default"
 		}
-		program.Routes = append(program.Routes, domain.LinuxRouteSelection{SubjectID: source.SubjectID, RuleID: rule, EgressID: egress.ID, EgressLeaseID: egress.LeaseID,
+		route := domain.LinuxRouteSelection{SubjectID: source.SubjectID, RuleID: rule, EgressID: egress.ID, EgressLeaseID: egress.LeaseID,
 			Source: source.Source.Addr(), Destination: destination.First, DestinationLast: bound, Ingress: source.Interface, Egress: egress.Interface, Gateway: egress.Gateway, DeviceRoute: !egress.Gateway.IsValid(),
 			Mark: egress.Mark, Mask: egress.Mask, Table: egress.Table, LookupPriority: egress.LookupPriority, TerminalPriority: egress.TerminalPriority, MaxPacketBytes: egress.MaxPacketBytes,
-			Transport: transport, IPProtocol: protocol, AddressIntervals: bound.IsValid() && transport == nil})
+			Transport: transport, IPProtocol: protocol, AddressIntervals: bound.IsValid() && transport == nil}
+		if selects {
+			route.SelectorID = group.ID
+		}
+		program.Routes = append(program.Routes, route)
 		if len(program.Routes) > maxHostRoutePairs {
 			return ErrPolicyClassLimit
 		}
@@ -204,4 +221,45 @@ func (e OpenWrtPolicyEgress) validNextHop() bool {
 		return e.Family == "" && validAddress(e.Gateway) && e.Gateway.IsGlobalUnicast()
 	}
 	return e.FamilyBits() != 0
+}
+
+// openWrtSelectorGroup resolves a rule's ordered candidates. A single choice
+// stays a fixed route; two or more publish a selector over every approved
+// candidate. fw4 exposes no per-egress availability proof to this compiler, so
+// the initial position is the policy's own leading choice.
+func openWrtSelectorGroup(rule string, choices []string, egresses map[openWrtPolicyEgressKey]OpenWrtPolicyEgress,
+	bits int,
+) (domain.LinuxSelectorGroup, bool, error) {
+	key := rule
+	if key == "" {
+		key = "default"
+	}
+	if len(choices) < 2 {
+		return domain.LinuxSelectorGroup{}, false, nil
+	}
+	if len(choices) > maxLinuxSelectorCandidates {
+		return domain.LinuxSelectorGroup{}, false, hostRouteUnsupported("intent.rules."+key, "the policy group exceeds the approved candidate limit")
+	}
+	family := domain.PathIPv4
+	if bits == 128 {
+		family = domain.PathIPv6
+	}
+	seen := make(map[string]bool, len(choices))
+	group := domain.LinuxSelectorGroup{ID: hostSelectorID(choices, bits), Family: family}
+	for index, target := range choices {
+		if seen[target] {
+			return domain.LinuxSelectorGroup{}, false, hostRouteUnsupported("intent.rules."+key, "the policy group repeats a candidate egress")
+		}
+		seen[target] = true
+		egress, ok := egresses[openWrtPolicyEgressKey{target, bits}]
+		if !ok {
+			return domain.LinuxSelectorGroup{}, false, hostRouteUnsupported("intent.rules."+key, "an egress choice is absent from the verified OpenWrt template")
+		}
+		// Positions keep the policy's own candidate order, so a published
+		// position always names the candidate the operator approved.
+		position := domain.SelectorPosition(index)
+		group.Candidates = append(group.Candidates, domain.LinuxSelectorCandidate{Position: position, EgressID: egress.ID,
+			LeaseID: egress.LeaseID, Interface: egress.Interface, Gateway: egress.Gateway, Mark: egress.Mark, Mask: egress.Mask, Table: egress.Table})
+	}
+	return group, true, nil
 }

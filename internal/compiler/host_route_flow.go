@@ -10,8 +10,12 @@ import (
 const maxHostRoutePairs = 2048
 
 type hostRouteFlow struct {
-	subject         string
-	rule            string
+	subject string
+	rule    string
+	// approved is the ordered candidate list exactly as the policy wrote it.
+	// egress may later be narrowed to the candidate this version selects, so
+	// the selector must read approved, never egress plus alternatives.
+	approved        []string
 	egress          string
 	alternatives    []string
 	ingress         string
@@ -102,7 +106,8 @@ func (policy hostRoutePolicy) flows(sources []domain.LinuxForwardBlock) ([]hostR
 			}
 			if action.Kind == domain.ActionRoute {
 				result = append(result, hostRouteFlow{
-					subject: source.SubjectID, rule: rule, egress: action.Egress, ingress: source.Interface,
+					subject: source.SubjectID, rule: rule, approved: append([]string{action.Egress}, action.Alternatives...),
+					egress: action.Egress, ingress: source.Interface,
 					source: ip, destination: destination,
 				})
 			}
@@ -141,9 +146,10 @@ func (policy hostRoutePolicy) transportFlows(sources []domain.LinuxForwardBlock)
 				}
 				packet := class.PacketClass
 				packet.Protocols = []uint16{protocol}
-				flows = append(flows, hostRouteFlow{subject: source.SubjectID, rule: class.RuleID, egress: class.Action.Egress,
-					alternatives: class.Action.Alternatives,
-					ingress:      source.Interface, source: class.Source.First, sourceLast: sourceLast,
+				flows = append(flows, hostRouteFlow{subject: source.SubjectID, rule: class.RuleID,
+					approved: append([]string{class.Action.Egress}, class.Action.Alternatives...),
+					egress:   class.Action.Egress, alternatives: class.Action.Alternatives,
+					ingress: source.Interface, source: class.Source.First, sourceLast: sourceLast,
 					destination: class.Destination.First, destinationLast: destinationLast,
 					packets: &packet, transport: &domain.LinuxRoutedTransport{Protocol: uint8(protocol), First: class.Ports.First, Last: class.Ports.Last}})
 				if len(flows) > maxHostRoutePairs {

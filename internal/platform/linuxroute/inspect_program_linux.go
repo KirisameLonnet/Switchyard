@@ -16,6 +16,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
 	"switchyard/internal/inventory"
 )
@@ -232,6 +233,29 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 		if !checkRules(rules.Rules, lease, family) {
 			return empty, ErrGuard
 		}
+		// A selector route must have every approved candidate's mark, table and
+		// forward path installed, otherwise an approved switch at the node
+		// would blackhole the group instead of moving it.
+		if group, selected := compiler.SelectorOf(program, selection); selected {
+			for _, candidate := range group.Candidates {
+				if unavailableCandidate(program, candidate, family) {
+					// A candidate this version published as unavailable must
+					// keep its empty table and terminal rule; the local switch
+					// is only allowed onto a verified path.
+					continue
+				}
+				candidateLease := Lease{Ingress: selection.Ingress, Mark: candidate.Mark, Mask: candidate.Mask, Table: candidate.Table,
+					LookupPriority: selection.LookupPriority, TerminalPriority: selection.TerminalPriority}
+				if !checkRules(rules.Rules, candidateLease, family) {
+					return empty, ErrGuard
+				}
+				candidatePacket := Packet{Source: selection.Source, Destination: selection.Destination, Gateway: candidate.Gateway,
+					DeviceRoute: !candidate.Gateway.IsValid()}
+				if _, ok := queryLeasedPath(ctx, candidateLease, candidatePacket, uint32(ingress.IfIndex), uint32(egress.IfIndex)); !ok {
+					return empty, ErrPath
+				}
+			}
+		}
 		bounded := routeHasBounds(selection)
 		if withReturn && (selection.Transport != nil || bounded) && !returnRulesIndependentOfTransport(rules.Rules, family, egress.Name) {
 			return empty, ErrReturnPath
@@ -304,6 +328,18 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 		result.pairs = append(result.pairs, pair)
 	}
 	return result, nil
+}
+
+// unavailableCandidate reports whether this version published the candidate
+// as unavailable, so its dedicated table must stay empty.
+func unavailableCandidate(program domain.LinuxRoutedProgram, candidate domain.LinuxSelectorCandidate, family string) bool {
+	return slices.ContainsFunc(program.UnavailableEgresses, func(egress domain.LinuxUnavailableEgress) bool {
+		bits := "ipv4"
+		if egress.FamilyBits() == 128 {
+			bits = "ipv6"
+		}
+		return egress.EgressID == candidate.EgressID && bits == family
+	})
 }
 
 func routeHasBounds(route domain.LinuxRouteSelection) bool {

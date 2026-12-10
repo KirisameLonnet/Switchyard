@@ -40,7 +40,7 @@ func (cap hostEgressCapability) validNextHop(schema string) bool {
 		return cap.Family == "" && validAddress(cap.Gateway) && cap.Gateway.IsGlobalUnicast()
 	}
 	tunnel := cap.WireGuard
-	return supportsWireGuard(schema) && (cap.State == hostEgressAvailable || schema == LinuxWireGuardRangePlanSchema) &&
+	return supportsWireGuard(schema) && (cap.State == hostEgressAvailable || schema == LinuxWireGuardRangePlanSchema || schema == LinuxSelectorPlanSchema) &&
 		!cap.Gateway.IsValid() && cap.familyBits() != 0 &&
 		tunnel.Valid() && tunnel.Local.Interface == cap.Interface && validLinuxInterface(tunnel.Remote.Interface)
 }

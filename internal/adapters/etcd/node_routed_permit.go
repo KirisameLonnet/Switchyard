@@ -72,6 +72,16 @@ func programRoutedLeases(program domain.LinuxRoutedProgram) domain.RoutedPlanLea
 			egresses = append(egresses, selection.EgressLeaseID)
 		}
 	}
+	// A selector version preinstalls every candidate, so the permit must also
+	// lease each candidate that is not currently carrying traffic. Otherwise a
+	// verified local switch would use an egress lease the permit never granted.
+	for _, group := range program.Selectors {
+		for _, candidate := range group.Candidates {
+			if !slices.Contains(egresses, candidate.LeaseID) {
+				egresses = append(egresses, candidate.LeaseID)
+			}
+		}
+	}
 	for _, skipped := range program.UnavailableEgresses {
 		if skipped.WireGuard != nil && !slices.Contains(egresses, skipped.LeaseID) {
 			egresses = append(egresses, skipped.LeaseID)

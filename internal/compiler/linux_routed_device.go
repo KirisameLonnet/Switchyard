@@ -20,7 +20,7 @@ func LinuxRoutedProgramDigest(program domain.LinuxRoutedProgram) string {
 func LinuxRoutedScopeRules(program domain.LinuxRoutedProgram) ([]LinuxBlockRule, error) {
 	if program.MeshRetirementOf != "" {
 		if !validPathDigest(program.MeshRetirementOf) || !program.GuardNextHop || program.DevicePolicy != nil ||
-			len(program.ManagedSources)+len(program.Routes)+len(program.UnavailableEgresses) != 0 {
+			len(program.ManagedSources)+len(program.Routes)+len(program.UnavailableEgresses)+len(program.Selectors) != 0 {
 			return nil, ErrInvalidPlan
 		}
 		return nil, nil
@@ -33,7 +33,7 @@ func LinuxRoutedScopeRules(program domain.LinuxRoutedProgram) ([]LinuxBlockRule,
 		}
 		if device.WithdrawalOf != "" {
 			if !validPathDigest(device.WithdrawalOf) || len(program.ManagedSources) != 0 ||
-				len(program.Routes) != 0 || len(program.UnavailableEgresses) != 0 {
+				len(program.Routes) != 0 || len(program.UnavailableEgresses) != 0 || len(program.Selectors) != 0 {
 				return nil, ErrInvalidPlan
 			}
 			return nil, nil

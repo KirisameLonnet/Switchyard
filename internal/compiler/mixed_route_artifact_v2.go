@@ -19,8 +19,9 @@ func verifyMixedRouteArtifactV2(raw []byte, tenant, hash string) (mixedRouteComp
 	}
 	native := mixedRouteCompilation{IR: candidate.IR}
 	for _, plan := range candidate.Linux {
-		if candidate.SchemaVersion == LinuxDevicePolicyPlanSchema {
-			if plan.RetireMesh || !validLinuxDeviceStage(plan) || plan.Program.DevicePolicy.WithdrawalOf != "" && len(candidate.IR.Policy.Policy.Rules) != 0 {
+		if candidate.SchemaVersion == LinuxDevicePolicyPlanSchema || candidate.SchemaVersion == LinuxDevicePolicySelectorPlanSchema {
+			selectors := candidate.SchemaVersion == LinuxDevicePolicySelectorPlanSchema
+			if plan.RetireMesh || !validLinuxDeviceStage(plan, selectors) || plan.Program.DevicePolicy.WithdrawalOf != "" && len(candidate.IR.Policy.Policy.Rules) != 0 {
 				return empty, ErrInvalidPlan
 			}
 			continue
@@ -44,7 +45,7 @@ func verifyMixedRouteArtifactV2(raw []byte, tenant, hash string) (mixedRouteComp
 	}
 	if !validMixedV2Steps(candidate) || !validStagedOpenWrtPolicies(tenant, candidate.IR.Policy.Policy, candidate.IR.Mesh, candidate.OpenWrt) ||
 		!separateStagedOpenWrtNodes(candidate) ||
-		candidate.SchemaVersion != LinuxDevicePolicyPlanSchema &&
+		candidate.SchemaVersion != LinuxDevicePolicyPlanSchema && candidate.SchemaVersion != LinuxDevicePolicySelectorPlanSchema &&
 			(checkStagedMixedNative(candidate, native, tenant) != nil || !validMeshStagePrograms(candidate.IR.Mesh, candidate.Linux, candidate.OpenWrt)) {
 		return empty, ErrInvalidPlan
 	}
@@ -140,6 +141,10 @@ func validStagedReleaseVersion(candidate mixedRouteCompilationV2) bool {
 			(len(candidate.IR.Mesh) > 0 || candidate.IR.MeshRetirement != 0) && len(candidate.IR.Mesh) <= 16
 	case LinuxDevicePolicyPlanSchema:
 		return candidate.Inputs.CompilerVersion == LinuxDevicePolicyReleaseCompiler && len(candidate.Linux) == 1 &&
+			len(candidate.OPNsense)+len(candidate.IR.Mesh)+len(candidate.OpenWrt) == 0
+	case LinuxDevicePolicySelectorPlanSchema:
+		return candidate.Inputs.CompilerVersion == LinuxDevicePolicySelectorReleaseCompiler && len(candidate.Linux) == 1 &&
+			candidate.IR.LinuxPlanSchema == LinuxSelectorPlanSchema &&
 			len(candidate.OPNsense)+len(candidate.IR.Mesh)+len(candidate.OpenWrt) == 0
 	default:
 		return false

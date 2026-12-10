@@ -82,6 +82,7 @@ func verifyLinuxHostRelease(raw []byte, tenant, authorizedHash string) (LinuxHos
 		(candidate.SchemaVersion == LinuxExistingNATPlanSchema) != (candidate.Inputs.CompilerVersion == LinuxExistingNATReleaseCompiler) ||
 		(candidate.SchemaVersion == LinuxWireGuardPlanSchema) != (candidate.Inputs.CompilerVersion == LinuxWireGuardReleaseCompiler) ||
 		(candidate.SchemaVersion == LinuxWireGuardRangePlanSchema) != (candidate.Inputs.CompilerVersion == LinuxWireGuardRangeReleaseCompiler) ||
+		(candidate.SchemaVersion == LinuxSelectorPlanSchema) != (candidate.Inputs.CompilerVersion == LinuxSelectorReleaseCompiler) ||
 		candidate.IR.Policy.Default == nil {
 		return empty, "", ErrInvalidPlan
 	}
@@ -146,13 +147,38 @@ func verifyHostNodeFlows(policy hostRoutePolicy, row LinuxHostNativePlan) bool {
 	if err != nil {
 		return false
 	}
-	if supportsHostEgressChoices(policy.schema) {
+	switch {
+	case supportsHostSelectors(policy.schema):
+		// A selector version keeps every candidate selectable, so availability
+		// never blocks one. The published groups carry the candidate set and
+		// verifyHostSelectors proves each route follows its initial position.
+		if !validHostEgressCapabilities(row.EgressAvailability, policy.schema) ||
+			!slices.IsSortedFunc(row.EgressAvailability, compareHostEgress) {
+			return false
+		}
+		verified, groups, blocked, err := applyHostSelectors(flows, row.EgressAvailability)
+		if err != nil || !slices.EqualFunc(blocked, p.UnavailableEgresses, func(a, b domain.LinuxUnavailableEgress) bool {
+			return reflect.DeepEqual(a, b)
+		}) || !slices.EqualFunc(groups, p.Selectors, func(a, b domain.LinuxSelectorGroup) bool {
+			return reflect.DeepEqual(a, b)
+		}) {
+			return false
+		}
+		// Every published route is one narrowed flow; a flow whose whole group
+		// is unavailable contributes no route at all.
+		flows = verified
+	case supportsHostEgressChoices(policy.schema):
 		var valid bool
 		flows, valid = verifyHostEgressChoices(row, flows, policy.schema)
 		if !valid {
 			return false
 		}
-	} else if len(row.EgressAvailability) != 0 || len(p.UnavailableEgresses) != 0 {
+	default:
+		if len(row.EgressAvailability) != 0 || len(p.UnavailableEgresses) != 0 {
+			return false
+		}
+	}
+	if !verifyHostSelectors(row, flows, policy.schema) {
 		return false
 	}
 	if len(flows) != len(p.Routes) {
@@ -169,7 +195,7 @@ func verifyHostNodeFlows(policy hostRoutePolicy, row LinuxHostNativePlan) bool {
 	}
 	if len(row.ExistingSNAT) != 0 && !supportsExistingNAT(policy.schema) ||
 		hostPlanHasWireGuard(row) && !supportsWireGuard(policy.schema) ||
-		hostPlanHasWireGuardRange(row) && policy.schema != LinuxWireGuardRangePlanSchema {
+		hostPlanHasWireGuardRange(row) && policy.schema != LinuxWireGuardRangePlanSchema && policy.schema != LinuxSelectorPlanSchema {
 		return false
 	}
 	return true
@@ -184,7 +210,7 @@ func VerifyLinuxHostNodeArtifact(candidate LinuxHostNodeArtifact, tenant, node, 
 	}
 	if !mixed && (len(candidate.Plan.ExistingSNAT) != 0 && version != LinuxExistingNATReleaseCompiler &&
 		!isWireGuardCompiler(version) || hostPlanHasWireGuard(candidate.Plan) && !isWireGuardCompiler(version) ||
-		hostPlanHasWireGuardRange(candidate.Plan) && version != LinuxWireGuardRangeReleaseCompiler) {
+		hostPlanHasWireGuardRange(candidate.Plan) && version != LinuxWireGuardRangeReleaseCompiler && version != LinuxSelectorReleaseCompiler) {
 		return ErrInvalidPlan
 	}
 	identity, err := bindNativePlanDigest(tenant, candidate.Inputs, candidate.IRDigest, candidate.Steps)
@@ -225,6 +251,7 @@ func checkedHostNodeProgram(row LinuxHostNativePlan, tenant string) ([]domain.Na
 func checkHostNativeProgram(row LinuxHostNativePlan, tenant string) error {
 	p := row.Program
 	if p.DevicePolicy != nil || !validPlanID(p.NodeID) || !validPlanID(p.NamespaceID) || !validPlanID(p.NFTVersion) || len(row.Paths) != len(p.Routes) || !validHostSNATs(row) ||
+		!LinuxSelectorValid(p) || !hostRoutesFollowSelectors(p) ||
 		slices.ContainsFunc(p.Routes, func(route domain.LinuxRouteSelection) bool { return route.DNSSet != "" }) {
 		return ErrInvalidPlan
 	}

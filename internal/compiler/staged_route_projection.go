@@ -256,8 +256,10 @@ func (candidate StagedRouteNodeArtifact) programDigest(tenant string, scope Stag
 		if candidate.Linux == nil || candidate.OPNsense != nil || candidate.OpenWrt != nil || candidate.Linux.scope() != scope.RouteScope {
 			return "", ErrInvalidPlan
 		}
-		if candidate.Inputs.CompilerVersion == LinuxDevicePolicyReleaseCompiler {
-			if candidate.Linux.RetireMesh || !validLinuxDeviceStage(*candidate.Linux) {
+		if candidate.Inputs.CompilerVersion == LinuxDevicePolicyReleaseCompiler ||
+			candidate.Inputs.CompilerVersion == LinuxDevicePolicySelectorReleaseCompiler {
+			selectors := candidate.Inputs.CompilerVersion == LinuxDevicePolicySelectorReleaseCompiler
+			if candidate.Linux.RetireMesh || !validLinuxDeviceStage(*candidate.Linux, selectors) {
 				return "", ErrInvalidPlan
 			}
 		} else if candidate.Linux.Program.DevicePolicy != nil || len(candidate.Linux.PrerequisiteScopes) != 0 || len(candidate.Linux.ExistingSNAT) != 0 ||
@@ -270,7 +272,8 @@ func (candidate StagedRouteNodeArtifact) programDigest(tenant string, scope Stag
 		}
 		program = candidate.Linux
 	case RoutePlatformOPNsense:
-		if candidate.Inputs.CompilerVersion == LinuxDevicePolicyReleaseCompiler || candidate.OPNsense == nil ||
+		if candidate.Inputs.CompilerVersion == LinuxDevicePolicyReleaseCompiler ||
+			candidate.Inputs.CompilerVersion == LinuxDevicePolicySelectorReleaseCompiler || candidate.OPNsense == nil ||
 			candidate.Linux != nil || candidate.OpenWrt != nil || candidate.OPNsense.Native.scope() != scope.RouteScope {
 			return "", ErrInvalidPlan
 		}

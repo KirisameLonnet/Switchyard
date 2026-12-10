@@ -51,6 +51,9 @@ type LinuxRouteSelection struct {
 	MeshOwned        bool                  `json:"meshOwned,omitempty"`
 	// DNSSet is populated from the verified staged-only DNS attachment.
 	DNSSet string `json:"dnsSet,omitempty"`
+	// SelectorID names the policy group whose local selector picks this route's
+	// egress. Empty means the route is fixed by the published version.
+	SelectorID string `json:"selectorId,omitempty"`
 }
 
 func (route LinuxRouteSelection) NativeNextHop() netip.Addr {
@@ -124,6 +127,7 @@ type LinuxRoutedProgram struct {
 	Routes              []LinuxRouteSelection    `json:"routes"`
 	UnavailableEgresses []LinuxUnavailableEgress `json:"unavailableEgresses,omitempty"`
 	DevicePolicy        *LinuxRoutedDevicePolicy `json:"devicePolicy,omitempty"`
+	Selectors           []LinuxSelectorGroup     `json:"selectors,omitempty"`
 	MeshRetirementOf    string                   `json:"meshRetirementOf,omitempty"`
 }
 

@@ -14,6 +14,12 @@ const (
 	LinuxDevicePolicyCapabilitiesSchema = "switchyard.compile-linux-device-capabilities.v1"
 	LinuxDevicePolicyReleaseCompiler    = "switchyard.linux-device-policy.release.v1"
 	LinuxDevicePolicyPlanSchema         = "switchyard.linux-device-policy-plan.v1"
+	// The v2 release publishes one local selector per policy group. The v1
+	// release keeps its fixed, recompiled egress choice, so old artifacts and
+	// old node profiles continue to verify unchanged.
+	LinuxDevicePolicySelectorCapabilitiesSchema = "switchyard.compile-linux-device-capabilities.v2"
+	LinuxDevicePolicySelectorReleaseCompiler    = "switchyard.linux-device-policy.release.v2"
+	LinuxDevicePolicySelectorPlanSchema         = "switchyard.linux-device-policy-plan.v2"
 )
 
 type LinuxDevicePolicyCapabilities struct {
@@ -32,7 +38,8 @@ type LinuxDevicePolicyReply struct {
 
 func readLinuxDevicePolicyCapabilities(tenant string, snapshot domain.Snapshot) (LinuxDevicePolicyCapabilities, error) {
 	var c LinuxDevicePolicyCapabilities
-	if !decodeCanonicalArtifact(snapshot.Content, &c) || c.SchemaVersion != LinuxDevicePolicyCapabilitiesSchema ||
+	if !decodeCanonicalArtifact(snapshot.Content, &c) ||
+		c.SchemaVersion != LinuxDevicePolicyCapabilitiesSchema && c.SchemaVersion != LinuxDevicePolicySelectorCapabilitiesSchema ||
 		c.Model.Scope.TenantID != tenant || !validPlanID(c.Model.Scope.NodeID) || !validPlanID(c.Model.Scope.NamespaceID) ||
 		!validPlanID(c.Model.NFTVersion) || c.ReturnTable == 0 || c.ReturnTable == domain.LinuxLocalRouteTable ||
 		c.WithdrawalOf != "" && !validPathDigest(c.WithdrawalOf) ||
@@ -56,6 +63,10 @@ func compileLinuxDevicePolicyRelease(tenant string, manifest domain.SnapshotMani
 	c, err := readLinuxDevicePolicyCapabilities(tenant, byKind[domain.SnapshotCapabilities])
 	if err != nil {
 		return empty, err
+	}
+	selectors := c.SchemaVersion == LinuxDevicePolicySelectorCapabilitiesSchema
+	if selectors != (manifest.CompilerVersion == LinuxDevicePolicySelectorReleaseCompiler) {
+		return empty, ErrInvalidPlan
 	}
 	if c.Model.RoutePool != nil {
 		return empty, hostRouteUnsupported("capabilities.routePool", "this release requires verified native egress leases")
@@ -87,7 +98,7 @@ func compileLinuxDevicePolicyRelease(tenant string, manifest domain.SnapshotMani
 	if err != nil {
 		return empty, err
 	}
-	program, err := lowerLinuxDevicePolicy(c.Model, sources, exits, c.WithdrawalOf, func(domain.LinuxForwardBlock) domain.Policy {
+	program, err := lowerLinuxDevicePolicy(c.Model, sources, exits, c.WithdrawalOf, selectors, func(domain.LinuxForwardBlock) domain.Policy {
 		return resolved.Policy
 	})
 	if err != nil {
@@ -114,11 +125,16 @@ func compileLinuxDevicePolicyRelease(tenant string, manifest domain.SnapshotMani
 			return empty, err
 		}
 	}
-	if !validLinuxDeviceStage(plan) {
+	if !validLinuxDeviceStage(plan, selectors) {
 		return empty, ErrInvalidPlan
 	}
-	result := mixedRouteCompilationV2{SchemaVersion: LinuxDevicePolicyPlanSchema, Inputs: manifest, Linux: []LinuxStagedPlan{plan},
-		IR: mixedRouteIR{Policy: resolved, LinuxPlanSchema: LinuxWireGuardRangePlanSchema}}
+	schema := LinuxDevicePolicyPlanSchema
+	linuxSchema := LinuxWireGuardRangePlanSchema
+	if selectors {
+		schema, linuxSchema = LinuxDevicePolicySelectorPlanSchema, LinuxSelectorPlanSchema
+	}
+	result := mixedRouteCompilationV2{SchemaVersion: schema, Inputs: manifest, Linux: []LinuxStagedPlan{plan},
+		IR: mixedRouteIR{Policy: resolved, LinuxPlanSchema: linuxSchema}}
 	steps, err := (mixedStageGraph{}).steps(result)
 	if err != nil {
 		return empty, err
@@ -132,11 +148,11 @@ func compileLinuxDevicePolicyRelease(tenant string, manifest domain.SnapshotMani
 	return result, nil
 }
 
-func validLinuxDeviceStage(plan LinuxStagedPlan) bool {
+func validLinuxDeviceStage(plan LinuxStagedPlan, selectors bool) bool {
 	p := plan.Program
 	if p.DevicePolicy == nil || !validPlanID(p.NodeID) || !validPlanID(p.NamespaceID) || !validPlanID(p.NFTVersion) ||
 		len(plan.Paths)+len(plan.PrerequisiteScopes)+len(plan.ExistingSNAT)+len(plan.ReturnAttachments)+len(plan.MeshReturn)+len(plan.MeshEgress) != 0 ||
-		len(plan.EgressAvailability) != 0 || plan.DNS != nil ||
+		len(plan.EgressAvailability) != 0 || plan.DNS != nil || selectors == false && len(p.Selectors) != 0 ||
 		(len(p.Routes) == 0) != (plan.Return == nil) ||
 		slices.ContainsFunc(p.Routes, func(route domain.LinuxRouteSelection) bool { return route.MeshOwned || route.DNSSet != "" }) {
 		return false

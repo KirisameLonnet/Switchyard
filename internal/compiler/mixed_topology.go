@@ -50,11 +50,13 @@ type MeshRouteInput struct {
 }
 
 func IsStagedRouteCompiler(version string) bool {
-	return version == MixedRouteReleaseCompilerV2 || version == MixedRouteReleaseCompilerV3 || version == LinuxDevicePolicyReleaseCompiler
+	return version == MixedRouteReleaseCompilerV2 || version == MixedRouteReleaseCompilerV3 ||
+		version == LinuxDevicePolicyReleaseCompiler || version == LinuxDevicePolicySelectorReleaseCompiler
 }
 
 func IsStagedRoutePlan(schema string) bool {
-	return schema == MixedRoutePlanSchemaV2 || schema == MixedRoutePlanSchemaV3 || schema == LinuxDevicePolicyPlanSchema
+	return schema == MixedRoutePlanSchemaV2 || schema == MixedRoutePlanSchemaV3 ||
+		schema == LinuxDevicePolicyPlanSchema || schema == LinuxDevicePolicySelectorPlanSchema
 }
 
 // MeshPathPin is included in the IR and therefore covered by PlanHash. It

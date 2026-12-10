@@ -29,12 +29,20 @@ func RenderOpenWrtPolicy(p domain.OpenWrtPolicyProgram) ([]byte, error) {
 		}
 		out.WriteString(OpenWrtDNSSetDefinitions(keys, dns.TimeoutSeconds))
 	}
+	if err := renderOpenWrtSelectors(&out, p); err != nil {
+		return nil, err
+	}
 	chain := "swy_" + p.Lease.LeaseID
 	fmt.Fprintf(&out, "chain %s_cls {\n", chain)
 	for i, rule := range OpenWrtPolicyScopeRules(p, true) {
 		renderOpenWrtScopeRule(&out, rule, "return", fmt.Sprintf("switchyard:%s:bypass:%d", p.Lease.LeaseID, i))
 	}
 	for i, route := range program.Routes {
+		if group, selected := SelectorOf(program, route); selected {
+			fmt.Fprintf(&out, "\t%s goto %s comment %q\n", openWrtPolicyPacket(route, !orderedOpenWrtDNS(p)),
+				LinuxSelectorGroupName(group.ID), fmt.Sprintf("switchyard:%s:class:%d", p.Lease.LeaseID, i))
+			continue
+		}
 		fmt.Fprintf(&out, "\t%s meta mark set ((meta mark & %#x) | %#x) counter return comment %q\n",
 			openWrtPolicyPacket(route, !orderedOpenWrtDNS(p)), ^route.Mask, route.Mark, fmt.Sprintf("switchyard:%s:class:%d", p.Lease.LeaseID, i))
 	}
@@ -47,6 +55,22 @@ func RenderOpenWrtPolicy(p domain.OpenWrtPolicyProgram) ([]byte, error) {
 		family := "ip"
 		if route.Source.Is6() {
 			family = "ip6"
+		}
+		if group, selected := SelectorOf(program, route); selected {
+			for _, candidate := range group.Candidates {
+				fmt.Fprintf(&out, "\t%s oifname %q meta mark & %#x == %#x ", openWrtPolicyPacket(route, true), candidate.Interface, candidate.Mask, candidate.Mark)
+				if !route.DeviceRoute && candidate.Gateway.IsValid() {
+					fmt.Fprintf(&out, "rt %s nexthop %s ", family, candidate.Gateway)
+				} else if !route.DeviceRoute {
+					zero := "0.0.0.0"
+					if route.Source.Is6() {
+						zero = "::"
+					}
+					fmt.Fprintf(&out, "%s daddr ^ rt %s nexthop == %s ", family, family, zero)
+				}
+				fmt.Fprintf(&out, "counter return comment %q\n", fmt.Sprintf("switchyard:%s:route:%d", p.Lease.LeaseID, i))
+			}
+			continue
 		}
 		fmt.Fprintf(&out, "\t%s oifname %q meta mark & %#x == %#x ", openWrtPolicyPacket(route, true), route.Egress, route.Mask, route.Mark)
 		if route.DeviceRoute {
@@ -81,6 +105,22 @@ func RenderOpenWrtPolicy(p domain.OpenWrtPolicyProgram) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
+// renderOpenWrtSelectors writes every published group before the chains that
+// reference them, so one fw4 reload installs all approved candidates.
+func renderOpenWrtSelectors(out *bytes.Buffer, p domain.OpenWrtPolicyProgram) error {
+	for _, group := range p.Routing.Selectors {
+		text, err := LinuxSelectorText(group, "fw4")
+		if err != nil {
+			return err
+		}
+		out.Write(text)
+		if out.Len() > MaxOpenWrtFW4Fragment {
+			return ErrInvalidPlan
+		}
+	}
+	return nil
+}
+
 func ValidateOpenWrtPolicy(p domain.OpenWrtPolicyProgram) error {
 	chain := "swy_" + p.Lease.LeaseID
 	if p.SchemaVersion != domain.OpenWrtPolicyProgramVersion || !p.Lease.Valid() || !p.Routing.GuardNextHop ||
@@ -89,7 +129,7 @@ func ValidateOpenWrtPolicy(p domain.OpenWrtPolicyProgram) error {
 		p.Routing.Forwarding.LeaseID != p.Lease.LeaseID || p.Routing.Prerouting.LeaseID != p.Lease.LeaseID+"_cls" {
 		return ErrInvalidPlan
 	}
-	if len(p.Routing.UnavailableEgresses) != 0 {
+	if len(p.Routing.UnavailableEgresses) != 0 || !LinuxSelectorValid(p.Routing) {
 		return ErrInvalidPlan
 	}
 	if p.RemovalOf != "" {

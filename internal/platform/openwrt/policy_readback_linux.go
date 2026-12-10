@@ -5,6 +5,7 @@ package openwrt
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
@@ -72,6 +73,19 @@ func verifyPolicyProgram(p domain.OpenWrtPolicyProgram, forward, classifier fw4C
 			if classification {
 				kind, name = "class", chain+"_cls"
 				route := p.Routing.Routes[i]
+				if _, selected := compiler.SelectorOf(p.Routing, route); selected {
+					// A policy group is entered with one goto. The group chain
+					// owns the mark and every installed candidate chain.
+					verdict := expected[len(expected)-1]
+					wanted := append(slices.Clone(expected[:len(expected)-1]), map[string]any{"counter": nil}, verdict)
+					actualRule := actual.Entries[i+2+len(bypass)].Rule
+					if actualRule == nil || actualRule.Chain != name ||
+						actualRule.Comment != fmt.Sprintf("switchyard:%s:class:%d", p.Lease.LeaseID, i) ||
+						!matchFW4Expressions(actualRule.Expr, wanted) {
+						return fmt.Errorf("%w: %s selector class rule %d", ErrFW4RoutedReadback, name, i)
+					}
+					continue
+				}
 				mark := fw4Meta("mark")
 				var retained any = mark
 				if route.Mark != route.Mask {

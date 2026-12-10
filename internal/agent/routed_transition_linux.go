@@ -123,7 +123,7 @@ func (e RoutedExecutor) advance(ctx context.Context, journal *nodeJournal, curre
 			// An unconfirmed restore may already have reopened the old
 			// paths. Keep the union of managed sources closed while the
 			// replacement classifier is selected and proved.
-			preparation.Routes = nil
+			preparation.Routes, preparation.Selectors = nil, nil
 		}
 		if before.Forwarding.Digest != forwardingBase {
 			return empty, ErrRoutedState

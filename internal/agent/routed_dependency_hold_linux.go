@@ -113,7 +113,7 @@ func dependencyHoldProgram(record routedJournalRecord) domain.LinuxRoutedProgram
 	program := *record.Program
 	program.Prerouting.BaseDigest = record.ClassifierDigest
 	program.Forwarding.BaseDigest = record.GuardDigest
-	program.Routes, program.UnavailableEgresses = nil, nil
+	program.Routes, program.UnavailableEgresses, program.Selectors = nil, nil, nil
 	return program
 }
 

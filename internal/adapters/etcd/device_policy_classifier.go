@@ -15,7 +15,9 @@ func resolveDevicePolicyNativeClassifier(binding compiler.DevicePolicyBinding, t
 	switch source {
 	case domain.InventoryLinuxNetlink:
 		var native compiler.LinuxDevicePolicyCapabilities
-		if json.Unmarshal(template.Capabilities.Content, &native) != nil || native.SchemaVersion != compiler.LinuxDevicePolicyCapabilitiesSchema {
+		if json.Unmarshal(template.Capabilities.Content, &native) != nil ||
+			native.SchemaVersion != compiler.LinuxDevicePolicyCapabilitiesSchema &&
+				native.SchemaVersion != compiler.LinuxDevicePolicySelectorCapabilitiesSchema {
 			return empty, domain.ErrRoleBindingFacts
 		}
 		for _, host := range binding.Sources {

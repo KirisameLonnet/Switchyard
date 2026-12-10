@@ -88,6 +88,30 @@ func routedBatchWithComment(generation uint32, program domain.LinuxRoutedProgram
 		}
 	}
 	for _, route := range program.Routes {
+		if group, selected := compiler.SelectorOf(program, route); selected && stage == installPrerouting {
+			// The group decides the mark and leaves from the selected
+			// candidate, so no later rule can reclassify the packet.
+			encoded, err := encodeSelectorDispatch(chain, route, group)
+			if err != nil {
+				return nil, err
+			}
+			if err := add(encoded, nil); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		if group, selected := compiler.SelectorOf(program, route); selected {
+			for _, candidate := range group.Candidates {
+				encoded, err := encodeSelectorGuard(chain, route, program.GuardNextHop, candidate)
+				if err != nil {
+					return nil, err
+				}
+				if err := add(encoded, nil); err != nil {
+					return nil, err
+				}
+			}
+			continue
+		}
 		if err := add(encodeRouteSelection(chain, route, stage, program.GuardNextHop)); err != nil {
 			return nil, err
 		}
@@ -265,6 +289,105 @@ func maskRegister(list *netlink.AttributeEncoder, mask, xor uint32) {
 		args.Uint32(unix.NFTA_BITWISE_LEN, 4)
 		setValue(args, unix.NFTA_BITWISE_MASK, binary.NativeEndian.AppendUint32(nil, mask))
 		setValue(args, unix.NFTA_BITWISE_XOR, binary.NativeEndian.AppendUint32(nil, xor))
+		return nil
+	})
+}
+
+// encodeSelectorDispatch matches one routed pair and transfers control to the
+// policy group. The group chain sets the mark and never returns, so the
+// following rules cannot reclassify the packet.
+func encodeSelectorDispatch(chain domain.LinuxRouteChain, route domain.LinuxRouteSelection,
+	group domain.LinuxSelectorGroup,
+) ([]byte, error) {
+	return encodeRule(chain.Table, chain.Chain, func(list *netlink.AttributeEncoder) error {
+		if err := appendRouteMatches(list, route); err != nil {
+			return err
+		}
+		appendVerdictChain(list, unix.NFT_GOTO, compiler.LinuxSelectorGroupName(group.ID))
+		return nil
+	})
+}
+
+// encodeSelectorGuard admits one preinstalled candidate in the forwarding
+// chain. Every candidate is guarded so a switch never needs a recompile.
+func encodeSelectorGuard(chain domain.LinuxRouteChain, route domain.LinuxRouteSelection, guardNextHop bool,
+	candidate domain.LinuxSelectorCandidate,
+) ([]byte, error) {
+	return encodeRule(chain.Table, chain.Chain, func(list *netlink.AttributeEncoder) error {
+		if err := appendRouteMatches(list, route); err != nil {
+			return err
+		}
+		if err := appendRoutePayloadMatches(list, route); err != nil {
+			return err
+		}
+		metaCompare(list, unix.NFT_META_OIFNAME, append([]byte(candidate.Interface), 0))
+		loadMeta(list, unix.NFT_META_MARK)
+		maskRegister(list, candidate.Mask, 0)
+		compareRegister(list, binary.NativeEndian.AppendUint32(nil, candidate.Mark))
+		if guardNextHop && !route.DeviceRoute {
+			if candidate.WireGuard != nil {
+				compareDynamicNextHop(list, route.Destination.Is4())
+			} else {
+				compareNextHop(list, candidate.Gateway)
+			}
+		}
+		appendVerdict(list, unix.NFT_RETURN)
+		return nil
+	})
+}
+
+// appendRouteMatches writes the shared ingress and address predicates.
+func appendRouteMatches(list *netlink.AttributeEncoder, route domain.LinuxRouteSelection) error {
+	metaCompare(list, unix.NFT_META_IIFNAME, append([]byte(route.Ingress), 0))
+	family := byte(unix.NFPROTO_IPV6)
+	if route.Source.Is4() {
+		family = unix.NFPROTO_IPV4
+	}
+	metaCompare(list, unix.NFT_META_NFPROTO, []byte{family})
+	compareRoutedAddress(list, route.Source, route.SourceLast, 12, 8)
+	compareRoutedAddress(list, route.Destination, route.DestinationLast, 16, 24)
+	return nil
+}
+
+// appendRoutePayloadMatches writes the packet bound and transport predicates.
+func appendRoutePayloadMatches(list *netlink.AttributeEncoder, route domain.LinuxRouteSelection) error {
+	loadMeta(list, unix.NFT_META_LEN)
+	addExpression(list, "byteorder", func(args *netlink.AttributeEncoder) error {
+		args.Uint32(unix.NFTA_BYTEORDER_SREG, unix.NFT_REG_1)
+		args.Uint32(unix.NFTA_BYTEORDER_DREG, unix.NFT_REG_1)
+		args.Uint32(unix.NFTA_BYTEORDER_OP, unix.NFT_BYTEORDER_HTON)
+		args.Uint32(unix.NFTA_BYTEORDER_LEN, 4)
+		args.Uint32(unix.NFTA_BYTEORDER_SIZE, 4)
+		return nil
+	})
+	compareRegisterOp(list, unix.NFT_CMP_LTE, binary.BigEndian.AppendUint32(nil, route.MaxPacketBytes))
+	if route.DNSSet != "" {
+		loadRoutedAddress(list, route.Destination, 16, 24)
+		addExpression(list, "lookup", func(args *netlink.AttributeEncoder) error {
+			args.Uint32(unix.NFTA_LOOKUP_SREG, unix.NFT_REG_1)
+			args.String(unix.NFTA_LOOKUP_SET, route.DNSSet)
+			return nil
+		})
+	}
+	if route.Transport != nil {
+		compareTransport(list, *route.Transport)
+	} else if route.IPProtocol != nil {
+		metaCompare(list, unix.NFT_META_L4PROTO, []byte{*route.IPProtocol})
+	}
+	return nil
+}
+
+func appendVerdictChain(list *netlink.AttributeEncoder, code int32, chain string) {
+	addExpression(list, "immediate", func(args *netlink.AttributeEncoder) error {
+		args.Uint32(unix.NFTA_IMMEDIATE_DREG, unix.NFT_REG_VERDICT)
+		args.Nested(unix.NFTA_IMMEDIATE_DATA, func(data *netlink.AttributeEncoder) error {
+			data.Nested(unix.NFTA_DATA_VERDICT, func(verdict *netlink.AttributeEncoder) error {
+				verdict.Uint32(unix.NFTA_VERDICT_CODE, uint32(code))
+				verdict.String(unix.NFTA_VERDICT_CHAIN, chain)
+				return nil
+			})
+			return nil
+		})
 		return nil
 	})
 }

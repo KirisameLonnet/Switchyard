@@ -38,6 +38,10 @@ const LinuxWireGuardRangeInventorySchema = "switchyard.compile-host-inventory.v8
 const LinuxWireGuardRangeCapabilitiesSchema = "switchyard.compile-host-capabilities.v8"
 const LinuxWireGuardRangePlanSchema = "switchyard.linux-host-plan.v8"
 const LinuxWireGuardRangeReleaseCompiler = "switchyard.linux-host.release.v8"
+const LinuxSelectorInventorySchema = "switchyard.compile-host-inventory.v9"
+const LinuxSelectorCapabilitiesSchema = "switchyard.compile-host-capabilities.v9"
+const LinuxSelectorPlanSchema = "switchyard.linux-host-plan.v9"
+const LinuxSelectorReleaseCompiler = "switchyard.linux-host.release.v9"
 
 func IsLinuxHostPlan(schema string) bool {
 	return schema == LinuxHostPlanSchema || schema == LinuxTransportPlanSchema || schema == LinuxDestinationRangePlanSchema ||
@@ -248,6 +252,8 @@ func readHostObservationsWithStagedReturn(tenant string, byKind map[domain.Snaps
 		planSchema, capabilitySchema = LinuxWireGuardPlanSchema, LinuxWireGuardCapabilitiesSchema
 	case LinuxWireGuardRangeInventorySchema:
 		planSchema, capabilitySchema = LinuxWireGuardRangePlanSchema, LinuxWireGuardRangeCapabilitiesSchema
+	case LinuxSelectorInventorySchema:
+		planSchema, capabilitySchema = LinuxSelectorPlanSchema, LinuxSelectorCapabilitiesSchema
 	}
 	if planSchema == "" || !inventory.Complete || len(inventory.Witnesses) > maxHostRoutePairs {
 		return empty, CompileDiagnostic{Code: "stale-input", Field: "inventory", Details: "complete ingress inventory and scoped path witnesses are required"}
@@ -310,7 +316,19 @@ func lowerHostRoutes(scope compileNodeScope, lease hostNodeCapability, sources [
 		Prerouting: lease.Prerouting, Forwarding: lease.Forwarding, ManagedSources: sources,
 		Routes: make([]domain.LinuxRouteSelection, 0, len(flows))}
 	result := LinuxHostNativePlan{Paths: make([]domain.PathTraceResult, 0, len(flows))}
-	if supportsHostEgressChoices(policy.schema) {
+	switch {
+	case supportsHostSelectors(policy.schema):
+		// A selector version preinstalls every approved candidate, so its
+		// routes follow the group's initial position instead of the legacy
+		// first-available rewrite. Candidates stay selectable; health only
+		// decides where the version starts.
+		result.EgressAvailability = slices.Clone(lease.Egresses)
+		slices.SortFunc(result.EgressAvailability, compareHostEgress)
+		flows, program.Selectors, program.UnavailableEgresses, err = applyHostSelectors(flows, result.EgressAvailability)
+		if err != nil {
+			return empty, err
+		}
+	case supportsHostEgressChoices(policy.schema):
 		result.EgressAvailability = slices.Clone(lease.Egresses)
 		slices.SortFunc(result.EgressAvailability, compareHostEgress)
 		flows, program.UnavailableEgresses, err = resolveHostEgressChoices(flows, result.EgressAvailability)
@@ -320,6 +338,10 @@ func lowerHostRoutes(scope compileNodeScope, lease hostNodeCapability, sources [
 	}
 	used := make(map[hostPathKey]bool)
 	remote := make(map[LinuxHostScope]bool)
+	selectors := make(map[string]domain.LinuxSelectorGroup, len(program.Selectors))
+	for _, group := range program.Selectors {
+		selectors[group.ID] = group
+	}
 	for _, flow := range flows {
 		key := hostPathKey{scope: scope, subject: flow.subject, egress: flow.egress, iif: flow.ingress,
 			source: flow.source, sourceLast: flow.sourceLast, destination: flow.destination, destinationLast: flow.destinationLast}
@@ -347,13 +369,45 @@ func lowerHostRoutes(scope compileNodeScope, lease hostNodeCapability, sources [
 				return empty, err
 			}
 		}
+		// A policy group may switch only to a candidate whose forward and
+		// return proof this version already verified. Every approved
+		// candidate therefore needs its own witness, consumed here so the
+		// release cannot leave an unproven switch in the dataplane.
+		if group, groupSelected := selectors[selectorID(program.Selectors, flow)]; groupSelected {
+			for _, candidate := range group.Candidates {
+				if candidate.EgressID == flow.egress {
+					continue
+				}
+				candidateKey := key
+				candidateKey.egress = candidate.EgressID
+				candidateWitness, ok := witnesses[candidateKey]
+				if !ok {
+					return empty, CompileDiagnostic{Code: "unreachable-path", NodeID: scope.node, Field: "inventory.witnesses",
+						Details: "an approved candidate has no witness of its selected egress and return"}
+				}
+				if candidateWitness.witness.Sources != nil || candidateWitness.witness.Destinations != nil {
+					return empty, CompileDiagnostic{Code: "unreachable-path", NodeID: scope.node, Field: "inventory.witnesses",
+						Details: "an alternate candidate cannot widen the approved packet class"}
+				}
+				if err := collectHostDependencies(scope, candidateWitness.witness.Path.Trace, candidateWitness.trace, nodes, remote); err != nil {
+					return empty, err
+				}
+				if selected != nil {
+					if err := selected(scope, candidateWitness.witness.Path, candidateWitness.trace); err != nil {
+						return empty, err
+					}
+				}
+				used[candidateKey] = true
+			}
+		}
 		if witness.snat != nil {
 			snat := *witness.snat
 			snat.RouteIndex = len(program.Routes)
 			result.ExistingSNAT = append(result.ExistingSNAT, snat)
 		}
 		program.Routes = append(program.Routes, domain.LinuxRouteSelection{
-			SubjectID: flow.subject, RuleID: flow.rule, EgressID: flow.egress, EgressLeaseID: egress.LeaseID,
+			SubjectID: flow.subject, RuleID: flow.rule, SelectorID: selectorID(program.Selectors, flow),
+			EgressID: flow.egress, EgressLeaseID: egress.LeaseID,
 			Source: flow.source, SourceLast: flow.sourceLast, Destination: flow.destination, DestinationLast: flow.destinationLast,
 			Ingress: flow.ingress, Egress: egress.Interface, Gateway: egress.Gateway, WireGuard: egress.WireGuard,
 			WireGuardPrefix: witness.wireGuardPrefix,
@@ -442,7 +496,7 @@ func indexHostPaths(tenant string, input []hostPathWitness, ingresses map[compil
 			return source.Interface == key.iif && source.SubjectID == key.subject && source.Source == path.IngressSourceRange
 		})
 		interval := key.sourceLast.IsValid() || key.destinationLast.IsValid()
-		allowWireGuardRange := planSchema == LinuxWireGuardRangePlanSchema && leases[scope].WireGuardIntervals
+		allowWireGuardRange := (planSchema == LinuxWireGuardRangePlanSchema || planSchema == LinuxSelectorPlanSchema) && leases[scope].WireGuardIntervals
 		if leased && egress.WireGuard != nil && interval && !allowWireGuardRange {
 			return nil, CompileDiagnostic{Code: "unsupported-capability", NodeID: scope.node,
 				Field: "capabilities.nodes.wireGuardIntervals", Details: "the selected WireGuard route requires interval capability"}
@@ -481,11 +535,11 @@ func supportsExistingNAT(planSchema string) bool {
 }
 
 func supportsWireGuard(planSchema string) bool {
-	return planSchema == LinuxWireGuardPlanSchema || planSchema == LinuxWireGuardRangePlanSchema
+	return planSchema == LinuxWireGuardPlanSchema || planSchema == LinuxWireGuardRangePlanSchema || planSchema == LinuxSelectorPlanSchema
 }
 
 func isWireGuardCompiler(version string) bool {
-	return version == LinuxWireGuardReleaseCompiler || version == LinuxWireGuardRangeReleaseCompiler
+	return version == LinuxWireGuardReleaseCompiler || version == LinuxWireGuardRangeReleaseCompiler || version == LinuxSelectorReleaseCompiler
 }
 
 func startPathState(path domain.DirectionalPathInput) (domain.ForwardingState, bool) {
@@ -544,7 +598,7 @@ func hostNodeLeases(tenant string, nodes []hostNodeCapability, planSchema string
 		if !validPlanID(node.NodeID) || !validPlanID(node.NamespaceID) || !validPlanID(node.OwnerTenant) ||
 			!validPlanID(node.NFTVersion) || !validRouteChain(node.Prerouting) || !validRouteChain(node.Forwarding) ||
 			(node.Prerouting.Table == node.Forwarding.Table && node.Prerouting.Chain == node.Forwarding.Chain) ||
-			node.WireGuardIntervals && planSchema != LinuxWireGuardRangePlanSchema ||
+			node.WireGuardIntervals && planSchema != LinuxWireGuardRangePlanSchema && planSchema != LinuxSelectorPlanSchema ||
 			!validHostEgressCapabilities(node.Egresses, planSchema) || node.Return != nil && !node.Return.valid() {
 			return nil, routeOwnershipError(scope.node, "ambiguous or incomplete scoped capability")
 		}

@@ -16,7 +16,7 @@ func policyPreparationPlatform(inputs domain.CompilationInputs) domain.NodeEnrol
 		return domain.NodeEnrollmentOpenWrt
 	case compiler.OPNsensePolicyReleaseCompiler:
 		return domain.NodeEnrollmentOPNsense
-	case compiler.LinuxDevicePolicyReleaseCompiler:
+	case compiler.LinuxDevicePolicyReleaseCompiler, compiler.LinuxDevicePolicySelectorReleaseCompiler:
 		return domain.NodeEnrollmentLinux
 	default:
 		return ""

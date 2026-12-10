@@ -67,13 +67,16 @@ func CompileLinuxDevicePolicyProgram(deployment DevicePolicyDeployment, model Li
 			sources = append(sources, domain.LinuxForwardBlock{SubjectID: subject, Interface: role.NativeDevice, Source: address})
 		}
 	}
-	return lowerLinuxDevicePolicy(model, sources, exits, "", func(source domain.LinuxForwardBlock) domain.Policy {
+	// This entry point has no capability schema, so it keeps the fixed-choice
+	// behaviour every enrolled v1 profile was compiled with. The v2 release
+	// passes selectors = true through lowerLinuxDevicePolicy.
+	return lowerLinuxDevicePolicy(model, sources, exits, "", false, func(source domain.LinuxForwardBlock) domain.Policy {
 		return deployment.policies[source.SubjectID]
 	})
 }
 
 func lowerLinuxDevicePolicy(model LinuxDevicePolicyModel, sources []domain.LinuxForwardBlock, exits map[linuxDeviceEgressKey]LinuxDevicePolicyEgress,
-	withdrawal string, policyFor func(domain.LinuxForwardBlock) domain.Policy,
+	withdrawal string, selectors bool, policyFor func(domain.LinuxForwardBlock) domain.Policy,
 ) (domain.LinuxRoutedProgram, error) {
 	var empty domain.LinuxRoutedProgram
 	program := domain.LinuxRoutedProgram{NodeID: model.Scope.NodeID, NamespaceID: model.Scope.NamespaceID, NFTVersion: model.NFTVersion,
@@ -81,7 +84,7 @@ func lowerLinuxDevicePolicy(model LinuxDevicePolicyModel, sources []domain.Linux
 		ManagedSources: sources, Routes: []domain.LinuxRouteSelection{},
 		DevicePolicy: &domain.LinuxRoutedDevicePolicy{Scope: model.Destinations, WithdrawalOf: withdrawal}}
 	if err := forEachLinuxPolicyClass(sources, policyFor, func(source domain.LinuxForwardBlock, class PolicyTrafficClass, transport *domain.LinuxRoutedTransport, protocol *uint8) error {
-		return appendLinuxDevicePolicyClass(&program, source, class, transport, protocol, exits, model.RoutePool != nil)
+		return appendLinuxDevicePolicyClass(&program, source, class, transport, protocol, exits, model.RoutePool != nil, selectors)
 	}); err != nil {
 		return empty, err
 	}
@@ -136,7 +139,7 @@ func validLinuxDeviceEgressPath(exit LinuxDevicePolicyEgress) bool {
 }
 
 func appendLinuxDevicePolicyClass(program *domain.LinuxRoutedProgram, source domain.LinuxForwardBlock, class PolicyTrafficClass,
-	transport *domain.LinuxRoutedTransport, protocol *uint8, exits map[linuxDeviceEgressKey]LinuxDevicePolicyEgress, owned bool,
+	transport *domain.LinuxRoutedTransport, protocol *uint8, exits map[linuxDeviceEgressKey]LinuxDevicePolicyEgress, owned, selectors bool,
 ) error {
 	if class.Action.Kind == domain.ActionBlock {
 		return nil
@@ -159,25 +162,95 @@ func appendLinuxDevicePolicyClass(program *domain.LinuxRoutedProgram, source dom
 	if rule == "" {
 		rule = "default"
 	}
-	for _, span := range destinations {
+	group, selects, err := deviceSelectorGroup(rule, choices, exits, family, source.Source.Addr().BitLen(), selectors)
+	if err != nil {
+		return err
+	}
+	initialPosition := domain.SelectorPosition(0)
+	if selects {
+		if !slices.ContainsFunc(program.Selectors, func(g domain.LinuxSelectorGroup) bool { return g.ID == group.ID }) {
+			program.Selectors = append(program.Selectors, group)
+		}
+		// Every unavailable candidate keeps the empty-table proof the node
+		// checks; only the approved position carries traffic.
 		for _, candidate := range choices {
-			exit := exits[linuxDeviceEgressKey{candidate, family}]
-			if exit.Unavailable {
+			if exit := exits[linuxDeviceEgressKey{candidate, family}]; exit.Unavailable {
 				recordUnavailableLinuxDeviceEgress(program, exit, source.Source.Addr().BitLen())
-				continue
 			}
-			route, ok := linuxDeviceRouteSelection(rule, source, span, exit, transport, protocol, owned)
-			if !ok {
-				continue
+		}
+		initialPosition = group.Initial
+	}
+	for _, span := range destinations {
+		selected := initialPosition
+		if !selects {
+			for index, candidate := range choices {
+				exit := exits[linuxDeviceEgressKey{candidate, family}]
+				if exit.Unavailable {
+					recordUnavailableLinuxDeviceEgress(program, exit, source.Source.Addr().BitLen())
+					continue
+				}
+				selected = domain.SelectorPosition(index)
+				break
 			}
-			program.Routes = append(program.Routes, route)
-			if len(program.Routes) > maxHostRoutePairs {
-				return ErrPolicyClassLimit
-			}
-			break
+			initialPosition = selected
+		}
+		exit := exits[linuxDeviceEgressKey{choices[selected], family}]
+		if exit.Unavailable {
+			continue
+		}
+		route, ok := linuxDeviceRouteSelection(rule, source, span, exit, transport, protocol, owned)
+		if !ok {
+			continue
+		}
+		if selects {
+			route.SelectorID = group.ID
+		}
+		program.Routes = append(program.Routes, route)
+		if len(program.Routes) > maxHostRoutePairs {
+			return ErrPolicyClassLimit
 		}
 	}
 	return nil
+}
+
+// deviceSelectorGroup resolves a rule's ordered candidates into a published
+// group. A single choice is a fixed route; two or more publish a selector whose
+// initial position keeps the first available candidate the version selected.
+func deviceSelectorGroup(rule string, choices []string, exits map[linuxDeviceEgressKey]LinuxDevicePolicyEgress,
+	family domain.PathAddressFamily, bits int, enabled bool,
+) (domain.LinuxSelectorGroup, bool, error) {
+	if !enabled || len(choices) < 2 {
+		return domain.LinuxSelectorGroup{}, false, nil
+	}
+	if len(choices) > maxLinuxSelectorCandidates {
+		return domain.LinuxSelectorGroup{}, false, hostRouteUnsupported("intent.rules."+rule, "the policy group exceeds the approved candidate limit")
+	}
+	seen := make(map[string]bool, len(choices))
+	group := domain.LinuxSelectorGroup{ID: hostSelectorID(choices, bits), Family: family}
+	initial, found := domain.SelectorPosition(0), false
+	for index, target := range choices {
+		if seen[target] {
+			return domain.LinuxSelectorGroup{}, false, hostRouteUnsupported("intent.rules."+rule, "the policy group repeats a candidate egress")
+		}
+		seen[target] = true
+		exit := exits[linuxDeviceEgressKey{target, family}]
+		position := domain.SelectorPosition(index)
+		candidate := domain.LinuxSelectorCandidate{Position: position, EgressID: exit.ID, LeaseID: exit.LeaseID,
+			Interface: exit.Interface, Gateway: exit.Gateway, Mark: exit.Slot.Mark, Mask: exit.Slot.Mask, Table: exit.Slot.Table}
+		if exit.WireGuard != nil {
+			peer := exit.WireGuard.Local
+			candidate.WireGuard = &peer
+		}
+		group.Candidates = append(group.Candidates, candidate)
+		if !found && !exit.Unavailable {
+			initial, found = position, true
+		}
+	}
+	if !found {
+		return domain.LinuxSelectorGroup{}, false, nil
+	}
+	group.Initial = initial
+	return group, true, nil
 }
 
 func recordUnavailableLinuxDeviceEgress(program *domain.LinuxRoutedProgram, exit LinuxDevicePolicyEgress, familyBits int) {

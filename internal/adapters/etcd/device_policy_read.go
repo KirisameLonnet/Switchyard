@@ -202,7 +202,7 @@ func (s *Store) devicePolicyMatchesActivePublication(ctx context.Context, reques
 	}
 	var capability []byte
 	switch version, _ := compiler.ReleaseCompilerVersion(current.Capabilities); version {
-	case compiler.LinuxDevicePolicyReleaseCompiler:
+	case compiler.LinuxDevicePolicyReleaseCompiler, compiler.LinuxDevicePolicySelectorReleaseCompiler:
 		stagedScope := stageProjectionScope(scope, string(compiler.RoutePlatformLinux))
 		projection, err := compiler.ProjectStagedRouteNodeArtifact(artifact, scope.TenantID, stagedScope, release.PlanHash)
 		if err != nil {

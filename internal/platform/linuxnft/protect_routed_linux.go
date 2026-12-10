@@ -21,7 +21,7 @@ func validRoutedProtectionComment(comment string) bool {
 }
 
 func routedProtectionProgram(program domain.LinuxRoutedProgram) domain.LinuxRoutedProgram {
-	program.Routes, program.UnavailableEgresses = nil, nil
+	program.Routes, program.UnavailableEgresses, program.Selectors = nil, nil, nil
 	return program
 }
 

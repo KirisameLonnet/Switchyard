@@ -93,8 +93,20 @@ func PrepareRoutedStageTransition(ctx context.Context, nftPath, tenant string, l
 		return empty, errors.Join(ErrDrift, err)
 	}
 	prepared, err := PrepareRouted(ctx, nftPath, tenant, lease, target)
-	if err != nil || prepared.Generation != prior.Generation {
-		return empty, errors.Join(ErrDrift, err)
+	if err != nil {
+		return empty, err
+	}
+	if len(target.Selectors) != 0 {
+		// Preparing the selector structures commits an additive ruleset, so the
+		// generation legitimately advances. The persisted pair must still be
+		// the exact installed one.
+		current, err := ObserveRoutedStagePair(ctx, nftPath, tenant, lease, before)
+		if err != nil || !current.Prerouting.Installed || !current.Forwarding.Installed ||
+			current.Prerouting.Digest != prior.Prerouting.Digest || current.Forwarding.Digest != prior.Forwarding.Digest {
+			return empty, errors.Join(ErrDrift, err)
+		}
+	} else if prepared.Generation != prior.Generation {
+		return empty, ErrDrift
 	}
 	if target.DevicePolicy != nil || before.Prerouting.DevicePolicy != nil || before.Forwarding.DevicePolicy != nil {
 		return scopedRoutedTransition(before, target)

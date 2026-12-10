@@ -27,6 +27,9 @@ func renderLinuxHostRouteNFT(program domain.LinuxRoutedProgram, orderedDNS bool)
 	if !validRoutedUnavailable(program) {
 		return nil, nil, CompileDiagnostic{Code: "unsupported-capability", Field: "routes", Details: "invalid unavailable egress proof"}
 	}
+	if !LinuxSelectorValid(program) {
+		return nil, nil, CompileDiagnostic{Code: "unsupported-capability", Field: "selectors", Details: "invalid Linux policy selector"}
+	}
 	scopeRules, err := LinuxRoutedScopeRules(program)
 	if err != nil {
 		return nil, nil, CompileDiagnostic{Code: "unsupported-capability", Field: "routes", Details: "invalid Linux managed destination scope"}
@@ -62,6 +65,25 @@ func renderLinuxHostRouteNFT(program domain.LinuxRoutedProgram, orderedDNS bool)
 		}
 		seen[key] = append(seen[key], route)
 		payload := routePacketSelectors(route, !orderedDNS)
+		if group, selected := SelectorOf(program, route); selected {
+			if candidate, ok := group.CandidateOf(group.Initial); !ok || candidate.EgressID != route.EgressID {
+				return nil, nil, CompileDiagnostic{Code: "unsupported-capability", Field: "selectors", Details: "route no longer follows its selector's initial candidate"}
+			}
+			// The group decides the mark and the packet leaves this chain from
+			// the selected candidate, so a later rule can never reclassify it.
+			pre = append(pre, addRouteRule(program.Prerouting, append(payload,
+				map[string]any{"goto": map[string]any{"target": LinuxSelectorGroupName(group.ID)}})))
+			for _, candidate := range group.Candidates {
+				guard := append(routePacketMatches(route),
+					routeMatch("==", routeMeta("oifname"), candidate.Interface),
+					routeMatch("==", routeBinary("&", routeMeta("mark"), candidate.Mask), candidate.Mark))
+				if guardNextHopExpr := routeGuardNextHop(program, route, candidate.Gateway, candidate.WireGuard != nil); guardNextHopExpr != nil {
+					guard = append(guard, guardNextHopExpr)
+				}
+				forward = append(forward, addRouteRule(program.Forwarding, append(guard, map[string]any{"return": nil})))
+			}
+			continue
+		}
 		mark := routeMeta("mark")
 		masked := routeBinary("&", mark, route.Mask)
 		newMark := routeBinary("|", routeBinary("&", mark, ^route.Mask), route.Mark)
@@ -73,22 +95,8 @@ func renderLinuxHostRouteNFT(program domain.LinuxRoutedProgram, orderedDNS bool)
 			routeMatch("==", routeMeta("oifname"), route.Egress),
 			routeMatch("==", masked, route.Mark),
 		)
-		if program.GuardNextHop && !route.DeviceRoute {
-			nextHop := route.NativeNextHop()
-			family := "ip"
-			if nextHop.Is6() {
-				family = "ip6"
-			}
-			var left any = map[string]any{"rt": map[string]string{"key": "nexthop", "family": family}}
-			right := nextHop.String()
-			if route.UsesDynamicNextHop() {
-				left = routeBinary("^", routePayload(route.Destination, "daddr"), left)
-				right = "0.0.0.0"
-				if nextHop.Is6() {
-					right = "::"
-				}
-			}
-			guard = append(guard, routeMatch("==", left, right))
+		if nextHopExpr := routeGuardNextHop(program, route, route.NativeNextHop(), route.UsesDynamicNextHop()); nextHopExpr != nil {
+			guard = append(guard, nextHopExpr)
 		}
 		forward = append(forward, addRouteRule(program.Forwarding, append(guard, map[string]any{"return": nil})))
 	}

@@ -122,7 +122,7 @@ func (e RoutedExecutor) recordedLinuxStagePair(ctx context.Context, journal *nod
 		}
 		if change.Intent.Change.Action == "protect" {
 			held := program
-			held.Routes, held.UnavailableEgresses = nil, nil
+			held.Routes, held.UnavailableEgresses, held.Selectors = nil, nil, nil
 			pair = linuxnft.RoutedStagePair{Prerouting: held, Forwarding: held, ForwardingComment: "switchyard:protect:" + change.Intent.ToBatch}
 		} else {
 			pair = linuxnft.ActiveRoutedStagePair(program, change.Intent.ToBatch)

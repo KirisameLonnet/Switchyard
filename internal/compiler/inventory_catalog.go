@@ -12,7 +12,8 @@ import (
 // converts a native name into a discovered UUID or fresh reachability claim.
 func InventoryEgressCatalog(tenant, version string, snapshots []domain.Snapshot) ([]domain.InventoryEgressCandidate, error) {
 	freeze := freezeCompileInputs
-	if version == OpenWrtPolicyReleaseCompiler || version == LinuxDevicePolicyReleaseCompiler || version == OPNsensePolicyReleaseCompiler {
+	if version == OpenWrtPolicyReleaseCompiler || version == LinuxDevicePolicyReleaseCompiler ||
+		version == LinuxDevicePolicySelectorReleaseCompiler || version == OPNsensePolicyReleaseCompiler {
 		// The inventory seed is not a policy deployment candidate. Validate
 		// the native capability witnesses without requiring a DNS preflight.
 		freeze = freezeCompilationSnapshots
@@ -36,7 +37,7 @@ func InventoryEgressCatalog(tenant, version string, snapshots []domain.Snapshot)
 	switch backend {
 	case LinuxBlockReleaseCompiler, LinuxScopedBlockReleaseCompiler:
 		_, err = compileLinuxBlocks(tenant, manifest, byKind, analysis.Resolved)
-	case LinuxDevicePolicyReleaseCompiler:
+	case LinuxDevicePolicyReleaseCompiler, LinuxDevicePolicySelectorReleaseCompiler:
 		if version != backend {
 			return nil, ErrCompile
 		}

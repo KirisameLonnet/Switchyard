@@ -115,7 +115,7 @@ func DecodeDevicePolicyPreparation(job domain.PolicyPreparationJob) (DevicePolic
 
 func PolicyPreparationScope(inputs domain.CompilationInputs) (domain.NodeRecoveryScope, bool) {
 	switch backend, _ := ReleaseCompilerVersion(inputs.Capabilities); backend {
-	case LinuxDevicePolicyReleaseCompiler:
+	case LinuxDevicePolicyReleaseCompiler, LinuxDevicePolicySelectorReleaseCompiler:
 		c, err := readLinuxDevicePolicyCapabilities(inputs.TenantID, inputs.Capabilities)
 		return c.Model.Scope, err == nil
 	case OpenWrtPolicyReleaseCompiler:
@@ -139,7 +139,7 @@ func PolicyPreparationScope(inputs domain.CompilationInputs) (domain.NodeRecover
 func DevicePolicyDestinationScope(inputs domain.CompilationInputs) (*domain.LinuxBlockScope, bool) {
 	var destinations *domain.LinuxBlockScope
 	switch backend, _ := ReleaseCompilerVersion(inputs.Capabilities); backend {
-	case LinuxDevicePolicyReleaseCompiler:
+	case LinuxDevicePolicyReleaseCompiler, LinuxDevicePolicySelectorReleaseCompiler:
 		c, err := readLinuxDevicePolicyCapabilities(inputs.TenantID, inputs.Capabilities)
 		if err == nil {
 			destinations = &c.Model.Destinations

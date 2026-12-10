@@ -43,8 +43,12 @@ func ReleaseCompilerVersion(capabilities domain.Snapshot) (string, error) {
 			return LinuxWireGuardReleaseCompiler, nil
 		case LinuxWireGuardRangeCapabilitiesSchema:
 			return LinuxWireGuardRangeReleaseCompiler, nil
+		case LinuxSelectorCapabilitiesSchema:
+			return LinuxSelectorReleaseCompiler, nil
 		case LinuxDevicePolicyCapabilitiesSchema:
 			return LinuxDevicePolicyReleaseCompiler, nil
+		case LinuxDevicePolicySelectorCapabilitiesSchema:
+			return LinuxDevicePolicySelectorReleaseCompiler, nil
 		case OPNsensePolicyCapabilitiesSchema:
 			return OPNsensePolicyReleaseCompiler, nil
 		case OPNsenseRouteCapabilitiesSchema:
@@ -78,7 +82,7 @@ func CompileArtifact(tenant, version string, snapshots []domain.Snapshot) ([]byt
 		}
 		return data, plan.PlanHash, nil
 	}
-	if version == LinuxDevicePolicyReleaseCompiler {
+	if version == LinuxDevicePolicyReleaseCompiler || version == LinuxDevicePolicySelectorReleaseCompiler {
 		plan, err := compileLinuxDevicePolicyRelease(tenant, manifest, byKind, analysis.Resolved)
 		if err != nil {
 			return nil, "", err
@@ -186,7 +190,7 @@ func ValidateObservations(tenant, version string, snapshots []domain.Snapshot) e
 	switch backend {
 	case LinuxBlockReleaseCompiler, LinuxScopedBlockReleaseCompiler:
 		_, err = compileLinuxBlocks(tenant, manifest, byKind, analysis.Resolved)
-	case LinuxDevicePolicyReleaseCompiler:
+	case LinuxDevicePolicyReleaseCompiler, LinuxDevicePolicySelectorReleaseCompiler:
 		if version != backend {
 			return ErrCompile
 		}

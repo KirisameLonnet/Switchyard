@@ -48,7 +48,8 @@ func routedWorkScopes(raw []byte, format string, work workRecord) ([]routedWorkS
 		}
 		id := step.Local.Identity(work.TenantID)
 		scopes = append(scopes, routedWorkScope{NodeRecoveryScope: id.Scope, platform: step.Local.Scope.Platform, stage: &id})
-	case compiler.MixedRoutePlanSchemaV2, compiler.MixedRoutePlanSchemaV3, compiler.LinuxDevicePolicyPlanSchema:
+	case compiler.MixedRoutePlanSchemaV2, compiler.MixedRoutePlanSchemaV3, compiler.LinuxDevicePolicyPlanSchema,
+		compiler.LinuxDevicePolicySelectorPlanSchema:
 		stages, err := compiler.StagedRouteReleaseActivations(raw, work.TenantID, work.PlanHash)
 		if err != nil {
 			return nil, err

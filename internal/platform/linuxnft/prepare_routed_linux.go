@@ -95,6 +95,9 @@ func ObserveNeutralRouted(ctx context.Context, nftPath, tenant string, lease Rou
 	return RoutedPreparation{Generation: state.Generation, Prerouting: state.Prerouting.Digest, Forwarding: state.Forwarding.Digest}, nil
 }
 
+// PrepareRouted verifies the leased base chains and installs every published
+// policy selector group. The classifier references those chains and maps, so a
+// version cannot be prepared without them; the structure batch is idempotent.
 func PrepareRouted(ctx context.Context, nftPath, tenant string, lease RoutedLease, program domain.LinuxRoutedProgram) (RoutedPreparation, error) {
 	var empty RoutedPreparation
 	if ctx == nil {
@@ -148,6 +151,19 @@ func PrepareRouted(ctx context.Context, nftPath, tenant string, lease RoutedLeas
 	after, err := readGeneration(conn)
 	if err != nil || generation != after {
 		return empty, ErrDrift
+	}
+	if len(program.Selectors) != 0 {
+		// The leased bases are exact and unchanged. Selector structures are
+		// independent of them, additive and idempotent, so a repeated prepare
+		// converges. Their commit advances the ruleset generation, which is why
+		// the returned one is read afterwards: callers confirm what the kernel
+		// holds now, not what it held before preparation.
+		if err := prepareSelectorStructures(ctx, nftPath, lease, program); err != nil {
+			return empty, err
+		}
+		if generation, err = readGeneration(conn); err != nil {
+			return empty, err
+		}
 	}
 	return RoutedPreparation{Generation: generation, Prerouting: program.Prerouting.BaseDigest, Forwarding: program.Forwarding.BaseDigest}, nil
 }
