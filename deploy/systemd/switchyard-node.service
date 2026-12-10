@@ -1,7 +1,7 @@
 [Unit]
 Description=Switchyard staged Linux routing agent
-Wants=network-online.target
-After=network-online.target
+Wants=network-online.target switchyard-node-restore.service
+After=network-online.target nftables.service switchyard-node-restore.service
 ConditionPathExists=/etc/switchyard/node.json
 ConditionPathExists=/etc/switchyard/node.seed
 

@@ -182,7 +182,7 @@ The wizard shows enrollment as complete only after it receives a verified invent
 
 Per-platform resident services and native files:
 
-- For Linux, the resident stage-routing and role-binding services are [switchyard-node.service](../../deploy/systemd/switchyard-node.service) and [switchyard-binding.service](../../deploy/systemd/switchyard-binding.service).
+- For Linux, the resident stage-routing and role-binding services are [switchyard-node.service](../../deploy/systemd/switchyard-node.service) and [switchyard-binding.service](../../deploy/systemd/switchyard-binding.service). The one-shot [switchyard-node-restore.service](../../deploy/systemd/switchyard-node-restore.service) runs before the resident agent and restores the last confirmed rules when the control plane is unreachable at boot.
 - OpenWrt uses [switchyard_fw4](../../internal/platform/openwrt/native/switchyard_fw4).
 - OPNsense uses [switchyard_stages](../../deploy/opnsense/switchyard_stages), the [configd actions](../../internal/platform/opnsense/native/actions_switchyard.conf), the [managed rule script](../../internal/platform/opnsense/native/scoped_filter.php), and [switchyard_gateway](../../internal/platform/opnsense/native/switchyard_gateway).
 

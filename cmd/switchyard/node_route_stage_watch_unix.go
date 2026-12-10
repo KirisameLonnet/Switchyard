@@ -33,10 +33,22 @@ type nodeStageHandler struct {
 }
 
 type nodeStageEvent struct {
-	Stage       domain.NativeStage `json:"stage"`
-	OperationID string             `json:"operationId,omitempty"`
-	State       string             `json:"state"`
-	reason      string
+	Stage          domain.NativeStage       `json:"stage"`
+	OperationID    string                   `json:"operationId,omitempty"`
+	State          string                   `json:"state"`
+	OfflineRestore *nodeStageOfflineRestore `json:"offlineRestore,omitempty"`
+	reason         string
+}
+
+// nodeStageOfflineRestore marks a normal post-recovery report whose native
+// state was reinstalled by the boot-time offline restore.
+type nodeStageOfflineRestore struct {
+	WorkID           string `json:"workId"`
+	Revision         uint64 `json:"revision"`
+	PlanHash         string `json:"planHash"`
+	GuardDigest      string `json:"guardSha256"`
+	ClassifierDigest string `json:"classifierSha256"`
+	ObservedAt       string `json:"observedAt"`
 }
 
 type nodeStageFollowConfig struct {
@@ -51,6 +63,7 @@ type nodeStageFollowConfig struct {
 	recoverReceipt func(context.Context, v1.RoutedReceiptServiceClient, ed25519.PrivateKey) (domain.RouteStagePermit, error)
 	protect        func(context.Context, v1.RoutedReceiptServiceClient, domain.RouteStagePermit, ed25519.PrivateKey) (string, error)
 	retirePeer     func(context.Context, v1.RoutedReceiptServiceClient, ed25519.PrivateKey) (bool, error)
+	offlineRestore func(string, ed25519.PrivateKey) *nodeStageOfflineRestore
 	// readinessBurst finalizes every shared-measurement readiness stage in one
 	// burst after the per-handler pass (nil = sequential handlers, unchanged).
 	readinessBurst func(context.Context, v1.RoutedReceiptServiceClient, nodeStageFollowConfig, ed25519.PrivateKey,
@@ -167,14 +180,22 @@ func followNodeRouteStagePass(ctx context.Context, receiver v1.RoutedReceiptServ
 		if ctx.Err() != nil {
 			return nil
 		}
-		if event != last[handler.stage] {
+		if event.Stage == domain.ActivateIngress && (event.State == "observed" || event.State == "confirmed") &&
+			config.offlineRestore != nil {
+			event.OfflineRestore = config.offlineRestore(event.OperationID, key)
+		}
+		// The marker is reporting metadata, not part of the stage state. Keep
+		// it out of the deduplication key so a stable report is emitted once.
+		comparable := event
+		comparable.OfflineRestore = nil
+		if comparable != last[handler.stage] {
 			if event.State == "unavailable" && event.reason != "" {
 				log.Printf("route stage unavailable: platform=%s stage=%s operation=%s reason=%s", config.platform, event.Stage, event.OperationID, event.reason)
 			}
 			if err := encoder.Encode(event); err != nil {
 				return err
 			}
-			last[handler.stage] = event
+			last[handler.stage] = comparable
 		}
 		if !replay.retryAt.IsZero() {
 			break

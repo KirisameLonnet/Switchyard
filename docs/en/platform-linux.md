@@ -107,7 +107,20 @@ Evidence: [isolated signing and recording acceptance](../../verification/routed-
 
 The repository's [switchyard-node.service](../../deploy/systemd/switchyard-node.service) runs the resident agent as `node-routed-follow-stages --config /etc/switchyard/node.json --sign-key /etc/switchyard/node.seed`; for the stage flow see [mixed-routing.md](mixed-routing.md).
 
-Evidence: [node interruption and compaction recovery acceptance](../../verification/routed-node-watch-2026-11-25.json) · [replay after receipt expiry acceptance](../../verification/routed-durable-receipt-2026-11-25.json)
+### Boot-time recovery while the control plane is unreachable
+
+A reboot removes the kernel nftables rules. With [switchyard-node-restore.service](../../deploy/systemd/switchyard-node-restore.service) deployed, each boot first runs `switchyard node-routed-restore-offline --config /etc/switchyard/node.json --sign-key /etc/switchyard/node.seed`:
+
+- The unit wants and starts after `network-online.target`, is ordered after `nftables.service` when that unit exists, and is ordered before `switchyard-node.service` through `Wants=`/`After=`. It never `Requires` a control-plane service.
+- The command probes the authority with a bounded number of timeouts (three attempts of five seconds by default). If the authority is reachable and the local signing key matches its registration, it prints `state=online` and exits; the resident flow still performs all reconciliation.
+- If the authority stays unreachable, the command reads the last signed and confirmed ingress activation checkpoint from `journalDirectory`. It verifies the node's Ed25519 signature, the authority permit's projected artifact digest and PlanHash, the tenant/node/namespace, both native chain leases and the signed receipt. Only a confirmed activation with a receipt is restored; unconfirmed or compensating batches are refused.
+- The restore reuses the existing installation path: the drop-only ingress protection derived from the same artifact is installed first, then the recorded DNS change is applied, and finally the classifier and forwarding guard are switched in one nftables transaction. Managed sources are dropped until the activation completes, so unclassified traffic is not released.
+- A signature, version, digest or node identity mismatch refuses the restore, installs an unconditional managed block in the leased forwarding chain, leaves the classifier empty and prints `state=refused` with a reportable error. A later restore clears only that exact fail-closed shape.
+- After the control plane returns, `switchyard-node.service` discovers permits, verifies native state and reports through the normal stage flow. Events for the same activation carry an `offlineRestore` field with `workId`, `revision`, `planHash` and the restored chain digests.
+
+The same command can be run manually after stopping `switchyard-node.service` to avoid contending for the journal lock; it does not replace the resident reconciliation. The base chains must already exist and be attached by the node's native configuration, otherwise both the restore and the managed block report an error.
+
+Evidence: `internal/integration/linux/test_offline_restore_isolated.sh` (netns isolation: offline reboot restore, tampered artifact refusal, post-recovery reconciliation).
 
 ## Conflicts and Dependencies
 
@@ -261,7 +274,7 @@ Evidence: [v8 backup egress acceptance](../../verification/linux-wireguard-stand
 - Loss of majority in the intent cluster or the independent recovery cluster: in the same isolated topology, when either loses its majority, new permits and operation replays are refused, while the installed block and other tenants' forwarding continue. After the majority returns, the original permit's operation key is reused to verify the result.
 - Node interruption: a resident node persists the signed receipt first; after a lost response the call can be retried exactly, and after a permit expires the recorded history can be verified with the original signature.
 - Local or downstream conflict: execution of that scope is suspended and reported; external modifications remain a conflict, and recovery needs an explicit command, a new fence and native confirmation (see "Conflicts and Dependencies").
-- Control plane unreachable: the existing protection state is kept.
+- Control plane unreachable: the existing protection state is kept; on reboot `switchyard-node-restore.service` restores rules from the last locally signed confirmed artifact (see "Boot-time recovery while the control plane is unreachable").
 - Interruption after a recovery write and before confirmation: first verify that the native rules are indeed the old version, then re-block the managed sources and switch to the new version.
 - For takeover and watermark recovery see [recovery.md](recovery.md).
 

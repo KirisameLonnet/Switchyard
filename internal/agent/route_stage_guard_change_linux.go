@@ -94,7 +94,20 @@ func (e RoutedExecutor) effectiveLinuxRouteGuard(ctx context.Context, journal *n
 	}
 	if !found {
 		native, err := e.observeLinuxActivation(ctx, activation.Intent, program)
-		return native, *activation.Readback, false, err
+		expected := *activation.Readback
+		// A boot-time offline restore reproduces the signed rules with new
+		// kernel handles, so the historical raw readback cannot match. The
+		// locally signed marker records the exact native digests this node
+		// installed from the same confirmed activation.
+		if err == nil && !expected.matches(native) {
+			if marker, ok := readLinuxOfflineRestoreMarker(journal, activation.Intent.Permit.Target.Scope, key); ok &&
+				marker.Permit.Equal(activation.Intent.Permit) && marker.GuardDigest == native.Forwarding.Digest &&
+				marker.ClassifierDigest == native.Prerouting.Digest {
+				expected = linuxActivationReadback{GuardDigest: marker.GuardDigest, ClassifierDigest: marker.ClassifierDigest,
+					ObservedAt: marker.ObservedAt}
+			}
+		}
+		return native, expected, false, err
 	}
 	if change.Result == nil {
 		return linuxnft.RoutedNFTObservation{}, linuxActivationReadback{}, false, ErrRoutedActivationUncertain

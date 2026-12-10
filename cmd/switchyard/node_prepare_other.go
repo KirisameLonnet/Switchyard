@@ -51,6 +51,10 @@ func runNodeRoutedRecoverActivation(_ []string, _ io.Writer) error {
 	return errors.New("node-routed-recover-activation requires Linux")
 }
 
+func runNodeRoutedRestoreOffline(_ []string, _ io.Writer) error {
+	return errors.New("node-routed-restore-offline requires Linux")
+}
+
 func runNodeRoutedChangeGuard(_ []string, _ io.Writer) error {
 	return errors.New("node-routed-change-guard requires Linux")
 }

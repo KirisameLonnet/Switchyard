@@ -1,0 +1,17 @@
+[Unit]
+Description=Switchyard offline Linux route restore
+Wants=network-online.target
+After=network-online.target nftables.service
+ConditionPathExists=/etc/switchyard/node.json
+ConditionPathExists=/etc/switchyard/node.seed
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/switchyard node-routed-restore-offline --config /etc/switchyard/node.json --sign-key /etc/switchyard/node.seed
+User=root
+UMask=0077
+NoNewPrivileges=yes
+TimeoutStartSec=90s
+
+[Install]
+WantedBy=multi-user.target

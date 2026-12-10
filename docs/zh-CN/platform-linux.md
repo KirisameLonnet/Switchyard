@@ -109,6 +109,21 @@ switchyard node-routed-apply --config NODE_CONFIG     # 安装或更新该节点
 
 证据：[节点中断与压缩恢复验收](../../verification/routed-node-watch-2026-11-25.json) · [回执过期后重放验收](../../verification/routed-durable-receipt-2026-11-25.json)
 
+### 控制面离线时的开机自恢复
+
+节点重启后内核中的 nftables 规则会消失。部署 [switchyard-node-restore.service](../../deploy/systemd/switchyard-node-restore.service) 后，每次开机先运行一次 `switchyard node-routed-restore-offline --config /etc/switchyard/node.json --sign-key /etc/switchyard/node.seed`：
+
+- 该单元 `Wants=`/`After=network-online.target`，存在时还排在 `nftables.service` 之后，并以 `Wants=`/`After=` 排在 `switchyard-node.service` 之前；它不 `Requires` 控制面服务，控制面停机不影响节点启动。
+- 命令先对权威做有限次超时探测（默认 3 次、每次 5 秒）。权威可达且本机签名公钥与登记一致时输出 `state=online` 并退出，规则安装仍由随后的常驻流程完成。
+- 权威仍不可达时，从 `journalDirectory` 读取最后一次已签名确认的入口激活检查点。恢复前核验节点 Ed25519 签名、权威许可中的投影摘要、PlanHash、租户/节点/命名空间、两条原生链租约以及签名回执；只有带签名回执的已确认状态才可恢复，未确认或补偿中的批次拒绝。
+- 恢复顺序复用现有安装路径：先由同一制品安装只丢弃受管源的入口保护链，再应用已记录的 DNS 变更，最后用同一 nftables 事务切换分类链与转发防护。保护链安装后、激活完成前，受管源流量被丢弃，未分类流量不会放行。
+- 签名、版本、摘要或节点身份不符时拒绝恢复，在租约转发链安装无条件的受管阻断并保持分类链为空，输出 `state=refused` 和可上报的错误；随后一次恢复只清除这一形状完全一致的阻断。
+- 控制面恢复后，`switchyard-node.service` 按原有阶段流程重新发现许可、核对原生状态并回报。针对同一激活的回执或观察事件带 `offlineRestore` 字段，列出 `workId`、`revision`、`planHash` 和本次恢复的链摘要。
+
+手工触发同一流程可运行上述命令；运行前先停止 `switchyard-node.service`，避免与常驻进程争用日志锁。它不会取代常驻对账。基链必须已由节点原生配置创建并挂接，否则恢复与受管阻断都会报告错误。
+
+证据：`internal/integration/linux/test_offline_restore_isolated.sh`（netns 隔离：离线重启恢复、制品篡改拒绝、控制面恢复对账）。
+
 ## 冲突与依赖
 
 ### 本地冲突
@@ -261,7 +276,7 @@ switchyard node-routed-apply --config NODE_CONFIG     # 安装或更新该节点
 - 意图集群或独立恢复集群失去多数派：在同一隔离拓扑中，分别失去二者的多数派时，新许可和操作重放拒绝执行，已安装阻断与其他租户转发持续。多数派恢复后复用原许可操作键核对结果。
 - 节点中断：常驻节点先持久保存签名回执；响应丢失后可精确重试，许可过期后可用原签名核实已收录的历史。
 - 本地或下游冲突：暂停该作用域执行并报告，外部修改保持冲突，恢复需显式命令、新 fence 和原生确认（见“冲突与依赖”）。
-- 控制面断线：已有防护状态保持。
+- 控制面断线：已有防护状态保持；重启时由 `switchyard-node-restore.service` 按本地已签名确认的制品恢复规则，见“控制面离线时的开机自恢复”。
 - 恢复写入后、确认前中断：先核对原生规则确属旧版本，再重新阻断受管源并切换新版。
 - 接管与水位恢复见 [recovery.md](recovery.md)。
 

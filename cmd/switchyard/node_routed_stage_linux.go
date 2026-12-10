@@ -37,6 +37,15 @@ func runNodeRoutedFollowStages(args []string, out io.Writer) error {
 
 func linuxRouteStageFollowConfig(scope domain.NodeRecoveryScope, executor agent.RoutedExecutor) nodeStageFollowConfig {
 	return nodeStageFollowConfig{scope: scope, platform: "linux",
+		offlineRestore: func(operationID string, key ed25519.PrivateKey) *nodeStageOfflineRestore {
+			marker, found := executor.OfflineRestoreMarker(scope, key)
+			if !found || marker.Permit.OperationID != operationID {
+				return nil
+			}
+			return &nodeStageOfflineRestore{WorkID: marker.Permit.Assignment.Release.WorkID,
+				Revision: marker.Permit.Assignment.Release.Revision, PlanHash: marker.Permit.Assignment.Release.PlanHash,
+				GuardDigest: marker.GuardDigest, ClassifierDigest: marker.ClassifierDigest, ObservedAt: marker.ObservedAt}
+		},
 		handlers: []nodeStageHandler{
 			{domain.PrepareEgress, executor.PrepareLinuxRouteEgress, executor.RefreshLinuxRouteEgress},
 			{domain.PrepareReturn, executor.PrepareLinuxRouteReturn, executor.RefreshLinuxRouteReturn},

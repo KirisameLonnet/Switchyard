@@ -182,7 +182,7 @@ switchyard register-ingress-subject --config AUTHORITY_CONFIG --subject SUBJECT_
 
 各平台的常驻服务与原生文件：
 
-- Linux 的常驻阶段路由与角色绑定服务分别见 [switchyard-node.service](../../deploy/systemd/switchyard-node.service) 和 [switchyard-binding.service](../../deploy/systemd/switchyard-binding.service)。
+- Linux 的常驻阶段路由与角色绑定服务分别见 [switchyard-node.service](../../deploy/systemd/switchyard-node.service) 和 [switchyard-binding.service](../../deploy/systemd/switchyard-binding.service)。一次性的 [switchyard-node-restore.service](../../deploy/systemd/switchyard-node-restore.service) 在常驻代理之前运行，控制面开机不可达时按本地已确认制品恢复规则。
 - OpenWrt 使用 [switchyard_fw4](../../internal/platform/openwrt/native/switchyard_fw4)。
 - OPNsense 使用 [switchyard_stages](../../deploy/opnsense/switchyard_stages)、[configd 动作](../../internal/platform/opnsense/native/actions_switchyard.conf)、[受管规则脚本](../../internal/platform/opnsense/native/scoped_filter.php)及 [switchyard_gateway](../../internal/platform/opnsense/native/switchyard_gateway)。
 
