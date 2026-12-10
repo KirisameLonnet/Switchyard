@@ -1,0 +1,31 @@
+# /etc/config/switchyard for ImmortalWrt / OpenWrt (procd).
+# Data lives outside the overlay in /srv/switchyard so it survives sysupgrade;
+# runtime files live under /var and are recreated at boot.
+config switchyard 'main'
+	option data_dir '/srv/switchyard'
+	option run_dir '/var/run/switchyard'
+	option log_dir '/var/log/switchyard'
+
+config etcd 'intent'
+	option enabled '1'
+	option binary '/usr/sbin/etcd'
+	option config_file '/etc/switchyard/etcd-intent.yaml'
+
+config etcd 'recovery'
+	option enabled '1'
+	option binary '/usr/sbin/etcd'
+	option config_file '/etc/switchyard/etcd-recovery.yaml'
+
+config serve 'main'
+	option enabled '1'
+	option binary '/usr/sbin/switchyard'
+	option config_file '/etc/switchyard/serve.json'
+	option component 'all'
+
+# Optional split component. Set enabled to 1 and point serve.json at this
+# compiler endpoint when the router runs the compile worker itself.
+config serve 'compiler'
+	option enabled '0'
+	option binary '/usr/sbin/switchyard'
+	option config_file '/etc/switchyard/serve-compiler.json'
+	option component 'compiler'

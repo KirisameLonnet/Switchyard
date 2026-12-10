@@ -2,7 +2,7 @@
 
 [English](../en/deployment.md) | 简体中文
 
-本文是控制面的运维指南：前置条件、首次安装、`serve` 配置、登录与会话、账户管理、授权、节点接入、对象库与出口、控制台、编译输入与规则源、大制品发布、Helm 部署与升级、可观测性、审计，以及数据库迁移的应用顺序。备份、封存与恢复流程见 [recovery.md](recovery.md)；各平台节点安装见 [platform-linux.md](platform-linux.md)、[platform-openwrt.md](platform-openwrt.md) 和 [platform-opnsense.md](platform-opnsense.md)；当前交付范围见 [status.md](status.md)。
+本文是控制面的运维指南：前置条件、首次安装、`serve` 配置、登录与会话、账户管理、授权、节点接入、对象库与出口、控制台、编译输入与规则源、大制品发布、原生部署、Helm 部署与升级、可观测性、审计，以及数据库迁移的应用顺序。备份、封存与恢复流程见 [recovery.md](recovery.md)；各平台节点安装见 [platform-linux.md](platform-linux.md)、[platform-openwrt.md](platform-openwrt.md) 和 [platform-opnsense.md](platform-opnsense.md)；当前交付范围见 [status.md](status.md)。
 
 ## 前置条件
 
@@ -276,6 +276,135 @@ switchyard import-rule-sources --config PRIVATE_FILE
 
 对象不可验证时，Work 查询和幂等重放返回不可用。S3 进程恢复后可以用原提交内容和幂等键续发。含外置制品的历史在封存与恢复时的 `releaseObjects` 要求见 [recovery.md](recovery.md)。
 证据：[S3 崩溃续发验收](../../verification/s3-crash-resume-2026-11-25.json)
+
+## 原生部署
+
+除 Helm 外，控制面可以按主机原生部署。仓库提供 systemd 单元、procd 脚本和配置模板，模板中的 `REPLACE_` 值需要替换：
+
+| 文件 | 用途 |
+| --- | --- |
+| [deploy/systemd/switchyard-etcd-intent.service](../../deploy/systemd/switchyard-etcd-intent.service) | 意图 etcd 成员。 |
+| [deploy/systemd/switchyard-etcd-recovery.service](../../deploy/systemd/switchyard-etcd-recovery.service) | 恢复权威 etcd 成员。 |
+| [deploy/systemd/switchyard-serve.service](../../deploy/systemd/switchyard-serve.service) | 一体运行的 `serve`。 |
+| [deploy/systemd/switchyard-serve-api.service](../../deploy/systemd/switchyard-serve-api.service)、[compiler](../../deploy/systemd/switchyard-serve-compiler.service)、[coordinator](../../deploy/systemd/switchyard-serve-coordinator.service) | 拆分运行的 `serve` 组件。 |
+| [deploy/native/etc/switchyard/etcd-intent.yaml](../../deploy/native/etc/switchyard/etcd-intent.yaml)、[etcd-recovery.yaml](../../deploy/native/etc/switchyard/etcd-recovery.yaml) | 两套 etcd 的配置模板。 |
+| [deploy/native/etc/switchyard/serve.json](../../deploy/native/etc/switchyard/serve.json)、[serve-api.json](../../deploy/native/etc/switchyard/serve-api.json)、[serve-compiler.json](../../deploy/native/etc/switchyard/serve-compiler.json)、[serve-coordinator.json](../../deploy/native/etc/switchyard/serve-coordinator.json) | `serve` 配置模板。 |
+| [deploy/openwrt/etc/init.d/switchyard](../../deploy/openwrt/etc/init.d/switchyard) | procd 启动脚本。 |
+| [deploy/openwrt/etc/config/switchyard](../../deploy/openwrt/etc/config/switchyard) | UCI 配置模板。 |
+| [deploy/openwrt/etc/sysupgrade.conf](../../deploy/openwrt/etc/sysupgrade.conf) | 应加入 `/etc/sysupgrade.conf` 的保留项。 |
+
+三种主机的角色：
+
+- 公司 Debian LXC：两套 etcd、PostgreSQL 17、Kratos 和 `serve`。
+- 宿舍 ImmortalWrt 路由器：两套 etcd 和 `serve`；`serve` 使用公司的 PostgreSQL 与 Kratos。
+- nosla-fra 仲裁（Fedora）：只运行两套 etcd。
+
+### Debian LXC 与 Fedora 仲裁（systemd）
+
+以下步骤在公司 LXC 和仲裁主机上执行。仲裁主机跳过 PostgreSQL、Kratos 和 `serve` 相关步骤。
+
+1. 创建系统用户和目录：
+
+   ```sh
+   useradd --system --home /var/lib/switchyard --shell /usr/sbin/nologin switchyard
+   install -d -m 0700 -o switchyard -g switchyard /var/lib/switchyard
+   install -d -m 0750 -o root -g switchyard /etc/switchyard
+   install -d -m 0750 -o root -g switchyard /etc/switchyard/pki
+   ```
+
+2. 安装 etcd 3.6.17，把二进制放在 `/usr/local/bin/etcd`，按 [etcd-intent.yaml](../../deploy/native/etc/switchyard/etcd-intent.yaml) 和 [etcd-recovery.yaml](../../deploy/native/etc/switchyard/etcd-recovery.yaml) 生成 `/etc/switchyard/etcd-intent.yaml` 与 `/etc/switchyard/etcd-recovery.yaml`。两套集群的成员名、`initial-cluster-token`、端口和数据目录必须不同；数据目录由单元里的 `StateDirectory=` 创建，分别为 `/var/lib/switchyard/etcd-intent` 和 `/var/lib/switchyard/etcd-recovery`。证书放在 `/etc/switchyard/pki`。
+
+3. 公司 LXC 安装 PostgreSQL 17 和 Kratos 的发行版或官方包：
+
+   ```sh
+   systemctl enable --now postgresql.service
+   systemctl enable --now kratos.service
+   ```
+
+   单元名以实际包为准。`serve` 的 `postgres.dsn` 指向产品身份存储；Kratos 的 `whoami` 必须是本机回环 HTTPS 监听器，`serve` 只接受 `https://127.0.0.1:PORT` 或 `https://[::1]:PORT`。Kratos admin socket 放在 `/run/switchyard-kratos/admin.sock`，权限按[首次安装](#首次安装)设置。数据库迁移顺序见[数据库迁移顺序](#数据库迁移顺序)。
+
+4. 把 `switchyard` 二进制放到 `/usr/local/sbin/switchyard`，Web 控制台构建产物放到 `/usr/share/switchyard/web`，再按 [serve.json](../../deploy/native/etc/switchyard/serve.json) 生成 `/etc/switchyard/serve.json`。证书、CA、节点签发 CA 和 `postgres.key` 放在 `/etc/switchyard/pki` 或其它绝对路径，文件权限设为 `0600`、属主 `switchyard`。
+
+5. 安装单元并启动。公司 LXC 使用一体模式：
+
+   ```sh
+   install -m 0644 deploy/systemd/switchyard-etcd-intent.service \
+     deploy/systemd/switchyard-etcd-recovery.service \
+     deploy/systemd/switchyard-serve.service /etc/systemd/system/
+   systemctl daemon-reload
+   systemctl enable --now switchyard-etcd-intent.service \
+     switchyard-etcd-recovery.service switchyard-serve.service
+   ```
+
+   拆分运行时改用 `switchyard-serve-api.service`、`switchyard-serve-coordinator.service` 和 `switchyard-serve-compiler.service`，并分别生成 `serve-api.json`、`serve-coordinator.json`、`serve-compiler.json`。一体单元与 API、协调单元互斥（`Conflicts=`），不要同时启用；编译单元可以和一体系或拆分体系并存。`serve` 配置里的 `compiler.endpoint` 必须指向实际运行的编译单元。仲裁主机只启用两个 etcd 单元。
+
+6. 检查单元语法和状态：
+
+   ```sh
+   systemd-analyze verify /etc/systemd/system/switchyard-*.service
+   systemctl --failed
+   curl -fsS http://127.0.0.1:9090/readyz
+   ```
+
+### 宿舍 ImmortalWrt（procd）
+
+1. 安装 `switchyard` 与 `etcd` 二进制到 `/usr/sbin`，把 [init.d/switchyard](../../deploy/openwrt/etc/init.d/switchyard) 放到 `/etc/init.d/switchyard` 并设为 `0755`，把 [config/switchyard](../../deploy/openwrt/etc/config/switchyard) 放到 `/etc/config/switchyard`。
+
+2. 生成 `/etc/switchyard/etcd-intent.yaml`、`/etc/switchyard/etcd-recovery.yaml` 和 `/etc/switchyard/serve.json`。procd 脚本会用 `--data-dir` 覆盖 etcd 配置中的数据目录，实际位置是：
+
+   - `/srv/switchyard/etcd-intent`
+   - `/srv/switchyard/etcd-recovery`
+
+   这些目录由脚本以 `0700` 创建，`data_dir` 可在 UCI 的 `main` 段修改。运行态目录 `/var/run/switchyard` 和日志目录 `/var/log/switchyard` 每次开机重建。
+
+3. 宿舍的 `serve` 连接公司的 PostgreSQL 与 Kratos。PostgreSQL 直接使用站间链路，DSN 指向公司地址并保留 `sslmode=verify-full`。Kratos 必须通过本机回环 HTTPS 暴露，因此要在路由器上运行一个只监听 `127.0.0.1:4433` 的 TLS 代理（例如 stunnel），把请求转发到公司 Kratos；代理证书要包含 `127.0.0.1` 的 IP SAN，并由 `ory.caPem` 信任。`serve.json` 中 `ory.whoami` 保持 `https://127.0.0.1:4433`。
+
+4. 把保留项加入 `/etc/sysupgrade.conf`。可以直接追加 [sysupgrade.conf](../../deploy/openwrt/etc/sysupgrade.conf) 的内容：
+
+   ```
+   /etc/config/switchyard
+   /etc/switchyard/
+   /etc/init.d/switchyard
+   /usr/sbin/switchyard
+   /usr/sbin/etcd
+   /srv/switchyard/
+   ```
+
+   这样固件升级后配置、证书、二进制和 etcd 数据仍在。升级前仍需按[路由器固件升级流程](../../spec/modules/operations/site-control-plane.yaml)在复刻环境验证新版本。
+
+5. 启用并启动：
+
+   ```sh
+   /etc/init.d/switchyard enable
+   /etc/init.d/switchyard start
+   logread -e switchyard
+   ```
+
+   procd 按 `etcd-intent`、`etcd-recovery`、`serve` 的顺序启动实例，任一进程退出后无限重启（`respawn ... 0`）。修改 `/etc/config/switchyard` 会触发 reload。若路由器自己运行编译进程，把 UCI 中 `config serve 'compiler'` 的 `enabled` 设为 `1` 并生成 `serve-compiler.json`；否则把 `serve.json` 的 `compiler.endpoint` 指向公司可达的编译监听。
+
+6. 检查语法（安装 shellcheck 时）：
+
+   ```sh
+   shellcheck /etc/init.d/switchyard
+   sh -n /etc/init.d/switchyard
+   ```
+
+### 启动顺序与依赖重试
+
+systemd 单元通过 `After=` 和 `Wants=` 表达顺序：etcd 在 `serve` 之前，公司 LXC 的 `serve` 在 `postgresql.service` 与 `kratos.service` 之后；PostgreSQL 和 Kratos 由发行版或官方包管理，本仓库只提供依赖与顺序，不提供它们的单元。procd 脚本在同一服务内按实例顺序启动 etcd 和 `serve`。
+
+`serve` 启动时会等待 etcd、PostgreSQL 连接和 Kratos 回环监听器，每个依赖最多重试 5 分钟（每 2 秒一次，单次探测 10 秒），依赖晚启动时不需要人工重启。超过窗口后进程退出，systemd 的 `Restart=always` 和 procd 的 `respawn` 会再次启动并继续重试。配置解析、TLS 文件缺失等确定性错误不会因为重试而消失，日志中会给出具体依赖和错误。
+
+整机重启后逐项确认：
+
+```sh
+systemctl --failed
+journalctl -u switchyard-etcd-intent -u switchyard-etcd-recovery -u switchyard-serve -b
+```
+
+```sh
+logread -e switchyard
+```
 
 ## 部署组件与升级
 

@@ -1,0 +1,31 @@
+[Unit]
+Description=Switchyard coordinator component
+Documentation=file:/usr/share/doc/switchyard/deployment.md
+Wants=network-online.target switchyard-etcd-intent.service switchyard-etcd-recovery.service
+After=network-online.target switchyard-etcd-intent.service switchyard-etcd-recovery.service
+Conflicts=switchyard-serve.service switchyard-serve-api.service
+ConditionPathExists=/etc/switchyard/serve-coordinator.json
+
+[Service]
+Type=exec
+EnvironmentFile=-/etc/switchyard/serve.env
+ExecStart=/usr/local/sbin/switchyard serve --config /etc/switchyard/serve-coordinator.json --component coordinator
+Restart=always
+RestartSec=2s
+TimeoutStopSec=30s
+User=switchyard
+Group=switchyard
+RuntimeDirectory=switchyard
+RuntimeDirectoryMode=0700
+StateDirectory=switchyard
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/switchyard
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

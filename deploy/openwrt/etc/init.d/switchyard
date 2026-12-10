@@ -1,0 +1,90 @@
+#!/bin/sh /etc/rc.common
+# shellcheck shell=sh disable=SC1091,SC3043
+
+USE_PROCD=1
+START=95
+STOP=10
+
+. /lib/functions.sh
+
+CONFIG_NAME=switchyard
+DEFAULT_DATA_DIR=/srv/switchyard
+DEFAULT_RUN_DIR=/var/run/switchyard
+DEFAULT_LOG_DIR=/var/log/switchyard
+
+ensure_directory() {
+	[ -n "$1" ] || return 1
+	mkdir -p "$1" || return 1
+	chmod 0700 "$1"
+}
+
+start_etcd() {
+	local name="$1" enabled binary config_file data_dir
+	config_get_bool enabled "$name" enabled 1
+	[ "$enabled" -eq 1 ] || return 0
+	config_get binary "$name" binary /usr/sbin/etcd
+	config_get config_file "$name" config_file "/etc/switchyard/etcd-$name.yaml"
+	data_dir="$SWITCHYARD_DATA_DIR/etcd-$name"
+	if [ ! -x "$binary" ]; then
+		logger -t switchyard "etcd binary $binary for $name is missing"
+		return 0
+	fi
+	if [ ! -f "$config_file" ]; then
+		logger -t switchyard "etcd config $config_file for $name is missing"
+		return 0
+	fi
+	ensure_directory "$data_dir" || return 0
+	procd_open_instance "etcd-$name"
+	procd_set_param command "$binary" --config-file "$config_file" --data-dir "$data_dir"
+	procd_set_param respawn 3600 5 0
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_set_param file "$config_file"
+	procd_close_instance
+}
+
+start_serve_instance() {
+	local name="$1" enabled binary config_file component
+	config_get_bool enabled "$name" enabled 1
+	[ "$enabled" -eq 1 ] || return 0
+	config_get binary "$name" binary /usr/sbin/switchyard
+	config_get config_file "$name" config_file /etc/switchyard/serve.json
+	config_get component "$name" component all
+	if [ ! -x "$binary" ]; then
+		logger -t switchyard "serve binary $binary for $name is missing"
+		return 0
+	fi
+	if [ ! -f "$config_file" ]; then
+		logger -t switchyard "serve config $config_file for $name is missing"
+		return 0
+	fi
+	procd_open_instance "serve-$name"
+	procd_set_param command "$binary" serve --config "$config_file" --component "$component"
+	procd_set_param respawn 3600 5 0
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_set_param file "$config_file"
+	procd_close_instance
+}
+
+start_service() {
+	config_load "$CONFIG_NAME"
+	config_get SWITCHYARD_DATA_DIR main data_dir "$DEFAULT_DATA_DIR"
+	config_get SWITCHYARD_RUN_DIR main run_dir "$DEFAULT_RUN_DIR"
+	config_get SWITCHYARD_LOG_DIR main log_dir "$DEFAULT_LOG_DIR"
+	ensure_directory "$SWITCHYARD_DATA_DIR" || return 0
+	ensure_directory "$SWITCHYARD_RUN_DIR" || return 0
+	ensure_directory "$SWITCHYARD_LOG_DIR" || return 0
+	start_etcd intent
+	start_etcd recovery
+	config_foreach start_serve_instance serve
+}
+
+reload_service() {
+	stop
+	start
+}
+
+service_triggers() {
+	procd_add_reload_trigger "$CONFIG_NAME"
+}

@@ -114,15 +114,19 @@ func openRuntimeStore(ctx context.Context, c serveConfig) (*etcd.Store, func(), 
 }
 
 func serveCoordinatorWorker(c serveConfig) error {
-	bootCtx, cancelBoot := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelBoot()
-	store, closeStore, err := openRuntimeStore(bootCtx, c)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	var store *etcd.Store
+	var closeStore func()
+	err := retryServeDependency(ctx, "etcd", serveDependencyRetryWindow, serveDependencyRetryInterval, serveDependencyAttemptTimeout,
+		func(ctx context.Context) (err error) {
+			store, closeStore, err = openRuntimeStore(ctx, c)
+			return err
+		})
 	if err != nil {
 		return err
 	}
 	defer closeStore()
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	probe, err := startRuntimeProbe(ctx, c.ProbeListen, store.CheckControlWriter)
 	if err != nil {
 		return err

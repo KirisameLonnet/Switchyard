@@ -139,6 +139,8 @@ func runServe(args []string) error {
 	case componentCoordinator:
 		return serveCoordinatorWorker(c)
 	}
+	process, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	serverTLS, err := tls.LoadX509KeyPair(c.TLSCertFile, c.TLSKeyFile)
 	if err != nil {
 		return fmt.Errorf("load serve tls key pair: %w", err)
@@ -151,9 +153,13 @@ func runServe(args []string) error {
 	if !clientRoots.AppendCertsFromPEM([]byte(c.GRPC.ClientCAPEM)) {
 		return errors.New("invalid gRPC client CA")
 	}
-	bootCtx, bootCancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer bootCancel()
-	store, closeStore, err := openRuntimeStore(bootCtx, c)
+	var store *etcd.Store
+	var closeStore func()
+	err = retryServeDependency(process, "etcd", serveDependencyRetryWindow, serveDependencyRetryInterval, serveDependencyAttemptTimeout,
+		func(ctx context.Context) (err error) {
+			store, closeStore, err = openRuntimeStore(ctx, c)
+			return err
+		})
 	if err != nil {
 		return err
 	}
@@ -173,6 +179,12 @@ func runServe(args []string) error {
 		return errors.New("cannot configure control plane identity database")
 	}
 	defer pool.Close()
+	if err := retryServeDependency(process, "postgres", serveDependencyRetryWindow, serveDependencyRetryInterval, serveDependencyAttemptTimeout,
+		func(ctx context.Context) error { return pool.Ping(ctx) }); err != nil {
+		return err
+	}
+	bootCtx, bootCancel := context.WithTimeout(process, 10*time.Second)
+	defer bootCancel()
 	if err := verifyProductIdentity(bootCtx, pool, c.Ory.PrincipalBinding, store); err != nil {
 		return err
 	}
@@ -209,8 +221,13 @@ func runServe(args []string) error {
 		return errors.New("postgres local session admission is unavailable")
 	}
 	providerVerifier := store.IdentityProviderVerifier()
-	if providerVerifier != nil && oryauth.CheckProductionPeer(bootCtx, c.Ory.Whoami, roots, providerVerifier) != nil {
-		return errors.New("issued Kratos TLS identity is unavailable")
+	if providerVerifier != nil {
+		if err := retryServeDependency(process, "kratos", serveDependencyRetryWindow, serveDependencyRetryInterval, serveDependencyAttemptTimeout,
+			func(ctx context.Context) error {
+				return oryauth.CheckProductionPeer(ctx, c.Ory.Whoami, roots, providerVerifier)
+			}); err != nil {
+			return fmt.Errorf("issued Kratos TLS identity is unavailable: %w", err)
+		}
 	}
 	auth, err := oryauth.NewProduction(c.Ory.Whoami, c.Ory.CookieName, c.Ory.PrincipalBinding, roots, sessions, key, providerVerifier)
 	clear(key)
@@ -535,8 +552,7 @@ func runServe(args []string) error {
 		grpcServers = append(grpcServers, auditGRPC)
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	ctx := process
 	probe, err := startRuntimeProbe(ctx, c.ProbeListen, func(ctx context.Context) error {
 		if err := store.CheckControlWriter(ctx); err != nil {
 			return err
@@ -580,7 +596,6 @@ func runServe(args []string) error {
 			err = errors.New("control plane listener stopped unexpectedly")
 		}
 	}
-	stop()
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	drained := make(chan struct{})

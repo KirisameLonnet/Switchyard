@@ -1,0 +1,10 @@
+{
+  "probeListen": "127.0.0.1:9090",
+  "compiler": {
+    "listen": "0.0.0.0:9443",
+    "tlsCertFile": "/etc/switchyard/pki/compiler-server.crt",
+    "tlsKeyFile": "/etc/switchyard/pki/compiler-server.key",
+    "clientCaPem": "REPLACE_COMPILER_CLIENT_CA_PEM",
+    "concurrency": 4
+  }
+}

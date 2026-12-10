@@ -1,0 +1,27 @@
+[Unit]
+Description=Switchyard compile worker component
+Documentation=file:/usr/share/doc/switchyard/deployment.md
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/switchyard/serve-compiler.json
+
+[Service]
+Type=exec
+EnvironmentFile=-/etc/switchyard/serve.env
+ExecStart=/usr/local/sbin/switchyard serve --config /etc/switchyard/serve-compiler.json --component compiler
+Restart=always
+RestartSec=2s
+TimeoutStopSec=30s
+User=switchyard
+Group=switchyard
+RuntimeDirectory=switchyard
+RuntimeDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
