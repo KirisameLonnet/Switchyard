@@ -56,11 +56,7 @@ func plannedPolicyTables(program domain.OPNsensePolicyProgram) []policyTableAlia
 	tables := compiler.OPNsensePolicyTables(program)
 	result := make([]policyTableAlias, 0, len(tables))
 	for _, table := range tables {
-		members := make([]string, 0, len(table.Members))
-		for _, member := range table.Members {
-			members = append(members, member.String())
-		}
-		result = append(result, policyTableAlias{Name: table.Name, Members: members,
+		result = append(result, policyTableAlias{Name: table.Name, Members: compiler.OPNsensePolicyTableMembers(table),
 			Description: "switchyard:policy-table:v1:" + table.Name})
 	}
 	return result

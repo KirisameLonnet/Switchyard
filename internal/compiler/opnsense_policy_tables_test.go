@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 
@@ -221,5 +222,153 @@ func TestOPNsenseLargeListWithSelector(t *testing.T) {
 	}
 	if renderedRules != enabledRules {
 		t.Fatalf("expected %d rendered rules, got %d", enabledRules, renderedRules)
+	}
+}
+
+// TestOPNsensePolicyTableMembersMatchNativeAliasOrder proves the member strings
+// a node sends match the native alias model's requirement exactly: canonical
+// prefixes in strict byte order with no duplicates. Numeric order differs here
+// (1.0.8.0 sorts after 1.0.32.0 as bytes), so a numeric order fails the
+// native model for every real routing table.
+func TestOPNsensePolicyTableMembersMatchNativeAliasOrder(t *testing.T) {
+	// Numeric order is 1.0.0.0/22, 1.0.8.0/24, 1.0.32.0/19; byte order puts
+	// 1.0.32.0/19 before 1.0.8.0/24, which is the chnroutes shape.
+	members := []netip.Prefix{
+		netip.MustParsePrefix("1.0.0.0/22"),
+		netip.MustParsePrefix("1.0.8.0/24"),
+		netip.MustParsePrefix("1.0.32.0/19"),
+	}
+	table := domain.OPNsensePolicyTable{Name: OPNsensePolicyTableName(members), Members: members}
+	strings := OPNsensePolicyTableMembers(table)
+	if len(strings) != len(members) {
+		t.Fatalf("member count changed: %d", len(strings))
+	}
+	last := ""
+	for i, member := range strings {
+		parsed, err := netip.ParsePrefix(member)
+		if err != nil || parsed != parsed.Masked() || parsed.String() != member {
+			t.Fatalf("member %d is not a canonical prefix: %q", i, member)
+		}
+		if member <= last {
+			t.Fatalf("member %d %q does not strictly increase after %q", i, member, last)
+		}
+		last = member
+	}
+	// The native model rejects the numeric order this sample would produce.
+	if !slices.IsSortedFunc(slices.Clone(members), func(a, b netip.Prefix) int { return a.Compare(b) }) {
+		t.Fatal("the sample is not numeric-sorted, so it cannot prove the difference")
+	}
+	numeric := make([]string, 0, len(members))
+	for _, member := range members {
+		numeric = append(numeric, member.String())
+	}
+	if slices.Equal(numeric, strings) {
+		t.Fatal("members are still sent in numeric order")
+	}
+}
+
+// TestOPNsenseOwnedTableIdentityIsContentAddressed proves the identity an
+// operator alias can never collide with: the name carries the member digest and
+// the description repeats it verbatim, so pruning only touches owned aliases.
+func TestOPNsenseOwnedTableIdentityIsContentAddressed(t *testing.T) {
+	members := []netip.Prefix{netip.MustParsePrefix("203.0.113.0/24")}
+	name := OPNsensePolicyTableName(members)
+	if name == "" {
+		t.Fatal("no table name")
+	}
+	if OPNsensePolicyTableName([]netip.Prefix{netip.MustParsePrefix("203.0.114.0/24")}) == name {
+		t.Fatal("two member sets share one table name")
+	}
+	rule := domain.OPNsensePolicyRule{Destinations: largePrefixList(1000), TableBacked: true}
+	derived := OPNsensePolicyRuleTableName(rule)
+	if derived == "" || OPNsensePolicyTableName(rule.Destinations) != derived {
+		t.Fatal("the rule table name is not derived from its members")
+	}
+	// A row the ordered path did not emit keeps its inline rendering.
+	rule.TableBacked = false
+	if OPNsensePolicyRuleTableName(rule) != "" {
+		t.Fatal("an inline row reports a table")
+	}
+}
+
+// TestOPNsenseLargeListSplitsProtocols proves a large list with a TCP and UDP
+// predicate becomes one table-backed row per protocol, matching the Linux
+// ordered compiler, instead of being refused.
+func TestOPNsenseLargeListSplitsProtocols(t *testing.T) {
+	prefix := netip.MustParsePrefix
+	model, _ := opnsensePolicyFixture()
+	model.Sources = []domain.OPNsensePolicySource{{SubjectID: "global", InterfaceKey: "opt3", Device: "wg1", Source: prefix("10.66.20.11/32")}}
+	large := largePrefixList(1000)
+	direct := domain.Action{Kind: domain.ActionRoute, Egress: "direct"}
+	policy := domain.Policy{Default: &direct, Rules: []domain.Rule{
+		{ID: "both", Order: 1, Match: domain.Match{Destinations: large, Protocols: []uint8{6, 17},
+			DestinationPorts: []domain.PortRange{{First: 443, Last: 443}}}, Action: direct},
+	}}
+	program, err := CompileOPNsensePolicyProgram("tenant", policy, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	protocols := map[uint8]bool{}
+	for _, rule := range program.Rules {
+		if rule.RuleID != "both" {
+			continue
+		}
+		if rule.Protocol == nil || rule.Ports == nil || rule.Ports.First != 443 {
+			t.Fatalf("a protocol row lost its predicate: %#v", rule)
+		}
+		if OPNsensePolicyRuleTableName(rule) == "" {
+			t.Fatal("a protocol row lost its table")
+		}
+		protocols[*rule.Protocol] = true
+	}
+	if !protocols[6] || !protocols[17] || len(protocols) != 2 {
+		t.Fatalf("expected TCP and UDP rows, got %v", protocols)
+	}
+}
+
+// TestOPNsenseLargeListBlockMatchesLinux proves the ordered PF path keeps the
+// same ordering rule as Linux: a destination-only block is a first-match drop
+// row of its own, and a block with protocol or port predicates is refused with
+// the same diagnostic so neither platform silently widens the block.
+func TestOPNsenseLargeListBlockMatchesLinux(t *testing.T) {
+	prefix := netip.MustParsePrefix
+	model, _ := opnsensePolicyFixture()
+	model.Sources = []domain.OPNsensePolicySource{{SubjectID: "global", InterfaceKey: "opt3", Device: "wg1", Source: prefix("10.66.20.11/32")}}
+	direct := domain.Action{Kind: domain.ActionRoute, Egress: "direct"}
+	block := domain.Action{Kind: domain.ActionBlock}
+
+	// A destination-only block is one drop row ahead of the large list.
+	policy := domain.Policy{Default: &direct, Rules: []domain.Rule{
+		{ID: "deny", Order: 1, Match: domain.Match{Destinations: []netip.Prefix{prefix("203.0.113.0/24")}}, Action: block},
+		{ID: "large", Order: 2, Match: domain.Match{Destinations: largePrefixList(1000)}, Action: direct},
+	}}
+	program, err := CompileOPNsensePolicyProgram("tenant", policy, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(program.Rules) == 0 || program.Rules[0].RuleID != "deny" || program.Rules[0].Action != domain.ActionBlock {
+		t.Fatal("the destination-only block is not the first row")
+	}
+	// Rule lines follow the table declarations; the block row comes first.
+	rendered := string(RenderOPNsensePolicy(program))
+	lines := strings.Split(strings.TrimSuffix(rendered, "\n"), "\n")
+	var ruleLines []string
+	for _, line := range lines {
+		if !strings.HasPrefix(line, "table <") {
+			ruleLines = append(ruleLines, line)
+		}
+	}
+	if len(ruleLines) != len(program.Rules) || !strings.HasPrefix(ruleLines[0], "block") ||
+		!strings.Contains(ruleLines[0], program.Rules[0].UUID) {
+		t.Fatalf("the block row is not the first rendered rule: %v", ruleLines)
+	}
+
+	// A block with a port predicate is refused, matching Linux.
+	scoped := domain.Policy{Default: &direct, Rules: []domain.Rule{
+		{ID: "udp-block", Order: 1, Match: domain.Match{Destinations: largePrefixList(1000),
+			Protocols: []uint8{17}, DestinationPorts: []domain.PortRange{{First: 3478, Last: 3478}}}, Action: block},
+	}}
+	if _, err := CompileOPNsensePolicyProgram("tenant", scoped, model); err == nil {
+		t.Fatal("a block with a port predicate compiled")
 	}
 }

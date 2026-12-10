@@ -59,7 +59,7 @@ func validOPNsensePolicyTableName(name string) bool {
 // the rule, never stored on it, so an existing rule identity and every signed
 // program digest stay unchanged.
 func OPNsensePolicyRuleTableName(rule domain.OPNsensePolicyRule) string {
-	if rule.DNSAlias != "" || len(rule.Destinations) <= opnsensePolicyTableThreshold {
+	if !rule.TableBacked || rule.DNSAlias != "" || len(rule.Destinations) == 0 {
 		return ""
 	}
 	return OPNsensePolicyTableName(rule.Destinations)
@@ -102,6 +102,20 @@ func validOPNsensePolicyTables(program domain.OPNsensePolicyProgram) bool {
 		}
 	}
 	return len(OPNsensePolicyTables(program)) <= MaxOPNsensePolicyTables
+}
+
+// OPNsensePolicyTableMembers is the exact member list a node sends for one
+// owned PF table: canonical prefixes in strict byte order with no duplicates.
+// The native alias model rejects a list that is not strictly increasing by
+// byte comparison, and numeric prefix order differs from it (1.0.8.0/24 sorts
+// after 1.0.32.0/19 as bytes), so the list is sorted by its wire text.
+func OPNsensePolicyTableMembers(table domain.OPNsensePolicyTable) []string {
+	members := make([]string, 0, len(table.Members))
+	for _, member := range table.Members {
+		members = append(members, member.Masked().String())
+	}
+	slices.Sort(members)
+	return slices.Compact(members)
 }
 
 // RenderOPNsenseTableDeclarations emits the PF table declarations that must
@@ -155,7 +169,16 @@ func appendOPNsensePolicyTables(program *domain.OPNsensePolicyProgram, source do
 		if len(destinations) == 0 {
 			return nil
 		}
-		protocol, ports, err := opnsenseRuleTransport(rule)
+		// The ordered path keeps one first-match sequence on both platforms,
+		// so a block rule with protocol or port predicates is refused here
+		// exactly as Linux refuses it: a destination-only exclusion cannot
+		// express the narrower block, and the packet must never fall through
+		// to a later rule.
+		if rule.Action.Kind == domain.ActionBlock && (len(rule.Match.Protocols) != 0 || len(rule.Match.DestinationPorts) != 0) {
+			return hostRouteUnsupported("intent.rules."+rule.ID,
+				"a large-prefix policy supports block rules only as destination-only exclusions")
+		}
+		packets, err := opnsenseRulePackets(rule)
 		if err != nil {
 			return err
 		}
@@ -176,7 +199,13 @@ func appendOPNsensePolicyTables(program *domain.OPNsensePolicyProgram, source do
 				g := egress.Gateway
 				gateway = &g
 			}
-			return appendOPNsenseTableRule(program, source, rule, destinations, protocol, ports, gateway, "", nil, false, seen)
+			for _, packet := range packets {
+				if err := appendOPNsenseTableRule(program, source, rule, destinations, packet.protocol, packet.ports,
+					gateway, "", nil, false, seen); err != nil {
+					return err
+				}
+			}
+			return nil
 		}
 		for _, candidate := range group.Candidates {
 			egress, known := exits[opnsensePolicyEgressKey{candidate.EgressID, bits}]
@@ -185,9 +214,11 @@ func appendOPNsensePolicyTables(program *domain.OPNsensePolicyProgram, source do
 			}
 			g := egress.Gateway
 			position := candidate.Position
-			if err := appendOPNsenseTableRule(program, source, rule, destinations, protocol, ports, &g,
-				group.ID, &position, position != group.Initial, seen); err != nil {
-				return err
+			for _, packet := range packets {
+				if err := appendOPNsenseTableRule(program, source, rule, destinations, packet.protocol, packet.ports, &g,
+					group.ID, &position, position != group.Initial, seen); err != nil {
+					return err
+				}
 			}
 		}
 		return nil
@@ -206,29 +237,53 @@ func appendOPNsensePolicyTables(program *domain.OPNsensePolicyProgram, source do
 	return appendRule(domain.Rule{ID: "default", Action: *policy.Default, Match: domain.Match{}})
 }
 
-// opnsenseRuleTransport splits one rule's protocol and port predicates into the
-// single protocol and optional port range a PF row carries.
-func opnsenseRuleTransport(rule domain.Rule) (*uint8, *domain.PortRange, error) {
+// opnsenseRulePackets splits one rule's protocol and port predicates into the
+// single-protocol PF rows that express them. A list of protocols becomes one
+// row per protocol, matching the Linux ordered compiler, so a policy with
+// several protocols never needs to be split by hand.
+func opnsenseRulePackets(rule domain.Rule) ([]opnsenseRulePacket, error) {
 	match := rule.Match
 	if match.NegateProtocols || match.NegateDestinationPorts {
-		return nil, nil, hostRouteUnsupported("intent.rules."+rule.ID, "a negated protocol or port predicate cannot be expressed in a PF rule")
+		return nil, hostRouteUnsupported("intent.rules."+rule.ID, "a negated protocol or port predicate cannot be expressed in a PF rule")
 	}
-	if len(match.Protocols) > 1 || len(match.DestinationPorts) > 1 || len(match.Protocols) == 1 && len(match.DestinationPorts) == 1 && !hasPorts(match.Protocols[0]) {
-		return nil, nil, hostRouteUnsupported("intent.rules."+rule.ID,
-			"a PF rule carries one protocol and one destination port range; split the rule")
+	if len(match.DestinationPorts) > 1 {
+		return nil, hostRouteUnsupported("intent.rules."+rule.ID,
+			"a PF rule carries one destination port range; split the rule")
 	}
 	if len(match.Protocols) == 0 && len(match.DestinationPorts) != 0 {
-		return nil, nil, hostRouteUnsupported("intent.rules."+rule.ID, "a destination port predicate requires an explicit TCP, UDP or SCTP protocol")
+		return nil, hostRouteUnsupported("intent.rules."+rule.ID, "a destination port predicate requires an explicit TCP, UDP or SCTP protocol")
 	}
 	if len(match.Protocols) == 0 {
-		return nil, nil, nil
+		return []opnsenseRulePacket{{}}, nil
 	}
-	protocol := match.Protocols[0]
-	if len(match.DestinationPorts) == 0 {
-		return &protocol, nil, nil
+	protocols := match.Protocols
+	if len(match.DestinationPorts) == 1 {
+		ports := match.DestinationPorts[0]
+		for _, protocol := range protocols {
+			if !hasPorts(protocol) {
+				return nil, hostRouteUnsupported("intent.rules."+rule.ID, "a destination port predicate requires TCP, UDP or SCTP")
+			}
+		}
+		packets := make([]opnsenseRulePacket, 0, len(protocols))
+		for _, protocol := range protocols {
+			p := protocol
+			range_ := ports
+			packets = append(packets, opnsenseRulePacket{protocol: &p, ports: &range_})
+		}
+		return packets, nil
 	}
-	ports := match.DestinationPorts[0]
-	return &protocol, &ports, nil
+	packets := make([]opnsenseRulePacket, 0, len(protocols))
+	for _, protocol := range protocols {
+		p := protocol
+		packets = append(packets, opnsenseRulePacket{protocol: &p})
+	}
+	return packets, nil
+}
+
+// opnsenseRulePacket is one protocol and optional port range a PF row carries.
+type opnsenseRulePacket struct {
+	protocol *uint8
+	ports    *domain.PortRange
 }
 
 // appendOPNsenseTableRule derives one PF row whose destination is either one
@@ -240,7 +295,8 @@ func appendOPNsenseTableRule(program *domain.OPNsensePolicyProgram, source domai
 	prefixes := intervalAddressPrefixes(destinations)
 	row := domain.OPNsensePolicyRule{SubjectID: source.SubjectID, RuleID: rule.ID, InterfaceKey: source.InterfaceKey,
 		Device: source.Device, Source: source.Source, Destinations: prefixes, Protocol: protocol, Ports: ports,
-		Action: rule.Action.Kind, EgressID: rule.Action.Egress, Gateway: gateway}
+		Action: rule.Action.Kind, EgressID: rule.Action.Egress, Gateway: gateway,
+		TableBacked: len(prefixes) > opnsensePolicyTableThreshold}
 	if position != nil {
 		candidate := uint32(*position)
 		row.SelectorID, row.CandidatePosition, row.Disabled = groupID, &candidate, disabled

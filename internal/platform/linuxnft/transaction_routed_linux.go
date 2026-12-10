@@ -53,6 +53,26 @@ func routedBatchWithComment(generation uint32, program domain.LinuxRoutedProgram
 		return nil, err
 	}
 	batch := []netlink.Message{start, flush}
+	if stage == installForwarding {
+		// The forwarding chain is being fully replaced, so every owned set the
+		// new program no longer references is removed in this same batch.
+		// Sets are content-addressed, so a member change installs a new set and
+		// the old one would otherwise leak until the table is flushed.
+		owned := make(map[string]bool, len(program.AddressSets))
+		for _, set := range program.AddressSets {
+			owned[set.Name] = true
+		}
+		for _, name := range program.StaleAddressSets {
+			if owned[name] || !compiler.ValidRoutedAddressSetName(name) {
+				continue
+			}
+			message, err := deleteRoutedAddressSet(chain.Table, name)
+			if err != nil {
+				return nil, err
+			}
+			batch = append(batch, message)
+		}
+	}
 	setIDs := make(map[string]uint32, len(program.AddressSets))
 	if stage == installForwarding {
 		// Sets are created before any rule references them. The set name is

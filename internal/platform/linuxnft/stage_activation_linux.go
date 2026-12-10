@@ -80,6 +80,8 @@ func replaceActivatedRoutedPair(ctx context.Context, nftPath, tenant string, lea
 		return empty, ErrRoutedProgram
 	}
 	held := routedProtectionProgram(program)
+	// A replaced set is removed in the same batch that installs its successor.
+	held.StaleAddressSets = staleAddressSets(program, held)
 	hold, err := routedAttachments(nftPath, tenant, lease, held)
 	if err != nil {
 		return empty, err

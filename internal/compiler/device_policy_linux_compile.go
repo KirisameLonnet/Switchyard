@@ -87,7 +87,10 @@ func lowerLinuxDevicePolicy(model LinuxDevicePolicyModel, sources []domain.Linux
 		GuardNextHop: true, Prerouting: model.Prerouting, Forwarding: model.Forwarding,
 		ManagedSources: sources, Routes: []domain.LinuxRouteSelection{},
 		DevicePolicy: &domain.LinuxRoutedDevicePolicy{Scope: model.Destinations, WithdrawalOf: withdrawal}}
-	budget := routedAddressSetBudget(model.AddressSetPrefixBudget)
+	budget, err := routedAddressSetBudget(model.AddressSetPrefixBudget)
+	if err != nil {
+		return empty, err
+	}
 	classCount := 0
 	for _, source := range sources {
 		policy := policyFor(source)
@@ -95,7 +98,7 @@ func lowerLinuxDevicePolicy(model LinuxDevicePolicyModel, sources []domain.Linux
 		// protocols, ports and source predicates; only a large destination
 		// becomes an interval set, and the default action is the last class.
 		if addressClassSetRequired(policy, len(sources)) {
-			if err := appendLinuxOrderedRoutes(&program, source, policy, exits, model.RoutePool != nil, selectors, budget); err != nil {
+			if err := appendLinuxOrderedRoutes(&program, source, policy, &program.DevicePolicy.Scope, exits, model.RoutePool != nil, selectors, budget); err != nil {
 				return empty, err
 			}
 			continue

@@ -129,6 +129,30 @@ function policyTableAliases(SimpleXMLElement $root, array $tables, bool $restore
     if (count((new Alias())->performValidation()) !== 0) throw new RuntimeException('native policy table validation');
 }
 
+// policyPruneTableAliases removes every owned table alias the current program no
+// longer references. An alias is owned only when its name and description both
+// carry the content-addressed Switchyard identity, so an operator alias is never
+// touched. The member set is content-addressed, so a member change installs a
+// new alias and the previous one would otherwise leak on each list update.
+function policyPruneTableAliases(SimpleXMLElement $root, array $tables, bool $restore): void {
+    $parent = $root->OPNsense->Firewall->Alias->aliases;
+    $kept = [];
+    foreach ($tables as $table) $kept[(string)$table['name']] = true;
+    foreach ($parent->xpath("./alias[starts-with(name, 'sy_pt_')]") as $alias) {
+        $name = (string)$alias->name;
+        if (!preg_match('/^sy_pt_([a-f0-9]{16})$/D', $name) || (string)$alias->description !== 'switchyard:policy-table:v1:' . $name) continue;
+        if ($restore) {
+            // A restore puts the approved table set back exactly; any owned
+            // alias outside it predates the rollback and must go.
+            if (isset($kept[$name])) continue;
+        } elseif (isset($kept[$name])) {
+            continue;
+        }
+        unset($alias[0]);
+    }
+    if (count((new Alias())->performValidation()) !== 0) throw new RuntimeException('native policy table validation');
+}
+
 function policyDNSAliases(SimpleXMLElement $root, array $aliases, bool $restore): void {
     if ($aliases === []) return;
     if (count($aliases) > 8 || !array_is_list($aliases)) throw new RuntimeException('invalid DNS alias batch');
@@ -196,9 +220,11 @@ function policyRun(array $request): array {
             if (count((new Filter())->performValidation()) !== 0) throw new RuntimeException('restore validation');
             policyDNSAliases($root, $request['dnsAliases'] ?? [], true);
             policyTableAliases($root, $request['policyTables'] ?? [], true);
+            policyPruneTableAliases($root, $request['policyTables'] ?? [], true);
         } else {
             policyDNSAliases($root, $request['dnsAliases'] ?? [], false);
             policyTableAliases($root, $request['policyTables'] ?? [], false);
+            policyPruneTableAliases($root, $request['policyTables'] ?? [], false);
             $candidate = policyCandidate($root, $request, $original);
         }
         if ($request['operation'] === 'prepare') return ['status'=>'prepared','groupSha256'=>policyDigest($candidate)];

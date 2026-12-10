@@ -41,6 +41,11 @@ add rule inet `+table+` guard jump managed_guard
 	listTable := func(name string) string {
 		return string(nft("", "-j", "--", "list", "set", "inet", table, name))
 	}
+	// missingSet reports that an owned set no longer exists in this table.
+	missingSet := func(name string) bool {
+		out, err := exec.CommandContext(t.Context(), "nft", "-j", "--", "list", "set", "inet", table, name).CombinedOutput()
+		return err != nil && strings.Contains(string(out), "No such file or directory")
+	}
 	readChain := func(chain string) []byte {
 		return nft("", "-j", "--", "list", "chain", "inet", table, chain)
 	}
@@ -151,6 +156,24 @@ add rule inet `+table+` guard jump managed_guard
 	guard := string(nft("", "-j", "--", "list", "chain", "inet", table, "managed_guard"))
 	if !strings.Contains(guard, `"@`+firstSet+`"`) && !strings.Contains(guard, firstSet) {
 		t.Fatalf("the guard chain no longer references its set: %s", guard)
+	}
+	// Installing a different member list removes the replaced owned set in the
+	// same batch, so a member change never leaks the old set.
+	next.StaleAddressSets = []string{firstSet}
+	generation, err = readGenerationFrom(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	swap, err := routedBatch(generation, next, installForwarding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sendIsolatedBatch(t, swap)
+	if !missingSet(firstSet) {
+		t.Fatal("the replaced set survived the new batch")
+	}
+	if listed := listTable(next.Routes[0].DestinationSet); !strings.Contains(listed, "12.0.0.") {
+		t.Fatalf("the replacement set is missing: %s", listed)
 	}
 }
 
@@ -268,7 +291,8 @@ add rule inet `+table+` pre meta mark 0x22 counter comment "port"
 		route := func(rule string, set string, transport *domain.LinuxRoutedTransport, mark uint32) domain.LinuxRouteSelection {
 			selection := domain.LinuxRouteSelection{SubjectID: "role", RuleID: rule, EgressID: "direct", EgressLeaseID: "direct",
 				Source: netip.MustParseAddr("192.0.2.10"), Ingress: "lan0", Egress: "erspan0", Gateway: netip.MustParseAddr("192.0.2.1"),
-				Mark: mark, Mask: 0xff, Table: 4001, LookupPriority: 100, TerminalPriority: 110, MaxPacketBytes: 1500}
+				Mark: mark, Mask: 0xff, Table: 4001, LookupPriority: 100, TerminalPriority: 110, MaxPacketBytes: 1500,
+				Ordered: true}
 			if set != "" {
 				selection.DestinationSet = set
 			} else {

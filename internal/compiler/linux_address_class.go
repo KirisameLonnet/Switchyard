@@ -114,7 +114,7 @@ func itoa(value int) string {
 // the native chains evaluate them in order and stop at the first match. The
 // default action becomes the final fallback rule.
 func planOrderedRuleClasses(program *domain.LinuxRoutedProgram, source domain.LinuxForwardBlock, policy domain.Policy,
-	budget int,
+	scope *domain.LinuxBlockScope, budget int, unreachable func(domain.Action) []LinuxDevicePolicyEgress,
 ) ([]orderedRuleClass, error) {
 	rules, _, err := addressClassLargeRules(policy)
 	if err != nil {
@@ -122,7 +122,7 @@ func planOrderedRuleClasses(program *domain.LinuxRoutedProgram, source domain.Li
 	}
 	host := source.Source.Addr()
 	allowed := normalizeAddressIntervals(linuxPolicyDestinations(AddressClass{
-		First: minimumAddress(host.BitLen()), Last: maximumAddress(host.BitLen())}, &program.DevicePolicy.Scope))
+		First: minimumAddress(host.BitLen()), Last: maximumAddress(host.BitLen())}, scope))
 	// A destination-only block rule cannot be represented positionally in a
 	// routing program, so its destinations are excluded from later rules.
 	// Any other block predicate needs an explicit native drop rule.
@@ -162,6 +162,19 @@ func planOrderedRuleClasses(program *domain.LinuxRoutedProgram, source domain.Li
 		}
 		if len(claim) == 0 {
 			continue
+		}
+		if unreachable != nil {
+			if blocked := unreachable(rule.Action); len(blocked) != 0 {
+				// A rule the node cannot reach stays inside the managed
+				// block: its destination is removed from every later rule and
+				// from the default, so the internet-scope drop rule ends it.
+				// Never let the packet fall through to a later egress.
+				for _, exit := range blocked {
+					recordUnavailableLinuxDeviceEgress(program, exit, source.Source.Addr().BitLen())
+				}
+				excluded = subtractAddressIntervals(excluded, claim)
+				continue
+			}
 		}
 		for _, transport := range transports {
 			transport.ruleID = rule.ID
@@ -256,14 +269,30 @@ func setForSpans(program *domain.LinuxRoutedProgram, spans []domain.LinuxAddress
 // port and source predicates; the native chain evaluates them in policy order
 // and stops at the first match, so no rule is made disjoint.
 func appendLinuxOrderedRoutes(program *domain.LinuxRoutedProgram, source domain.LinuxForwardBlock, policy domain.Policy,
-	exits map[linuxDeviceEgressKey]LinuxDevicePolicyEgress, owned, selectors bool, budget int,
+	scope *domain.LinuxBlockScope, exits map[linuxDeviceEgressKey]LinuxDevicePolicyEgress, owned, selectors bool, budget int,
 ) error {
-	classes, err := planOrderedRuleClasses(program, source, policy, budget)
+	family := domain.PathAddressFamily(nativeEgressFamily(source.Source.Addr()))
+	// A rule whose every declared egress the node cannot reach is a managed
+	// block, resolved once here so planning and reporting agree.
+	unreachable := func(action domain.Action) []LinuxDevicePolicyEgress {
+		choices := append([]string{action.Egress}, action.Alternatives...)
+		blocked := make([]LinuxDevicePolicyEgress, 0, len(choices))
+		for _, candidate := range choices {
+			exit, known := exits[linuxDeviceEgressKey{candidate, family}]
+			if known && !exit.Unavailable {
+				return nil
+			}
+			if known {
+				blocked = append(blocked, exit)
+			}
+		}
+		return blocked
+	}
+	classes, err := planOrderedRuleClasses(program, source, policy, scope, budget, unreachable)
 	if err != nil {
 		return err
 	}
 	program.Ordered = true
-	family := domain.PathAddressFamily(nativeEgressFamily(source.Source.Addr()))
 	for _, class := range classes {
 		choices := append([]string{class.action.Egress}, class.action.Alternatives...)
 		for _, candidate := range choices {
@@ -319,6 +348,7 @@ func appendLinuxOrderedRoutes(program *domain.LinuxRoutedProgram, source domain.
 			if selects {
 				route.SelectorID = group.ID
 			}
+			route.Ordered = true
 			program.Routes = append(program.Routes, route)
 		} else {
 			for _, span := range class.spans {
@@ -329,6 +359,7 @@ func appendLinuxOrderedRoutes(program *domain.LinuxRoutedProgram, source domain.
 				if selects {
 					route.SelectorID = group.ID
 				}
+				route.Ordered = true
 				program.Routes = append(program.Routes, route)
 			}
 		}

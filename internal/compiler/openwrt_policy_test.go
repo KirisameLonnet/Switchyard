@@ -53,3 +53,33 @@ func TestOpenWrtPerClientPolicyKeepsProtocolAndScopeSemantics(t *testing.T) {
 		t.Fatal("ambiguous native egress marks compiled")
 	}
 }
+
+// TestOpenWrtLargePrefixListCompiles proves a policy with one large destination
+// list compiles and renders through the real OpenWrt entry point, where the
+// program carries no device-policy scope of its own.
+func TestOpenWrtLargePrefixListCompiles(t *testing.T) {
+	prefix := netip.MustParsePrefix
+	direct := domain.Action{Kind: domain.ActionRoute, Egress: "direct"}
+	model := OpenWrtPolicyModel{NodeID: "node", NamespaceID: "root", OwnerTenant: "tenant", Distribution: "ImmortalWrt", SystemVersion: "24.10.4", Target: "x86/64", NFTVersion: "1.1.1",
+		Lease: domain.OpenWrtForwardLease{LeaseID: "roles", NetworkInterface: "lan"}, ForwardingBaseDigest: strings.Repeat("a", 64), ClassifierBaseDigest: strings.Repeat("b", 64),
+		Sources:  []domain.LinuxForwardBlock{{SubjectID: "global", Interface: "wg_clients", Source: prefix("10.66.10.11/32")}},
+		Scope:    &domain.LinuxBlockScope{SchemaVersion: domain.LinuxBlockScopeVersion, InternetDestinations: []netip.Prefix{prefix("0.0.0.0/0")}, InternalDestinations: []netip.Prefix{prefix("10.0.0.0/8"), prefix("172.16.0.0/12"), prefix("192.168.0.0/16")}, ManagementDestinations: []netip.Prefix{prefix("192.0.2.2/32")}},
+		Egresses: []OpenWrtPolicyEgress{{ID: "direct", LeaseID: "wan", Interface: "eth1", Gateway: netip.MustParseAddr("192.0.2.1"), Mark: 0x10000, Mask: 0xff0000, Table: 100, LookupPriority: 80, TerminalPriority: 81, MaxPacketBytes: 1380}}}
+	prefixes := make([]netip.Prefix, 0, 1000)
+	for i := range 1000 {
+		prefixes = append(prefixes, netip.PrefixFrom(netip.AddrFrom4([4]byte{11, byte(i / 128), byte((i % 128) * 2)}), 24))
+	}
+	policy := domain.Policy{Default: &direct, Rules: []domain.Rule{
+		{ID: "chnroutes", Order: 1, Match: domain.Match{Destinations: prefixes}, Action: direct},
+	}}
+	program, err := CompileOpenWrtPolicyProgram("tenant", policy, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(program.Routing.AddressSets) == 0 || !program.Routing.Ordered {
+		t.Fatal("the large list did not compile to an ordered set")
+	}
+	if _, err := RenderOpenWrtPolicy(program); err != nil {
+		t.Fatal(err)
+	}
+}

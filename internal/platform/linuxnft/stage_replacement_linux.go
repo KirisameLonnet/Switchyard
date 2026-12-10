@@ -184,6 +184,8 @@ func ReplaceRoutedStagePair(ctx context.Context, nftPath, tenant string, lease R
 	if ctx == nil || err != nil {
 		return empty, errors.Join(ErrRoutedProgram, err)
 	}
+	// A replaced set is removed in the same batch that installs its successor.
+	after.Forwarding.StaleAddressSets = staleAddressSets(before.Forwarding, after.Forwarding)
 	to, err := stagePairAttachments(nftPath, tenant, lease, after)
 	if err != nil || before.Prerouting.NFTVersion != after.Prerouting.NFTVersion || forwardingOnly &&
 		(!reflect.DeepEqual(before.Prerouting, after.Prerouting) || before.PreroutingComment != after.PreroutingComment) {
@@ -225,6 +227,23 @@ func ReplaceRoutedStagePair(ctx context.Context, nftPath, tenant string, lease R
 		return empty, errors.Join(ErrDrift, err)
 	}
 	return native, nil
+}
+
+// staleAddressSets names the owned sets the previous program installed and the
+// new one no longer references. Both are content-addressed, so a member change
+// installs a new set and the old one would otherwise leak.
+func staleAddressSets(before, after domain.LinuxRoutedProgram) []string {
+	if len(before.AddressSets) == 0 {
+		return nil
+	}
+	stale := make([]string, 0, len(before.AddressSets))
+	for _, set := range before.AddressSets {
+		if _, kept := after.AddressSet(set.Name); kept {
+			continue
+		}
+		stale = append(stale, set.Name)
+	}
+	return stale
 }
 
 func stagePairBatch(generation uint32, pair RoutedStagePair, attachments [2]routedAttachment, forwardingOnly bool) ([]netlink.Message, error) {

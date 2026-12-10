@@ -115,11 +115,19 @@ func registerRoutedAddressSet(program *domain.LinuxRoutedProgram, prefixes []net
 
 // routedAddressSetBudget is the declared per-program prefix budget. Zero or an
 // invalid declaration falls back to the product limit.
-func routedAddressSetBudget(declared uint32) int {
-	if declared == 0 || declared > MaxRoutedAddressSetPrefixes {
-		return MaxRoutedAddressSetPrefixes
+//
+// A declared budget above the product limit is rejected instead of silently
+// clamped, so a node cannot believe it planned more prefixes than the product
+// supports.
+func routedAddressSetBudget(declared uint32) (int, error) {
+	if declared == 0 {
+		return MaxRoutedAddressSetPrefixes, nil
 	}
-	return int(declared)
+	if declared > MaxRoutedAddressSetPrefixes {
+		return 0, CompileDiagnostic{Code: "unsupported-capability", Field: "capabilities.nodes",
+			Details: "address-set prefix budget exceeds the product limit of " + itoa(MaxRoutedAddressSetPrefixes)}
+	}
+	return int(declared), nil
 }
 
 // routedAddressSetCoverage returns the merged intervals a set covers.

@@ -175,7 +175,7 @@ func TestOrderedDefaultRouteWithLargeList(t *testing.T) {
 	}}
 	source := domain.LinuxForwardBlock{SubjectID: "observed-lan", Interface: "eth2", Source: netip.MustParsePrefix("10.64.10.11/32")}
 	program := orderedPolicyProgram(orderedScope(), source)
-	if err := appendLinuxOrderedRoutes(&program, source, policy, orderedExits(), false, false, MaxRoutedAddressSetPrefixes); err != nil {
+	if err := appendLinuxOrderedRoutes(&program, source, policy, &program.DevicePolicy.Scope, orderedExits(), false, false, MaxRoutedAddressSetPrefixes); err != nil {
 		t.Fatal(err)
 	}
 	if !program.Ordered || len(program.Routes) != 2 || len(program.AddressSets) != 1 {
@@ -221,7 +221,7 @@ func TestOrderedPortRuleOrder(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			policy := domain.Policy{Default: &proxy, Rules: tc.rules}
 			program := orderedPolicyProgram(orderedScope(), source)
-			if err := appendLinuxOrderedRoutes(&program, source, policy, orderedExits(), false, false, MaxRoutedAddressSetPrefixes); err != nil {
+			if err := appendLinuxOrderedRoutes(&program, source, policy, &program.DevicePolicy.Scope, orderedExits(), false, false, MaxRoutedAddressSetPrefixes); err != nil {
 				t.Fatal(err)
 			}
 			// The first emitted native rule must belong to the policy's first rule.
@@ -245,7 +245,7 @@ func TestOrderedLargeListWithSelector(t *testing.T) {
 	}}
 	source := domain.LinuxForwardBlock{SubjectID: "observed-lan", Interface: "eth2", Source: netip.MustParsePrefix("10.64.10.11/32")}
 	program := orderedPolicyProgram(orderedScope(), source)
-	if err := appendLinuxOrderedRoutes(&program, source, policy, orderedExits(), false, true, MaxRoutedAddressSetPrefixes); err != nil {
+	if err := appendLinuxOrderedRoutes(&program, source, policy, &program.DevicePolicy.Scope, orderedExits(), false, true, MaxRoutedAddressSetPrefixes); err != nil {
 		t.Fatal(err)
 	}
 	if len(program.Selectors) != 1 || len(program.AddressSets) != 1 {
@@ -256,5 +256,264 @@ func TestOrderedLargeListWithSelector(t *testing.T) {
 	}
 	if _, _, err := RenderLinuxHostRouteNFT(program); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestOrderedUnavailableEgressStopsAtManagedBlock proves a rule whose declared
+// egress the node cannot reach never falls through to a later rule. Its
+// destination stays inside the managed block: no route selection covers it, so
+// the guard rules drop it instead of sending it through the default egress.
+func TestOrderedUnavailableEgressStopsAtManagedBlock(t *testing.T) {
+	prefix := netip.MustParsePrefix
+	direct := domain.Action{Kind: domain.ActionRoute, Egress: "direct"}
+	proxy := domain.Action{Kind: domain.ActionRoute, Egress: "proxy"}
+	policy := domain.Policy{Default: &direct, Rules: []domain.Rule{
+		{ID: "chnroutes", Order: 1, Match: domain.Match{Destinations: []netip.Prefix{prefix("11.0.0.0/8")}}, Action: proxy},
+	}}
+	source := domain.LinuxForwardBlock{SubjectID: "observed-lan", Interface: "eth2", Source: prefix("10.64.10.11/32")}
+	scope := domain.LinuxBlockScope{SchemaVersion: domain.LinuxBlockScopeVersion,
+		InternetDestinations: []netip.Prefix{prefix("11.0.0.0/8"), prefix("12.0.0.0/8")},
+		InternalDestinations: []netip.Prefix{}, ManagementDestinations: []netip.Prefix{}}
+	exits := orderedExits()
+	unavailable := exits[linuxDeviceEgressKey{"proxy", domain.PathIPv4}]
+	unavailable.Unavailable = true
+	exits[linuxDeviceEgressKey{"proxy", domain.PathIPv4}] = unavailable
+	program := orderedPolicyProgram(scope, source)
+	if err := appendLinuxOrderedRoutes(&program, source, policy, &program.DevicePolicy.Scope, exits, false, false, MaxRoutedAddressSetPrefixes); err != nil {
+		t.Fatal(err)
+	}
+	// The default action still runs, but only outside the blocked range.
+	first, last := prefix("11.0.0.0/8").Addr(), prefix("255.255.255.255/32").Addr()
+	if end := domain.LastPrefixAddress(prefix("11.0.0.0/8")); end.IsValid() {
+		last = end
+	}
+	for _, route := range program.Routes {
+		if route.RuleID != "default" || route.Egress != "eth1" {
+			t.Fatalf("the blocked rule produced a route: %+v", route)
+		}
+		if route.Destination.Compare(first) >= 0 && route.LastDestination().Compare(last) <= 0 {
+			t.Fatal("the default route still covers the blocked destination")
+		}
+	}
+	if len(program.Routes) == 0 || program.Routes[len(program.Routes)-1].LastDestination().Compare(domain.LastPrefixAddress(prefix("12.0.0.0/8"))) != 0 {
+		t.Fatal("the default route lost its unblocked range")
+	}
+	if len(program.UnavailableEgresses) == 0 || program.UnavailableEgresses[0].EgressID != "proxy" {
+		t.Fatal("the unavailable egress is not reported")
+	}
+	forward, prerouting, err := RenderLinuxHostRouteNFT(program)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The prerouting chain must never mark the blocked destination for direct.
+	if strings.Contains(string(prerouting), "11.0.0.0") || strings.Contains(string(prerouting), "11.255.255.255") {
+		t.Fatal("the prerouting chain still marks the blocked destination")
+	}
+	if !strings.Contains(string(forward), "12.0.0.0") {
+		t.Fatal("the forward guard lost the default route")
+	}
+}
+
+// TestOrderedBlockPredicatesAndIPv6 proves the two remaining ordered-path
+// shapes: a destination-only block rule excludes its range positionally, and a
+// block rule with protocol or port predicates is refused with a diagnostic
+// instead of silently widening the block.
+func TestOrderedBlockPredicatesAndIPv6(t *testing.T) {
+	prefix := netip.MustParsePrefix
+	direct := domain.Action{Kind: domain.ActionRoute, Egress: "direct"}
+	source := domain.LinuxForwardBlock{SubjectID: "observed-lan", Interface: "eth2", Source: prefix("10.64.10.11/32")}
+	scope := domain.LinuxBlockScope{SchemaVersion: domain.LinuxBlockScopeVersion,
+		InternetDestinations: []netip.Prefix{prefix("11.0.0.0/8")},
+		InternalDestinations: []netip.Prefix{}, ManagementDestinations: []netip.Prefix{}}
+
+	// A destination-only block removes its range from later rules.
+	blocked := domain.Action{Kind: domain.ActionBlock}
+	policy := domain.Policy{Default: &direct, Rules: []domain.Rule{
+		{ID: "deny", Order: 1, Match: domain.Match{Destinations: []netip.Prefix{prefix("11.1.0.0/16")}}, Action: blocked},
+		{ID: "allow", Order: 2, Match: domain.Match{Destinations: []netip.Prefix{prefix("11.0.0.0/8")}}, Action: direct},
+	}}
+	program := orderedPolicyProgram(scope, source)
+	if err := appendLinuxOrderedRoutes(&program, source, policy, &program.DevicePolicy.Scope, orderedExits(), false, false, MaxRoutedAddressSetPrefixes); err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range program.Routes {
+		if route.Destination.Compare(netip.MustParseAddr("11.1.0.0")) >= 0 && route.LastDestination().Compare(domain.LastPrefixAddress(prefix("11.1.255.255/16"))) <= 0 {
+			t.Fatalf("a later rule still covers the blocked range: %+v", route)
+		}
+	}
+	if _, _, err := RenderLinuxHostRouteNFT(program); err != nil {
+		t.Fatal(err)
+	}
+
+	// A negated destination predicate cannot become one set-backed rule.
+	negated := domain.Policy{Default: &direct, Rules: []domain.Rule{
+		{ID: "not", Order: 1, Match: domain.Match{Destinations: []netip.Prefix{prefix("11.0.0.0/8")}, NegateDestinations: true}, Action: direct},
+	}}
+	if err := appendLinuxOrderedRoutes(&program, source, negated, &program.DevicePolicy.Scope, orderedExits(), false, false, MaxRoutedAddressSetPrefixes); err == nil {
+		t.Fatal("a negated destination compiled")
+	}
+
+	// A block rule with protocol or port predicates is refused.
+	scoped := domain.Policy{Default: &direct, Rules: []domain.Rule{
+		{ID: "udp-block", Order: 1, Match: domain.Match{Protocols: []uint8{17}, DestinationPorts: []domain.PortRange{{First: 3478, Last: 3478}}}, Action: blocked},
+	}}
+	if err := appendLinuxOrderedRoutes(&program, source, scoped, &program.DevicePolicy.Scope, orderedExits(), false, false, MaxRoutedAddressSetPrefixes); err == nil {
+		t.Fatal("a block rule with a port predicate compiled")
+	}
+
+	// An IPv6 large list becomes one set and one ordered route.
+	// Members vary inside the /48 prefix itself and are separated so none is
+	// adjacent; adjacency would merge them into one prefix and hide the set.
+	v6 := make([]netip.Prefix, 0, 1000)
+	for i := range 1000 {
+		v6 = append(v6, netip.PrefixFrom(netip.AddrFrom16([16]byte{0x20, 0x01, 0x0d, 0xb8, byte(i / 128), byte((i % 128) * 2)}), 48))
+	}
+	v6scope := domain.LinuxBlockScope{SchemaVersion: domain.LinuxBlockScopeVersion,
+		InternetDestinations: []netip.Prefix{prefix("2001:db8::/32")},
+		InternalDestinations: []netip.Prefix{}, ManagementDestinations: []netip.Prefix{}}
+	v6source := domain.LinuxForwardBlock{SubjectID: "observed-lan", Interface: "eth2", Source: prefix("2001:db8:1::10/128")}
+	v6policy := domain.Policy{Default: &direct, Rules: []domain.Rule{
+		{ID: "chnroutes", Order: 1, Match: domain.Match{Destinations: v6}, Action: direct},
+	}}
+	v6exits := map[linuxDeviceEgressKey]LinuxDevicePolicyEgress{
+		{"direct", domain.PathIPv6}: {ID: "direct", LeaseID: "direct", Interface: "eth1", Family: domain.PathIPv6,
+			Gateway: netip.MustParseAddr("2001:db8:2::1"),
+			Slot:    domain.LinuxMeshSlot{Mark: 1, Mask: 255, Table: 10001, LookupPriority: 80, TerminalPriority: 81}, MaxPacketBytes: 1380},
+	}
+	v6program := orderedPolicyProgram(v6scope, v6source)
+	if err := appendLinuxOrderedRoutes(&v6program, v6source, v6policy, &v6program.DevicePolicy.Scope, v6exits, false, false, MaxRoutedAddressSetPrefixes); err != nil {
+		t.Fatal(err)
+	}
+	if len(v6program.AddressSets) != 1 || len(v6program.AddressSets[0].Prefixes) != len(v6) {
+		t.Fatalf("an IPv6 large list did not compile to one set: %d sets", len(v6program.AddressSets))
+	}
+	if _, _, err := RenderLinuxHostRouteNFT(v6program); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestOrderedSetRequiresOneTable proves a set-backed rule is refused when the
+// prerouting and forwarding chains live in different tables: the interval set is
+// created in the forwarding table, so a classifier in another table cannot
+// resolve it.
+func TestOrderedSetRequiresOneTable(t *testing.T) {
+	prefix := netip.MustParsePrefix
+	direct := domain.Action{Kind: domain.ActionRoute, Egress: "direct"}
+	// The scope must admit enough prefixes that one rule holds a set.
+	scope := domain.LinuxBlockScope{SchemaVersion: domain.LinuxBlockScopeVersion,
+		InternetDestinations: []netip.Prefix{prefix("11.0.0.0/8")},
+		InternalDestinations: []netip.Prefix{}, ManagementDestinations: []netip.Prefix{}}
+	policy := domain.Policy{Default: &direct, Rules: []domain.Rule{
+		{ID: "chnroutes", Order: 1, Match: domain.Match{Destinations: largePrefixList(1000)}, Action: direct},
+	}}
+	source := domain.LinuxForwardBlock{SubjectID: "observed-lan", Interface: "eth2", Source: prefix("11.64.10.11/32")}
+	program := orderedPolicyProgram(scope, source)
+	exits := map[linuxDeviceEgressKey]LinuxDevicePolicyEgress{
+		{"direct", domain.PathIPv4}: {ID: "direct", LeaseID: "direct", Interface: "eth1", Family: domain.PathIPv4,
+			Gateway: netip.MustParseAddr("11.0.0.1"),
+			Slot:    domain.LinuxMeshSlot{Mark: 1, Mask: 255, Table: 10001, LookupPriority: 80, TerminalPriority: 81}, MaxPacketBytes: 1380},
+	}
+	if err := appendLinuxOrderedRoutes(&program, source, policy, &program.DevicePolicy.Scope, exits, false, false, MaxRoutedAddressSetPrefixes); err != nil {
+		t.Fatal(err)
+	}
+	if len(program.AddressSets) != 1 || program.Routes[0].DestinationSet == "" {
+		t.Fatalf("the sample did not produce a set-backed route: %d sets", len(program.AddressSets))
+	}
+	if _, _, err := RenderLinuxHostRouteNFT(program); err != nil {
+		t.Fatal(err)
+	}
+	program.Prerouting.Table = "other"
+	if _, _, err := RenderLinuxHostRouteNFT(program); err == nil {
+		t.Fatal("a set-backed rule compiled across two tables")
+	}
+}
+
+// TestAddressSetBudgetAboveProductLimitIsRejected proves a node that declares
+// more prefixes than the product supports is refused, not silently clamped, so
+// it never believes it planned a list the kernel cannot hold.
+func TestAddressSetBudgetAboveProductLimitIsRejected(t *testing.T) {
+	if _, err := routedAddressSetBudget(MaxRoutedAddressSetPrefixes + 1); err == nil {
+		t.Fatal("an over-limit budget was accepted")
+	}
+	if budget, err := routedAddressSetBudget(0); err != nil || budget != MaxRoutedAddressSetPrefixes {
+		t.Fatalf("the default budget changed: %d %v", budget, err)
+	}
+	if budget, err := routedAddressSetBudget(1024); err != nil || budget != 1024 {
+		t.Fatalf("a declared budget inside the limit changed: %d %v", budget, err)
+	}
+}
+
+// TestAddressSetMembersRejectNestingAndAdjacency proves the set validator
+// refuses a member list the installed kernel set could not match exactly:
+// repeated, nested or adjacent members would collapse.
+func TestAddressSetMembersRejectNestingAndAdjacency(t *testing.T) {
+	prefix := netip.MustParsePrefix
+	program := orderedPolicyProgram(orderedScope(), domain.LinuxForwardBlock{
+		SubjectID: "role", Interface: "eth2", Source: prefix("11.64.10.11/32")})
+	for _, tc := range []struct {
+		name   string
+		member []netip.Prefix
+	}{
+		{"repeated", []netip.Prefix{prefix("11.0.0.0/8"), prefix("11.0.0.0/8")}},
+		{"nested", []netip.Prefix{prefix("11.0.0.0/8"), prefix("11.1.0.0/16")}},
+		{"adjacent", []netip.Prefix{prefix("11.0.0.0/9"), prefix("11.128.0.0/9")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			name, err := LinuxRoutedAddressSetName(tc.member)
+			if err != nil {
+				t.Fatal(err)
+			}
+			program.AddressSets = []domain.LinuxRoutedAddressSet{{Name: name, Prefixes: tc.member}}
+			if validRoutedAddressSets(program) {
+				t.Fatalf("%s members were accepted", tc.name)
+			}
+		})
+	}
+	// A separated list is accepted.
+	separated := []netip.Prefix{prefix("11.0.0.0/8"), prefix("13.0.0.0/8")}
+	name, err := LinuxRoutedAddressSetName(separated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	program.AddressSets = []domain.LinuxRoutedAddressSet{{Name: name, Prefixes: separated}}
+	program.Routes = nil
+	if !validRoutedAddressSets(program) {
+		t.Fatal("a canonical separated list was refused")
+	}
+}
+
+// TestOrderedRuleDoesNotRelaxOtherSource proves the first-match relaxation is
+// per selection: a program holding one ordered source keeps the disjoint
+// requirement for a selection from another source.
+func TestOrderedRuleDoesNotRelaxOtherSource(t *testing.T) {
+	prefix := netip.MustParsePrefix
+	direct := domain.Action{Kind: domain.ActionRoute, Egress: "direct"}
+	source := domain.LinuxForwardBlock{SubjectID: "ordered-lan", Interface: "eth2", Source: prefix("11.64.10.11/32")}
+	policy := domain.Policy{Default: &direct, Rules: []domain.Rule{
+		{ID: "chnroutes", Order: 1, Match: domain.Match{Destinations: largePrefixList(1000)}, Action: direct},
+	}}
+	scope := domain.LinuxBlockScope{SchemaVersion: domain.LinuxBlockScopeVersion,
+		InternetDestinations: []netip.Prefix{prefix("11.0.0.0/8")},
+		InternalDestinations: []netip.Prefix{}, ManagementDestinations: []netip.Prefix{}}
+	exits := map[linuxDeviceEgressKey]LinuxDevicePolicyEgress{
+		{"direct", domain.PathIPv4}: {ID: "direct", LeaseID: "direct", Interface: "eth1", Family: domain.PathIPv4,
+			Gateway: netip.MustParseAddr("11.0.0.1"),
+			Slot:    domain.LinuxMeshSlot{Mark: 1, Mask: 255, Table: 10001, LookupPriority: 80, TerminalPriority: 81}, MaxPacketBytes: 1380},
+	}
+	program := orderedPolicyProgram(scope, source)
+	if err := appendLinuxOrderedRoutes(&program, source, policy, &program.DevicePolicy.Scope, exits, false, false, MaxRoutedAddressSetPrefixes); err != nil {
+		t.Fatal(err)
+	}
+	// A legacy selection from another source covers part of the ordered range.
+	legacySource := domain.LinuxForwardBlock{SubjectID: "legacy-lan", Interface: "eth3", Source: prefix("11.64.20.11/32")}
+	legacy := domain.LinuxRouteSelection{SubjectID: "legacy-lan", RuleID: "legacy", EgressID: "direct", EgressLeaseID: "direct",
+		Source: legacySource.Source.Addr(), Destination: prefix("11.0.0.0/8").Addr(), DestinationLast: domain.LastPrefixAddress(prefix("11.0.0.0/8")),
+		Ingress: "eth3", Egress: "eth1", Gateway: netip.MustParseAddr("11.0.0.1"),
+		Mark: 1, Mask: 255, Table: 10001, LookupPriority: 80, TerminalPriority: 81, MaxPacketBytes: 1380}
+	program.ManagedSources = append(program.ManagedSources, legacySource)
+	program.Routes = append(program.Routes, legacy)
+	program.Routes = append(program.Routes, legacy)
+	if _, _, err := RenderLinuxHostRouteNFT(program); err == nil {
+		t.Fatal("two overlapping legacy selections from one source compiled")
 	}
 }

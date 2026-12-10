@@ -104,7 +104,10 @@ func compileOpenWrtPolicyProgram(tenant string, model OpenWrtPolicyModel, policy
 	// A policy holding one large destination list keeps its rule order,
 	// protocols, ports and source predicates; only a large destination
 	// becomes an interval set, and the default action is the last class.
-	budget := routedAddressSetBudget(0)
+	budget, err := routedAddressSetBudget(0)
+	if err != nil {
+		return empty, err
+	}
 	var regular []domain.LinuxForwardBlock
 	for _, source := range program.ManagedSources {
 		policy := policyFor(source)
@@ -118,7 +121,9 @@ func compileOpenWrtPolicyProgram(tenant string, model OpenWrtPolicyModel, policy
 							LookupPriority: egress.LookupPriority, TerminalPriority: egress.TerminalPriority},
 						MaxPacketBytes: egress.MaxPacketBytes}
 				}
-				if err := appendLinuxOrderedRoutes(&program, source, policy, exits, false, false, budget); err != nil {
+				// The OpenWrt program has no device-policy scope; its model
+				// scope is the role's allowed destinations.
+				if err := appendLinuxOrderedRoutes(&program, source, policy, model.Scope, exits, false, false, budget); err != nil {
 					return empty, err
 				}
 				continue
@@ -129,8 +134,7 @@ func compileOpenWrtPolicyProgram(tenant string, model OpenWrtPolicyModel, policy
 	emit := func(source domain.LinuxForwardBlock, class PolicyTrafficClass, transport *domain.LinuxRoutedTransport, protocol *uint8) error {
 		return appendOpenWrtPolicyClass(&program, source, class, transport, protocol, egresses, model.Scope)
 	}
-	err := forEachOpenWrtPolicyClass(regular, model.DNS, policyFor, emit)
-	if err != nil {
+	if err := forEachOpenWrtPolicyClass(regular, model.DNS, policyFor, emit); err != nil {
 		return empty, err
 	}
 	p := domain.OpenWrtPolicyProgram{SchemaVersion: domain.OpenWrtPolicyProgramVersion, Lease: model.Lease, Routing: program, Scope: model.Scope, RemovalOf: model.RemovalOf, DNS: model.DNS}

@@ -54,6 +54,11 @@ type LinuxRouteSelection struct {
 	// SelectorID names the policy group whose local selector picks this route's
 	// egress. Empty means the route is fixed by the published version.
 	SelectorID string `json:"selectorId,omitempty"`
+	// Ordered marks a selection from a policy lowered with first-match
+	// semantics, so it may overlap another ordered rule from the same source.
+	// A selection without it keeps the disjoint-progress check even when the
+	// program also holds ordered rules from another source.
+	Ordered bool `json:"ordered,omitempty"`
 	// DestinationSet names one interval set of the containing program. When
 	// set, the rule matches the destination address against that set and
 	// Destination/DestinationLast stay empty. Membership of every member is
@@ -161,12 +166,16 @@ type LinuxRoutedProgram struct {
 	Forwarding     LinuxRouteChain       `json:"forwarding"`
 	ManagedSources []LinuxForwardBlock   `json:"managedSources"`
 	Routes         []LinuxRouteSelection `json:"routes"`
-	// Ordered marks a program whose rules must be evaluated in policy order
-	// with first-match semantics. Such rules may overlap; each rule keeps its
-	// own source, protocol and port predicates and only a large destination
+	// Ordered marks a program that contains at least one policy lowered with
+	// first-match semantics. Such rules may overlap; each rule keeps its own
+	// source, protocol and port predicates and only a large destination
 	// becomes an interval set.
-	Ordered             bool                     `json:"ordered,omitempty"`
-	AddressSets         []LinuxRoutedAddressSet  `json:"addressSets,omitempty"`
+	Ordered     bool                    `json:"ordered,omitempty"`
+	AddressSets []LinuxRoutedAddressSet `json:"addressSets,omitempty"`
+	// StaleAddressSets names every owned set the previous program installed
+	// and this one no longer references. The forwarding batch removes them
+	// after the chain flush, so a member change never leaks the old set.
+	StaleAddressSets    []string                 `json:"staleAddressSets,omitempty"`
 	UnavailableEgresses []LinuxUnavailableEgress `json:"unavailableEgresses,omitempty"`
 	DevicePolicy        *LinuxRoutedDevicePolicy `json:"devicePolicy,omitempty"`
 	Selectors           []LinuxSelectorGroup     `json:"selectors,omitempty"`

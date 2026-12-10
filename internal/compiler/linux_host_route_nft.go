@@ -60,12 +60,12 @@ func renderLinuxHostRouteNFT(program domain.LinuxRoutedProgram, orderedDNS bool)
 			}
 		}
 		if !validRouteSelection(route, program.Prerouting.Table) || !managedRouteSource(managed[route.Ingress], route) ||
-			!program.Ordered && routeOverlaps(seen[key], route, program) ||
+			!route.Ordered && routeOverlaps(seen[key], route, program) ||
 			(route.SourceLast.IsValid() || route.DestinationLast.IsValid() || route.DestinationSet != "" || route.WireGuard != nil || route.DeviceRoute || route.DNSSet != "") && !program.GuardNextHop ||
-			route.DNSSet != "" && program.Prerouting.Table != program.Forwarding.Table {
+			(route.DNSSet != "" || route.DestinationSet != "") && program.Prerouting.Table != program.Forwarding.Table {
 			return nil, nil, CompileDiagnostic{Code: "unsupported-capability", Field: "routes", Details: "invalid Linux route selection"}
 		}
-		if !program.Ordered {
+		if !route.Ordered {
 			seen[key] = append(seen[key], routedRouteCoverage{route: route, intervals: routeDestinationIntervals(program, route)})
 		}
 		payload := routePacketSelectors(route, !orderedDNS)
@@ -229,9 +229,19 @@ func validRoutedAddressSets(program domain.LinuxRoutedProgram) bool {
 			return false
 		}
 		for i, prefix := range set.Prefixes {
-			if !prefix.IsValid() || prefix != prefix.Masked() || !validAddress(prefix.Addr()) || prefix.Addr().BitLen() != bits ||
-				i > 0 && (set.Prefixes[i-1].Compare(prefix) >= 0 ||
-					domain.LastPrefixAddress(set.Prefixes[i-1]).Next() == prefix.Addr()) {
+			if !prefix.IsValid() || prefix != prefix.Masked() || !validAddress(prefix.Addr()) || prefix.Addr().BitLen() != bits {
+				return false
+			}
+			if i == 0 {
+				continue
+			}
+			previous := set.Prefixes[i-1]
+			// A sorted member list must not repeat or nest one member in
+			// another, and two adjacent members would collapse into one
+			// canonical prefix. Each of these would make the installed set
+			// differ from the exact member list the plan names.
+			if previous.Compare(prefix) >= 0 || previous.Contains(prefix.Addr()) || prefix.Contains(previous.Addr()) ||
+				domain.LastPrefixAddress(previous).Next() == prefix.Addr() {
 				return false
 			}
 		}
@@ -250,6 +260,8 @@ func validRoutedAddressSets(program domain.LinuxRoutedProgram) bool {
 
 // validRoutedAddressSetName accepts the content-addressed names the compiler
 // derives. A program never references a set it did not name itself.
+func ValidRoutedAddressSetName(name string) bool { return validRoutedAddressSetName(name) }
+
 func validRoutedAddressSetName(name string) bool {
 	digest, found := strings.CutPrefix(name, routedAddressSetNamePrefix)
 	if !found || len(digest) != 16 || strings.ToLower(digest) != digest {

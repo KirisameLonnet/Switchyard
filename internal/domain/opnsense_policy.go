@@ -68,7 +68,12 @@ type OPNsensePolicyRule struct {
 	// Disabled marks a preinstalled candidate that is not currently selected.
 	// PF renders only enabled rows, so a switch flips these flags in one
 	// native configuration commit.
-	Disabled     bool             `json:"disabled,omitempty"`
+	Disabled bool `json:"disabled,omitempty"`
+	// TableBacked marks a row the ordered large-list path emitted, where the
+	// destination is one owned PF table. The pre-existing classifier keeps
+	// its inline rendering even when a merged list exceeds the table
+	// threshold, so an already signed program never changes shape.
+	TableBacked  bool             `json:"tableBacked,omitempty"`
 	SubjectID    string           `json:"subjectId"`
 	RuleID       string           `json:"ruleId"`
 	InterfaceKey string           `json:"interfaceKey"`

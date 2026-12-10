@@ -116,7 +116,9 @@ func TestOPNsensePolicyTableGolden(t *testing.T) {
 		}
 		return string(RenderOPNsensePolicy(program)), OPNsensePolicyTables(program), program
 	}
-	rendered, tables, program := render(200)
+	// Both samples exceed the table threshold inside one rule, so both take the
+	// ordered large-list path. A smaller list keeps its inline rendering.
+	rendered, tables, program := render(600)
 	large, largeTables, largeProgram := render(8000)
 	if len(tables) > 2 || len(largeTables) > 2 || len(program.Rules) > 2 || len(largeProgram.Rules) > 2 {
 		t.Fatalf("rule or table count grew with the member count: %d/%d vs %d/%d",
@@ -180,5 +182,30 @@ func TestOPNsensePolicyTableGolden(t *testing.T) {
 		if strings.Contains(lines[len(tables)], member.String()) {
 			t.Fatal("a table member was repeated in a rule line")
 		}
+	}
+}
+
+// TestOPNsenseSmallListKeepsInlineRendering proves a list at or below the table
+// threshold keeps its inline destination rendering, so an already signed program
+// whose merged list stays small never changes shape.
+func TestOPNsenseSmallListKeepsInlineRendering(t *testing.T) {
+	model, _ := opnsensePolicyFixture()
+	model.Sources = []domain.OPNsensePolicySource{{SubjectID: "global", InterfaceKey: "opt3", Device: "wg1",
+		Source: netip.MustParsePrefix("10.66.20.11/32")}}
+	program, err := CompileOPNsensePolicyProgram("tenant", largeOPNsensePolicy(largePrefixList(100)), model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tables := OPNsensePolicyTables(program); len(tables) != 0 {
+		t.Fatalf("a small list became %d tables", len(tables))
+	}
+	for _, rule := range program.Rules {
+		if rule.TableBacked {
+			t.Fatal("a small rule is marked table-backed")
+		}
+	}
+	rendered := string(RenderOPNsensePolicy(program))
+	if strings.Contains(rendered, "table <sy_pt_") {
+		t.Fatal("a small list rendered a table declaration")
 	}
 }
