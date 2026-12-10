@@ -24,7 +24,7 @@ designDescriptions:
 
           控制面通过 Helm 在 Kubernetes/k3s 部署，配置
           requests/limits、readiness/liveness、PodDisruptionBudget、滚动升级和拓扑分布。三成员 etcd
-          位于低延迟、可形成多数派的控制平面故障域，不能把任意远端出口各当一个多数派成员。生产不复用 Kubernetes 自己的 etcd 数据库。
+          默认位于低延迟、可形成多数派的控制平面故障域，不能把任意远端出口各当一个多数派成员。经实测延迟并配置超时后，允许按 icsm-1388 把三个投票成员分布在两个站点与一个独立仲裁点；仲裁不得与任一站点同故障域。生产不复用 Kubernetes 自己的 etcd 数据库。
 
 
           etcd 使用独立持久卷及 mTLS，按快照/恢复策略运维。PostgreSQL 保存产品身份和审计查询数据；大规则制品使用 S3 兼容对象存储。它们的备份恢复顺序和 epoch

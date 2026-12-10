@@ -361,3 +361,133 @@ gates:
     scope:
       - icsm-1348
     contract: reuse-survey
+  - id: icsm-1424
+    title: Lonnet 建立公司到 nosla-fra、不经宿舍的直连通道并确认可用
+    kind: human-judge
+    status: open
+    scope:
+      - icsm-1388
+  - id: icsm-1425
+    title: Lonnet 授权在 wrtdorm 真机上执行性能测量
+    kind: human-judge
+    status: open
+    scope:
+      - icsm-1396
+  - id: icsm-1426
+    title: Lonnet 逐步授权现网接管切换
+    kind: human-judge
+    status: open
+    scope:
+      - icsm-1396
+  - id: icsm-1432
+    title: Reuse and COTS survey for icsm-1406 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1406
+    contract: reuse-survey
+  - id: icsm-1434
+    title: Reuse and COTS survey for icsm-1407 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1407
+    contract: reuse-survey
+  - id: icsm-1436
+    title: Reuse and COTS survey for icsm-1408 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1408
+    contract: reuse-survey
+  - id: icsm-1438
+    title: Reuse and COTS survey for icsm-1409 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1409
+    contract: reuse-survey
+  - id: icsm-1440
+    title: Reuse and COTS survey for icsm-1410 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1410
+    contract: reuse-survey
+  - id: icsm-1442
+    title: Reuse and COTS survey for icsm-1411 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1411
+    contract: reuse-survey
+  - id: icsm-1444
+    title: Reuse and COTS survey for icsm-1412 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1412
+    contract: reuse-survey
+  - id: icsm-1446
+    title: Reuse and COTS survey for icsm-1413 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1413
+    contract: reuse-survey
+  - id: icsm-1448
+    title: Reuse and COTS survey for icsm-1414 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1414
+    contract: reuse-survey
+  - id: icsm-1450
+    title: Reuse and COTS survey for icsm-1415 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1415
+    contract: reuse-survey
+  - id: icsm-1452
+    title: Reuse and COTS survey for icsm-1416 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1416
+    contract: reuse-survey
+  - id: icsm-1454
+    title: Reuse and COTS survey for icsm-1417 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1417
+    contract: reuse-survey
+  - id: icsm-1456
+    title: Reuse and COTS survey for icsm-1418 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1418
+    contract: reuse-survey
+  - id: icsm-1458
+    title: Reuse and COTS survey for icsm-1420 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1420
+    contract: reuse-survey
+  - id: icsm-1460
+    title: Reuse and COTS survey for icsm-1421 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1421
+    contract: reuse-survey
+  - id: icsm-1462
+    title: Reuse and COTS survey for icsm-1423 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1423
+    contract: reuse-survey

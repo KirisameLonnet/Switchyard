@@ -17424,3 +17424,1282 @@ tasks:
       since: 2026-12-10T05:22:27.869Z
       until: 2026-12-10T17:22:27.869Z
       epoch: 1
+  - id: icsm-1402
+    title: Elicit six-part quality scenario for icsm-85
+    status: withdrawn
+    source:
+      - icsm-85
+    priority: high
+    question: Elicit six-part quality scenario for icsm-85
+    subject: icsm-85
+    scope:
+      - icsm-85
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-85:scenario
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-1403
+    title: Quantify response measure in quality scenario for icsm-85
+    status: withdrawn
+    source:
+      - icsm-85
+    question: Quantify response measure in quality scenario for icsm-85
+    subject: icsm-85
+    scope:
+      - icsm-85
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-85:measure
+    resultSubject: icsm-85
+    originKey: qaw:icsm-85:measure
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-1404
+    title: Rank quality scenario for icsm-85 in a stakeholder workshop
+    status: withdrawn
+    source:
+      - icsm-85
+    priority: low
+    question: Rank quality scenario for icsm-85 in a stakeholder workshop
+    subject: icsm-85
+    scope:
+      - icsm-85
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-85:priority
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-1405
+    title: Close coverage gap for icsm-85
+    status: withdrawn
+    source:
+      - icsm-85
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-85
+        required: true
+    priority: medium
+    question: Close coverage gap for icsm-85
+    subject: icsm-85
+    scope:
+      - icsm-85
+    narrowedTo:
+      - coverage
+    expects:
+      - evidence covering the requirement at the required strength, or the remaining gap stated explicitly
+    necessity: required
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-85
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: narrow
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-85; narrowed to coverage
+    originKey: vv:icsm-85:gap
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-1406
+    title: 节点出口健康探测器与健康状态机
+    status: ready
+    priority: high
+    intent: build
+    description: 在节点内用 Go 实现每出口主动探测（绑定出口设备与专用 mark、固定 IP 的 HTTP 204 或 TCP、不经 DNS）与 healthy/suspect/down/recovering 状态机，阈值随出口登记，默认等同现网 tun_controller（10s/3 次/120s 内 6 次/驻留 120s）。纯计算部分可单测，平台探测分离。验收按 icsm-1376。
+    source:
+      - icsm-1376
+  - id: icsm-1407
+    title: 多候选出口预装与本地原子选择位数据面
+    status: ready
+    priority: high
+    intent: build
+    description: OpenWrt fw4 与 Linux nft：发布时预装策略候选列表全部出口的专用表、mark 与回程证明，nft 中以 verdict map 或 set 元素作为按策略组的本地选择位，切换只原子更新选择位，已建连接经 conntrack mark 保持原出口；越界值拒绝；全部候选不可用时受管阻断，直连仅在显式候选时可用。验收按 icsm-1377、icsm-1378 的数据面部分。
+    source:
+      - icsm-1377
+      - icsm-1378
+  - id: icsm-1408
+    title: 本地切换编排、切换模式与签名观察上报
+    status: ready
+    priority: high
+    intent: build
+    description: 把探测结果接到本地选择位：每策略自动切换或固定加告警（宿舍默认自动、公司默认固定）、上限与手动固定（经正式授权的节点指令，节点本地持久、随版本失效）、滞回冷却；每次切换与健康变化以签名观察上报并在控制面离线时持久补报；控制面把授权本地切换识别为非漂移且不写回 etcd 意图。验收按 icsm-1377、icsm-1380。
+    source:
+      - icsm-1377
+      - icsm-1380
+    dependsOn:
+      - icsm-1406
+      - icsm-1407
+  - id: icsm-1409
+    title: 控制台出口健康页与接口
+    status: ready
+    priority: high
+    intent: build
+    description: Protobuf 定义出口健康、生效出口、切换记录、固定与上限接口并生成 HTTP/OpenAPI 与客户端；控制台按节点展示并管理，用户语言不暴露内部标识，操作写审计；取代现网 9092 面板。完成后请 agy 评审。验收按 icsm-1381。
+    source:
+      - icsm-1381
+    dependsOn:
+      - icsm-1408
+  - id: icsm-1410
+    title: 路由器本机流量出口租约与健康切换
+    status: ready
+    priority: high
+    intent: build
+    description: 为路由器自身发起的业务流量（境外解析上游、NTP 等）提供独立本机出口租约（OUTPUT 链分类与专用表），复用同一探测结果和候选顺序；代理客户端 underlay 静态路由保持原生不纳入切换；与转发规则互不覆盖。验收按 icsm-1379。
+    source:
+      - icsm-1379
+    dependsOn:
+      - icsm-1406
+      - icsm-1407
+  - id: icsm-1411
+    title: Linux 节点控制面离线时重启自恢复
+    status: ready
+    priority: high
+    intent: build
+    description: Linux 节点开机时，若控制面不可达，按本地持久保存且已签名确认的最后制品重新安装分类与路由规则，恢复前不放行未分类流量；签名或版本不符拒绝并报告；控制面恢复后正常对账。systemd 单元顺序与依赖一并调整。验收按 icsm-1382。
+    source:
+      - icsm-1382
+  - id: icsm-1412
+    title: 域名策略有序候选出口与规则容量放宽
+    status: ready
+    priority: high
+    intent: build
+    description: OpenWrt 与 OPNsense 域名策略支持有序候选出口并跟随本地选择位，DNS 门控仍先入生效集合后应答；默认动作可为显式出口或阻断；OpenWrt 域名规则上限提高到不少于 64 条、域名组不少于 32 个并以实测容量写入能力声明。验收按 icsm-1383、icsm-1387。
+    source:
+      - icsm-1383
+      - icsm-1387
+    dependsOn:
+      - icsm-1407
+  - id: icsm-1413
+    title: IP 规则源 HTTPS 定时刷新与异常保留
+    status: ready
+    priority: high
+    intent: build
+    description: IP 规则源支持 HTTPS 远程获取与定时刷新，生成不可变来源版本（来源、摘要、前缀数、时间）；空下载、格式错误或前缀骤降超阈值时保留旧版本并告警；获取范围受 icsm-104 限制；新版本可预览差异，按配置自动或手动发布。验收按 icsm-1385。
+    source:
+      - icsm-1385
+  - id: icsm-1414
+    title: 大型前缀列表编译为 nft interval set 与 PF table
+    status: ready
+    priority: high
+    intent: build
+    description: 编译器把 IP 规则源编译为 Linux/OpenWrt 的 nft interval set（单条规则引用）与 OPNsense 的 PF table，原子替换；单来源上限不少于 16384 前缀，总量按节点能力预算检查；不再逐前缀展开路由或 PF 规则。验收按 icsm-1386。
+    source:
+      - icsm-1386
+  - id: icsm-1415
+    title: 三地 etcd 成员支持、可配置超时与 leader 迁回
+    status: ready
+    priority: high
+    intent: build
+    description: etcd 心跳、选举、写入栅栏（现 writer_fence.go 2s）与连接（serve.go 3s）超时改为配置项；部署模板支持意图与恢复权威 etcd 各三成员分布于公司、宿舍、仲裁三地，默认心跳 250ms、选举 3s；leader 位于仲裁时迁回国内成员，失败只告警。用 netem 8ms/160ms 验证单站、链路、仲裁故障。验收按 icsm-1389。
+    source:
+      - icsm-1389
+  - id: icsm-1416
+    title: 节点连接回环、私网或主机名控制面地址
+    status: ready
+    priority: high
+    intent: build
+    description: 放宽 cmd/switchyard/node_enrolled_management_unix.go 对 inventory endpoint 仅接受全局单播 IP:port 的限制，接受回环、私网地址与主机名并保持 mTLS 证书名校验；管理路径独立性检查对本机回环按本机处理。验收按 icsm-1391。
+    source:
+      - icsm-1391
+  - id: icsm-1417
+    title: 控制面 procd 与 systemd 原生部署及开机自启
+    status: ready
+    priority: high
+    intent: build
+    description: 提供 wrtdorm（procd，/etc/config/switchyard，独立数据目录并加入 sysupgrade 保留，运行态写 /var）与 Debian（systemd）的控制面部署：etcd 两套、PostgreSQL 17 与 Kratos（仅公司）、serve（宿舍 serve 连公司 PG/Kratos）、nosla-fra 仅 etcd；按依赖顺序开机自启，依赖未就绪重试不退出。验收按 icsm-1390。
+    source:
+      - icsm-1390
+  - id: icsm-1418
+    title: 发布 ipk、deb 与静态二进制并维护版本兼容表
+    status: ready
+    priority: medium
+    intent: build
+    description: 可复现构建 ImmortalWrt ipk、Debian 系 deb 与静态二进制并附摘要；维护节点、控制面与平台版本兼容表；安装与升级步骤在复刻环境执行通过。验收按 icsm-1392。
+    source:
+      - icsm-1392
+    dependsOn:
+      - icsm-1417
+  - id: icsm-1419
+    title: 路由器固件升级验证流程文档
+    status: ready
+    priority: medium
+    intent: commit
+    description: 在运维文档写明路由器固件升级前在复刻环境验证并加入支持列表、sysupgrade 保留、回退的流程；节点对未支持版本的拒绝信息明确。验收按 icsm-1393。
+    source:
+      - icsm-1393
+  - id: icsm-1420
+    title: 告警推送到外部渠道
+    status: ready
+    priority: medium
+    intent: build
+    description: 把出口故障、切换、外部修改冲突、证书临近过期、etcd 成员丢失与备份失败推送到可配置外部渠道（如 webhook/Telegram/邮件，复用成熟组件如 Alertmanager 优先）；凭据不入库；复刻环境触发每类事件一分钟内到达测试接收端。验收按 icsm-1394。
+    source:
+      - icsm-1394
+  - id: icsm-1421
+    title: wg-portal 设备名只读导入
+    status: ready
+    priority: low
+    intent: build
+    description: 节点可配置 wg-portal 只读数据源，读取 peer 显示名作为 WG 候选的建议别名；登记时可采用或修改；数据源不可达不影响发现；不读取或输出密钥，不修改 WireGuard。验收按 icsm-1401。
+    source:
+      - icsm-1401
+  - id: icsm-1422
+    title: 按现场重建 GNS3 复刻环境
+    status: ready
+    priority: high
+    intent: verify
+    description: 在开发用测试环境按 2026-12-10 现场核查重建：宿舍 ImmortalWrt 24.10.4 六条 TUN（两条后端不可达但 UP）+pppoe、dnsmasq→DNS 门控→mosdns、wg0/wg-portal、既有 mark 0xca13/0x51280/0x1a117 与表、Ailelix eBGP；公司 OPNsense 26.1.11 route-to 到不做地址转换的 Linux 出口节点（五条 TUN）、CT 120 伪装、Unbound 转发宿舍；三地控制面 netem。清单逐项对照，差异记录，脱敏。验收按 icsm-1397。
+    source:
+      - icsm-1397
+  - id: icsm-1423
+    title: 影子运行：只计算候选并与现网路由逐设备比对
+    status: ready
+    priority: high
+    intent: build
+    description: 节点影子模式：领取并编译候选但不安装，按设备与目的类别比对现网实际路由（ip rule/route、nft、BIRD 默认路由、PF route-to），输出差异报告，不修改原生状态。验收按 icsm-1400 的影子运行部分。
+    source:
+      - icsm-1400
+    dependsOn:
+      - icsm-1408
+  - id: icsm-1427
+    title: etcd 定期快照异地复制与恢复演练
+    status: ready
+    priority: medium
+    intent: verify
+    description: 两套 etcd 定时快照并复制到另一站点；在复刻环境从快照恢复，核对意图、恢复权威与节点签名链一致；失败触发告警。验收按 icsm-1395。
+    source:
+      - icsm-1395
+    dependsOn:
+      - icsm-1415
+      - icsm-1417
+  - id: icsm-1428
+    title: 复刻环境故障与重启全量演练
+    status: ready
+    priority: high
+    intent: verify
+    description: 同一最终构建 SHA 上演练：出口后端失效但 UP、抖动、全部失效、恢复防抖、手动上限；三地控制面单站/链路/仲裁故障及控制面整体停止时转发不中断；PVE 整机关机再开（控制面晚于节点启动）与 wrtdorm 断电重启后规则自动恢复。逐场景记录 SHA、环境、步骤、流量结果、切换时间。验收按 icsm-1398。
+    source:
+      - icsm-1398
+    dependsOn:
+      - icsm-1408
+      - icsm-1410
+      - icsm-1411
+      - icsm-1412
+      - icsm-1414
+      - icsm-1415
+      - icsm-1417
+      - icsm-1422
+  - id: icsm-1429
+    title: wrtdorm 同型硬件全量规则性能测量
+    status: ready
+    priority: medium
+    intent: verify
+    description: 在 Celeron 3205U 级路由器上测量全量 chnroutes 等集合与域名规则下的吞吐、CPU 与无 Switchyard 基线差值；真机执行前须 Lonnet 授权（icsm-1425）。验收按 icsm-1399。
+    source:
+      - icsm-1399
+    dependsOn:
+      - icsm-1412
+      - icsm-1414
+    requires:
+      - icsm-1425
+  - id: icsm-1430
+    title: 分步切换手册与一键回退
+    status: ready
+    priority: high
+    intent: commit
+    description: 编写并在复刻环境完整执行切换手册：影子运行→1–2 台设备试点→接管默认出口并停用 tun_controller→逐个下线 update_chnroutes.py、claude_dns_gate.py、白名单同步与 9092 面板；每步给出一键回到旧脚本的回退并实测。验收按 icsm-1400 的手册部分。
+    source:
+      - icsm-1400
+    dependsOn:
+      - icsm-1423
+      - icsm-1428
+  - id: icsm-1431
+    title: 现网分步接管宿舍与公司并下线旧脚本和面板
+    status: ready
+    priority: high
+    intent: commit
+    description: 按已演练的切换手册在现网逐步执行，每一步先取得 Lonnet 授权（icsm-1426）：部署三地控制面（需 icsm-1424 通道）→影子运行比对→试点→接管默认出口并停用 tun_controller→下线旧脚本与 9092 面板。每步记录现网证据与回退点；不得用复刻环境结果替代现网证据。
+    source:
+      - icsm-1396
+    dependsOn:
+      - icsm-1430
+      - icsm-1428
+      - icsm-1429
+      - icsm-1427
+      - icsm-1418
+      - icsm-1420
+      - icsm-1349
+      - icsm-1351
+    requires:
+      - icsm-1424
+      - icsm-1426
+  - id: icsm-1433
+    title: Survey mature/COTS alternatives before building 节点出口健康探测器与健康状态机
+    status: done
+    source:
+      - icsm-1406
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 节点出口健康探测器与健康状态机
+    subject: icsm-1406
+    scope:
+      - icsm-1406
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1432
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1406
+    originKey: reuse:task:icsm-1406:survey
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T09:32:26.007Z
+      until: 2026-12-10T21:32:40.113Z
+      epoch: 3
+  - id: icsm-1435
+    title: Survey mature/COTS alternatives before building 多候选出口预装与本地原子选择位数据面
+    status: done
+    source:
+      - icsm-1407
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 多候选出口预装与本地原子选择位数据面
+    subject: icsm-1407
+    scope:
+      - icsm-1407
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1434
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1407
+    originKey: reuse:task:icsm-1407:survey
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T09:32:53.063Z
+      until: 2026-12-10T21:33:04.562Z
+      epoch: 3
+  - id: icsm-1437
+    title: Survey mature/COTS alternatives before building 本地切换编排、切换模式与签名观察上报
+    status: done
+    source:
+      - icsm-1408
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 本地切换编排、切换模式与签名观察上报
+    subject: icsm-1408
+    scope:
+      - icsm-1408
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1436
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1408
+    originKey: reuse:task:icsm-1408:survey
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T09:33:17.542Z
+      until: 2026-12-10T21:33:30.005Z
+      epoch: 3
+  - id: icsm-1439
+    title: Survey mature/COTS alternatives before building 控制台出口健康页与接口
+    status: done
+    source:
+      - icsm-1409
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 控制台出口健康页与接口
+    subject: icsm-1409
+    scope:
+      - icsm-1409
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1438
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1409
+    originKey: reuse:task:icsm-1409:survey
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T09:33:42.958Z
+      until: 2026-12-10T21:33:54.998Z
+      epoch: 3
+  - id: icsm-1441
+    title: Survey mature/COTS alternatives before building 路由器本机流量出口租约与健康切换
+    status: done
+    source:
+      - icsm-1410
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 路由器本机流量出口租约与健康切换
+    subject: icsm-1410
+    scope:
+      - icsm-1410
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1440
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1410
+    originKey: reuse:task:icsm-1410:survey
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T09:34:07.679Z
+      until: 2026-12-10T21:34:19.391Z
+      epoch: 3
+  - id: icsm-1443
+    title: Survey mature/COTS alternatives before building Linux 节点控制面离线时重启自恢复
+    status: done
+    source:
+      - icsm-1411
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building Linux 节点控制面离线时重启自恢复
+    subject: icsm-1411
+    scope:
+      - icsm-1411
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1442
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1411
+    originKey: reuse:task:icsm-1411:survey
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T09:34:29.797Z
+      until: 2026-12-10T21:34:42.682Z
+      epoch: 3
+  - id: icsm-1445
+    title: Survey mature/COTS alternatives before building 域名策略有序候选出口与规则容量放宽
+    status: ready
+    source:
+      - icsm-1412
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 域名策略有序候选出口与规则容量放宽
+    subject: icsm-1412
+    scope:
+      - icsm-1412
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1444
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1412
+    originKey: reuse:task:icsm-1412:survey
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T09:45:26.787Z
+      until: 2026-12-10T21:45:26.787Z
+      epoch: 4
+  - id: icsm-1447
+    title: Survey mature/COTS alternatives before building IP 规则源 HTTPS 定时刷新与异常保留
+    status: ready
+    source:
+      - icsm-1413
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building IP 规则源 HTTPS 定时刷新与异常保留
+    subject: icsm-1413
+    scope:
+      - icsm-1413
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1446
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1413
+    originKey: reuse:task:icsm-1413:survey
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T09:46:04.721Z
+      until: 2026-12-10T21:46:04.721Z
+      epoch: 3
+  - id: icsm-1449
+    title: Survey mature/COTS alternatives before building 大型前缀列表编译为 nft interval set 与 PF table
+    status: ready
+    source:
+      - icsm-1414
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 大型前缀列表编译为 nft interval set 与 PF table
+    subject: icsm-1414
+    scope:
+      - icsm-1414
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1448
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1414
+    originKey: reuse:task:icsm-1414:survey
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T09:46:43.262Z
+      until: 2026-12-10T21:46:43.262Z
+      epoch: 3
+  - id: icsm-1451
+    title: Survey mature/COTS alternatives before building 三地 etcd 成员支持、可配置超时与 leader 迁回
+    status: ready
+    source:
+      - icsm-1415
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 三地 etcd 成员支持、可配置超时与 leader 迁回
+    subject: icsm-1415
+    scope:
+      - icsm-1415
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1450
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1415
+    originKey: reuse:task:icsm-1415:survey
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T09:47:15.958Z
+      until: 2026-12-10T21:47:15.958Z
+      epoch: 3
+  - id: icsm-1453
+    title: Survey mature/COTS alternatives before building 节点连接回环、私网或主机名控制面地址
+    status: ready
+    source:
+      - icsm-1416
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 节点连接回环、私网或主机名控制面地址
+    subject: icsm-1416
+    scope:
+      - icsm-1416
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1452
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1416
+    originKey: reuse:task:icsm-1416:survey
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T09:47:47.329Z
+      until: 2026-12-10T21:47:47.330Z
+      epoch: 3
+  - id: icsm-1455
+    title: Survey mature/COTS alternatives before building 控制面 procd 与 systemd 原生部署及开机自启
+    status: ready
+    source:
+      - icsm-1417
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 控制面 procd 与 systemd 原生部署及开机自启
+    subject: icsm-1417
+    scope:
+      - icsm-1417
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1454
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1417
+    originKey: reuse:task:icsm-1417:survey
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T09:48:28.396Z
+      until: 2026-12-10T21:48:28.397Z
+      epoch: 3
+  - id: icsm-1457
+    title: Survey mature/COTS alternatives before building 发布 ipk、deb 与静态二进制并维护版本兼容表
+    status: ready
+    source:
+      - icsm-1418
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 发布 ipk、deb 与静态二进制并维护版本兼容表
+    subject: icsm-1418
+    scope:
+      - icsm-1418
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1456
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1418
+    originKey: reuse:task:icsm-1418:survey
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T09:50:34.465Z
+      until: 2026-12-10T21:50:34.465Z
+      epoch: 3
+  - id: icsm-1459
+    title: Survey mature/COTS alternatives before building 告警推送到外部渠道
+    status: ready
+    source:
+      - icsm-1420
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 告警推送到外部渠道
+    subject: icsm-1420
+    scope:
+      - icsm-1420
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1458
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1420
+    originKey: reuse:task:icsm-1420:survey
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T09:51:37.221Z
+      until: 2026-12-10T21:51:37.221Z
+      epoch: 3
+  - id: icsm-1461
+    title: Survey mature/COTS alternatives before building wg-portal 设备名只读导入
+    status: ready
+    source:
+      - icsm-1421
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building wg-portal 设备名只读导入
+    subject: icsm-1421
+    scope:
+      - icsm-1421
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1460
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1421
+    originKey: reuse:task:icsm-1421:survey
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T09:52:24.321Z
+      until: 2026-12-10T21:52:24.321Z
+      epoch: 3
+  - id: icsm-1463
+    title: Survey mature/COTS alternatives before building 影子运行：只计算候选并与现网路由逐设备比对
+    status: ready
+    source:
+      - icsm-1423
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 影子运行：只计算候选并与现网路由逐设备比对
+    subject: icsm-1423
+    scope:
+      - icsm-1423
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1462
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1423
+    originKey: reuse:task:icsm-1423:survey
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T09:53:50.244Z
+      until: 2026-12-10T21:53:50.244Z
+      epoch: 3
+  - id: icsm-1484
+    title: Research mature COTS for icsm-1464
+    status: ready
+    source:
+      - icsm-1464
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1464, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1464
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1464
+    originKey: issue:icsm-7:icsm-1464
+  - id: icsm-1485
+    title: Research mature COTS for icsm-1465
+    status: ready
+    source:
+      - icsm-1465
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1465, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1465
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1465
+    originKey: issue:icsm-7:icsm-1465
+  - id: icsm-1486
+    title: Research mature COTS for icsm-1466
+    status: ready
+    source:
+      - icsm-1466
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1466, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1466
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1466
+    originKey: issue:icsm-7:icsm-1466
+  - id: icsm-1487
+    title: Research mature COTS for icsm-1467
+    status: ready
+    source:
+      - icsm-1467
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1467, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1467
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1467
+    originKey: issue:icsm-7:icsm-1467
+  - id: icsm-1488
+    title: Research mature COTS for icsm-1468
+    status: ready
+    source:
+      - icsm-1468
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1468, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1468
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1468
+    originKey: issue:icsm-7:icsm-1468
+  - id: icsm-1489
+    title: Research mature COTS for icsm-1469
+    status: ready
+    source:
+      - icsm-1469
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1469, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1469
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1469
+    originKey: issue:icsm-7:icsm-1469
+  - id: icsm-1490
+    title: Research mature COTS for icsm-1470
+    status: ready
+    source:
+      - icsm-1470
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1470, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1470
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1470
+    originKey: issue:icsm-7:icsm-1470
+  - id: icsm-1491
+    title: Research mature COTS for icsm-1471
+    status: ready
+    source:
+      - icsm-1471
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1471, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1471
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1471
+    originKey: issue:icsm-7:icsm-1471
+  - id: icsm-1492
+    title: Research mature COTS for icsm-1472
+    status: ready
+    source:
+      - icsm-1472
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1472, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1472
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1472
+    originKey: issue:icsm-7:icsm-1472
+  - id: icsm-1493
+    title: Research mature COTS for icsm-1473
+    status: ready
+    source:
+      - icsm-1473
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1473, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1473
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1473
+    originKey: issue:icsm-7:icsm-1473
+  - id: icsm-1494
+    title: Research mature COTS for icsm-1474
+    status: ready
+    source:
+      - icsm-1474
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1474, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1474
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1474
+    originKey: issue:icsm-7:icsm-1474
+  - id: icsm-1495
+    title: Research mature COTS for icsm-1475
+    status: ready
+    source:
+      - icsm-1475
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1475, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1475
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1475
+    originKey: issue:icsm-7:icsm-1475
+  - id: icsm-1496
+    title: Research mature COTS for icsm-1476
+    status: ready
+    source:
+      - icsm-1476
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1476, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1476
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1476
+    originKey: issue:icsm-7:icsm-1476
+  - id: icsm-1497
+    title: Research mature COTS for icsm-1477
+    status: ready
+    source:
+      - icsm-1477
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1477, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1477
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1477
+    originKey: issue:icsm-7:icsm-1477
+  - id: icsm-1498
+    title: Research mature COTS for icsm-1478
+    status: ready
+    source:
+      - icsm-1478
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1478, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1478
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1478
+    originKey: issue:icsm-7:icsm-1478
+  - id: icsm-1499
+    title: Research mature COTS for icsm-1479
+    status: ready
+    source:
+      - icsm-1479
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1479, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1479
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1479
+    originKey: issue:icsm-7:icsm-1479
+  - id: icsm-1500
+    title: Research mature COTS for icsm-1480
+    status: ready
+    source:
+      - icsm-1480
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1480, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1480
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1480
+    originKey: issue:icsm-7:icsm-1480
+  - id: icsm-1501
+    title: Research mature COTS for icsm-1481
+    status: ready
+    source:
+      - icsm-1481
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1481, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1481
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1481
+    originKey: issue:icsm-7:icsm-1481
+  - id: icsm-1502
+    title: Research mature COTS for icsm-1482
+    status: ready
+    source:
+      - icsm-1482
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1482, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1482
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1482
+    originKey: issue:icsm-7:icsm-1482
+  - id: icsm-1503
+    title: Research mature COTS for icsm-1483
+    status: ready
+    source:
+      - icsm-1483
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1483, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1483
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1483
+    originKey: issue:icsm-7:icsm-1483
+  - id: icsm-1504
+    title: Elicit six-part quality scenario for icsm-85
+    status: ready
+    source:
+      - icsm-85
+    priority: high
+    question: Elicit six-part quality scenario for icsm-85
+    subject: icsm-85
+    scope:
+      - icsm-85
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-85:scenario~2
+  - id: icsm-1505
+    title: Quantify response measure in quality scenario for icsm-85
+    status: ready
+    source:
+      - icsm-85
+    question: Quantify response measure in quality scenario for icsm-85
+    subject: icsm-85
+    scope:
+      - icsm-85
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-85:measure
+    resultSubject: icsm-85
+    originKey: qaw:icsm-85:measure~2
+    dependsOn:
+      - icsm-1504
+  - id: icsm-1506
+    title: Rank quality scenario for icsm-85 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-85
+    priority: low
+    question: Rank quality scenario for icsm-85 in a stakeholder workshop
+    subject: icsm-85
+    scope:
+      - icsm-85
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-85:priority~2
+    dependsOn:
+      - icsm-1505
+  - id: icsm-1507
+    title: Close coverage gap for icsm-85
+    status: ready
+    source:
+      - icsm-85
+    inputs:
+      - icsm-1505.outputs
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-85
+        required: true
+    priority: medium
+    question: Close coverage gap for icsm-85
+    subject: icsm-85
+    scope:
+      - icsm-85
+    narrowedTo:
+      - coverage
+    expects:
+      - evidence covering the requirement at the required strength, or the remaining gap stated explicitly
+    necessity: required
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-85
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: narrow
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-85; narrowed to coverage
+    originKey: vv:icsm-85:gap~2

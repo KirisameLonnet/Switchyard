@@ -1,0 +1,11 @@
+apiVersion: icsm/v1
+requirements:
+  - id: icsm-1401
+    title: 只读导入 wg-portal 设备名
+    statement: 节点应可只读读取 wg-portal 中 peer 的显示名，作为发现候选的建议别名，不修改 WireGuard 或 wg-portal。
+    priority: low
+    characteristic: interaction-capability
+    verificationMethod: test
+    acceptance: 配置 wg-portal 只读数据源后，WG 候选显示建议名称；登记时可采用或修改；数据源不可达时只缺少建议名，不影响发现；不读取或输出密钥。
+    source:
+      - icsm-66

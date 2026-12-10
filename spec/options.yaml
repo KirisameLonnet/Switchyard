@@ -903,3 +903,203 @@ options:
     expected: 用已验证原生机制及完整冻结策略实现答复前确认，不重复实现解析缓存、代理或意图权威
     related:
       - icsm-1371
+  - id: icsm-1464
+    title: OpenWrt mwan3
+    status: open
+    description: 多 WAN 健康跟踪与切换（track_ip/ping/httping，reliability、down/up 计数）。阈值与滞回模型可借鉴；运行时不采用：mwan3 自行占用 nft 规则、mark 与路由表，与 Switchyard 租约所有权冲突，仅限 OpenWrt 且为 shell 实现，不能对 TUN 无网关出口做签名回报。
+    kind: cots
+    catalog: https://openwrt.org/docs/guide-user/network/wan/multiwan/mwan3
+    expected: 借鉴探测与滞回参数，节点内 Go 实现探测器
+    cost: 无许可费；采用会引入第二个路由所有者
+    related:
+      - icsm-1406
+  - id: icsm-1465
+    title: OPNsense dpinger
+    status: open
+    description: OPNsense 原生网关监控（ICMP 延迟/丢包）。仅覆盖 OPNsense 网关，不能探测 Linux/OpenWrt TUN，且只做 ICMP，无法识别代理后端失效。不采用，OPNsense 侧出口由下游 Linux 节点探测。
+    kind: cots
+    catalog: https://github.com/dennypage/dpinger
+    expected: 作为 OPNsense 原生网关状态的只读参考
+    cost: BSD 许可，平台受限
+    related:
+      - icsm-1406
+  - id: icsm-1466
+    title: nftables verdict map 与 set
+    status: open
+    description: 内核原生 vmap/set 元素原子更新，可作为本地选择位；与现有 nft 租约模型一致。采用。
+    kind: cots
+    catalog: https://wiki.nftables.org/wiki-nftables/index.php/Verdict_Maps_(vmaps)
+    expected: 选择位切换为单元素原子更新，无需重编译
+    cost: 内核与 nft 自带，无额外依赖
+    related:
+      - icsm-1407
+  - id: icsm-1467
+    title: OpenWrt mwan3
+    status: open
+    description: 整套多 WAN 策略路由。不采用，原因同探测器：接管规则与路由表所有权，违背单一所有者与租约边界。
+    kind: cots
+    catalog: https://openwrt.org/docs/guide-user/network/wan/multiwan/mwan3
+    expected: 拒绝
+    cost: 引入第二路由所有者
+    related:
+      - icsm-1407
+  - id: icsm-1468
+    title: OpenWrt mwan3 policy/member 模型
+    status: open
+    description: 按策略列出成员与权重/顺序的模型可作为候选列表与切换模式的参考；运行时不采用，切换需签名观察与授权指令，mwan3 无此能力。
+    kind: cots
+    catalog: https://openwrt.org/docs/guide-user/network/wan/multiwan/mwan3
+    expected: 参考候选顺序与故障告警语义
+    cost: 仅借鉴模型
+    related:
+      - icsm-1408
+  - id: icsm-1469
+    title: Ant Design 表格表单与 Statistic/Timeline 组件
+    status: open
+    description: 控制台已采用的成熟组件库，出口页直接复用。采用。
+    kind: cots
+    catalog: https://ant.design/
+    expected: 与现有控制台一致
+    cost: 已在依赖中
+    related:
+      - icsm-1409
+  - id: icsm-1470
+    title: Grafana 仪表盘
+    status: open
+    description: 可展示健康与切换时间线，但为独立界面，不能承载授权的固定/上限操作。不作为主界面，可作为可选观测补充。
+    kind: cots
+    catalog: https://grafana.com/oss/grafana/
+    expected: 拒绝作为主流程
+    cost: AGPL，额外部署
+    related:
+      - icsm-1409
+  - id: icsm-1471
+    title: nftables output 链打标加策略路由
+    status: open
+    description: 内核原生本机流量分类方式，与转发分类共用 mark 位段与专用表。采用。
+    kind: cots
+    catalog: https://wiki.nftables.org/wiki-nftables/index.php/Netfilter_hooks
+    expected: 本机流量出口与转发规则分链管理
+    cost: 原生能力
+    related:
+      - icsm-1410
+  - id: icsm-1472
+    title: mwan3 本机流量（mwan3 use / local source）
+    status: open
+    description: mwan3 支持路由器自身流量策略，但同样接管规则所有权。拒绝。
+    kind: cots
+    catalog: https://openwrt.org/docs/guide-user/network/wan/multiwan/mwan3
+    expected: 拒绝
+    cost: 第二路由所有者
+    related:
+      - icsm-1410
+  - id: icsm-1473
+    title: nftables.service 持久规则集
+    status: open
+    description: 发行版原生开机加载 /etc/nftables.conf。不直接采用：无法核验签名制品与版本栅栏，且会与外部规则混写；复用 systemd 启动顺序与原子 nft -f 加载机制。
+    kind: cots
+    catalog: https://wiki.archlinux.org/title/Nftables
+    expected: 部分复用启动机制，制品由节点签名核验后加载
+    cost: 原生
+    related:
+      - icsm-1411
+  - id: icsm-1474
+    title: dnsmasq nftset 与 mosdns 原生集合
+    status: open
+    description: 现网已用的原生解析器写集合能力，域名候选沿用其集合并由选择位决定出口。采用现有原生能力。
+    kind: cots
+    catalog: https://thekelleys.org.uk/dnsmasq/docs/dnsmasq-man.html
+    expected: 无新依赖
+    cost: 已部署
+    related:
+      - icsm-1412
+  - id: icsm-1475
+    title: FireHOL update-ipsets
+    status: open
+    description: 成熟的 IP 列表定时下载与更新工具。不采用：bash 实现、不产生不可变签名版本、不支持差异预览与骤降保护；复用项目已有 rulesource HTTPS fetcher。
+    kind: cots
+    catalog: https://github.com/firehol/blocklist-ipsets
+    expected: 拒绝
+    cost: GPL，运行时 shell
+    related:
+      - icsm-1413
+  - id: icsm-1476
+    title: nftables interval set 与 pf table
+    status: open
+    description: 内核与 PF 原生前缀集合，单规则引用、原子替换。采用。
+    kind: cots
+    catalog: https://wiki.nftables.org/wiki-nftables/index.php/Sets
+    expected: 规则数不随前缀线性增长
+    cost: 原生
+    related:
+      - icsm-1414
+  - id: icsm-1477
+    title: etcd move-leader 与可调 heartbeat/election
+    status: open
+    description: etcd 自带 MoveLeader API 与 --heartbeat-interval/--election-timeout，直接用于三地部署与 leader 迁回。采用。
+    kind: cots
+    catalog: https://etcd.io/docs/v3.6/tuning/
+    expected: 仅新增配置与迁回守护逻辑
+    cost: 已有依赖
+    related:
+      - icsm-1415
+  - id: icsm-1478
+    title: Go 标准库 net/netip、crypto/tls
+    status: open
+    description: 地址解析与证书名校验由标准库完成。采用，无需新组件。
+    kind: cots
+    catalog: https://pkg.go.dev/crypto/tls
+    expected: 放宽地址类别，保持 mTLS 名称校验
+    cost: 标准库
+    related:
+      - icsm-1416
+  - id: icsm-1479
+    title: OpenWrt procd 与 systemd
+    status: open
+    description: 两平台原生服务管理，负责自启、重启与依赖顺序。采用；k3s/docker-compose 在路由器上拒绝（资源与升级保留问题）。
+    kind: cots
+    catalog: https://openwrt.org/docs/guide-developer/procd-init-scripts
+    expected: 无额外运行时
+    cost: 原生
+    related:
+      - icsm-1417
+  - id: icsm-1480
+    title: nFPM
+    status: open
+    description: Go 编写的打包工具，单配置产出 deb、ipk、apk、rpm。采用。
+    kind: cots
+    catalog: https://nfpm.goreleaser.com/
+    expected: 可复现产出 ipk 与 deb
+    cost: MIT，构建期依赖
+    related:
+      - icsm-1418
+  - id: icsm-1481
+    title: Prometheus Alertmanager
+    status: open
+    description: 成熟告警路由与推送（webhook、Telegram、邮件），与现有 deploy/observability/alerts.yaml 衔接。优先采用。
+    kind: cots
+    catalog: https://prometheus.io/docs/alerting/latest/alertmanager/
+    expected: 复用现有告警规则
+    cost: Apache-2.0，额外常驻进程
+    related:
+      - icsm-1420
+  - id: icsm-1482
+    title: wg-portal v2 REST API
+    status: open
+    description: wg-portal 提供只读 REST API 列出 peer 与显示名，优先使用 API 而非直接读数据库。采用。
+    kind: cots
+    catalog: https://github.com/h44z/wg-portal
+    expected: 只读导入建议别名
+    cost: MIT，需只读 API 账号
+    related:
+      - icsm-1421
+  - id: icsm-1483
+    title: Batfish
+    status: open
+    description: 网络配置分析与可达性比对工具。不采用：需完整配置建模，不支持 nft/fw4/sing-box TUN 语义，部署重；影子运行复用 Switchyard 编译器与节点只读检查。
+    kind: cots
+    catalog: https://www.batfish.org/
+    expected: 拒绝
+    cost: Apache-2.0，Java 服务
+    related:
+      - icsm-1423

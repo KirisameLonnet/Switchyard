@@ -1,0 +1,91 @@
+apiVersion: icsm/v1
+designDescriptions:
+  - id: icsm-1388
+    title: 公司、宿舍与仲裁三地控制面及非 Kubernetes 部署
+    architecture: icsm-60
+    scope: Lonnet 个人网络的控制面高可用与运维形态；不新增主机，仲裁不放在 PVE。
+    designEntities:
+      - icsm-123
+      - icsm-87
+    views:
+      - name: resource
+        description: |
+          仍只有一个逻辑控制面与一份 etcd 意图权威（icsm-151 不变）。意图 etcd 与独立恢复权威 etcd 各三个投票成员，分别位于公司 PVE 的 Switchyard 专用 LXC、宿舍 wrtdorm 与德国 nosla-fra。2026-12-10 实测宿舍与公司往返约 8 ms，国内到 nosla-fra 约 159 ms 且无丢包；心跳与选举超时可配置，默认按 250 ms 与 3 s 设定，写入与连接超时同样改为配置项。leader 落在 nosla-fra 时控制面主动迁回国内成员，迁移失败只告警。
+
+          公司成员运行 etcd 两套、PostgreSQL 17、Kratos 与 switchyard serve；宿舍成员运行 etcd 两套与 serve，serve 使用公司的 PostgreSQL 与 Kratos；nosla-fra 只运行 etcd 两套。公司不可用时宿舍与仲裁仍保持多数派，节点本地切换照常，只是登录与管理暂停；宿舍不可用时公司照常管理。PostgreSQL 暂不做主备，不引入 Patroni。
+
+          公司在地址转换之后，公司与 nosla-fra 之间需要一条由公司主动建立、不经过宿舍的通道；该通道属于网络基础设施，由 Lonnet 建立，产品不创建隧道。
+
+          部署除 Helm 外提供原生形态：wrtdorm 使用 procd 服务与 /etc/config/switchyard，二进制与 etcd 数据放在独立目录并加入 sysupgrade 保留列表，运行态写 /var；公司 LXC 与 nosla-fra 使用 systemd。各成员开机按 etcd、PostgreSQL、Kratos、serve 顺序自启，依赖未就绪时重试而非退出。
+
+          节点控制面地址支持回环、私网地址与主机名，wrtdorm 节点连接本机控制面。管理路径独立性检查对本机回环按本机处理。
+
+          发布提供 ImmortalWrt ipk、Debian 系 deb 与静态二进制，并维护节点与控制面的版本兼容表。节点平台以精确发行版本识别；升级路由器固件前须先在复刻环境验证新版本并加入支持列表，未验证版本继续拒绝安装。
+
+          告警规则接到外部推送渠道，覆盖出口故障、切换、外部修改冲突、证书临近过期、etcd 失去成员与备份失败。etcd 两套定期快照并复制到另一站点，恢复流程须演练。
+    requiredViews:
+      - resource
+requirements:
+  - id: icsm-1389
+    title: 三地 etcd 成员与可配置超时
+    statement: 控制面应支持意图与恢复权威 etcd 成员分布于公司、宿舍和远端仲裁三地，etcd 心跳、选举、写入与连接超时可配置，并在 leader 位于仲裁时迁回国内成员。
+    priority: high
+    characteristic: reliability
+    verificationMethod: test
+    acceptance: 用 netem 模拟 8 ms 与 160 ms 往返，分别停掉公司、宿舍、仲裁及切断站间链路，验证多数派侧可写、少数派侧只读、恢复后一致；leader 迁回生效；无写一半的提交。
+    source:
+      - icsm-1388
+  - id: icsm-1390
+    title: 非 Kubernetes 原生部署与开机自启
+    statement: 控制面应提供 procd 与 systemd 部署形态，并在主机重启后按依赖顺序自动恢复全部组件。
+    priority: high
+    characteristic: maintainability
+    verificationMethod: test
+    acceptance: 在 OpenWrt 与 Debian 复刻主机上按文档安装；整机重启后无需人工操作恢复服务；依赖晚启动时重试成功；固件升级后数据与程序保留。
+    source:
+      - icsm-1388
+  - id: icsm-1391
+    title: 节点连接本机或主机名控制面
+    statement: 节点应接受回环、私网地址或主机名作为控制面地址，同时保持 mTLS 身份校验。
+    priority: high
+    characteristic: functional-suitability
+    verificationMethod: test
+    acceptance: wrtdorm 节点经 127.0.0.1 连接本机 serve 完成注册、领取与回报；证书名不符时拒绝。
+    source:
+      - icsm-1388
+  - id: icsm-1392
+    title: 安装包与版本兼容表
+    statement: 项目应发布 ipk、deb 与静态二进制安装包并维护节点与控制面的版本兼容表。
+    priority: medium
+    characteristic: maintainability
+    verificationMethod: inspection
+    acceptance: 构建可复现产出三类包并附摘要；兼容表列出平台版本与组件版本；安装与升级步骤在复刻环境执行通过。
+    source:
+      - icsm-1388
+  - id: icsm-1393
+    title: 路由器固件升级流程
+    statement: 运维文档应规定路由器固件升级前在复刻环境验证并加入支持列表的流程，未验证版本保持拒绝。
+    priority: medium
+    characteristic: maintainability
+    verificationMethod: inspection
+    acceptance: 流程覆盖验证、支持列表更新、sysupgrade 保留与回退；节点对未支持版本的拒绝信息明确。
+    source:
+      - icsm-1388
+  - id: icsm-1394
+    title: 告警推送
+    statement: 系统应把出口故障、切换、外部修改冲突、证书临近过期、etcd 成员丢失与备份失败推送到可配置的外部渠道。
+    priority: medium
+    characteristic: maintainability
+    verificationMethod: test
+    acceptance: 在复刻环境触发每类事件，推送在一分钟内到达测试接收端；渠道凭据不进入仓库。
+    source:
+      - icsm-1388
+  - id: icsm-1395
+    title: etcd 异地备份与恢复演练
+    statement: 运维应定期快照两套 etcd 并复制到另一站点，恢复流程须在复刻环境演练通过。
+    priority: medium
+    characteristic: reliability
+    verificationMethod: test
+    acceptance: 定时快照与异地复制运行；从快照恢复后意图、恢复权威与节点签名链一致。
+    source:
+      - icsm-1388

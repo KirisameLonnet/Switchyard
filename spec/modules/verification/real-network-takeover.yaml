@@ -1,0 +1,58 @@
+apiVersion: icsm/v1
+designDescriptions:
+  - id: icsm-1396
+    title: 现网接管的上线前演练与切换流程
+    architecture: icsm-60
+    scope: Switchyard 接管 Lonnet 现网（宿舍 wrtdorm、公司 OPNsense 与 LXC 110）前的验证与迁移。本文不授权修改生产网络，每一步现网切换须另行取得 Lonnet 授权。
+    designEntities:
+      - icsm-134
+      - icsm-123
+    views:
+      - name: interaction
+        description: |
+          上线标准是"一上线即完整、稳定地接管"，因此全部新功能先在按现场重建的 GNS3 复刻环境中演练。复刻环境依据 2026-12-10 只读核查：宿舍 ImmortalWrt 24.10.4，六条 TUN 出口（其中两条后端不可达但网卡 UP）、pppoe 直连、dnsmasq 经 DNS 门控到 mosdns 的解析链、wg0 与 wg-portal 管理的 peer、Lingti 与 WireGuard 回程的既有 mark 和路由表、Ailelix eBGP；公司 OPNsense 26.1.11 以 route-to 把 LAN 交给不做地址转换的 Linux 出口节点（LXC 110 复刻，五条 TUN），CT 120 复刻对 WG 客户端做地址伪装，Unbound 转发到宿舍；三地控制面以 netem 模拟延迟。
+
+          演练覆盖：出口后端失效、抖动、全部失效、恢复防抖、手动上限；三地控制面的单站、链路与仲裁故障及控制面整体停止时转发不受影响；PVE 整机关机再开（含控制面晚于节点启动）与 wrtdorm 断电重启；在 wrtdorm 同型号 Celeron 上测量全量规则时的吞吐与 CPU，真机测量须单独授权。
+
+          迁移分步进行，每步可一键回到旧脚本：先影子运行，节点只计算候选并与现网实际路由比对差异，不安装；再挑一至两台设备试点；再接管默认出口并停用 tun_controller；最后逐个下线 update_chnroutes.py、claude_dns_gate.py、白名单同步与 9092 面板。
+
+          公司 WG 入口经 CT 120 地址伪装的客户端按总监裁定视为一个接入角色，产品不做地址转换。tun4 家宽选择器建议由 Lonnet 拆为独立 TUN 后交给出口切换；公司 Unbound 本地备用上游属网络侧改动。
+    requiredViews:
+      - interaction
+requirements:
+  - id: icsm-1397
+    title: 按现场重建复刻环境
+    statement: 验证环境应按 2026-12-10 现场核查重建宿舍、公司与三地控制面的拓扑和既有原生对象。
+    priority: high
+    characteristic: functional-suitability
+    verificationMethod: inspection
+    acceptance: 复刻清单逐项对照现场事实（出口、DNS 链、wg-portal、mark/表、eBGP、route-to、CT 120 伪装、Unbound 转发、netem 延迟）；差异逐项记录；地址与凭据脱敏。
+    source:
+      - icsm-1396
+  - id: icsm-1398
+    title: 故障与重启演练
+    statement: 上线前应在复刻环境通过出口故障、三地控制面故障、控制面整体停止与整机重启演练。
+    priority: high
+    characteristic: reliability
+    verificationMethod: test
+    acceptance: 每个场景记录构建 SHA、环境、步骤、流量结果与切换时间；转发在控制面停止期间不中断；整机重启后规则自动恢复。
+    source:
+      - icsm-1396
+  - id: icsm-1399
+    title: 路由器同型硬件性能
+    statement: 上线前应测量全量地址集合与域名规则在 Celeron 3205U 级路由器上的吞吐与 CPU。
+    priority: medium
+    characteristic: performance-efficiency
+    verificationMethod: test
+    acceptance: 报告线速吞吐、CPU 占用及与无 Switchyard 基线的差值；真机测量取得 Lonnet 授权后执行。
+    source:
+      - icsm-1396
+  - id: icsm-1400
+    title: 影子运行、分步切换与回退
+    statement: 系统应支持只计算不安装的影子运行并与现网路由比对，运维应提供每步可回退的切换手册。
+    priority: high
+    characteristic: reliability
+    verificationMethod: test
+    acceptance: 影子运行输出与现网实际路由的逐设备差异且不修改原生状态；切换手册在复刻环境完整执行并回退成功。
+    source:
+      - icsm-1396
