@@ -17379,3 +17379,48 @@ tasks:
       epoch: 2
     manualBlock: true
     notes: icsm-84 剩余覆盖缺口对应 PF 保护窗口整机/磁盘故障（icsm-1349），按 Lonnet 授权总监裁定延后至交付后迭代，不追加当前交付门槛
+  - id: icsm-1371
+    title: 修复 OpenWrt 原生出口与解析器适配并以 Go DNS 门控替代 Python
+    status: done
+    intent: build
+    description: 按用户 2026-12-10 要求：支持实际运行的受验证 mosdns 5.x 兼容构建与自定义程序路径，不把发行版包路径或单个补丁版本当作能力；为 existing TUN/点到点接口支持无 gateway 的 default dev 路由并保留租约、终止规则和回程校验；在 Switchyard Go 节点内实现并接线 UDP/TCP DNS 应答门控，受保护应答只有在当前已授权策略及原生出口/地址集合验证成功后返回，失败返回 SERVFAIL、无隐式直连，替代 Python DNS 门控而非要求保留。验证真实协议往返、身份与版本变化拒绝、IPv4/IPv6 设备路由及失败路径；不修改生产网络，不重启生产 sing-box。完成 make check 并记录验证环境与尚未进行的生产切换。
+    source:
+      - icsm-95
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-wrtdorm-adaptation@shocking-platypus#shocking-platypus
+      host: gpu-desktop
+      worktree: shocking-platypus
+      branch: shocking-platypus
+      since: 2026-12-10T04:27:41.026Z
+      until: 2026-12-10T17:40:56.772Z
+      epoch: 2
+  - id: icsm-1373
+    title: Research mature COTS for icsm-1372
+    status: done
+    source:
+      - icsm-1372
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1372, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1372
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1372
+    originKey: issue:icsm-7:icsm-1372
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-wrtdorm-adaptation@shocking-platypus#shocking-platypus
+      host: gpu-desktop
+      worktree: shocking-platypus
+      branch: shocking-platypus
+      since: 2026-12-10T05:22:27.869Z
+      until: 2026-12-10T17:22:27.869Z
+      epoch: 1

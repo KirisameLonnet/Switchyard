@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -29,11 +30,13 @@ type mosDNSProcess struct {
 }
 
 type mosDNSRuntimeFiles struct {
-	ProcessID  int
-	Start      uint64
-	ConfigFile string
-	Config     string
-	Fragment   string
+	Executable         string
+	ExecutableIdentity string
+	ProcessID          int
+	Start              uint64
+	ConfigFile         string
+	Config             string
+	Fragment           string
 }
 
 // ObserveActiveMosDNSAddressSets requires a running procd instance using the
@@ -60,6 +63,10 @@ func ObserveActiveMosDNSAddressSets(ctx context.Context, binding MosDNSBinding, 
 
 func readMosDNSRuntime(ctx context.Context, binding MosDNSBinding, version string, groups []domain.DNSDomainGroup) (mosDNSRuntimeFiles, MosDNSPlan, error) {
 	var empty mosDNSRuntimeFiles
+	actualVersion, versionErr := ReadMosDNSVersion(ctx)
+	if versionErr != nil || actualVersion != version {
+		return empty, MosDNSPlan{}, ErrMosDNSBinding
+	}
 	running, config, started, err := readRunningMosDNSConfig(ctx)
 	if err != nil {
 		return empty, MosDNSPlan{}, err
@@ -102,8 +109,8 @@ func readRunningMosDNSConfig(ctx context.Context) (mosDNSRuntimeFiles, []byte, t
 		return empty, nil, time.Time{}, ErrMosDNSBinding
 	}
 	executable, err := os.Stat(proc + "/exe")
-	native, nativeErr := os.Stat(mosDNSProgram)
-	if err != nil || nativeErr != nil || !os.SameFile(executable, native) {
+	native, nativeErr := os.Lstat(process.Command[0])
+	if err != nil || nativeErr != nil || !os.SameFile(executable, native) || !trustedMosDNSExecutable(native) {
 		return empty, nil, time.Time{}, ErrMosDNSBinding
 	}
 	stat, err := readMosDNSProc(proc+"/stat", 8192)
@@ -111,14 +118,14 @@ func readRunningMosDNSConfig(ctx context.Context) (mosDNSRuntimeFiles, []byte, t
 		return empty, nil, time.Time{}, err
 	}
 	start, startAt, err := mosDNSProcessStarted(stat)
-	if err != nil {
-		return empty, nil, time.Time{}, err
+	if err != nil || !mosDNSFilePredatesProcess(native, startAt) {
+		return empty, nil, time.Time{}, ErrMosDNSBinding
 	}
 	config, info, err := readMosDNSConfig(configName)
 	if err != nil || !mosDNSFilePredatesProcess(info, startAt) {
 		return empty, nil, time.Time{}, ErrMosDNSBinding
 	}
-	return mosDNSRuntimeFiles{ProcessID: process.PID, Start: start, ConfigFile: configName, Config: observationDigest(config)}, config, startAt, nil
+	return mosDNSRuntimeFiles{Executable: process.Command[0], ExecutableIdentity: fmt.Sprintf("%v:%v:%v:%v", native.Sys().(*syscall.Stat_t).Dev, native.Sys().(*syscall.Stat_t).Ino, native.Size(), native.ModTime().UnixNano()), ProcessID: process.PID, Start: start, ConfigFile: configName, Config: observationDigest(config)}, config, startAt, nil
 }
 
 func readMosDNSConfig(configName string) ([]byte, os.FileInfo, error) {
@@ -139,7 +146,7 @@ func parseMosDNSService(raw []byte) (mosDNSProcess, string, error) {
 	}
 	for _, instance := range services["mosdns"].Instances {
 		cmd := instance.Command
-		if instance.PID <= 1 || !instance.Running || len(cmd) < 4 || !slices.Equal(cmd[:3], []string{mosDNSProgram, "start", "-c"}) ||
+		if instance.PID <= 1 || !instance.Running || len(cmd) < 4 || !validMosDNSExecutablePath(cmd[0]) || !slices.Equal(cmd[1:3], []string{"start", "-c"}) ||
 			len(cmd) != 4 && !slices.Equal(cmd[4:], []string{"-d", mosDNSConfigDirectory}) {
 			break
 		}
@@ -195,4 +202,15 @@ func mosDNSFilePredatesProcess(info os.FileInfo, started time.Time) bool {
 	}
 	changed := time.Unix(int64(stat.Ctim.Sec), int64(stat.Ctim.Nsec))
 	return changed.Before(started) && info.ModTime().Before(started)
+}
+
+func validMosDNSExecutablePath(path string) bool {
+	return filepath.IsAbs(path) && filepath.Clean(path) == path && !strings.ContainsAny(path, "\x00\r\n")
+}
+func trustedMosDNSExecutable(info os.FileInfo) bool {
+	if info == nil || !info.Mode().IsRegular() || info.Mode().Perm()&0022 != 0 || info.Mode().Perm()&0111 == 0 {
+		return false
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	return ok && stat.Uid == 0
 }

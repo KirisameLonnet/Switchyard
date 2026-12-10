@@ -28,16 +28,17 @@ type OpenWrtPolicyModel struct {
 }
 
 type OpenWrtPolicyEgress struct {
-	ID               string     `json:"id"`
-	LeaseID          string     `json:"leaseId"`
-	Interface        string     `json:"interface"`
-	Gateway          netip.Addr `json:"gateway"`
-	Mark             uint32     `json:"mark"`
-	Mask             uint32     `json:"mask"`
-	Table            uint32     `json:"table"`
-	LookupPriority   uint32     `json:"lookupPriority"`
-	TerminalPriority uint32     `json:"terminalPriority"`
-	MaxPacketBytes   uint32     `json:"maxPacketBytes"`
+	Family           domain.PathAddressFamily `json:"family,omitempty"`
+	ID               string                   `json:"id"`
+	LeaseID          string                   `json:"leaseId"`
+	Interface        string                   `json:"interface"`
+	Gateway          netip.Addr               `json:"gateway"`
+	Mark             uint32                   `json:"mark"`
+	Mask             uint32                   `json:"mask"`
+	Table            uint32                   `json:"table"`
+	LookupPriority   uint32                   `json:"lookupPriority"`
+	TerminalPriority uint32                   `json:"terminalPriority"`
+	MaxPacketBytes   uint32                   `json:"maxPacketBytes"`
 }
 
 type openWrtPolicyEgressKey struct {
@@ -82,11 +83,14 @@ func compileOpenWrtPolicyProgram(tenant string, model OpenWrtPolicyModel, policy
 		ManagedSources: slices.Clone(model.Sources), Routes: []domain.LinuxRouteSelection{}}
 	egresses := map[openWrtPolicyEgressKey]OpenWrtPolicyEgress{}
 	for _, egress := range model.Egresses {
-		key := openWrtPolicyEgressKey{egress.ID, egress.Gateway.BitLen()}
-		if _, exists := egresses[key]; exists || !validPlanID(egress.ID) || !validPlanID(egress.LeaseID) {
+		key := openWrtPolicyEgressKey{egress.ID, egress.FamilyBits()}
+		if _, exists := egresses[key]; exists || !egress.validNextHop() || !validPlanID(egress.ID) || !validPlanID(egress.LeaseID) {
 			return empty, ErrInvalidPlan
 		}
 		for _, prior := range egresses {
+			if prior.FamilyBits() != egress.FamilyBits() {
+				continue
+			}
 			if prior.Mask != egress.Mask || prior.Mark == egress.Mark || prior.Table == egress.Table ||
 				prior.LookupPriority == egress.LookupPriority || prior.LookupPriority == egress.TerminalPriority || prior.TerminalPriority == egress.LookupPriority || prior.TerminalPriority == egress.TerminalPriority {
 				return empty, ErrInvalidPlan
@@ -160,7 +164,7 @@ func appendOpenWrtPolicyClass(program *domain.LinuxRoutedProgram, source domain.
 		return hostRouteUnsupported("intent.rules."+class.RuleID, "a selected, native-verified egress is required")
 	}
 	for _, destination := range destinations {
-		if destination.First.BitLen() != source.Source.Addr().BitLen() || egress.Gateway.BitLen() != destination.First.BitLen() {
+		if destination.First.BitLen() != source.Source.Addr().BitLen() || egress.FamilyBits() != destination.First.BitLen() {
 			return ErrInvalidPlan
 		}
 		bound := netip.Addr{}
@@ -172,7 +176,7 @@ func appendOpenWrtPolicyClass(program *domain.LinuxRoutedProgram, source domain.
 			rule = "default"
 		}
 		program.Routes = append(program.Routes, domain.LinuxRouteSelection{SubjectID: source.SubjectID, RuleID: rule, EgressID: egress.ID, EgressLeaseID: egress.LeaseID,
-			Source: source.Source.Addr(), Destination: destination.First, DestinationLast: bound, Ingress: source.Interface, Egress: egress.Interface, Gateway: egress.Gateway,
+			Source: source.Source.Addr(), Destination: destination.First, DestinationLast: bound, Ingress: source.Interface, Egress: egress.Interface, Gateway: egress.Gateway, DeviceRoute: !egress.Gateway.IsValid(),
 			Mark: egress.Mark, Mask: egress.Mask, Table: egress.Table, LookupPriority: egress.LookupPriority, TerminalPriority: egress.TerminalPriority, MaxPacketBytes: egress.MaxPacketBytes,
 			Transport: transport, IPProtocol: protocol, AddressIntervals: bound.IsValid() && transport == nil})
 		if len(program.Routes) > maxHostRoutePairs {
@@ -180,4 +184,24 @@ func appendOpenWrtPolicyClass(program *domain.LinuxRoutedProgram, source domain.
 		}
 	}
 	return nil
+}
+
+// Family is explicit for a device default; gateway routes retain their existing wire format.
+func (e OpenWrtPolicyEgress) FamilyBits() int {
+	if e.Gateway.IsValid() {
+		return e.Gateway.BitLen()
+	}
+	if e.Family == domain.PathIPv4 {
+		return 32
+	}
+	if e.Family == domain.PathIPv6 {
+		return 128
+	}
+	return 0
+}
+func (e OpenWrtPolicyEgress) validNextHop() bool {
+	if e.Gateway.IsValid() {
+		return e.Family == "" && validAddress(e.Gateway) && e.Gateway.IsGlobalUnicast()
+	}
+	return e.FamilyBits() != 0
 }

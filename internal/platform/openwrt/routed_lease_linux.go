@@ -281,5 +281,5 @@ func matchesRoutedUCIDefault(raw []byte, name, family, egress string, table uint
 	}
 	return row.Anonymous != nil && !*row.Anonymous &&
 		row.Name == name && row.Type == wantType && row.Interface == egress && row.Target == target &&
-		row.Table == strconv.FormatUint(uint64(table), 10) && gateway.IsValid() && row.Gateway == gateway.String()
+		row.Table == strconv.FormatUint(uint64(table), 10) && (gateway.IsValid() && row.Gateway == gateway.String() || !gateway.IsValid() && row.Gateway == "")
 }

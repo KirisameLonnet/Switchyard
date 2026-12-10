@@ -56,7 +56,7 @@ func renderLinuxHostRouteNFT(program domain.LinuxRoutedProgram, orderedDNS bool)
 			}
 		}
 		if !validRouteSelection(route, program.Prerouting.Table) || !managedRouteSource(managed[route.Ingress], route) || routeOverlaps(seen[key], route) ||
-			(route.SourceLast.IsValid() || route.DestinationLast.IsValid() || route.WireGuard != nil || route.DNSSet != "") && !program.GuardNextHop ||
+			(route.SourceLast.IsValid() || route.DestinationLast.IsValid() || route.WireGuard != nil || route.DeviceRoute || route.DNSSet != "") && !program.GuardNextHop ||
 			route.DNSSet != "" && program.Prerouting.Table != program.Forwarding.Table {
 			return nil, nil, CompileDiagnostic{Code: "unsupported-capability", Field: "routes", Details: "invalid Linux route selection"}
 		}
@@ -73,7 +73,7 @@ func renderLinuxHostRouteNFT(program domain.LinuxRoutedProgram, orderedDNS bool)
 			routeMatch("==", routeMeta("oifname"), route.Egress),
 			routeMatch("==", masked, route.Mark),
 		)
-		if program.GuardNextHop {
+		if program.GuardNextHop && !route.DeviceRoute {
 			nextHop := route.NativeNextHop()
 			family := "ip"
 			if nextHop.Is6() {
@@ -207,6 +207,9 @@ func validRoutedDNSSet(route domain.LinuxRouteSelection, table string) bool {
 }
 
 func validRouteNextHop(route domain.LinuxRouteSelection) bool {
+	if route.DeviceRoute {
+		return route.WireGuard == nil && !route.WireGuardPrefix.IsValid() && !route.Gateway.IsValid()
+	}
 	if route.WireGuard == nil {
 		return !route.WireGuardPrefix.IsValid() && validAddress(route.Gateway) && route.Gateway.IsGlobalUnicast() && route.Gateway.BitLen() == route.Source.BitLen()
 	}

@@ -6,6 +6,7 @@ package linuxroute
 import (
 	"context"
 	"errors"
+	"net"
 	"net/netip"
 	"reflect"
 	"runtime"
@@ -96,7 +97,7 @@ func inspectRoutedPackets(ctx context.Context, lease Lease, wantRanges bool, pro
 	}
 	ingress := upInterface(interfaces, lease.Ingress)
 	egress := upInterface(interfaces, lease.Egress)
-	if ingress == 0 || egress == 0 || ingress == egress {
+	if ingress == 0 || egress == 0 || ingress == egress || slices.ContainsFunc(lease.Packets, func(p Packet) bool { return p.DeviceRoute }) && !pointToPointDevice(lease.Egress) {
 		return empty, ErrScope
 	}
 	before, err := inventory.ObserveLocalRules(ctx)
@@ -267,7 +268,11 @@ func validLease(lease Lease) bool {
 		}
 		seen[size] = true
 		addresses := []netip.Addr{packet.Source, packet.Destination}
-		if lease.WireGuard == nil {
+		if packet.DeviceRoute {
+			if lease.WireGuard != nil || packet.Gateway.IsValid() {
+				return false
+			}
+		} else if lease.WireGuard == nil {
 			addresses = append(addresses, packet.Gateway)
 		} else if packet.Gateway.IsValid() || packet.DestinationLast.IsValid() {
 			return false
@@ -354,4 +359,11 @@ func checkRules(rules []inventory.LinuxRuleObservation, lease Lease, family stri
 		}
 	}
 	return haveLookup && haveTerminal
+}
+
+// Device-default leases rely on a real point-to-point interface, not a TUN-like
+// display name. Ethernet next-hop changes still require a gateway lease.
+func pointToPointDevice(name string) bool {
+	iface, err := net.InterfaceByName(name)
+	return err == nil && iface.Flags&net.FlagPointToPoint != 0
 }

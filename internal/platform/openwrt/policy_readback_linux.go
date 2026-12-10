@@ -48,7 +48,7 @@ func verifyPolicyProgram(p domain.OpenWrtPolicyProgram, forward, classifier fw4C
 		drops := compiler.OpenWrtPolicyScopeRules(p, false)
 		count := len(bypass) + len(p.Routing.Routes) + 2
 		if !classification {
-			count += len(drops)
+			count += len(drops) + len(compiler.OpenWrtDNSGateGuards(p))
 		}
 		if len(actual.Entries) != count {
 			return fmt.Errorf("%w: %s rule count %d, expected %d", ErrFW4RoutedReadback, name, len(actual.Entries), count)
@@ -110,6 +110,12 @@ func verifyPolicyProgram(p domain.OpenWrtPolicyProgram, forward, classifier fw4C
 			for i, rule := range drops {
 				if !checkScope(rule, "unmatched", i, 2+len(bypass)+len(p.Routing.Routes)+i, "drop") {
 					return fmt.Errorf("%w: %s unmatched rule %d", ErrFW4RoutedReadback, name, i)
+				}
+			}
+			for i, key := range compiler.OpenWrtDNSGateGuards(p) {
+				rule := actual.Entries[2+len(bypass)+len(p.Routing.Routes)+len(drops)+i].Rule
+				if rule == nil || rule.Chain != name || rule.Comment != fmt.Sprintf("switchyard:%s:dns-guard:%d", p.Lease.LeaseID, i) || !matchFW4Expressions(rule.Expr, compiler.OpenWrtDNSGateGuardExpressions(key)) {
+					return fmt.Errorf("%w: aggregate DNS destination guard %d", ErrFW4RoutedReadback, i)
 				}
 			}
 		}

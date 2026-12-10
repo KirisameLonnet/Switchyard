@@ -891,3 +891,15 @@ options:
       - icsm-1363
     related:
       - icsm-1348
+  - id: icsm-1372
+    title: 复用现有原生适配器与 Go DNS 协议库完成接入修复
+    status: selected
+    description: 复用项目已锁定的 Go net 与 golang.org/x/net/dns/dnsmessage（BSD-3-Clause）处理 DNS 编解码和 UDP/TCP，复用现有 mosdns 5 配置合同、fw4/nftables 集合、netifd/RPDB 检查以及签名安装日志；不引入新的 DNS 缓存产品、Python 运行时或代理管理。集成成本集中在门控时序与原生能力读回。
+    evidence:
+      - icsm-1374
+    cost: 零新增运行时或模块许可费，维护 DNS 服务封装及原生读验；不购买商业 SLA。
+    kind: cots
+    catalog: go.mod; internal/platform/openwrt; internal/platform/linuxroute; internal/agent/openwrt_policy_linux.go
+    expected: 用已验证原生机制及完整冻结策略实现答复前确认，不重复实现解析缓存、代理或意图权威
+    related:
+      - icsm-1371

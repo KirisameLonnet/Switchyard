@@ -77,7 +77,7 @@ func ValidOpenWrtPolicyPreparation(p domain.OpenWrtPolicyPreparation) bool {
 			return false
 		}
 		packet := n.Packets[0]
-		if packet.Source != r.Source || packet.Destination != r.Destination || packet.DestinationLast.Addr != r.DestinationLast || packet.Gateway != r.Gateway {
+		if packet.Source != r.Source || packet.Destination != r.Destination || packet.DestinationLast.Addr != r.DestinationLast || packet.Gateway != r.Gateway || packet.DeviceRoute != r.DeviceRoute {
 			return false
 		}
 		sections, reply := l.Path.IPv4, l.Path.Reply.IPv4

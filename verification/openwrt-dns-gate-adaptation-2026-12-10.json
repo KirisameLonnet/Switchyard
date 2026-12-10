@@ -1,0 +1,92 @@
+{
+  "date": "2026-12-10",
+  "task": "icsm-1371",
+  "base": "64649eec96705c99141882c80fdc707a21b3a8de",
+  "environment": {
+    "kernel": "Linux 6.18.60-2-cachyos-lts",
+    "go": "go version go1.27.4-X:nodwarf5 linux/amd64",
+    "network": "本机临时 user/network namespace；没有修改生产 wrtdorm",
+    "nft": "nftables v1.1.7 (本机隔离 namespace；不是 OpenWrt 镜像)"
+  },
+  "components": [
+    {
+      "option": "icsm-1372",
+      "choice": "复用已锁定 golang.org/x/net v0.62.0 dns/dnsmessage 与 Go net；递归及缓存保留现有 mosdns；原生变更复用 nftables/路由租约适配器。",
+      "alternatives": [
+        {
+          "name": "github.com/miekg/dns",
+          "license": "BSD-3-Clause",
+          "support": "社区维护、公开版本及较完整 DNS 类型/服务器支持，未采购 SLA",
+          "cost": "无许可证费，但新增模块与另一套 DNS 对象；如以后需要完整 DNSSEC/HTTPS 服务端解析，可替换当前私有 wire 层。"
+        },
+        {
+          "name": "CoreDNS",
+          "support": "社区插件式 DNS 服务器，未采购商业支持",
+          "cost": "引入独立服务/插件生命周期；仍需自定义 Switchyard 授权代次与原生读验门控。此次不增加部署组件。"
+        }
+      ],
+      "license": "所选 x/net 为 BSD-3-Clause；mosdns 为已有 GPL-3.0 独立进程，不把源码链接进 Switchyard。",
+      "support": "复用 Go 项目补充网络库的维护渠道、已有固定依赖与原生平台部署；没有购买支持承诺。",
+      "integration": "Go wire 层不含意图权威；agent 从 verified journal 读取、平台适配器原子更新自有集合并读验。无新持久意图库、Python 或代理生命周期依赖。",
+      "lockIn": "接口为标准 DNS UDP/TCP；协议库和递归端点可独立替换。Switchyard 安装代次及 nft 集合证明仍由原生适配器负责。",
+      "sources": [
+        "https://pkg.go.dev/golang.org/x/net/dns/dnsmessage",
+        "https://github.com/golang/net",
+        "https://pkg.go.dev/github.com/miekg/dns",
+        "https://coredns.io/manual/plugins/",
+        "https://github.com/IrineSistiana/mosdns"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "command": "go test ./internal/dnsgate ./internal/compiler ./internal/platform/openwrt ./internal/platform/linuxroute ./internal/agent ./cmd/switchyard",
+      "result": "passed",
+      "scope": "编译器、版本/运行实例解析、Go DNS 协议与既有节点命令回归；最后补丁另有聚焦复验"
+    },
+    {
+      "command": "go test -race ./internal/dnsgate",
+      "result": "passed",
+      "scope": "真实 loopback UDP/TCP、同地址截断重试、门控前不答复、失败 SERVFAIL、CNAME/AAAA、TTL 与错误回复"
+    },
+    {
+      "command": "go test -tags switchyard_isolated_test -c ./internal/platform/linuxroute; isolated TestDeviceDefaultDualStackNativeAndTerminalRule",
+      "result": "passed",
+      "scope": "真实 TUN fd 与内核 IPv4/IPv6 default dev 路由、原生 FIB 及回程；撤销专用默认/终止规则拒绝，普通 Ethernet 不能冒充点到点；未测代理吞吐"
+    },
+    {
+      "command": "isolated mount namespace: TestRunningMosDNSIdentityOverridesUnusedPackageAndRejectsReplacement",
+      "result": "passed",
+      "scope": "真实进程 /proc 身份与 procd 声明、包路径5.3.3/运行自定义路径5.3.4区别、argv失配和原地替换路径拒绝；程序是契约夹具，不是 mosdns DNS 插件验收"
+    },
+    {
+      "command": "isolated TestDNSGateNativeGuardReadbackRejectsMissingProtection",
+      "result": "passed",
+      "scope": "本机 nft 1.1.7 实际装载设备路由及域名规则文本、读回分类/转发链与聚合 DNS 保护规则；删除保护规则后拒绝"
+    },
+    {
+      "command": "go test -race ./internal/dnsgate",
+      "result": "passed",
+      "scope": "最终协议层含普通 DNS 原始报文保留、根查询和服务标签；保护查询失败拒答及协议往返"
+    },
+    {
+      "command": "GOMAXPROCS=4 make check",
+      "result": "passed",
+      "scope": "最终代码的规范校验、gofmt、go vet、全量 Go 测试、API 生成一致性、前端测试/类型/构建、工作区与差异检查",
+      "logSha256": "ac1c7fdc3abdc77069a9096c405c9792aa5266cb01d83211b1359f9503f6303f"
+    }
+  ],
+  "limitations": [
+    "尚未在 OpenWrt 镜像或 wrtdorm 上完成 Go 门控端到端切换；现网 Python 仍运行。",
+    "没有重启 sing-box 或递归服务。",
+    "mosdns 5.3.4 的配置合同与进程声明解析通过回归；本次未用生产二进制做新 DNS nft 写入验收。",
+    "保护查询的 HTTPS/SVCB 当前显式 SERVFAIL；不冒认 DNSSEC 验证。",
+    "上游缓存必须遵守答复 TTL；未做吞吐/压力测试。",
+    "生产接管需要按原生授权流程交接 DNS 入口和旧路由写入者；本次交付为实现及上述范围内的验证。",
+    "Go 门控当前接入 OpenWrt 转发策略 profile；路由器本机发起业务的 OUTPUT 路径不在覆盖内，生产交接需单独处理。"
+  ],
+  "implementationNotes": [
+    "真实 nft 检查发现原有动态 rt/payload 文本比较不能被原生解析；设备路由改用真实点到点属性与固定设备/mark 逐包保护，FIB/RTNL 负责无网关默认及回程证明。没有把软件单测通过当作原生装载成功。",
+    "保护地址须落在相应组已验证路由区间；聚合解析不会产生单客户端身份，目的集合守卫阻断未知源回落。"
+  ]
+}

@@ -37,6 +37,7 @@ type LinuxRouteSelection struct {
 	DestinationLast  netip.Addr            `json:"destinationLast,omitzero"`
 	Ingress          string                `json:"ingress"`
 	Egress           string                `json:"egress"`
+	DeviceRoute      bool                  `json:"deviceRoute,omitempty"`
 	Gateway          netip.Addr            `json:"gateway"`
 	WireGuard        *LinuxWireGuardPath   `json:"wireGuard,omitempty"`
 	WireGuardPrefix  netip.Prefix          `json:"wireGuardPrefix,omitzero"`
@@ -85,6 +86,7 @@ type LinuxUnavailableEgress struct {
 	EgressID         string              `json:"egressId"`
 	LeaseID          string              `json:"leaseId"`
 	Interface        string              `json:"interface"`
+	DeviceRoute      bool                `json:"deviceRoute,omitempty"`
 	Gateway          netip.Addr          `json:"gateway"`
 	Mark             uint32              `json:"mark"`
 	Mask             uint32              `json:"mask"`

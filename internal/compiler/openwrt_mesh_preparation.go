@@ -327,8 +327,14 @@ func ProjectOpenWrtMeshTerminalProgram(job domain.PolicyPreparationJob, device s
 		exit := OpenWrtPolicyEgress{ID: r.EgressID, LeaseID: r.EgressLeaseID, Interface: r.Egress, Gateway: r.Gateway,
 			Mark: r.Mark, Mask: r.Mask, Table: r.Table, LookupPriority: r.LookupPriority, TerminalPriority: r.TerminalPriority,
 			MaxPacketBytes: r.MaxPacketBytes}
+		if r.DeviceRoute {
+			exit.Family = domain.PathIPv4
+			if r.Source.Is6() {
+				exit.Family = domain.PathIPv6
+			}
+		}
 		index := slices.IndexFunc(exits, func(other OpenWrtPolicyEgress) bool {
-			return other.ID == exit.ID && other.Gateway.BitLen() == exit.Gateway.BitLen()
+			return other.ID == exit.ID && other.FamilyBits() == exit.FamilyBits()
 		})
 		if index < 0 {
 			exits = append(exits, exit)

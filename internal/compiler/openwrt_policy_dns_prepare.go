@@ -22,18 +22,18 @@ func validOpenWrtDNSResolverProfile(model OpenWrtPolicyModel, profile *domain.Op
 	if profile == nil {
 		return true
 	}
-	if !validDNSResolver(profile.Scope) ||
+	if !ValidOpenWrtDNSGate(profile.Gate) || !validDNSResolver(profile.Scope) ||
 		profile.Scope.Node != (domain.NodeRecoveryScope{TenantID: model.OwnerTenant, NodeID: model.NodeID, NamespaceID: model.NamespaceID}) ||
 		!validLinuxInterface(profile.IngressDevice) || !validPlanID(profile.ResponseSequence) ||
 		profile.TimeoutSeconds == 0 || profile.TimeoutSeconds > 86400 ||
 		(len(model.Sources) == 0) != (model.RemovalOf != "") || len(model.Sources) > 64 ||
 		slices.ContainsFunc(model.Sources, func(source domain.LinuxForwardBlock) bool {
-			return source.Interface != profile.IngressDevice || !routeHost(source.Source) || !source.Source.Addr().IsGlobalUnicast()
+			return profile.Gate == nil && source.Interface != profile.IngressDevice || !routeHost(source.Source) || !source.Source.Addr().IsGlobalUnicast()
 		}) {
 		return false
 	}
 	return model.DNS == nil || model.DNS.Scope == profile.Scope && model.DNS.IngressDevice == profile.IngressDevice &&
-		model.DNS.ResponseSequence == profile.ResponseSequence && model.DNS.TimeoutSeconds == profile.TimeoutSeconds
+		reflect.DeepEqual(model.DNS.Gate, profile.Gate) && model.DNS.ResponseSequence == profile.ResponseSequence && model.DNS.TimeoutSeconds == profile.TimeoutSeconds
 }
 
 func OpenWrtDNSPreparationReferences(inputs domain.CompilationInputs, candidate []byte) ([]domain.DNSGroupVersion, error) {
@@ -109,7 +109,7 @@ func OpenWrtDNSPreparationModel(job domain.PolicyPreparationJob, baseline OpenWr
 			seen[source.SubjectID] = true
 		}
 	}
-	model.DNS = &domain.OpenWrtDNSPolicy{Scope: profile.Scope, IngressDevice: profile.IngressDevice, ResponseSequence: profile.ResponseSequence,
+	model.DNS = &domain.OpenWrtDNSPolicy{Gate: profile.Gate, Scope: profile.Scope, IngressDevice: profile.IngressDevice, ResponseSequence: profile.ResponseSequence,
 		TimeoutSeconds: profile.TimeoutSeconds, ClientNetworks: networks, Group: groups[0], Routes: bindings,
 		AdditionalGroups: groups[1:], RuleOrder: order}
 	return model, ValidateOpenWrtDNSIntent(analysis, model)

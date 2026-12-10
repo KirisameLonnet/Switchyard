@@ -111,7 +111,7 @@ func validOpenWrtPolicyBootstrap(c OpenWrtPolicyCapabilities) bool {
 		}
 		if !s.IsValid() || !s.IsGlobalUnicast() || !validAddress(s) || !packet.Destination.IsGlobalUnicast() ||
 			!validAddress(packet.Destination) || s.BitLen() != packet.Destination.BitLen() || packet.DestinationLast.IsValid() ||
-			!packet.Gateway.IsGlobalUnicast() || !validAddress(packet.Gateway) ||
+			(packet.DeviceRoute && packet.Gateway.IsValid() || !packet.DeviceRoute && (!packet.Gateway.IsGlobalUnicast() || !validAddress(packet.Gateway))) ||
 			!reply.IsValid() || reply != reply.Masked() || !reply.Contains(s) || sections == nil ||
 			!validPlanID(sections.Lookup) || !validPlanID(sections.Terminal) || !validPlanID(sections.Route) ||
 			(route.IPv4 != nil) != s.Is4() || (route.IPv6 != nil) != s.Is6() ||
@@ -122,7 +122,7 @@ func validOpenWrtPolicyBootstrap(c OpenWrtPolicyCapabilities) bool {
 			return false
 		}
 		i := slices.IndexFunc(model.Egresses, func(exit OpenWrtPolicyEgress) bool {
-			return exit.Interface == native.Egress && exit.Gateway == packet.Gateway && exit.Gateway.BitLen() == s.BitLen() &&
+			return exit.Interface == native.Egress && exit.Gateway == packet.Gateway && exit.FamilyBits() == s.BitLen() && packet.DeviceRoute == !exit.Gateway.IsValid() &&
 				exit.Mark == native.Mark && exit.Mask == native.Mask && exit.Table == native.Table &&
 				exit.LookupPriority == native.LookupPriority && exit.TerminalPriority == native.TerminalPriority
 		})

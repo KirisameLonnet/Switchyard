@@ -26,6 +26,7 @@ type NativeRoutePacket struct {
 	Source          netip.Addr             `json:"source"`
 	Destination     netip.Addr             `json:"destination"`
 	DestinationLast NativeDestinationBound `json:"destinationLast,omitzero"`
+	DeviceRoute     bool                   `json:"deviceRoute,omitempty"`
 	Gateway         netip.Addr             `json:"gateway"`
 }
 

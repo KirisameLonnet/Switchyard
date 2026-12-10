@@ -11,6 +11,7 @@ var ErrOpenWrtPolicyEgressLease = errors.New("selected OpenWrt route lacks a usa
 var ErrOpenWrtPolicyIngressLease = errors.New("selected OpenWrt route lacks one unique native return declaration")
 
 type openWrtEgressLeaseKey struct {
+	family            int
 	device            string
 	gateway           netip.Addr
 	mark, mask, table uint32
@@ -51,10 +52,10 @@ func BuildOpenWrtPolicyCandidateUsingLeases(program domain.OpenWrtPolicyProgram,
 				sections, reply = path.IPv6, path.Reply.IPv6
 			}
 			if sections == nil || !reply.IsValid() || !reply.Contains(sample.Source) || reply != reply.Masked() ||
-				!sample.Gateway.IsValid() || sample.Gateway.BitLen() != sample.Source.BitLen() {
+				(sample.DeviceRoute && sample.Gateway.IsValid() || !sample.DeviceRoute && (!sample.Gateway.IsValid() || sample.Gateway.BitLen() != sample.Source.BitLen())) {
 				return domain.OpenWrtPolicyCandidate{}, ErrOpenWrtPolicyEgressLease
 			}
-			key := openWrtEgressLeaseKey{native.Egress, sample.Gateway, native.Mark, native.Mask, native.Table, native.LookupPriority, native.TerminalPriority}
+			key := openWrtEgressLeaseKey{sample.Source.BitLen(), native.Egress, sample.Gateway, native.Mark, native.Mask, native.Table, native.LookupPriority, native.TerminalPriority}
 			entry := openWrtEgressDeclaration{path.EgressNetwork, *sections}
 			if prior, exists := egress[key]; exists && prior != entry {
 				return domain.OpenWrtPolicyCandidate{}, ErrOpenWrtPolicyEgressLease
@@ -67,7 +68,7 @@ func BuildOpenWrtPolicyCandidateUsingLeases(program domain.OpenWrtPolicyProgram,
 		}
 	}
 	for _, route := range program.Routing.Routes {
-		key := openWrtEgressLeaseKey{route.Egress, route.Gateway, route.Mark, route.Mask, route.Table, route.LookupPriority, route.TerminalPriority}
+		key := openWrtEgressLeaseKey{route.Source.BitLen(), route.Egress, route.Gateway, route.Mark, route.Mask, route.Table, route.LookupPriority, route.TerminalPriority}
 		exit, found := egress[key]
 		if !found {
 			return domain.OpenWrtPolicyCandidate{}, fmt.Errorf("%w: unregistered egress %s", ErrOpenWrtPolicyEgressLease, route.EgressID)
@@ -88,7 +89,7 @@ func BuildOpenWrtPolicyCandidateUsingLeases(program domain.OpenWrtPolicyProgram,
 			Native: domain.NativeRouteLease{Device: device, Inode: inode, Ingress: route.Ingress, Egress: route.Egress,
 				Mark: route.Mark, Mask: route.Mask, Table: route.Table, LookupPriority: route.LookupPriority, TerminalPriority: route.TerminalPriority,
 				Packets: []domain.NativeRoutePacket{{Source: route.Source, Destination: route.Destination,
-					DestinationLast: domain.NativeDestinationBound{Addr: route.DestinationLast}, Gateway: route.Gateway}}}}
+					DestinationLast: domain.NativeDestinationBound{Addr: route.DestinationLast}, Gateway: route.Gateway, DeviceRoute: route.DeviceRoute}}}}
 		if route.Source.Is6() {
 			path.IPv6, path.Reply.IPv6 = &exit.sections, origin.reply
 		} else {

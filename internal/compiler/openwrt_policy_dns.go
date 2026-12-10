@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/netip"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -161,7 +162,7 @@ func OpenWrtEffectiveRouting(p domain.OpenWrtPolicyProgram) (domain.LinuxRoutedP
 		return program, nil
 	}
 	rules := openWrtDNSRuleGroups(dns)
-	if rules == nil || !validDNSResolver(dns.Scope) || dns.Scope.Node.NodeID != program.NodeID || dns.Scope.Node.NamespaceID != program.NamespaceID ||
+	if rules == nil || !ValidOpenWrtDNSGate(dns.Gate) || !validDNSResolver(dns.Scope) || dns.Scope.Node.NodeID != program.NodeID || dns.Scope.Node.NamespaceID != program.NamespaceID ||
 		!validLinuxInterface(dns.IngressDevice) || !validPlanID(dns.ResponseSequence) || dns.TimeoutSeconds == 0 || dns.TimeoutSeconds > 86400 ||
 		len(dns.ClientNetworks) == 0 || len(dns.ClientNetworks) > 64 || len(dns.Routes) == 0 || len(program.Routes) == 0 {
 		return domain.LinuxRoutedProgram{}, ErrInvalidPlan
@@ -181,7 +182,7 @@ func OpenWrtEffectiveRouting(p domain.OpenWrtPolicyProgram) (domain.LinuxRoutedP
 			return domain.LinuxRoutedProgram{}, ErrInvalidPlan
 		}
 		for _, source := range program.ManagedSources {
-			if _, found := networks[source.Source.Addr()]; !found || source.Interface != dns.IngressDevice || !routeHost(source.Source) {
+			if _, found := networks[source.Source.Addr()]; !found || dns.Gate == nil && source.Interface != dns.IngressDevice || !routeHost(source.Source) {
 				return domain.LinuxRoutedProgram{}, ErrInvalidPlan
 			}
 		}
@@ -208,7 +209,7 @@ func OpenWrtEffectiveRouting(p domain.OpenWrtPolicyProgram) (domain.LinuxRoutedP
 		key := [2]string{route.SubjectID, route.RuleID}
 		_, bound := bindings[key]
 		_, source := networks[route.Source]
-		if !bound || !source || route.Ingress != dns.IngressDevice || route.SourceLast.IsValid() || rank[route.RuleID] < previousRank {
+		if !bound || !source || dns.Gate == nil && route.Ingress != dns.IngressDevice || route.SourceLast.IsValid() || rank[route.RuleID] < previousRank {
 			return domain.LinuxRoutedProgram{}, ErrInvalidPlan
 		}
 		previousRank = rank[route.RuleID]
@@ -249,7 +250,10 @@ func ValidOpenWrtDNSPreparation(p domain.OpenWrtPolicyPreparation) bool {
 			next == nil && p.Candidate.Program.RemovalOf == "" {
 			return false
 		}
-		if next != nil && (next.Scope != previous.Scope || next.IngressDevice != previous.IngressDevice ||
+		if !ValidOpenWrtDNSGate(previous.Gate) {
+			return false
+		}
+		if next != nil && (!reflect.DeepEqual(next.Gate, previous.Gate) || next.Scope != previous.Scope || next.IngressDevice != previous.IngressDevice ||
 			next.ResponseSequence != previous.ResponseSequence || next.TimeoutSeconds != previous.TimeoutSeconds ||
 			!slices.Equal(next.ClientNetworks, previous.ClientNetworks)) {
 			return false

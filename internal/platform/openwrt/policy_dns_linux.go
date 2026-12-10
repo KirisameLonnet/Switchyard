@@ -39,6 +39,9 @@ func prepareOpenWrtPolicyDNS(ctx context.Context, candidate PolicyCandidate, pre
 	if candidate.Program.DNS == nil && candidate.PreviousDNS == nil {
 		return nil, nil
 	}
+	if usesDNSGate(candidate.Program.DNS, candidate.PreviousDNS) {
+		return prepareDNSGate(ctx, candidate, previousDefinitions)
+	}
 	version, err := ReadMosDNSVersion(ctx)
 	if err != nil {
 		return nil, err
@@ -76,6 +79,9 @@ func activateOpenWrtPolicyDNS(ctx context.Context, p PolicyPreparation, authoriz
 	if p.DNS == nil {
 		return nil
 	}
+	if usesDNSGate(p.Candidate.Program.DNS, p.Candidate.PreviousDNS) {
+		return verifyDNSGateResolver(ctx, p)
+	}
 	binding, previousGroups, groups := openWrtPolicyDNSBindings(p.Candidate)
 	config, version, before, candidate, err := openWrtPolicyDNSPlans(ctx, p)
 	if err != nil {
@@ -100,6 +106,9 @@ func activateOpenWrtPolicyDNS(ctx context.Context, p PolicyPreparation, authoriz
 func restoreOpenWrtPolicyDNS(ctx context.Context, p PolicyPreparation) error {
 	if p.DNS == nil {
 		return nil
+	}
+	if usesDNSGate(p.Candidate.Program.DNS, p.Candidate.PreviousDNS) {
+		return verifyDNSGateResolver(ctx, p)
 	}
 	config, version, before, candidate, err := openWrtPolicyDNSPlans(ctx, p)
 	if err != nil {
@@ -201,6 +210,12 @@ func ObserveOpenWrtPolicyDNS(ctx context.Context, p PolicyPreparation) ([]domain
 	}
 	if p.DNS == nil {
 		return nil, nil
+	}
+	if usesDNSGate(p.Candidate.Program.DNS, p.Candidate.PreviousDNS) {
+		if err := verifyDNSGateResolver(ctx, p); err != nil {
+			return nil, err
+		}
+		return ObserveMosDNSAddressSets(ctx, dnsGateSetPlan(p.Candidate.Program.DNS), 1)
 	}
 	version, err := ReadMosDNSVersion(ctx)
 	if err != nil {

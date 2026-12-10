@@ -11,7 +11,9 @@ import (
 	"io"
 	"net/netip"
 	"os"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -111,9 +113,11 @@ func PrepareMosDNSPlan(binding MosDNSBinding, version string, resolverConfig []b
 		fragmentName: strings.TrimPrefix(path, mosDNSFragmentDirectory), fragment: encoded, sets: sets}, nil
 }
 
+var compatibleMosDNSBuild = regexp.MustCompile(`^v5\.3\.[0-9]+(?:-[0-9]+-g[0-9a-f]+)?$`)
+
 func supportedMosDNSBuild(version string) bool {
 	version = strings.TrimSpace(version)
-	return version == "v5.3.3" || version == "v5.3.3-0-g025823c"
+	return compatibleMosDNSBuild.MatchString(version)
 }
 
 func validMosDNSScope(scope domain.DNSResolverScope) bool {
@@ -328,12 +332,22 @@ func openMosDNSFragmentDirectory() (*os.File, error) {
 	return openFW4Owned(int(scope.Fd()), "mosdns.d", unix.S_IFDIR)
 }
 
-// ReadMosDNSVersion observes the installed native build without starting a DNS
-// listener. Permission and compatibility are additionally checked by activation.
+// ReadMosDNSVersion measures the executable of the running procd instance,
+// never an unrelated package binary. Configuration and process identity must
+// remain stable across the query.
 func ReadMosDNSVersion(ctx context.Context) (string, error) {
-	version, err := nativeQuery(ctx, "/usr/bin/mosdns", "version")
+	before, _, _, err := readRunningMosDNSConfig(ctx)
+	if err != nil {
+		return "", err
+	}
+	version, err := nativeQuery(ctx, "/proc/"+strconv.Itoa(before.ProcessID)+"/exe", "version")
 	if err != nil {
 		return "", errors.Join(ErrMosDNSBinding, err)
 	}
-	return strings.TrimSpace(string(version)), nil
+	after, _, _, err := readRunningMosDNSConfig(ctx)
+	result := strings.TrimSpace(string(version))
+	if err != nil || before != after || !supportedMosDNSBuild(result) {
+		return "", ErrMosDNSBinding
+	}
+	return result, nil
 }

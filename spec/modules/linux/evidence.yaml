@@ -253,3 +253,29 @@ evidence:
       - icsm-132
     limitations:
       - 覆盖一个根租约、同节点静态双栈路径及每地址族一组主机对。重启场景验证实际装载后的中断和恢复后的报文及 Work，启动至恢复期间未持续抓包。LuCI、其他固件和物理设备另验。
+
+  - id: icsm-1374
+    title: Go DNS 门控与原生适配组件档案
+    kind: analysis
+    result: supports
+    context: verification/openwrt-dns-gate-adaptation-2026-12-10.json
+    coverage: applicable
+    configuration: Go 1.26.0、项目已锁定 golang.org/x/net v0.62.0，既有 OpenWrt 原生适配器
+    scenario: 比较 dnsmessage 与 miekg/dns、CoreDNS；复用现有 mosdns 递归缓存和 nftables 原子集合。
+    version: 2026-12-10 工作树变更；精确补丁由同次 Git 提交记录
+    strength: moderate
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 未采购商业支持，未做生产吞吐或平台端到端切换验收。
+      method: 官方库文档、许可和本项目已锁定依赖的契约比较。
+      quantified: false
+    method: 组件档案（dossier）：核对维护、许可、支持、集成成本与替代路径
+    covers:
+      - icsm-1372
+    provenance:
+      producedBy: Switchyard 组件契约核查
+      at: 2026-12-10
+    limitations:
+      - 组件档案不证明生产 DNS 门控已替换；实测范围见关联记录。

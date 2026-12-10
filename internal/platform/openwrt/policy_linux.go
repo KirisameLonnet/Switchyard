@@ -192,7 +192,7 @@ func observePolicyPaths(ctx context.Context, candidate PolicyCandidate) (FW4Forw
 			return empty, "", fmt.Errorf("%w: class %d native lease", ErrRoutedLease, index)
 		}
 		packet := path.Native.Packets[0]
-		if packet.Source != route.Source || packet.Destination != route.Destination || packet.Gateway != route.Gateway || packet.DestinationLast.IsValid() != route.DestinationLast.IsValid() || packet.DestinationLast.IsValid() && packet.DestinationLast.Addr != route.DestinationLast {
+		if packet.Source != route.Source || packet.Destination != route.Destination || packet.Gateway != route.Gateway || packet.DeviceRoute != route.DeviceRoute || packet.DestinationLast.IsValid() != route.DestinationLast.IsValid() || packet.DestinationLast.IsValid() && packet.DestinationLast.Addr != route.DestinationLast {
 			return empty, "", ErrRoutedLease
 		}
 		family, sections := "rule", path.IPv4

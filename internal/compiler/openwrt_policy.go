@@ -49,7 +49,10 @@ func RenderOpenWrtPolicy(p domain.OpenWrtPolicyProgram) ([]byte, error) {
 			family = "ip6"
 		}
 		fmt.Fprintf(&out, "\t%s oifname %q meta mark & %#x == %#x ", openWrtPolicyPacket(route, true), route.Egress, route.Mask, route.Mark)
-		if route.UsesDynamicNextHop() {
+		if route.DeviceRoute {
+			// A point-to-point device has no gateway to compare. The native
+			// lease proves that fact; oifname and mark guard each packet.
+		} else if route.UsesDynamicNextHop() {
 			zero := "0.0.0.0"
 			if route.Source.Is6() {
 				zero = "::"
@@ -62,6 +65,14 @@ func RenderOpenWrtPolicy(p domain.OpenWrtPolicyProgram) ([]byte, error) {
 	}
 	for i, rule := range OpenWrtPolicyScopeRules(p, false) {
 		renderOpenWrtScopeRule(&out, rule, "drop", fmt.Sprintf("switchyard:%s:unmatched:%d", p.Lease.LeaseID, i))
+	}
+	for i, key := range OpenWrtDNSGateGuards(p) {
+		family := "ip"
+		if key.Family == domain.PathIPv6 {
+			family = "ip6"
+		}
+		name, _ := OpenWrtDNSSetIdentity(key)
+		fmt.Fprintf(&out, "\t%s daddr @%s counter drop comment %q\n", family, name, fmt.Sprintf("switchyard:%s:dns-guard:%d", p.Lease.LeaseID, i))
 	}
 	out.WriteString("}\n")
 	if out.Len() > MaxOpenWrtFW4Fragment {

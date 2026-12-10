@@ -219,7 +219,7 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 	}
 	for _, selection := range program.Routes {
 		ingress, egress := byName[selection.Ingress], byName[selection.Egress]
-		if !ingress.AdminUp || !egress.AdminUp || !ingress.RunningFlag || !egress.RunningFlag ||
+		if selection.DeviceRoute && !pointToPointDevice(selection.Egress) || !ingress.AdminUp || !egress.AdminUp || !ingress.RunningFlag || !egress.RunningFlag ||
 			ingress.IfIndex == egress.IfIndex || ingress.MTU < int(selection.MaxPacketBytes) || egress.MTU < int(selection.MaxPacketBytes) {
 			return empty, ErrScope
 		}
@@ -236,7 +236,7 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 		if withReturn && (selection.Transport != nil || bounded) && !returnRulesIndependentOfTransport(rules.Rules, family, egress.Name) {
 			return empty, ErrReturnPath
 		}
-		packet := Packet{Source: selection.Source, Destination: selection.Destination, Gateway: selection.Gateway}
+		packet := Packet{Source: selection.Source, Destination: selection.Destination, Gateway: selection.Gateway, DeviceRoute: selection.DeviceRoute}
 		var nativeWireGuard *WireGuardObservation
 		if tunnel := selection.WireGuard; tunnel != nil {
 			actual := wireGuard[wireGuardObservationKey{selection.Egress, tunnel.Local.PeerKeyDigest}]

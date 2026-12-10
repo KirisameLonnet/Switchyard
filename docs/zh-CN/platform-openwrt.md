@@ -56,6 +56,8 @@ switchyard node-openwrt-inspect --routed-lease FILE
 - `native`：根网络命名空间、入口/出口、mark/mask、表、两条规则优先级和探测流。
 - 每个使用的地址族在 `ipv4` 或 `ipv6` 下提供已提交的 `lookup`、`terminal`、`route` UCI 命名节。
 
+无网关 TUN/点到点出口支持 `default dev tunX`：模型出口填写 `family: "ipv4"` 或 `"ipv6"`，不填有效网关；原生租约的探测流填写 `deviceRoute: true`。普通网关出口继续填写 `gateway`，不填写 `family`。两种方式均要求专用表、终止规则和回程证明。
+
 暂存编辑、内核或声明失配时拒绝输出。输出的 `routingSha256` 可在候选装载前后比较同一份路由证明。
 
 提供 `reply.ipv4` 或 `reply.ipv6` 时，应为每个探测地址族登记入口的直连前缀。命令检查交换探测流的源与目的，从原出口做无标记回程 FIB 查询，要求主表选中原入口且前缀精确吻合。成功的 `replySha256` 也纳入 `pathSha256`，供候选预检复核。此证据覆盖当前路由器的回程选择。
@@ -281,3 +283,15 @@ procd 服务持续核对已确认策略的网桥绑定、受管声明和活动�
 - 已声明卸载或活动 flowtable 的设备不受支持（返回 `unsupported-capability`）。
 - 回程核验证据只覆盖当前路由器的回程选择。
 - Linux 写入入口拒绝 OpenWrt 目标，OpenWrt 须使用本文的原生入口。
+
+### Go DNS 答复门控
+
+已验证的 OpenWrt DNS 策略可在 `DNSResolver.gate` 中登记 `listen`、`upstream`、`protectedUpstream` 和 `forwarders`，随授权候选一起冻结。两种上游均是现有本地递归服务地址；`forwarders` 只允许显式本地聚合转发器，不能用它假装恢复原客户端。源终端仍须在 `ClientNetworks` 和原生分类器中登记。保护地址另有转发链目的集合阻断规则，未命中已授权源角色/出口的流量不能回落默认路由。该 profile 覆盖转发流量；路由器本机发起的业务流量不在其保护范围内。
+
+```sh
+switchyard node-openwrt-dns-gate --listen 127.0.0.1:5335
+```
+
+节点同时监听 UDP/TCP，实际监听地址必须匹配安装记录。没有已验证安装、来源未登记、路由/配置变化或集合读验失败时返回 SERVFAIL。保护域名的 HTTPS/SVCB 查询目前也返回 SERVFAIL；A/AAAA/CNAME 支持地址门控及 TTL 上限。该命令不配置 dnsmasq 转发、不更改现有递归服务、不管理代理进程。正式接管旧门控前需要按授权变更流程配置 DNS 入口并退出旧写入者；不能仅启动此进程就删除 Python 链路。
+
+mosdns 原生绑定依据运行实例核验，可使用 `/usr/local/bin/` 下的自定义程序，支持通过合同校验的 5.3.x 补丁构建。未知主次版本不会静默接受。

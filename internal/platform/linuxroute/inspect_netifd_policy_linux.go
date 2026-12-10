@@ -82,7 +82,7 @@ func inspectNetifdPolicySnapshot(ctx context.Context, program domain.LinuxRouted
 	}
 	state := netifdPolicyState{Rules: rules.Rules, Interfaces: interfaces, Forward: []inventory.LocalRoute{}, Reply: []inventory.LocalRoute{}}
 	for i, route := range program.Routes {
-		if route.SourceLast.IsValid() || route.WireGuard != nil {
+		if route.SourceLast.IsValid() || route.WireGuard != nil || route.DeviceRoute && !pointToPointDevice(route.Egress) {
 			return empty, ErrScope
 		}
 		in, out := byName[route.Ingress], byName[route.Egress]
@@ -90,7 +90,7 @@ func inspectNetifdPolicySnapshot(ctx context.Context, program domain.LinuxRouted
 			return empty, ErrScope
 		}
 		lease := Lease{Device: device, Inode: inode, Ingress: route.Ingress, Egress: route.Egress, Mark: route.Mark, Mask: route.Mask, Table: route.Table, LookupPriority: route.LookupPriority, TerminalPriority: route.TerminalPriority,
-			Packets: []Packet{{Source: route.Source, Destination: route.Destination, Gateway: route.Gateway}}}
+			Packets: []Packet{{Source: route.Source, Destination: route.Destination, Gateway: route.Gateway, DeviceRoute: route.DeviceRoute}}}
 		family := "ipv4"
 		if route.Source.Is6() {
 			family = "ipv6"
