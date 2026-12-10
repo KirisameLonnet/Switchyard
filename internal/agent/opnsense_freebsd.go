@@ -367,6 +367,7 @@ func runOPNsenseGateway(ctx context.Context, journal *nodeJournal, record opnsen
 	if err := opnsense.SetGatewayBatch(ctx, journal.lock, assignment.Rules, false); err != nil {
 		record.Phase = "restoring"
 		if errors.Is(err, opnsense.ErrGatewayConflict) {
+			recordExternalConflict()
 			record.Phase = "conflict"
 		}
 		return empty, errors.Join(err, record.save(journal))
@@ -438,6 +439,7 @@ func restoreOPNsenseGateway(ctx context.Context, journal *nodeJournal, record op
 	defer cancel()
 	if err := opnsense.SetGatewayBatch(recovery, journal.lock, assignment.Rules, true); err != nil {
 		if errors.Is(err, opnsense.ErrGatewayConflict) {
+			recordExternalConflict()
 			record.Phase = "conflict"
 			err = errors.Join(err, record.save(journal))
 		}

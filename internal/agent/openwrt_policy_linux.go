@@ -328,6 +328,7 @@ func restoreOpenWrtPolicy(ctx context.Context, j *nodeJournal, r openWrtPolicyRe
 	}
 	err := openwrt.RestorePolicy(ctx, r.Plan.Preparation)
 	if errors.Is(err, openwrt.ErrFW4FragmentConflict) {
+		recordExternalConflict()
 		r.Phase = "conflict"
 		return errors.Join(err, r.save(j))
 	}

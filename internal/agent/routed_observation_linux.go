@@ -94,6 +94,7 @@ func (e RoutedExecutor) ObserveRouted(ctx context.Context) (RoutedLocalObservati
 	}
 	result, native := e.observeConfirmedRouted(ctx, current)
 	if result.State == RoutedOwnershipConflicted {
+		recordExternalConflict()
 		digest, err := routedDigest(current)
 		if err != nil {
 			return RoutedLocalObservation{}, ErrRoutedState

@@ -237,6 +237,7 @@ func restoreOpenWrtRouted(ctx context.Context, j *nodeJournal, r openWrtRoutedRe
 	}
 	err := openwrt.RestoreFW4Routed(ctx, r.Preparation)
 	if errors.Is(err, openwrt.ErrFW4FragmentConflict) {
+		recordExternalConflict()
 		r.Phase = "conflict"
 		return errors.Join(err, r.save(j))
 	}

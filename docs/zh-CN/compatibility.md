@@ -155,6 +155,9 @@ go test ./internal/platform/openwrt ./internal/platform/opnsense ./internal/comp
 | procd | ImmortalWrt 24.10.4 / OpenWrt 25.12.6 | 路由器 | 服务自启与重启。 |
 | Go | 1.26 | 构建 | `go.mod` 的最低版本。 |
 | nFPM | 2.49.1 | 构建 | 固定版本，通过 `go run ...@v2.49.1` 调用。 |
+| Alertmanager | 0.28.x | 监控主机 | 使用发行版或官方包，不打入 `switchyard-control`；仓库提供配置与 systemd 单元模板。 |
+
+告警路由模板在 [deploy/alertmanager/alertmanager.yml](../../deploy/alertmanager/alertmanager.yml)，systemd 单元在 [deploy/systemd/switchyard-alertmanager.service](../../deploy/systemd/switchyard-alertmanager.service)。凭据只通过 `url_file`、`bot_token_file`、`auth_password_file` 引用 `/etc/alertmanager/secrets/` 下的文件，仓库不放真实值。
 
 ## Debian 系安装
 

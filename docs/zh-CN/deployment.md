@@ -495,6 +495,37 @@ helm upgrade --install switchyard deploy/chart/switchyard -f PRIVATE_VALUES
 
 Prometheus 的 `rule_files` 可载入[基础告警](../../deploy/observability/alerts.yaml)，采集作业名使用 `switchyard` 前缀；默认规则覆盖进程不可采集、权威核对失败、协调阻止、操作错误比例，以及备份失败、备份过期（三小时）与异地副本缺失。备份指标由 `switchyard etcd-backup` 写入 textfile collector，细节见 [etcd 快照与异地备份](backup.md)。阈值按部署流量调整。
 
+### 告警推送
+
+Alertmanager 使用发行版或官方包，不打入 `switchyard-control`。Debian 可安装 `prometheus-alertmanager`，OpenWrt 使用可用的 `alertmanager` 包；仓库只提供[路由模板](../../deploy/alertmanager/alertmanager.yml)、[systemd 单元](../../deploy/systemd/switchyard-alertmanager.service)和可选的 [procd 脚本](../../deploy/openwrt/etc/init.d/alertmanager)。
+
+1. 创建 `alertmanager` 用户和目录，把模板复制到 `/etc/alertmanager/alertmanager.yml`。
+2. 凭据只放在 `/etc/alertmanager/secrets/`，目录权限 `0700`、属主 `alertmanager:alertmanager`，文件 `0600`、属主 `alertmanager`：`webhook_url`、`telegram_bot_token`、`smtp_password`。模板只引用 `url_file`、`bot_token_file`、`auth_password_file`，仓库不保存真实值。使用发行版单元时按该单元的用户调整属主。
+3. 默认路由到 webhook；启用 Telegram 或邮件时在 `route.routes` 增加对应 receiver，并替换示例地址。
+4. 主机使用 systemd 时：
+
+   ```sh
+   systemctl enable --now switchyard-alertmanager.service
+   curl -fsS http://127.0.0.1:9093/-/ready
+   ```
+
+   使用发行版自带的 `prometheus-alertmanager.service` 时，把同一配置放到其 `--config.file` 路径，不要同时启用两个单元。
+
+   路由器使用 procd 时，把脚本放到 `/etc/init.d/alertmanager`（`0755`），在 `/etc/config/alertmanager` 里设 `option enabled '1'`，数据目录默认 `/srv/alertmanager`，然后：
+
+   ```sh
+   /etc/init.d/alertmanager enable
+   /etc/init.d/alertmanager start
+   logread -e alertmanager
+   ```
+5. 验证规则：
+
+   ```sh
+   promtool test rules deploy/observability/alerts.test.yaml
+   ```
+
+   本地端到端验证可启动临时 Alertmanager，向 `/api/v2/alerts` 注入 `SwitchyardEgressDown`，确认 webhook 在一分钟内收到。
+
 ## 审计
 
 审计部署须先应用 [008_audit_projection.sql](../../internal/adapters/postgres/migrations/008_audit_projection.sql)。正式 HTTPS 的 `/v1/audit/events`、`/v1/audit/event` 与可选 `grpc.audit` 提供逐页授权查询；投影可从 etcd 事实重建，不能反向修改意图。前端使用生成契约接入，完整审计页面仍在继续交付。

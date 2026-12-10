@@ -149,6 +149,13 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("load serve tls key pair: %w", err)
 	}
+	if leaf, err := x509.ParseCertificate(serverTLS.Certificate[0]); err == nil {
+		subject := leaf.Subject.CommonName
+		if subject == "" && len(leaf.DNSNames) != 0 {
+			subject = leaf.DNSNames[0]
+		}
+		observability.CertificateExpiry("serve_tls", subject, leaf.NotAfter)
+	}
 	roots := x509.NewCertPool()
 	if !roots.AppendCertsFromPEM([]byte(c.Ory.CAPEM)) {
 		return errors.New("invalid Ory CA")
@@ -156,6 +163,13 @@ func runServe(args []string) error {
 	clientRoots := x509.NewCertPool()
 	if !clientRoots.AppendCertsFromPEM([]byte(c.GRPC.ClientCAPEM)) {
 		return errors.New("invalid gRPC client CA")
+	}
+	observability.CertificateExpiriesFromPEM("kratos_ca", []byte(c.Ory.CAPEM))
+	observability.CertificateExpiriesFromPEM("grpc_client_ca", []byte(c.GRPC.ClientCAPEM))
+	observability.CertificateExpiriesFromPEM("etcd_ca", []byte(c.ETCD.CAPEM))
+	observability.CertificateExpiriesFromPEM("recovery_etcd_ca", []byte(c.Recovery.ETCD.CAPEM))
+	if c.Compiler != nil {
+		observability.CertificateExpiriesFromPEM("compiler_ca", []byte(c.Compiler.CAPEM))
 	}
 	var store *etcd.Store
 	var closeStore func()
@@ -357,6 +371,9 @@ func runServe(args []string) error {
 	enrollment, enrollmentCA, err := attachNodeEnrollment(httpServer, c, controlAuth, authz, store, grantLedger)
 	if err != nil {
 		return err
+	}
+	if enrollmentCA != nil {
+		observability.CertificateExpiry("node_enrollment_ca", enrollmentCA.Subject.CommonName, enrollmentCA.NotAfter)
 	}
 	if enrollment != nil {
 		defer enrollment.Close()

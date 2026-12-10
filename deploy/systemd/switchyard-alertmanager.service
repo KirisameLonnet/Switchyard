@@ -1,0 +1,26 @@
+[Unit]
+Description=Switchyard Alertmanager
+Documentation=file:/usr/share/doc/switchyard/deployment.md
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/alertmanager/alertmanager.yml
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/alertmanager --config.file=/etc/alertmanager/alertmanager.yml --storage.path=/var/lib/alertmanager --web.listen-address=127.0.0.1:9093
+Restart=always
+RestartSec=2s
+TimeoutStopSec=30s
+User=alertmanager
+Group=alertmanager
+StateDirectory=alertmanager
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/alertmanager
+
+[Install]
+WantedBy=multi-user.target

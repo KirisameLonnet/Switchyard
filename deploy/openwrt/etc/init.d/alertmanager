@@ -1,0 +1,45 @@
+#!/bin/sh /etc/rc.common
+# shellcheck shell=sh disable=SC1091,SC3043
+#
+# Optional procd unit for Alertmanager on a router. The control-plane host
+# normally uses the distro package; enable this only when the router itself must
+# receive alerts. Credentials stay in /etc/alertmanager/secrets with mode 0600.
+
+USE_PROCD=1
+START=96
+STOP=9
+
+CONFIG_NAME=alertmanager
+DEFAULT_CONFIG=/etc/alertmanager/alertmanager.yml
+DEFAULT_STORAGE=/srv/alertmanager
+DEFAULT_LISTEN=127.0.0.1:9093
+
+start_service() {
+	config_load "$CONFIG_NAME"
+	config_get_bool enabled main enabled 0
+	[ "$enabled" -eq 1 ] || return 0
+	config_get binary main binary /usr/bin/alertmanager
+	config_get config_file main config_file "$DEFAULT_CONFIG"
+	config_get storage main storage "$DEFAULT_STORAGE"
+	config_get listen main listen "$DEFAULT_LISTEN"
+	if [ ! -x "$binary" ]; then
+		logger -t alertmanager "alertmanager binary $binary is missing"
+		return 0
+	fi
+	if [ ! -f "$config_file" ]; then
+		logger -t alertmanager "alertmanager config $config_file is missing"
+		return 0
+	fi
+	mkdir -p "$storage" || return 0
+	procd_open_instance
+	procd_set_param command "$binary" --config.file "$config_file" --storage.path "$storage" --web.listen-address "$listen"
+	procd_set_param respawn 3600 5 0
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_set_param file "$config_file"
+	procd_close_instance
+}
+
+service_triggers() {
+	procd_add_reload_trigger "$CONFIG_NAME"
+}

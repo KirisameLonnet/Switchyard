@@ -360,6 +360,7 @@ func restoreOPNsensePolicy(ctx context.Context, j *nodeJournal, r opnsensePolicy
 		return err
 	}
 	if err := opnsense.RestorePolicy(ctx, j.lock, r.nativePreparation()); err != nil {
+		recordExternalConflict()
 		r.Phase = "conflict"
 		return errors.Join(err, r.save(j))
 	}

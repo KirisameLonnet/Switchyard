@@ -329,6 +329,7 @@ func restoreOpenWrtBlock(ctx context.Context, j *nodeJournal, r openWrtBlockReco
 	}
 	err := openwrt.RestoreFW4BlockChange(ctx, r.Change)
 	if errors.Is(err, openwrt.ErrFW4FragmentConflict) {
+		recordExternalConflict()
 		r.Phase = "conflict"
 		r.RecoveryUnixTime = time.Now().Unix()
 		return errors.Join(err, r.save(j))

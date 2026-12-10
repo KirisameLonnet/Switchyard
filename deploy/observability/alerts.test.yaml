@@ -1,0 +1,228 @@
+# promtool test rules deploy/observability/alerts.test.yaml
+# time() is real time in promtool, so certificate cases use a timestamp in the
+# past (definitely expired) or in 2100 (definitely not) instead of a fixed "soon".
+rule_files:
+  - alerts.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'up{job="switchyard-serve",instance="serve-a"}'
+        values: '1 0 0 0'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: SwitchyardTargetDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: switchyard-serve
+              instance: serve-a
+            exp_annotations:
+              summary: 'Switchyard 运行进程无法采集：serve-a'
+              description: '核对进程、就绪探针和存储依赖；控制面故障时保留节点已确认的转发，按原维护流程恢复。'
+
+  - interval: 1m
+    input_series:
+      - series: 'switchyard_events_total{component="authority",event="independent_check_failed",instance="serve-a"}'
+        values: '0 1 1 1'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: SwitchyardAuthorityRejected
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: authority
+              event: independent_check_failed
+              instance: serve-a
+            exp_annotations:
+              summary: '近期存在权威核对失败：serve-a'
+              description: '从实际 operationId 和当前 authorityEpoch 定位失败；核对独立权威及意图镜像，使用既定恢复命令，不覆盖较新节点状态。'
+
+  - interval: 1m
+    input_series:
+      - series: 'switchyard_events_total{component="coordinator",event="blocked",instance="serve-a"}'
+        values: '0 1 1 1'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: SwitchyardCoordinationBlocked
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: coordinator
+              event: blocked
+              instance: serve-a
+            exp_annotations:
+              summary: '近期存在被阻止的协调：serve-a'
+              description: '查询对应 Work 的节点修订、依赖、冲突和签名回执；排除实际原因后沿原恢复流程继续，不将历史确认当作当前健康。'
+
+  - interval: 1m
+    input_series:
+      - series: 'switchyard_egress_health_state{tenant="tenant-a",egress_id="egress-a",phase="down"}'
+        values: '1 1 1 1'
+      - series: 'switchyard_egress_switch_total{tenant="tenant-a",egress_id="egress-a",from="primary",to="backup"}'
+        values: '0 1 2 3'
+      - series: 'switchyard_egress_probe_last_success_timestamp_seconds{tenant="tenant-a",egress_id="egress-a"}'
+        values: '-100000 -100000 -100000 -100000'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: SwitchyardEgressDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              tenant: tenant-a
+              egress_id: egress-a
+              phase: down
+            exp_annotations:
+              summary: '出口不可用：egress-a'
+              description: '核对出口探测、载体和下一跳；节点保留已确认的本地转发，不自动改写策略意图。'
+      - eval_time: 1m
+        alertname: SwitchyardEgressSwitch
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              tenant: tenant-a
+              egress_id: egress-a
+              from: primary
+              to: backup
+            exp_annotations:
+              summary: '出口发生切换：egress-a（primary → backup）'
+              description: '核对切换原因、新出口探测结果和已建立连接；切换告警恢复不自动改变策略意图。'
+      - eval_time: 2m
+        alertname: SwitchyardEgressProbeStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              tenant: tenant-a
+              egress_id: egress-a
+            exp_annotations:
+              summary: '出口探测超过一分钟未成功：egress-a'
+              description: '核对探测进程、管理路径和载体状态；探测停摆不能当作出口健康。'
+
+  - interval: 1m
+    input_series:
+      - series: 'switchyard_events_total{component="agent",event="external_conflict",instance="router-a"}'
+        values: '0 1 2 3'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: SwitchyardExternalModificationConflict
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: agent
+              event: external_conflict
+              instance: router-a
+            exp_annotations:
+              summary: '检测到受管原生对象的本地外部修改：router-a'
+              description: '按平台核对冲突对象和最后确认版本；停止外部写入并恢复原生状态后再显式恢复，不使用隐式直连掩盖。'
+
+  - interval: 1h
+    input_series:
+      - series: 'switchyard_certificate_expiry_timestamp_seconds{kind="serve_tls",subject="serve.example"}'
+        values: '1600000000 1600000000'
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: SwitchyardCertificateExpiring
+        exp_alerts: []
+      - eval_time: 1h
+        alertname: SwitchyardCertificateExpired
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'switchyard_certificate_expiry_timestamp_seconds{kind="serve_tls",subject="serve.example"}'
+        values: '1 1 1 1'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: SwitchyardCertificateExpiring
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              kind: serve_tls
+              subject: serve.example
+            exp_annotations:
+              summary: '证书将在 14 天内过期：serve_tls/serve.example'
+              description: '核对证书用途和轮换窗口，按既定流程更新证书与信任链；节点证书由接入流程轮换。'
+      - eval_time: 2m
+        alertname: SwitchyardCertificateExpired
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              kind: serve_tls
+              subject: serve.example
+            exp_annotations:
+              summary: '证书已过期：serve_tls/serve.example'
+              description: '立即核对服务可用性和信任链，按恢复流程替换证书；不要通过关闭校验绕过。'
+
+  - interval: 1m
+    input_series:
+      - series: 'etcd_server_has_leader{cluster="intent",instance="company"}'
+        values: '1 1 1 1'
+      - series: 'etcd_server_has_leader{cluster="intent",instance="dorm"}'
+        values: '1 1 1 1'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: SwitchyardEtcdMemberLost
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              cluster: intent
+            exp_annotations:
+              summary: 'etcd 集群成员数少于三个：intent'
+              description: '核对三地成员、网络和成员清单；确认多数派仍在，按 etcd 成员恢复流程处理，不直接覆盖数据目录。'
+
+  - interval: 1m
+    input_series:
+      - series: 'etcd_server_has_leader{cluster="recovery",instance="company"}'
+        values: '0 0 0 0'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: SwitchyardEtcdNoLeader
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              cluster: recovery
+            exp_annotations:
+              summary: 'etcd 集群没有 leader：recovery'
+              description: '核对成员存活、心跳与选举超时；多数派恢复前不要写入或重加成员。'
+
+  - interval: 1m
+    input_series:
+      - series: 'switchyard_backup_success{target="intent",site="company"}'
+        values: '0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0'
+      - series: 'switchyard_backup_last_success_timestamp_seconds{target="intent",site="company"}'
+        values: '-100000 -100000 -100000 -100000 -100000 -100000 -100000 -100000 -100000 -100000 -100000 -100000 -100000 -100000 -100000 -100000 -100000 -100000'
+      - series: 'switchyard_backup_offsite_success{target="intent",site="company"}'
+        values: '0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: SwitchyardBackupFailed
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              target: intent
+              site: company
+            exp_annotations:
+              summary: 'intent etcd 快照或异地复制失败：company'
+              description: '查看 switchyard-backup.service 或路由器 cron 输出、磁盘空间、目标 etcd 可达性和对端 ssh 授权。文案中的 success=0 由备份作业在任一环节失败时写入；上一次成功时间戳保留，便于判断最近可信备份的年龄。'
+      - eval_time: 16m
+        alertname: SwitchyardBackupStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              target: intent
+              site: company
+            exp_annotations:
+              summary: 'intent etcd 快照已超过三小时未成功：company'
+              description: '确认定时器或 cron 是否运行、复制目标是否可达。三小时的阈值对应每小时一次的计划周期，允许两次连续失败；更久的空白说明备份链路实际已中断，不能把存在旧文件当作当前备份。'
+      - eval_time: 16m
+        alertname: SwitchyardBackupOffsiteMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              target: intent
+              site: company
+            exp_annotations:
+              summary: 'intent etcd 快照未复制到另一站点：company'
+              description: '本地快照仍可用于原地恢复，但缺少异地副本时站点级故障不可恢复。核对 rsync 退出码、ssh 密钥与 known_hosts，以及对端目录权限和可用空间。'

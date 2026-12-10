@@ -2,6 +2,8 @@ package observability
 
 import (
 	"context"
+	"crypto/x509"
+	"encoding/pem"
 	"net/http"
 	"os"
 	"time"
@@ -32,17 +34,56 @@ var (
 		Name: "switchyard_events_total",
 		Help: "Count of bounded coordination and authority events.",
 	}, []string{"component", "event"})
+	certificateExpiry = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "switchyard_certificate_expiry_timestamp_seconds",
+		Help: "Unix timestamp at which a configured certificate expires.",
+	}, []string{"kind", "subject"})
 )
 
 // TraceContext carries W3C trace headers without forwarding baggage.
 var TraceContext = propagation.TraceContext{}
 
 func init() {
-	registry.MustRegister(calls, events, collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
+	registry.MustRegister(calls, events, certificateExpiry, collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 }
 
 func Metrics() http.Handler {
 	return promhttp.HandlerFor(registry, promhttp.HandlerOpts{MaxRequestsInFlight: 2, Timeout: 2 * time.Second})
+}
+
+// CertificateExpiry records one configured certificate's expiry. The kind is a
+// fixed deployment role, not a request field.
+func CertificateExpiry(kind, subject string, notAfter time.Time) {
+	if kind == "" || subject == "" || notAfter.IsZero() {
+		return
+	}
+	certificateExpiry.WithLabelValues(kind, subject).Set(float64(notAfter.Unix()))
+}
+
+// CertificateExpiriesFromPEM exports every certificate in a PEM bundle.
+func CertificateExpiriesFromPEM(kind string, raw []byte) {
+	rest := raw
+	for {
+		block, next := pem.Decode(rest)
+		if block == nil {
+			return
+		}
+		rest = next
+		certificates, err := x509.ParseCertificates(block.Bytes)
+		if err != nil {
+			continue
+		}
+		for _, certificate := range certificates {
+			subject := certificate.Subject.CommonName
+			if subject == "" && len(certificate.DNSNames) != 0 {
+				subject = certificate.DNSNames[0]
+			}
+			if subject == "" {
+				subject = certificate.Subject.String()
+			}
+			CertificateExpiry(kind, subject, certificate.NotAfter)
+		}
+	}
 }
 
 // ConfigureTracing installs a bounded batch processor when an OTLP endpoint is configured.
