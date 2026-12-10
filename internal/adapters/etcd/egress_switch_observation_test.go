@@ -106,23 +106,27 @@ func TestEgressSwitchObservationRequiresAdvancingSequence(t *testing.T) {
 	if err := store.RecordEgressSwitchObservation(t.Context(), first); err != nil {
 		t.Fatal(err)
 	}
-	// An exact replay is acknowledged, but an older sequence or a jump that
-	// does not continue the authorized chain is refused.
+	// An exact replay is acknowledged. An older sequence is already
+	// superseded, which is a successful no-op: a lost or reordered delivery
+	// must never dead-letter. A different record at the same sequence is
+	// refused.
 	if err := store.RecordEgressSwitchObservation(t.Context(), first); err != nil {
 		t.Fatalf("an exact replay was refused: %v", err)
 	}
-	if err := store.RecordEgressSwitchObservation(t.Context(), observation(1, 0, 1, at.Add(time.Second))); !errors.Is(err, domain.ErrEgressSwitch) {
-		t.Fatalf("a replay with an older sequence was accepted: %v", err)
+	if err := store.RecordEgressSwitchObservation(t.Context(), observation(1, 0, 1, at.Add(time.Second))); !errors.Is(err, ErrEgressSwitchExpired) {
+		t.Fatalf("an older sequence was not reported as expired: %v", err)
 	}
-	if err := store.RecordEgressSwitchObservation(t.Context(), observation(3, 0, 1, at.Add(time.Second))); !errors.Is(err, domain.ErrEgressSwitch) {
-		t.Fatalf("a switch that does not continue the chain was accepted: %v", err)
+	if err := store.RecordEgressSwitchObservation(t.Context(), observation(2, 1, 0, at.Add(time.Second))); !errors.Is(err, domain.ErrEgressSwitch) {
+		t.Fatalf("a conflicting record at the same sequence was accepted: %v", err)
 	}
-	next := observation(3, 1, 0, at.Add(time.Second))
+	// A record that jumps past its predecessor is the group's absolute
+	// state; a dropped record must not poison every later observation.
+	next := observation(4, 1, 0, at.Add(time.Second))
 	if err := store.RecordEgressSwitchObservation(t.Context(), next); err != nil {
 		t.Fatalf("the continuing switch was refused: %v", err)
 	}
 	record, alerts, err := store.EgressSwitchRecords(t.Context(), scope, plan, "0123456789abcdef")
-	if err != nil || record.Observation.Sequence != 3 || len(alerts) != 0 {
+	if err != nil || record.Observation.Sequence != 4 || len(alerts) != 0 {
 		t.Fatalf("stored record: %+v %+v %v", record, alerts, err)
 	}
 }
@@ -304,5 +308,176 @@ func TestEgressSwitchViewSeparatesAuthorizedSwitchFromDrift(t *testing.T) {
 	status, err = store.EgressSwitchGroupStatus(t.Context(), scope, egressSwitchFixturePlan, "0123456789abcdef")
 	if err != nil || !status.Authorized || len(status.Conflicts) != 1 {
 		t.Fatalf("drift hid the authorized switch: %+v %v", status, err)
+	}
+}
+
+// A blocked group is its own absolute state: it names no candidate, so the
+// control plane must accept it instead of validating a source egress the node
+// cannot provide. Lifting the block back onto a candidate must also be accepted
+// even though the previous record carried no position.
+func TestEgressSwitchBlockedObservationIsAccepted(t *testing.T) {
+	store, key, scope := egressSwitchStoreFixture(t)
+	at := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	blocked, err := domain.SignEgressSwitchObservation(domain.EgressSwitchObservation{
+		SchemaVersion: domain.EgressSwitchObservationVersion, TenantID: "tenant", NodeID: "node", NamespaceID: "root",
+		PlanHash: egressSwitchFixturePlan, GroupID: "0123456789abcdef", Sequence: 2,
+		ObservedAt: at.Format(time.RFC3339Nano), Blocked: true, Reason: "all-candidates-faulted",
+		Mode: domain.EgressSwitchAuto,
+		Evidence: domain.EgressSwitchEvidence{FromPhase: domain.EgressHealthHealthy, FromObservedAt: at,
+			ToPhase: domain.EgressHealthDown, ToObservedAt: at}}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RecordEgressSwitchObservation(t.Context(), blocked); err != nil {
+		t.Fatalf("a blocked observation was refused: %v", err)
+	}
+	lifted, err := domain.SignEgressSwitchObservation(domain.EgressSwitchObservation{
+		SchemaVersion: domain.EgressSwitchObservationVersion, TenantID: "tenant", NodeID: "node", NamespaceID: "root",
+		PlanHash: egressSwitchFixturePlan, GroupID: "0123456789abcdef", Sequence: 3,
+		ObservedAt: at.Add(time.Second).Format(time.RFC3339Nano), FromBlocked: true,
+		ToPosition: 1, ToEgressID: "backup", Reason: "candidate-recovered", Mode: domain.EgressSwitchAuto,
+		Evidence: domain.EgressSwitchEvidence{FromPhase: domain.EgressHealthDown, FromObservedAt: at,
+			ToPhase: domain.EgressHealthHealthy, ToObservedAt: at}}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RecordEgressSwitchObservation(t.Context(), lifted); err != nil {
+		t.Fatalf("lifting the block was refused: %v", err)
+	}
+	record, _, err := store.EgressSwitchRecords(t.Context(), scope, egressSwitchFixturePlan, "0123456789abcdef")
+	if err != nil || record.Observation.Blocked || record.Observation.ToPosition != 1 {
+		t.Fatalf("the lifted state was not stored: %+v %v", record, err)
+	}
+}
+
+// A record naming a plan the node no longer runs is refused unless that plan
+// is still inside the accepted window; a switch decided just before a new
+// publication must not dead-letter.
+func TestEgressSwitchObservationOfAReplacedPlanIsAccepted(t *testing.T) {
+	store, key, _ := egressSwitchStoreFixture(t)
+	const previousPlan = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	if err := store.RecordEgressSwitchObservation(t.Context(), inFlightObservation(t, key, previousPlan)); !errors.Is(err, domain.ErrEgressSwitch) {
+		t.Fatalf("a plan outside the window was accepted: %v", err)
+	}
+	store.egressPlans = func(context.Context, domain.NodeRecoveryScope) (map[string]domain.LinuxRoutedProgram, error) {
+		return map[string]domain.LinuxRoutedProgram{
+			egressSwitchFixturePlan: egressSwitchFixtureProgram(),
+			previousPlan:            egressSwitchFixtureProgram()}, nil
+	}
+	if err := store.RecordEgressSwitchObservation(t.Context(), inFlightObservation(t, key, previousPlan)); err != nil {
+		t.Fatalf("an in-flight record of a replaced plan was refused: %v", err)
+	}
+}
+
+func inFlightObservation(t *testing.T, key ed25519.PrivateKey, plan string) domain.SignedEgressSwitchObservation {
+	t.Helper()
+	at := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	signed, err := domain.SignEgressSwitchObservation(domain.EgressSwitchObservation{
+		SchemaVersion: domain.EgressSwitchObservationVersion, TenantID: "tenant", NodeID: "node", NamespaceID: "root",
+		PlanHash: plan, GroupID: "0123456789abcdef", Sequence: 2,
+		ObservedAt: at.Format(time.RFC3339Nano), FromPosition: 0, ToPosition: 1,
+		FromEgressID: "primary", ToEgressID: "backup", Reason: "candidate-down", Mode: domain.EgressSwitchAuto,
+		Evidence: domain.EgressSwitchEvidence{FromPhase: domain.EgressHealthDown, FromObservedAt: at,
+			ToPhase: domain.EgressHealthHealthy, ToObservedAt: at}}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return signed
+}
+
+// A forged position or egress is the node's fault and is refused.
+func TestEgressSwitchForgedPositionOrEgressIsRefused(t *testing.T) {
+	store, key, _ := egressSwitchStoreFixture(t)
+	at := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	for name, forged := range map[string]struct {
+		position domain.SelectorPosition
+		egress   string
+	}{
+		"position outside the candidates": {7, "backup"},
+		"egress at another position":      {1, "proxy"},
+	} {
+		signed, err := domain.SignEgressSwitchObservation(domain.EgressSwitchObservation{
+			SchemaVersion: domain.EgressSwitchObservationVersion, TenantID: "tenant", NodeID: "node", NamespaceID: "root",
+			PlanHash: egressSwitchFixturePlan, GroupID: "0123456789abcdef", Sequence: 2,
+			ObservedAt: at.Format(time.RFC3339Nano), FromPosition: 0, ToPosition: forged.position,
+			FromEgressID: "primary", ToEgressID: forged.egress, Reason: "candidate-down", Mode: domain.EgressSwitchAuto,
+			Evidence: domain.EgressSwitchEvidence{FromPhase: domain.EgressHealthDown, FromObservedAt: at,
+				ToPhase: domain.EgressHealthHealthy, ToObservedAt: at}}, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.RecordEgressSwitchObservation(t.Context(), signed); !errors.Is(err, domain.ErrEgressSwitch) {
+			t.Fatalf("%s was accepted: %v", name, err)
+		}
+	}
+}
+
+// A conflict whose native position later matches the authorized observation is
+// resolved: it is no longer listed as unresolved drift. A conflict that still
+// disagrees stays unresolved, and one that is older than the latest authorized
+// switch also stays: the newer switch is not evidence about the older drift.
+func TestEgressSwitchConflictResolvesWhenLaterEvidenceAgrees(t *testing.T) {
+	store, key, scope := egressSwitchStoreFixture(t)
+	at := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	signObservation := func(sequence uint64, at time.Time, position domain.SelectorPosition, egress string) domain.SignedEgressSwitchObservation {
+		from, fromEgress := 1, "backup"
+		if position == 1 {
+			from, fromEgress = 0, "primary"
+		}
+		signed, err := domain.SignEgressSwitchObservation(domain.EgressSwitchObservation{
+			SchemaVersion: domain.EgressSwitchObservationVersion, TenantID: "tenant", NodeID: "node", NamespaceID: "root",
+			PlanHash: egressSwitchFixturePlan, GroupID: "0123456789abcdef", Sequence: sequence,
+			ObservedAt:   at.Format(time.RFC3339Nano),
+			FromPosition: domain.SelectorPosition(from), ToPosition: position, FromEgressID: fromEgress, ToEgressID: egress,
+			Reason: "candidate-down", Mode: domain.EgressSwitchAuto,
+			Evidence: domain.EgressSwitchEvidence{FromPhase: domain.EgressHealthDown, FromObservedAt: at,
+				ToPhase: domain.EgressHealthHealthy, ToObservedAt: at}}, key)
+		if err != nil {
+			t.Fatalf("sign observation: %v", err)
+		}
+		return signed
+	}
+	// The node first chose the backup candidate and reported it.
+	if err := store.RecordEgressSwitchObservation(t.Context(), signObservation(2, at.Add(2*time.Second), 1, "backup")); err != nil {
+		t.Fatal(err)
+	}
+	// A foreign element at position 0 is drift against that choice.
+	drift := func(moment time.Time) domain.SignedEgressSwitchConflict {
+		signed, err := domain.SignEgressSwitchConflict(domain.EgressSwitchConflict{
+			SchemaVersion: domain.EgressSwitchConflictVersion, TenantID: "tenant", NodeID: "node", NamespaceID: "root",
+			PlanHash: egressSwitchFixturePlan, GroupID: "0123456789abcdef", ObservedAt: moment.Format(time.RFC3339Nano),
+			ExpectedPosition: 1, ObservedPosition: 0, NativeDigest: hex64()}, key)
+		if err != nil {
+			t.Fatalf("sign conflict: %v", err)
+		}
+		return signed
+	}
+	if err := store.RecordEgressSwitchConflict(t.Context(), drift(at.Add(3*time.Second))); err != nil {
+		t.Fatal(err)
+	}
+	status, err := store.EgressSwitchGroupStatus(t.Context(), scope, egressSwitchFixturePlan, "0123456789abcdef")
+	if err != nil || len(status.UnresolvedDrift) != 1 {
+		t.Fatalf("a live drift was not left unresolved: %+v %v", status, err)
+	}
+	// The node later reports the same native position the drift observed: the
+	// conflict is resolved rather than accumulating forever.
+	if err := store.RecordEgressSwitchConflict(t.Context(), func() domain.SignedEgressSwitchConflict {
+		signed, err := domain.SignEgressSwitchConflict(domain.EgressSwitchConflict{
+			SchemaVersion: domain.EgressSwitchConflictVersion, TenantID: "tenant", NodeID: "node", NamespaceID: "root",
+			PlanHash: egressSwitchFixturePlan, GroupID: "0123456789abcdef", ObservedAt: at.Add(4 * time.Second).Format(time.RFC3339Nano),
+			ExpectedPosition: 1, ObservedPosition: 0, NativeDigest: hex64()}, key)
+		if err != nil {
+			t.Fatalf("sign conflict: %v", err)
+		}
+		return signed
+	}()); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RecordEgressSwitchObservation(t.Context(), signObservation(3, at.Add(5*time.Second), 0, "primary")); err != nil {
+		t.Fatal(err)
+	}
+	status, err = store.EgressSwitchGroupStatus(t.Context(), scope, egressSwitchFixturePlan, "0123456789abcdef")
+	if err != nil || len(status.Conflicts) != 1 || len(status.UnresolvedDrift) != 0 {
+		t.Fatalf("later agreeing evidence did not resolve the drift: %+v %v", status, err)
 	}
 }

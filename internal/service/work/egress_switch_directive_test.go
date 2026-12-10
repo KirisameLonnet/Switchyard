@@ -2,6 +2,8 @@ package work
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"strings"
@@ -13,6 +15,7 @@ import (
 
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/domain"
+	"switchyard/internal/service/inventory"
 )
 
 type egressSwitchDirectiveStub struct {
@@ -121,4 +124,88 @@ func TestEgressSwitchDirectiveReportRequiresScopeAndReceipt(t *testing.T) {
 		t.Fatalf("a valid receipt was refused: %+v %v", reply, err)
 	}
 	_ = base64.RawURLEncoding
+}
+
+// The receipt service must answer an expired record with success: the node is
+// not at fault, so retrying or dead-lettering it would poison the queue.
+type expiredObservationWriter struct {
+	RoutedReceiptWriter
+}
+
+func (expiredObservationWriter) RecordEgressSwitchObservation(context.Context, domain.SignedEgressSwitchObservation) error {
+	return expiredStubError{}
+}
+
+type expiredStubError struct{}
+
+func (expiredStubError) Error() string { return "expired" }
+
+func (expiredStubError) ExpiredEgressSwitchRecord() bool { return true }
+
+// A storage failure is retryable: the service answers Unavailable so the node
+// keeps the record at the head of its queue instead of dropping it.
+func TestEgressSwitchRecordFailureClassification(t *testing.T) {
+	scope := domain.NodeRecoveryScope{TenantID: "tenant", NodeID: "node", NamespaceID: "root"}
+	observation, err := domain.SignEgressSwitchObservation(domain.EgressSwitchObservation{
+		SchemaVersion: domain.EgressSwitchObservationVersion, TenantID: scope.TenantID, NodeID: scope.NodeID,
+		NamespaceID: scope.NamespaceID, PlanHash: strings.Repeat("a", 64), GroupID: "0123456789abcdef", Sequence: 2,
+		ObservedAt:   time.Now().UTC().Format(time.RFC3339Nano),
+		FromPosition: 0, ToPosition: 1, FromEgressID: "primary", ToEgressID: "backup",
+		Reason: "candidate-down", Mode: domain.EgressSwitchAuto,
+		Evidence: domain.EgressSwitchEvidence{FromPhase: domain.EgressHealthDown, FromObservedAt: time.Now().UTC(),
+			ToPhase: domain.EgressHealthHealthy, ToObservedAt: time.Now().UTC()}}, ed25519KeyForTest(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(observation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := &RoutedReceiptService{auth: staticAuthenticator{},
+		writer:     expiredObservationWriter{},
+		principals: map[string]domain.NodeRecoveryScope{"mtls:v1:" + staticCertificate: scope}}
+	// An expired record is acknowledged, not reported as a failure.
+	if _, err := service.RecordEgressSwitch(t.Context(),
+		&v1.RecordEgressSwitchRequest{SignedObservation: raw}); err != nil {
+		t.Fatalf("an expired record was reported as a failure: %v", err)
+	}
+	// A storage failure is retryable, so the node keeps the record queued.
+	failing := &RoutedReceiptService{auth: staticAuthenticator{},
+		writer:     failingObservationWriter{},
+		principals: map[string]domain.NodeRecoveryScope{"mtls:v1:" + staticCertificate: scope}}
+	if _, err := failing.RecordEgressSwitch(t.Context(),
+		&v1.RecordEgressSwitchRequest{SignedObservation: raw}); status.Code(err) != codes.Unavailable {
+		t.Fatalf("a storage failure was not retryable: %v", err)
+	}
+}
+
+type failingObservationWriter struct {
+	RoutedReceiptWriter
+}
+
+func (failingObservationWriter) RecordEgressSwitchObservation(context.Context, domain.SignedEgressSwitchObservation) error {
+	return retryableStubError{}
+}
+
+// retryableStubError mirrors the authority's typed retryable failure.
+type retryableStubError struct{}
+
+func (retryableStubError) Error() string               { return "etcd unavailable" }
+func (retryableStubError) EgressSwitchRetryable() bool { return true }
+
+const staticCertificate = "b185e71ff67f3f35661fea57967bca11225b3e6268288fccae0cf5d23aecf8c8"
+
+type staticAuthenticator struct{}
+
+func (staticAuthenticator) Authenticate(context.Context) (inventory.Principal, error) {
+	return inventory.Principal{ID: "mtls:v1:" + staticCertificate}, nil
+}
+
+func ed25519KeyForTest(t *testing.T) ed25519.PrivateKey {
+	t.Helper()
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
 }

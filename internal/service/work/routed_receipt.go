@@ -132,10 +132,12 @@ func (s *RoutedReceiptService) RecordEgressSwitch(ctx context.Context, request *
 		return nil, status.Error(codes.PermissionDenied, "node switch scope is not authorized")
 	}
 	if err := s.writer.RecordEgressSwitchObservation(ctx, observation); err != nil {
-		if errors.Is(err, domain.ErrEgressSwitch) {
-			return nil, status.Error(codes.FailedPrecondition, "node switch observation verification failed")
+		if expiredEgressSwitchRecord(err) {
+			// An older sequence than the stored one is already superseded: the
+			// delivery is a successful no-op, never a dead letter.
+			return &v1.RecordEgressSwitchResponse{}, nil
 		}
-		return nil, status.Error(codes.Unavailable, "node switch authority is unavailable")
+		return nil, egressSwitchError(err)
 	}
 	return &v1.RecordEgressSwitchResponse{}, nil
 }
@@ -154,10 +156,7 @@ func (s *RoutedReceiptService) RecordEgressSwitchAlert(ctx context.Context, requ
 		return nil, status.Error(codes.PermissionDenied, "node alert scope is not authorized")
 	}
 	if err := s.writer.RecordEgressSwitchAlert(ctx, alert); err != nil {
-		if errors.Is(err, domain.ErrEgressSwitch) {
-			return nil, status.Error(codes.FailedPrecondition, "node alert verification failed")
-		}
-		return nil, status.Error(codes.Unavailable, "node alert authority is unavailable")
+		return nil, egressSwitchError(err)
 	}
 	return &v1.RecordEgressSwitchAlertResponse{}, nil
 }
@@ -176,10 +175,7 @@ func (s *RoutedReceiptService) RecordEgressSwitchConflict(ctx context.Context, r
 		return nil, status.Error(codes.PermissionDenied, "node conflict scope is not authorized")
 	}
 	if err := s.writer.RecordEgressSwitchConflict(ctx, conflict); err != nil {
-		if errors.Is(err, domain.ErrEgressSwitch) {
-			return nil, status.Error(codes.FailedPrecondition, "node conflict verification failed")
-		}
-		return nil, status.Error(codes.Unavailable, "node conflict authority is unavailable")
+		return nil, egressSwitchError(err)
 	}
 	return &v1.RecordEgressSwitchConflictResponse{}, nil
 }
@@ -341,6 +337,30 @@ func decodeCanonicalNodeMessage(raw []byte, out any, limit int) bool {
 	}
 	canonical, err := json.Marshal(out)
 	return err == nil && bytes.Equal(canonical, raw)
+}
+
+// ExpiredEgressSwitchRecord reports a record older than the stored one. The
+// authority re-exports it so the service can acknowledge it as a no-op.
+type ExpiredEgressSwitchRecord interface{ ExpiredEgressSwitchRecord() bool }
+
+func expiredEgressSwitchRecord(err error) bool {
+	var expired ExpiredEgressSwitchRecord
+	return errors.As(err, &expired) && expired.ExpiredEgressSwitchRecord()
+}
+
+// RetryableEgressSwitchRecord reports a storage or publication read failure.
+// It is checked before the invalid sentinel because the authority joins both.
+type RetryableEgressSwitchRecord interface{ EgressSwitchRetryable() bool }
+
+// egressSwitchError classifies a record failure: a signature, scope, plan or
+// candidate mismatch is the node's fault and is not retried; a storage or
+// publication read failure is retryable and keeps the record queued.
+func egressSwitchError(err error) error {
+	var retryable RetryableEgressSwitchRecord
+	if errors.As(err, &retryable) && retryable.EgressSwitchRetryable() {
+		return status.Error(codes.Unavailable, "egress switch authority is unavailable")
+	}
+	return status.Error(codes.FailedPrecondition, "node egress switch record verification failed")
 }
 
 // EgressSwitchDirectiveAuthority issues and accepts the signed operator

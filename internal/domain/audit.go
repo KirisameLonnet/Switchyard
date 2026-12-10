@@ -30,6 +30,11 @@ const (
 	AuditObjectLibrary      AuditMutation = "object-library"
 	AuditEgressTarget       AuditMutation = "egress-target"
 	AuditClientRegistration AuditMutation = "client-registration"
+	// AuditEgressDirective records an operator command to one policy group's
+	// switching mode, cap or manual choice. It is a local choice, not a Work:
+	// it names its node and its operation instead of a revision, and it must be
+	// valid under the same shape the console's directive path publishes.
+	AuditEgressDirective AuditMutation = "egress-directive"
 )
 
 type AuditAuthorization struct {
@@ -105,6 +110,13 @@ func (event AuditEvent) Valid() bool {
 		return false
 	}
 	switch event.Mutation {
+	case AuditEgressDirective:
+		if event.Result != AuditCommitted || event.ID != AuditOperationID(event) || event.NodeID != event.ResourceID ||
+			event.OccurredAt == "" || event.PolicyResourceID != "" || event.Revision != 0 || event.WorkID != "" ||
+			event.BaselineRevision != nil || event.PlanHash != "" || event.ArtifactDigest != "" || event.Fault != nil ||
+			event.Authorization != nil && !event.Authorization.Allowed {
+			return false
+		}
 	case AuditIntent, AuditRoleBinding, AuditObjectLibrary, AuditEgressTarget, AuditClientRegistration:
 	case "":
 		if event.Result != AuditCommitted || event.Authorization != nil || event.BaselineRevision != nil {

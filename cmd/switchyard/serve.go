@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
@@ -54,29 +55,33 @@ import (
 // serveConfig is the control-plane assembly configuration. Deployment
 // supplies every field; this service adds no defaults it cannot verify.
 type serveConfig struct {
-	ProbeListen         string                        `json:"probeListen,omitempty"`
-	Compiler            *serveCompiler                `json:"compiler,omitempty"`
-	HTTPListen          string                        `json:"httpListen"`
-	BrowserOrigin       string                        `json:"browserOrigin"`
-	GRPC                serveGRPC                     `json:"grpc"`
-	TLSCertFile         string                        `json:"tlsCertFile"`
-	TLSKeyFile          string                        `json:"tlsKeyFile"`
-	BootstrapSocket     string                        `json:"bootstrapSocket"`
-	WebRoot             string                        `json:"webRoot,omitempty"`
-	ETCD                serveETCD                     `json:"etcd"`
-	ETCDTimeouts        *etcdTimeoutSettings          `json:"etcdTimeouts,omitempty"`
-	LeaderPreference    []string                      `json:"leaderPreference,omitempty"`
-	Recovery            serveRecovery                 `json:"recoveryAuthority"`
-	Ory                 serveOry                      `json:"ory"`
-	Postgres            servePG                       `json:"postgres"`
-	NodeEnrollment      *serveNodeEnrollment          `json:"nodeEnrollment,omitempty"`
-	DNSRuleSourceHosts  []string                      `json:"dnsRuleSourceHosts,omitempty"`
-	RuleSourceRefresh   *serveRuleSourceRefreshConfig `json:"ruleSourceRefresh,omitempty"`
-	RoutedReceiptNodes  []work.RoutedReceiptPrincipal `json:"routedReceiptNodes,omitempty"`
-	DevicePolicyTargets []devicePolicyTargetSetting   `json:"devicePolicyTargets,omitempty"`
-	RoutedCoordinator   []etcd.RoutedResourceScope    `json:"routedCoordinator,omitempty"`
-	BindingCoordinator  []etcd.RoutedResourceScope    `json:"bindingCoordinator,omitempty"`
-	ReleaseObjects      *releaseObjectsConfig         `json:"releaseObjects,omitempty"`
+	ProbeListen        string                        `json:"probeListen,omitempty"`
+	Compiler           *serveCompiler                `json:"compiler,omitempty"`
+	HTTPListen         string                        `json:"httpListen"`
+	BrowserOrigin      string                        `json:"browserOrigin"`
+	GRPC               serveGRPC                     `json:"grpc"`
+	TLSCertFile        string                        `json:"tlsCertFile"`
+	TLSKeyFile         string                        `json:"tlsKeyFile"`
+	BootstrapSocket    string                        `json:"bootstrapSocket"`
+	WebRoot            string                        `json:"webRoot,omitempty"`
+	ETCD               serveETCD                     `json:"etcd"`
+	ETCDTimeouts       *etcdTimeoutSettings          `json:"etcdTimeouts,omitempty"`
+	LeaderPreference   []string                      `json:"leaderPreference,omitempty"`
+	Recovery           serveRecovery                 `json:"recoveryAuthority"`
+	Ory                serveOry                      `json:"ory"`
+	Postgres           servePG                       `json:"postgres"`
+	NodeEnrollment     *serveNodeEnrollment          `json:"nodeEnrollment,omitempty"`
+	DNSRuleSourceHosts []string                      `json:"dnsRuleSourceHosts,omitempty"`
+	RuleSourceRefresh  *serveRuleSourceRefreshConfig `json:"ruleSourceRefresh,omitempty"`
+	RoutedReceiptNodes []work.RoutedReceiptPrincipal `json:"routedReceiptNodes,omitempty"`
+	// EgressDirectiveKeyFile is the Ed25519 seed that signs operator
+	// directives for egress switching. It must be the same key the nodes
+	// already trust; omit it to leave the directive RPC unimplemented.
+	EgressDirectiveKeyFile string                      `json:"egressDirectiveKeyFile,omitempty"`
+	DevicePolicyTargets    []devicePolicyTargetSetting `json:"devicePolicyTargets,omitempty"`
+	RoutedCoordinator      []etcd.RoutedResourceScope  `json:"routedCoordinator,omitempty"`
+	BindingCoordinator     []etcd.RoutedResourceScope  `json:"bindingCoordinator,omitempty"`
+	ReleaseObjects         *releaseObjectsConfig       `json:"releaseObjects,omitempty"`
 }
 
 // serveGRPC lists the per-service strict gRPC listeners. Each service keeps
@@ -511,6 +516,25 @@ func runServe(args []string) error {
 				return store.StaticRouteStageStore(ctx, scope)
 			})
 		}
+		// The operator directive authority signs with the same Ed25519 key the
+		// nodes already trust for route permits, so a node needs no new key.
+		if signingKey, err := c.egressDirectiveSigningKey(); err != nil {
+			return err
+		} else if signingKey != nil {
+			issuer, err := etcd.NewEgressSwitchDirectiveIssuer(store, signingKey)
+			if err != nil {
+				return fmt.Errorf("egress directive authority: %w", err)
+			}
+			issuer.WithAuthorization(func(ctx context.Context, actor, tenant string) error {
+				_, err := authz.AuthorizeCommit(ctx, actor, tenant, tenant)
+				return err
+			})
+			issuer.WithAudit(func(event domain.AuditEvent) error {
+				return store.RecordAuditAttempt(context.Background(), event)
+			})
+			receipts.WithEgressSwitchDirectives(issuer)
+			clear(signingKey)
+		}
 		workGRPC, err = work.NewGRPCServerWithReceipts(workService, receipts, serverCreds, observability.GRPC)
 	}
 	if err != nil {
@@ -812,6 +836,20 @@ func readServeComponentConfig(path string, component serveComponent) (serveConfi
 func validServiceActor(actor string) bool {
 	return actor != "" && len(actor) <= 256 && utf8.ValidString(actor) && strings.TrimSpace(actor) == actor &&
 		!strings.ContainsFunc(actor, unicode.IsControl)
+}
+
+// egressDirectiveSigningKey loads the optional directive seed. It is a private
+// regular file, like every other signing seed, and is cleared by the caller.
+func (c serveConfig) egressDirectiveSigningKey() (ed25519.PrivateKey, error) {
+	if c.EgressDirectiveKeyFile == "" {
+		return nil, nil
+	}
+	seed, err := readPrivateBootstrapFile(c.EgressDirectiveKeyFile, ed25519.SeedSize)
+	if err != nil {
+		return nil, errors.New("invalid egress directive signing key")
+	}
+	defer clear(seed)
+	return ed25519.NewKeyFromSeed(seed), nil
 }
 
 func etcdClientTLS(config serveETCD) (*tls.Config, error) {
