@@ -68,6 +68,25 @@ type Service struct {
 	store   Store
 	fetcher Fetcher
 	now     func() time.Time
+	// follow and publisher are present only when the control plane can also
+	// advance the object library and its following policies. A source-only
+	// execution leaves them nil and the refresh stops at the source version.
+	follow    FollowStore
+	publisher Publisher
+	// actor is the control-plane service identity. It must hold the ordinary
+	// commit and read grants for the library and each following policy.
+	actor string
+}
+
+// WithPropagation enables the end-to-end publish chain. It reports no error
+// when the source-only path is used, so deployment can enable it later.
+func (s *Service) WithPropagation(follow FollowStore, publisher Publisher, actor string) (*Service, error) {
+	if s == nil || follow == nil || publisher == nil || actor == "" {
+		return nil, controller.ErrServiceNotConfigured
+	}
+	configured := *s
+	configured.follow, configured.publisher, configured.actor = follow, publisher, actor
+	return &configured, nil
 }
 
 // New builds the refresh service. A nil fetcher is allowed only for the
@@ -137,6 +156,31 @@ func (s *Service) Refresh(ctx context.Context, target Target) (domain.RuleSource
 	}
 	diff := domain.ComputeRuleSourceDiff(prior.Prefixes, fetched.Prefixes)
 	if fetched.UpstreamDigest == prior.UpstreamDigest {
+		// The fetched version is already registered. The publish chain may still
+		// be incomplete from an earlier attempt, so resume it before reporting
+		// the source as unchanged. ErrNoAdvance means there is nothing left.
+		propagation, propagationErr := s.propagate(ctx, target, fetched)
+		switch {
+		case propagationErr == nil && (propagation.LibraryRevision != 0 || len(propagation.Policies) != 0):
+			record.LastAttempt = &domain.RuleSourceRefreshAttempt{At: now.Format(time.RFC3339), Outcome: domain.RuleSourceRefreshPublished,
+				SourceURL: recordedURL(target.URL), Sha256: fetched.UpstreamDigest, Prefixes: len(fetched.Prefixes), Diff: &diff}
+			record.Propagation = propagationPointer(propagation)
+			if err := s.store.SaveRuleSourceRefresh(ctx, record, revision); err != nil {
+				return empty, err
+			}
+			observability.Event("rule-source-refresh", domain.RuleSourceRefreshPublished)
+			return record, nil
+		case propagationErr != nil && !errors.Is(propagationErr, ErrNoAdvance):
+			record.Propagation = propagationPointer(propagation)
+			record.LastAttempt = &domain.RuleSourceRefreshAttempt{At: now.Format(time.RFC3339), Outcome: domain.RuleSourceRefreshRejected,
+				Fault: domain.RuleSourceFaultPropagation, SourceURL: recordedURL(target.URL), Sha256: fetched.UpstreamDigest,
+				Prefixes: len(fetched.Prefixes), Diff: &diff}
+			if err := s.store.SaveRuleSourceRefresh(ctx, record, revision); err != nil {
+				return record, err
+			}
+			observability.Event("rule-source-refresh", domain.RuleSourceRefreshRejected)
+			return record, fmt.Errorf("%w: %s: %w", ErrFetchRejected, domain.RuleSourceFaultPropagation, propagationErr)
+		}
 		record.LastAttempt = &domain.RuleSourceRefreshAttempt{At: now.Format(time.RFC3339), Outcome: domain.RuleSourceRefreshUnchanged,
 			SourceURL: recordedURL(target.URL), Sha256: fetched.UpstreamDigest, Prefixes: len(fetched.Prefixes)}
 		if err := s.store.SaveRuleSourceRefresh(ctx, record, revision); err != nil {
@@ -162,14 +206,47 @@ func (s *Service) Refresh(ctx context.Context, target Target) (domain.RuleSource
 		}
 		return empty, err
 	}
+	propagation, propagationErr := s.propagate(ctx, target, fetched)
+	if propagationErr != nil {
+		// The source generation itself is immutable and stays registered. The
+		// failed attempt records which revisions the chain did advance, so an
+		// operator can see it and retry from there or roll back by revision.
+		record.Propagation = propagationPointer(propagation)
+		record.LastAttempt = &domain.RuleSourceRefreshAttempt{At: now.Format(time.RFC3339), Outcome: domain.RuleSourceRefreshRejected,
+			Fault: domain.RuleSourceFaultPropagation, SourceURL: recordedURL(target.URL), Sha256: fetched.UpstreamDigest,
+			Prefixes: len(fetched.Prefixes), Generation: generation, Diff: &diff}
+		if saveErr := s.store.SaveRuleSourceRefresh(ctx, record, revision); saveErr != nil {
+			return record, saveErr
+		}
+		observability.Event("rule-source-refresh", domain.RuleSourceRefreshRejected)
+		return record, fmt.Errorf("%w: %s: %w", ErrFetchRejected, domain.RuleSourceFaultPropagation, propagationErr)
+	}
 	record.LastAttempt = &domain.RuleSourceRefreshAttempt{At: now.Format(time.RFC3339), Outcome: domain.RuleSourceRefreshPublished,
 		SourceURL: recordedURL(target.URL), Sha256: fetched.UpstreamDigest, Prefixes: len(fetched.Prefixes), Generation: generation, Diff: &diff}
 	record.Candidate = nil
+	record.Propagation = propagationPointer(propagation)
 	if err := s.store.SaveRuleSourceRefresh(ctx, record, revision); err != nil {
 		return empty, err
 	}
 	observability.Event("rule-source-refresh", domain.RuleSourceRefreshPublished)
 	return record, nil
+}
+
+// propagate runs the end-to-end chain when the control plane enables it. A
+// service without propagation keeps the source-version-only behavior so the
+// fetch layer stays usable in isolation.
+func (s *Service) propagate(ctx context.Context, target Target, source domain.IPRuleSourceVersion) (Propagation, error) {
+	if s.follow == nil || s.publisher == nil {
+		return Propagation{}, nil
+	}
+	return s.Propagate(ctx, target, source)
+}
+
+func propagationPointer(value Propagation) *Propagation {
+	if value.LibraryRevision == 0 && len(value.Policies) == 0 {
+		return nil
+	}
+	return &value
 }
 
 // recordedURL keeps the origin and path but drops any query string, which an
@@ -231,8 +308,22 @@ func (s *Service) Confirm(ctx context.Context, scope domain.RuleSourceRefreshSco
 		return 0, err
 	}
 	diff := record.Candidate.Diff
+	candidate := record.Candidate.Source
+	propagation, propagationErr := s.propagate(ctx, Target{TenantID: scope.TenantID, LibraryID: scope.LibraryID, SourceID: scope.SourceID,
+		URL: recordedURL(record.LastAttempt.SourceURL), Interval: time.Minute, Mode: domain.RuleSourceRefreshManual, DropPercent: domain.RuleSourceRefreshDefaultDropPercent}, candidate)
+	if propagationErr != nil {
+		record.Propagation = propagationPointer(propagation)
+		record.LastAttempt = &domain.RuleSourceRefreshAttempt{At: s.stamp().Format(time.RFC3339), Outcome: domain.RuleSourceRefreshRejected,
+			Fault: domain.RuleSourceFaultPropagation, Sha256: digest, Prefixes: len(candidate.Prefixes), Generation: generation, Diff: &diff}
+		if saveErr := s.store.SaveRuleSourceRefresh(ctx, record, revision); saveErr != nil {
+			return 0, saveErr
+		}
+		observability.Event("rule-source-refresh", domain.RuleSourceRefreshRejected)
+		return 0, fmt.Errorf("%w: %s: %w", ErrFetchRejected, domain.RuleSourceFaultPropagation, propagationErr)
+	}
 	record.LastAttempt = &domain.RuleSourceRefreshAttempt{At: s.stamp().Format(time.RFC3339), Outcome: domain.RuleSourceRefreshPublished,
-		Sha256: digest, Prefixes: len(record.Candidate.Source.Prefixes), Generation: generation, Diff: &diff}
+		Sha256: digest, Prefixes: len(candidate.Prefixes), Generation: generation, Diff: &diff}
+	record.Propagation = propagationPointer(propagation)
 	record.Candidate = nil
 	if err := s.store.SaveRuleSourceRefresh(ctx, record, revision); err != nil {
 		return 0, err

@@ -272,6 +272,7 @@ A source registered through `register-object-library-sources` can be fetched aga
 {
   "ruleSourceRefresh": {
     "ruleSourceHosts": ["assets.example.net"],
+    "serviceActor": "rule-source-refresh",
     "targets": [
       {"tenantId": "tenant-a", "libraryId": "chnroutes", "sourceId": "chnroutes",
        "url": "https://assets.example.net/chnroutes.txt", "intervalSeconds": 86400, "mode": "manual", "dropPercent": 50}
@@ -285,6 +286,10 @@ A source registered through `register-object-library-sources` can be fetched aga
 - Every successful fetch produces an immutable source generation (source URL, `sha256`, prefix count, fetch time) written through the same one-generation-at-a-time advance as `register-object-library-sources`; an exact retry of the same generation only reads. Old versions referenced by a committed object library are not rewritten.
 - An empty download, a format error, a network failure, an oversized body, or a prefix count falling by more than `dropPercent` (default 50, configurable 1-100) keeps the previous version and records an alertable event `switchyard_events_total{component="rule-source-refresh",event="rejected"}` without changing the published generation.
 - `mode` `auto` publishes the new version and records the added/removed prefix counts; `manual` only stages a candidate and waits for a confirmation by `sha256`. `intervalSeconds` and `dropPercent` are per source.
+- Publishing does not stop at the source registration. After a new version passes the checks, the configured system actor creates an object-library revision that pins it, re-pins every policy package that declares it follows that library, and reuses the same preview, `PlanHash`, authorization CAS and commit path as an operator edit. `serviceActor` is that actor; it needs `commit-intent` and read grants on the library and on every following package. Leave it empty to fetch source versions only without advancing the library or any policy. A confirmed `manual` candidate runs the same chain.
+- A policy package declares following with `followObjectLibrary` on create or update. Empty, the default, keeps the package on its pinned revisions. Re-pinning rewrites the published content of a following package, never the operator's saved draft; packages that do not follow keep their revisions.
+- The refresh record's `propagation` reports the advanced library revision and Work ID plus each following package's revision and Work ID, for audit and rollback by revision. The chain spans independently committed resources, so the first package that fails stops it: `propagation` keeps the advanced prefix, the attempt is recorded as `rejected` with fault `propagation`. After fixing the grant or input, refreshing again resumes at that point instead of creating a second library revision.
+- Rollback is the ordinary operator flow: register the replaced source version again as the next generation, then submit the previous library and policy content as new revisions. Revisions only move forward.
 - Any replica may run `serve`; the loop is deduplicated by an etcd lease, so only the holder fetches and another replica takes over after the lease expires.
 
 Operator commands:

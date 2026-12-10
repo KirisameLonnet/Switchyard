@@ -33,7 +33,7 @@ groups:
           severity: warning
         annotations:
           summary: 'IP 规则源刷新被拒绝并保留上一版本：{{ $labels.instance }}'
-          description: '空下载、格式错误、网络失败或前缀骤降超过登记阈值时不会替换已发布来源。用 rule-source-refresh-status 查看最后的失败码与保留版本，核对上游与阈值后再决定是否重试。'
+          description: '空下载、格式错误、网络失败、前缀骤降超过登记阈值，或来源已通过但对象库或跟随策略包的发布链失败时记录 rejected。用 rule-source-refresh-status 查看失败码；fault 为 propagation 时核对 serviceActor 对对象库和跟随策略包的授权，修复后再刷新会从链上未完成处续跑。'
       - alert: SwitchyardRuleSourceRefreshStalled
         expr: increase(switchyard_events_total{component="rule-source-refresh",event="busy"}[15m]) > 0
         labels:

@@ -19,6 +19,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -45,6 +47,7 @@ import (
 	objectservice "switchyard/internal/service/objects"
 	"switchyard/internal/service/preview"
 	"switchyard/internal/service/release"
+	"switchyard/internal/service/rulesourcerefresh"
 	"switchyard/internal/service/work"
 )
 
@@ -595,13 +598,17 @@ func runServe(args []string) error {
 			return postgres.TryHoldLeadershipTransfer(ctx, leadership)
 		})
 	coordinator := startRoutedCoordinator(ctx, store, c.RoutedCoordinator, mode == componentAll)
+	var refreshPublisher *rulesourcerefresh.CommitPublisher
+	if c.RuleSourceRefresh != nil && c.RuleSourceRefresh.ServiceActor != "" {
+		refreshPublisher = &rulesourcerefresh.CommitPublisher{Previewer: previewController, Commits: commitService}
+	}
 	var refresher *sync.WaitGroup
 	if c.RuleSourceRefresh != nil && mode == componentAll {
 		targets, err := validateRuleSourceRefresh(c.RuleSourceRefresh.Targets, c.RuleSourceRefresh.RuleSourceHosts)
 		if err != nil {
 			return fmt.Errorf("rule source refresh: %w", err)
 		}
-		refresher, err = startRuleSourceRefresh(ctx, store, targets, c.RuleSourceRefresh.RuleSourceHosts)
+		refresher, err = startRuleSourceRefresh(ctx, store, targets, c.RuleSourceRefresh.RuleSourceHosts, refreshPublisher, c.RuleSourceRefresh.ServiceActor)
 		if err != nil {
 			return fmt.Errorf("rule source refresh: %w", err)
 		}
@@ -775,8 +782,19 @@ func readServeComponentConfig(path string, component serveComponent) (serveConfi
 		if _, err := validateRuleSourceRefresh(c.RuleSourceRefresh.Targets, c.RuleSourceRefresh.RuleSourceHosts); err != nil {
 			return serveConfig{}, err
 		}
+		if len(c.RuleSourceRefresh.Targets) != 0 && c.RuleSourceRefresh.ServiceActor != "" &&
+			!validServiceActor(c.RuleSourceRefresh.ServiceActor) {
+			return serveConfig{}, errors.New("invalid rule-source refresh serviceActor")
+		}
 	}
 	return c, nil
+}
+
+// validServiceActor accepts the operator-configured identity that publishes a
+// refresh chain, using the same member-identifier bounds as tenant grants.
+func validServiceActor(actor string) bool {
+	return actor != "" && len(actor) <= 256 && utf8.ValidString(actor) && strings.TrimSpace(actor) == actor &&
+		!strings.ContainsFunc(actor, unicode.IsControl)
 }
 
 func etcdClientTLS(config serveETCD) (*tls.Config, error) {

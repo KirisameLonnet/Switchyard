@@ -1509,6 +1509,11 @@ export interface components {
             sourceResourceId?: string;
             sourceRevision?: string;
             sourceSha256?: string;
+            /**
+             * @description Empty, or the library this package follows. Servers that predate the
+             *      field reject the request instead of silently ignoring it.
+             */
+            followObjectLibrary?: string;
         };
         "switchyard.v1.DevicePolicyBatchRow": {
             subject: components["schemas"]["switchyard.v1.RoleBindingSubject"];
@@ -2516,6 +2521,7 @@ export interface components {
             draftSha256?: string;
             archived?: boolean;
             publishedRevision?: string;
+            followObjectLibrary?: string;
         };
         "switchyard.v1.PolicyPreparationView": {
             preparationId?: string;
@@ -3235,6 +3241,12 @@ export interface components {
             draftJson?: string;
             archived?: boolean;
             expectedDraftSha256?: string;
+            /**
+             * @description Declares that this package follows one object library. A refreshed source
+             *      version advances the library and every following package through the same
+             *      compile, preview and publication path. Empty keeps the package pinned.
+             */
+            followObjectLibrary?: string;
         };
         "switchyard.v1.WorkTrafficSource": {
             subjectId?: string;

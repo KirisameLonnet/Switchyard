@@ -46,6 +46,7 @@ const (
 	RuleSourceFaultUnregistered = "unregistered-source"
 	RuleSourceFaultSigned       = "signed-source"
 	RuleSourceFaultConflict     = "conflict"
+	RuleSourceFaultPropagation  = "propagation"
 )
 
 type RuleSourceRefreshScope struct {
@@ -117,6 +118,22 @@ type RuleSourceRefreshRecord struct {
 	Scope         RuleSourceRefreshScope      `json:"scope"`
 	LastAttempt   *RuleSourceRefreshAttempt   `json:"lastAttempt,omitempty"`
 	Candidate     *RuleSourceRefreshCandidate `json:"candidate,omitempty"`
+	// Propagation records the library and policy revisions the last successful
+	// refresh published, so an operator can audit and roll back by revision.
+	Propagation *RuleSourcePropagation `json:"propagation,omitempty"`
+}
+
+// RuleSourcePropagation is the data-plane result of one refresh.
+type RuleSourcePropagation struct {
+	LibraryRevision uint64                        `json:"libraryRevision,omitempty"`
+	LibraryWorkID   string                        `json:"libraryWorkId,omitempty"`
+	Policies        []RuleSourcePolicyPropagation `json:"policies,omitempty"`
+}
+
+type RuleSourcePolicyPropagation struct {
+	ResourceID string `json:"resourceId"`
+	Revision   uint64 `json:"revision"`
+	WorkID     string `json:"workId,omitempty"`
 }
 
 // Valid verifies a record read back from storage. It deliberately checks the

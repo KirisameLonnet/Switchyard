@@ -27,10 +27,13 @@ type PolicyPackageCreate struct {
 	SourceResourceID string `json:"sourceResourceId,omitempty"`
 	SourceRevision   uint64 `json:"sourceRevision,omitempty"`
 	SourceDigest     string `json:"sourceSha256,omitempty"`
+	// FollowObjectLibrary fixes the library this package follows at creation.
+	// It is part of the request digest so an exact retry is stable.
+	FollowObjectLibrary string `json:"followObjectLibrary,omitempty"`
 }
 
 func (p PolicyPackageCreate) Valid() bool {
-	return inventoryID(p.TenantID) && inventoryID(p.OperationID) && ValidPolicyPackageName(p.Name) &&
+	return inventoryID(p.TenantID) && inventoryID(p.OperationID) && ValidPolicyPackageName(p.Name) && PolicyFollowValid(p.FollowObjectLibrary) &&
 		(p.SourceResourceID == "" && p.SourceRevision == 0 && p.SourceDigest == "" || ValidPolicyPackageScope(p.TenantID, p.SourceResourceID) && p.SourceRevision != 0 && inventoryDigest(p.SourceDigest))
 }
 
@@ -69,11 +72,15 @@ type PolicyPackageUpdate struct {
 	Name             *string
 	Draft            []byte
 	Archive          bool
+	// FollowObjectLibrary changes the follow declaration when non-nil. An
+	// empty value stops following; validation rejects an unknown library.
+	FollowObjectLibrary *string
 }
 
 func (p PolicyPackageUpdate) Valid() bool {
 	return ValidPolicyPackageScope(p.TenantID, p.ResourceID) &&
-		(p.Name != nil || p.Draft != nil || p.Archive) &&
+		(p.Name != nil || p.Draft != nil || p.Archive || p.FollowObjectLibrary != nil) &&
+		(p.FollowObjectLibrary == nil || PolicyFollowValid(*p.FollowObjectLibrary)) &&
 		(p.ExpectedDigest == "" || inventoryDigest(p.ExpectedDigest)) &&
 		(p.Name == nil || ValidPolicyPackageName(*p.Name)) &&
 		(p.Draft == nil || len(p.Draft) > 0 && len(p.Draft) <= MaxPolicyPackageDraftBytes) &&
@@ -91,6 +98,10 @@ type PolicyPackageRecord struct {
 	DraftDigest       string `json:"draftDigest"`
 	Archived          bool   `json:"archived"`
 	PublishedRevision uint64 `json:"-"`
+	// FollowObjectLibrary declares that a refreshed source version of this
+	// library re-pins and republishes this package through the normal preview
+	// and commit path. Empty keeps the package pinned to its saved references.
+	FollowObjectLibrary string `json:"followObjectLibrary,omitempty"`
 }
 
 func policyPackageHash(value any) string {

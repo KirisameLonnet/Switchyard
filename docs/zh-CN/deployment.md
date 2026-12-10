@@ -291,6 +291,7 @@ switchyard import-rule-sources --config PRIVATE_FILE
 {
   "ruleSourceRefresh": {
     "ruleSourceHosts": ["assets.example.net"],
+    "serviceActor": "rule-source-refresh",
     "targets": [
       {"tenantId": "tenant-a", "libraryId": "chnroutes", "sourceId": "chnroutes",
        "url": "https://assets.example.net/chnroutes.txt", "intervalSeconds": 86400, "mode": "manual", "dropPercent": 50}
@@ -304,6 +305,10 @@ switchyard import-rule-sources --config PRIVATE_FILE
 - 每次成功获取生成不可变来源代次（来源 URL、`sha256`、前缀数、获取时间），通过与 `register-object-library-sources` 相同的逐代推进写入；同一代次精确重试只读。已提交对象库引用的旧版本不被改写。
 - 空下载、格式错误、网络失败、超限以及前缀数比上一版下降超过 `dropPercent`（默认 50，可登记 1–100）时，保留上一版本并记录可告警事件 `switchyard_events_total{component="rule-source-refresh",event="rejected"}`，不改变已发布代次。
 - `mode` 为 `auto` 时直接发布新版本并在记录中给出新增/删除前缀数；为 `manual` 时只登记待确认候选并按 `sha256` 等待人工确认。`dropPercent` 与 `intervalSeconds` 按来源配置。
+- 发布不止于来源登记：新来源版本通过后由系统执行者先生成引用该版本的对象库新修订，再把声明跟随该库的策略包重新固定到新修订，沿用与人工变更相同的预览、`PlanHash`、授权 CAS 和提交路径。`serviceActor` 即该系统执行者，须持有对象库和每个跟随策略包的 `commit-intent` 提交授权及读取授权；留空则只刷新来源版本，不推进对象库与策略。手动模式的候选确认后走同一条链。
+- 策略包通过创建或更新的 `followObjectLibrary` 声明跟随对象库，默认为空即不跟随，保持原有固定修订。跟随策略包重新固定的是已发布内容，操作者保存的草稿不被改写；未跟随的策略包保持原修订。
+- 刷新记录中的 `propagation` 给出本次推进的对象库修订、Work ID 以及每个跟随策略包的修订与 Work ID，可用于审计与按修订回滚。链跨越多个独立资源，任一策略包失败即停在未提交的资源：`propagation` 记录已推进的部分，尝试结果记为 `rejected`，失败码为 `propagation`。修复权限或输入后再次刷新会从原来的位置续跑，不会生成第二个对象库修订。
+- 回滚是人工变更流程：把被替换的来源版本重新登记为新一代次，再以旧对象库内容和旧策略内容提交新修订即可，修订号只增不减。
 - 所有副本均可运行 `serve`；刷新循环通过 etcd 租约去重，只有持有租约的副本获取来源，持有者退出后由其他副本在租约到期后接手。
 
 运维命令：

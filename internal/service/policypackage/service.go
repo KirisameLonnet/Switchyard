@@ -117,7 +117,8 @@ func (s *Service) CreatePolicyPackage(ctx context.Context, in *v1.CreatePolicyPa
 		return nil, packageError(domain.ErrPolicyPackageInvalid)
 	}
 	create := domain.PolicyPackageCreate{TenantID: in.TenantId, OperationID: in.OperationId, Name: in.Name,
-		SourceResourceID: in.GetSourceResourceId(), SourceRevision: in.GetSourceRevision(), SourceDigest: in.GetSourceSha256()}
+		SourceResourceID: in.GetSourceResourceId(), SourceRevision: in.GetSourceRevision(), SourceDigest: in.GetSourceSha256(),
+		FollowObjectLibrary: in.GetFollowObjectLibrary()}
 	providedCopy := in.SourceResourceId != nil || in.SourceRevision != nil || in.SourceSha256 != nil
 	if !create.Valid() || providedCopy && (in.SourceResourceId == nil || in.SourceRevision == nil || in.SourceSha256 == nil || create.SourceResourceID == "") {
 		return nil, packageError(domain.ErrPolicyPackageInvalid)
@@ -190,7 +191,8 @@ func (s *Service) UpdatePolicyPackage(ctx context.Context, in *v1.UpdatePolicyPa
 		return nil, packageError(domain.ErrPolicyPackageInvalid)
 	}
 	update := domain.PolicyPackageUpdate{TenantID: in.TenantId, ResourceID: in.ResourceId, ExpectedRevision: in.GetExpectedRevision(),
-		ExpectedDigest: in.GetExpectedDraftSha256(), Name: in.Name, Draft: in.DraftJson, Archive: in.GetArchived()}
+		ExpectedDigest: in.GetExpectedDraftSha256(), Name: in.Name, Draft: in.DraftJson, Archive: in.GetArchived(),
+		FollowObjectLibrary: in.FollowObjectLibrary}
 	if !update.Valid() {
 		return nil, packageError(domain.ErrPolicyPackageInvalid)
 	}
@@ -249,7 +251,8 @@ func (s *Service) UpdatePolicyPackage(ctx context.Context, in *v1.UpdatePolicyPa
 
 func packageView(record domain.PolicyPackageRecord) *v1.PolicyPackage {
 	return &v1.PolicyPackage{TenantId: record.TenantID, ResourceId: record.ResourceID, Name: record.Name, Revision: record.Revision,
-		DraftJson: record.Draft, DraftSha256: record.DraftDigest, Archived: record.Archived, PublishedRevision: record.PublishedRevision}
+		DraftJson: record.Draft, DraftSha256: record.DraftDigest, Archived: record.Archived, PublishedRevision: record.PublishedRevision,
+		FollowObjectLibrary: record.FollowObjectLibrary}
 }
 
 func packageError(err error) error {

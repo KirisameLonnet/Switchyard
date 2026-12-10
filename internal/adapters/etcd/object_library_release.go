@@ -100,6 +100,75 @@ func (s *Store) objectLibraryCurrentVersion(ctx context.Context, tenant, resourc
 	return version, plan, nil
 }
 
+// readInternalAuthorityScope reads the current revision and its immutable
+// history under the control writer, without a per-actor fence. Internal
+// coordinators use it to discover what to advance; every write still goes
+// through the ordinary actor-authorized commit path.
+func (s *Store) readInternalAuthorityScope(ctx context.Context, request controller.AtomicCommit, keys commitKeys) (authoritySnapshot, error) {
+	if s == nil || s.writer == nil || ctx == nil {
+		return authoritySnapshot{}, controller.ErrInvalidRequest
+	}
+	reply, err := s.txn(ctx).Then(clientv3.OpGet(keys.current), clientv3.OpGet(keys.identity),
+		clientv3.OpGet(keys.history, clientv3.WithPrefix(), clientv3.WithLimit(1), clientv3.WithKeysOnly())).Commit()
+	if err != nil {
+		return authoritySnapshot{}, controller.ErrOutcomeUnknown
+	}
+	records, err := transactionReads(reply.Responses, 3)
+	if err != nil {
+		return authoritySnapshot{}, controller.ErrOutcomeUnknown
+	}
+	current, err := readCurrent(records[0])
+	if err != nil || (current.Revision == 0) != (records[1] == nil && records[2] == nil) {
+		return authoritySnapshot{}, controller.ErrOutcomeUnknown
+	}
+	state := authoritySnapshot{current: current, currentPublished: current.Revision != 0}
+	if current.Revision == 0 {
+		return state, nil
+	}
+	history := keysFor(s.root, controller.AtomicCommit{TenantID: request.TenantID, ResourceID: request.ResourceID}, current.Revision, current.WorkID)
+	names := []string{history.version, history.work, history.audit, releaseKey(history)}
+	proof, err := s.txn(ctx).Then(clientv3.OpGet(history.version), clientv3.OpGet(history.work),
+		clientv3.OpGet(history.audit), clientv3.OpGet(releaseKey(history))).Commit()
+	if err != nil {
+		return authoritySnapshot{}, controller.ErrOutcomeUnknown
+	}
+	rows, err := transactionReads(proof.Responses, len(names))
+	if err != nil || rows[0] == nil {
+		return authoritySnapshot{}, controller.ErrOutcomeUnknown
+	}
+	state.references = make([]observedRecord, 0, len(names))
+	for i, name := range names {
+		state.references = append(state.references, observedRecord{key: name, kv: rows[i]})
+	}
+	return state, nil
+}
+
+// CurrentObjectLibrary reads the published configuration revision with its
+// verified release. It is an internal control-writer read used by the refresh
+// coordinator, not an actor-authorized API read.
+func (s *Store) CurrentObjectLibrary(ctx context.Context, tenant, library string) (domain.ObjectLibraryIntent, uint64, string, error) {
+	var empty domain.ObjectLibraryIntent
+	scope := domain.ObjectLibraryScope{TenantID: tenant, LibraryID: library}
+	if s == nil || s.writer == nil || ctx == nil || !scope.Valid() {
+		return empty, 0, "", controller.ErrInvalidRequest
+	}
+	resource := domain.ObjectLibraryResourceID(tenant, library)
+	request := controller.AtomicCommit{TenantID: tenant, ResourceID: resource}
+	keys := keysFor(s.root, request, 0, "")
+	state, err := s.readInternalAuthorityScope(ctx, request, keys)
+	if err != nil {
+		return empty, 0, "", err
+	}
+	if state.current.Revision == 0 {
+		return empty, 0, "", controller.ErrIntentNotFound
+	}
+	version, plan, err := s.objectLibraryCurrentVersion(ctx, tenant, resource, state)
+	if err != nil || plan.Resolved.Library.LibraryID != library {
+		return empty, 0, "", controller.ErrOutcomeUnknown
+	}
+	return plan.Resolved.Library, version.Revision, version.Digest, nil
+}
+
 func (s *Store) PreviewObjectLibraryCompilation(ctx context.Context, request controller.AtomicCommit) (controller.ObjectLibraryPreview, error) {
 	var empty controller.ObjectLibraryPreview
 	if request.ExpectedRevision != 0 && request.BaselineReadFence != request.AuthorizationFence {

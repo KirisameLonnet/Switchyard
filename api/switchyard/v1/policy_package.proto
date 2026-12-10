@@ -34,6 +34,9 @@ message CreatePolicyPackageRequest {
   optional string source_resource_id = 4;
   optional uint64 source_revision = 5;
   optional string source_sha256 = 6;
+  // Empty, or the library this package follows. Servers that predate the
+  // field reject the request instead of silently ignoring it.
+  string follow_object_library = 7;
 }
 
 message UpdatePolicyPackageRequest {
@@ -45,6 +48,10 @@ message UpdatePolicyPackageRequest {
   optional bytes draft_json = 5;
   optional bool archived = 6;
   optional string expected_draft_sha256 = 7;
+  // Declares that this package follows one object library. A refreshed source
+  // version advances the library and every following package through the same
+  // compile, preview and publication path. Empty keeps the package pinned.
+  optional string follow_object_library = 8;
 }
 
 message PolicyPackage {
@@ -57,4 +64,5 @@ message PolicyPackage {
   string draft_sha256 = 6;
   bool archived = 7;
   uint64 published_revision = 8;
+  string follow_object_library = 9;
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"slices"
 	"strconv"
 
 	"go.etcd.io/etcd/api/v3/mvccpb"
@@ -180,7 +181,11 @@ func (s *Store) ReservePolicyPackageDraft(ctx context.Context, actor string, fen
 	if err := validatePolicyPackageDraft(request.TenantID, draft); err != nil {
 		return empty, err
 	}
-	newState := policyPackageStorage{Record: domain.PolicyPackageRecord{TenantID: request.TenantID, ResourceID: id, Name: request.Name, Revision: 1, Draft: bytes.Clone(draft), DraftDigest: digestBytes(draft)},
+	if err := s.validateFollow(ctx, request.TenantID, request.FollowObjectLibrary, draft); err != nil {
+		return empty, err
+	}
+	newState := policyPackageStorage{Record: domain.PolicyPackageRecord{TenantID: request.TenantID, ResourceID: id, Name: request.Name, Revision: 1, Draft: bytes.Clone(draft), DraftDigest: digestBytes(draft),
+		FollowObjectLibrary: request.FollowObjectLibrary},
 		CreateDigest: digest, UpdatedBy: actor}
 	written, err := s.writePolicyPackage(ctx, actor, scope, state, newState)
 	if err != nil {
@@ -221,6 +226,9 @@ func (s *Store) UpdatePolicyPackageDraft(ctx context.Context, actor string, fenc
 	}
 	next := state.policyPackageStorage
 	next.UpdatedBy = actor
+	if err := s.validateFollowedPolicy(ctx, update, state); err != nil {
+		return empty, err
+	}
 	var inputPins []clientv3.Cmp
 	if state.snapshot == nil && state.current == nil {
 		native, pins, err := s.lookupRegisteredNativePolicyDraft(ctx, scope, 0)
@@ -248,6 +256,9 @@ func (s *Store) UpdatePolicyPackageDraft(ctx context.Context, actor string, fenc
 	}
 	if update.Name != nil {
 		next.Record.Name = *update.Name
+	}
+	if update.FollowObjectLibrary != nil {
+		next.Record.FollowObjectLibrary = *update.FollowObjectLibrary
 	}
 	if update.Draft != nil {
 		next.Record.Draft = bytes.Clone(update.Draft)
@@ -283,6 +294,54 @@ func (s *Store) UpdatePolicyPackageDraft(ctx context.Context, actor string, fenc
 		return empty, domain.ErrPolicyPackageRevision
 	}
 	return next.Record, nil
+}
+
+// validateFollowedPolicy refuses to pin a follow declaration on a draft that
+// does not already use that library. Following is a promise about the exact
+// references in the draft, not a way to introduce a library the operator never
+// selected. An empty declaration is always allowed.
+func (s *Store) validateFollowedPolicy(ctx context.Context, update domain.PolicyPackageUpdate, state policyPackageState) error {
+	if update.FollowObjectLibrary == nil {
+		return nil
+	}
+	draft := state.Record.Draft
+	if update.Draft != nil {
+		draft = update.Draft
+	}
+	return s.validateFollow(ctx, update.TenantID, *update.FollowObjectLibrary, draft)
+}
+
+// validateFollow accepts an empty declaration or a library the draft uses,
+// either by pinning one of its scoped groups or by mirroring one of its
+// rule-source groups.
+func (s *Store) validateFollow(ctx context.Context, tenant, library string, draft []byte) error {
+	if library == "" {
+		return nil
+	}
+	if len(draft) == 0 {
+		return domain.ErrPolicyPackageInvalid
+	}
+	ids, err := compiler.IntentObjectLibraryIDs(tenant, draft)
+	if err != nil {
+		return domain.ErrPolicyPackageInvalid
+	}
+	if slices.Contains(ids, library) {
+		return nil
+	}
+	registration, err := s.RuleSourceRegistration(ctx, tenant, library)
+	if err != nil || len(registration.Sources.Sources) == 0 {
+		return domain.ErrPolicyPackageInvalid
+	}
+	groups, err := compiler.IntentAddressGroupIDs(tenant, draft)
+	if err != nil {
+		return domain.ErrPolicyPackageInvalid
+	}
+	for _, source := range registration.Sources.Sources {
+		if slices.Contains(groups, source.GroupID) {
+			return nil
+		}
+	}
+	return domain.ErrPolicyPackageInvalid
 }
 
 func policyArchiveReplay(state policyPackageState, update domain.PolicyPackageUpdate, actor string) bool {

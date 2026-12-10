@@ -51,6 +51,30 @@ func IntentObjectLibraryIDs(tenant string, raw []byte) ([]string, error) {
 	return slices.Compact(ids), nil
 }
 
+// IntentAddressGroupIDs lists the address-group IDs a draft defines. A
+// following policy mirrors its library's rule-source groups under these IDs.
+func IntentAddressGroupIDs(tenant string, raw []byte) ([]string, error) {
+	var doc intentDocument
+	if len(raw) > MaxIntentSnapshotBytes || json.Unmarshal(raw, &doc) != nil {
+		return nil, domain.ErrPolicyPackageInvalid
+	}
+	if doc.SchemaVersion != IntentSnapshotSchemaVersion {
+		return nil, nil
+	}
+	if doc.TenantID != tenant {
+		return nil, domain.ErrPolicyPackageInvalid
+	}
+	ids := make([]string, 0, len(doc.Groups))
+	for _, group := range doc.Groups {
+		if !validPlanID(group.ID) {
+			return nil, domain.ErrPolicyPackageInvalid
+		}
+		ids = append(ids, group.ID)
+	}
+	slices.Sort(ids)
+	return slices.Compact(ids), nil
+}
+
 func serviceGroupSchema() *intentJSONSchema {
 	text := &intentJSONSchema{kind: intentString}
 	number := &intentJSONSchema{kind: intentNumber}

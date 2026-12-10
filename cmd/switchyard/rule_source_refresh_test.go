@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -32,5 +33,18 @@ func TestValidateRuleSourceRefreshRejectsUnapprovedOriginAndDuplicates(t *testin
 	}
 	if _, err := validateRuleSourceRefresh([]serveRuleSourceRefreshTarget{base}, nil); err == nil {
 		t.Fatal("target without approved origins accepted")
+	}
+}
+
+func TestServiceActorAcceptsOperatorIdentityAndRejectsControlCharacters(t *testing.T) {
+	for _, valid := range []string{"rule-source-refresh", "mtls:v1:abc"} {
+		if !validServiceActor(valid) {
+			t.Fatalf("rejected %q", valid)
+		}
+	}
+	for _, invalid := range []string{"", " leading", "trailing ", "line\nbreak", strings.Repeat("a", 257)} {
+		if validServiceActor(invalid) {
+			t.Fatalf("accepted %q", invalid)
+		}
 	}
 }

@@ -53,6 +53,10 @@ func (t serveRuleSourceRefreshTarget) target() rulesourcerefresh.Target {
 type serveRuleSourceRefreshConfig struct {
 	RuleSourceHosts []string                       `json:"ruleSourceHosts,omitempty"`
 	Targets         []serveRuleSourceRefreshTarget `json:"targets"`
+	// ServiceActor is the control-plane identity that publishes the advanced
+	// library and each following policy. It must hold the ordinary intent
+	// commit and read grants; leave it empty to fetch versions only.
+	ServiceActor string `json:"serviceActor,omitempty"`
 }
 
 // ruleSourceRefreshConfig is the private operator CLI form, which also names
@@ -117,7 +121,7 @@ func parseRuleSourceTargetHost(rawURL string) (string, error) {
 // startRuleSourceRefresh runs the single-fetch loop under an etcd lease. Only
 // the replica holding the lease fetches; others idle without a second copy of
 // the loop.
-func startRuleSourceRefresh(ctx context.Context, store *etcd.Store, targets []rulesourcerefresh.Target, hosts []string) (*sync.WaitGroup, error) {
+func startRuleSourceRefresh(ctx context.Context, follow rulesourcerefresh.FollowStore, targets []rulesourcerefresh.Target, hosts []string, publisher *rulesourcerefresh.CommitPublisher, actor string) (*sync.WaitGroup, error) {
 	var workers sync.WaitGroup
 	if len(targets) == 0 {
 		return &workers, nil
@@ -126,15 +130,29 @@ func startRuleSourceRefresh(ctx context.Context, store *etcd.Store, targets []ru
 	if err != nil {
 		return nil, err
 	}
-	service, err := rulesourcerefresh.New(store, fetcher)
+	sourceStore, ok := follow.(rulesourcerefresh.Store)
+	if !ok || follow == nil {
+		return nil, errors.New("rule-source refresh requires the intent store")
+	}
+	service, err := rulesourcerefresh.New(sourceStore, fetcher)
 	if err != nil {
 		return nil, err
+	}
+	if actor != "" && publisher != nil {
+		service, err = service.WithPropagation(follow, *publisher, actor)
+		if err != nil {
+			return nil, err
+		}
+	}
+	leaseStore, ok := follow.(*etcd.Store)
+	if !ok {
+		return nil, errors.New("rule-source refresh requires the etcd coordination store")
 	}
 	hostname, err := os.Hostname()
 	if err != nil || hostname == "" {
 		return nil, errors.New("rule-source refresh requires a host identity")
 	}
-	lease, err := store.NewRuleSourceRefreshLease(fmt.Sprintf("%s-%d", hostname, os.Getpid()), ruleSourceRefreshLeaseTTL)
+	lease, err := leaseStore.NewRuleSourceRefreshLease(fmt.Sprintf("%s-%d", hostname, os.Getpid()), ruleSourceRefreshLeaseTTL)
 	if err != nil {
 		return nil, err
 	}

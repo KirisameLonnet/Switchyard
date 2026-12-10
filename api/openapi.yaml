@@ -2325,6 +2325,11 @@ components:
                     type: string
                 sourceSha256:
                     type: string
+                followObjectLibrary:
+                    type: string
+                    description: |-
+                        Empty, or the library this package follows. Servers that predate the
+                         field reject the request instead of silently ignoring it.
         switchyard.v1.DevicePolicyBatchRow:
             required:
                 - subject
@@ -4303,6 +4308,8 @@ components:
                     type: boolean
                 publishedRevision:
                     type: string
+                followObjectLibrary:
+                    type: string
         switchyard.v1.PolicyPreparationView:
             type: object
             properties:
@@ -5938,6 +5945,12 @@ components:
                     type: boolean
                 expectedDraftSha256:
                     type: string
+                followObjectLibrary:
+                    type: string
+                    description: |-
+                        Declares that this package follows one object library. A refreshed source
+                         version advances the library and every following package through the same
+                         compile, preview and publication path. Empty keeps the package pinned.
         switchyard.v1.WorkTrafficSource:
             type: object
             properties:

@@ -142,11 +142,14 @@ func serveCoordinatorWorker(c serveConfig) error {
 	bindingCoordinator := startBindingCoordinator(ctx, store, c.BindingCoordinator)
 	var refresher *sync.WaitGroup
 	if c.RuleSourceRefresh != nil {
+		if c.RuleSourceRefresh.ServiceActor != "" {
+			return errors.New("rule-source refresh propagation requires the combined serve component")
+		}
 		targets, err := validateRuleSourceRefresh(c.RuleSourceRefresh.Targets, c.RuleSourceRefresh.RuleSourceHosts)
 		if err != nil {
 			return fmt.Errorf("rule source refresh: %w", err)
 		}
-		refresher, err = startRuleSourceRefresh(ctx, store, targets, c.RuleSourceRefresh.RuleSourceHosts)
+		refresher, err = startRuleSourceRefresh(ctx, store, targets, c.RuleSourceRefresh.RuleSourceHosts, nil, "")
 		if err != nil {
 			return fmt.Errorf("rule source refresh: %w", err)
 		}

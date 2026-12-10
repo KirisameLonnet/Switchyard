@@ -83,8 +83,11 @@ type CreatePolicyPackageRequest struct {
 	SourceResourceId *string `protobuf:"bytes,4,opt,name=source_resource_id,json=sourceResourceId,proto3,oneof" json:"source_resource_id,omitempty"`
 	SourceRevision   *uint64 `protobuf:"varint,5,opt,name=source_revision,json=sourceRevision,proto3,oneof" json:"source_revision,omitempty"`
 	SourceSha256     *string `protobuf:"bytes,6,opt,name=source_sha256,json=sourceSha256,proto3,oneof" json:"source_sha256,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Empty, or the library this package follows. Servers that predate the
+	// field reject the request instead of silently ignoring it.
+	FollowObjectLibrary string `protobuf:"bytes,7,opt,name=follow_object_library,json=followObjectLibrary,proto3" json:"follow_object_library,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *CreatePolicyPackageRequest) Reset() {
@@ -159,6 +162,13 @@ func (x *CreatePolicyPackageRequest) GetSourceSha256() string {
 	return ""
 }
 
+func (x *CreatePolicyPackageRequest) GetFollowObjectLibrary() string {
+	if x != nil {
+		return x.FollowObjectLibrary
+	}
+	return ""
+}
+
 type UpdatePolicyPackageRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	TenantId   string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
@@ -169,6 +179,10 @@ type UpdatePolicyPackageRequest struct {
 	DraftJson           []byte  `protobuf:"bytes,5,opt,name=draft_json,json=draftJson,proto3,oneof" json:"draft_json,omitempty"`
 	Archived            *bool   `protobuf:"varint,6,opt,name=archived,proto3,oneof" json:"archived,omitempty"`
 	ExpectedDraftSha256 *string `protobuf:"bytes,7,opt,name=expected_draft_sha256,json=expectedDraftSha256,proto3,oneof" json:"expected_draft_sha256,omitempty"`
+	// Declares that this package follows one object library. A refreshed source
+	// version advances the library and every following package through the same
+	// compile, preview and publication path. Empty keeps the package pinned.
+	FollowObjectLibrary *string `protobuf:"bytes,8,opt,name=follow_object_library,json=followObjectLibrary,proto3,oneof" json:"follow_object_library,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -252,19 +266,27 @@ func (x *UpdatePolicyPackageRequest) GetExpectedDraftSha256() string {
 	return ""
 }
 
+func (x *UpdatePolicyPackageRequest) GetFollowObjectLibrary() string {
+	if x != nil && x.FollowObjectLibrary != nil {
+		return *x.FollowObjectLibrary
+	}
+	return ""
+}
+
 type PolicyPackage struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	TenantId   string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
 	ResourceId string                 `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
 	Name       string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	// Independent revision of the saved draft. 0 means it has no draft yet.
-	Revision          uint64 `protobuf:"varint,4,opt,name=revision,proto3" json:"revision,omitempty"`
-	DraftJson         []byte `protobuf:"bytes,5,opt,name=draft_json,json=draftJson,proto3" json:"draft_json,omitempty"`
-	DraftSha256       string `protobuf:"bytes,6,opt,name=draft_sha256,json=draftSha256,proto3" json:"draft_sha256,omitempty"`
-	Archived          bool   `protobuf:"varint,7,opt,name=archived,proto3" json:"archived,omitempty"`
-	PublishedRevision uint64 `protobuf:"varint,8,opt,name=published_revision,json=publishedRevision,proto3" json:"published_revision,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	Revision            uint64 `protobuf:"varint,4,opt,name=revision,proto3" json:"revision,omitempty"`
+	DraftJson           []byte `protobuf:"bytes,5,opt,name=draft_json,json=draftJson,proto3" json:"draft_json,omitempty"`
+	DraftSha256         string `protobuf:"bytes,6,opt,name=draft_sha256,json=draftSha256,proto3" json:"draft_sha256,omitempty"`
+	Archived            bool   `protobuf:"varint,7,opt,name=archived,proto3" json:"archived,omitempty"`
+	PublishedRevision   uint64 `protobuf:"varint,8,opt,name=published_revision,json=publishedRevision,proto3" json:"published_revision,omitempty"`
+	FollowObjectLibrary string `protobuf:"bytes,9,opt,name=follow_object_library,json=followObjectLibrary,proto3" json:"follow_object_library,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *PolicyPackage) Reset() {
@@ -353,6 +375,13 @@ func (x *PolicyPackage) GetPublishedRevision() uint64 {
 	return 0
 }
 
+func (x *PolicyPackage) GetFollowObjectLibrary() string {
+	if x != nil {
+		return x.FollowObjectLibrary
+	}
+	return ""
+}
+
 var File_switchyard_v1_policy_package_proto protoreflect.FileDescriptor
 
 const file_switchyard_v1_policy_package_proto_rawDesc = "" +
@@ -361,17 +390,18 @@ const file_switchyard_v1_policy_package_proto_rawDesc = "" +
 	"\x17GetPolicyPackageRequest\x12!\n" +
 	"\ttenant_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\btenantId\x12%\n" +
 	"\vresource_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\n" +
-	"resourceId\"\xca\x02\n" +
+	"resourceId\"\xfe\x02\n" +
 	"\x1aCreatePolicyPackageRequest\x12!\n" +
 	"\ttenant_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\btenantId\x12'\n" +
 	"\foperation_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\voperationId\x12\x18\n" +
 	"\x04name\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\x04name\x121\n" +
 	"\x12source_resource_id\x18\x04 \x01(\tH\x00R\x10sourceResourceId\x88\x01\x01\x12,\n" +
 	"\x0fsource_revision\x18\x05 \x01(\x04H\x01R\x0esourceRevision\x88\x01\x01\x12(\n" +
-	"\rsource_sha256\x18\x06 \x01(\tH\x02R\fsourceSha256\x88\x01\x01B\x15\n" +
+	"\rsource_sha256\x18\x06 \x01(\tH\x02R\fsourceSha256\x88\x01\x01\x122\n" +
+	"\x15follow_object_library\x18\a \x01(\tR\x13followObjectLibraryB\x15\n" +
 	"\x13_source_resource_idB\x12\n" +
 	"\x10_source_revisionB\x10\n" +
-	"\x0e_source_sha256\"\x8a\x03\n" +
+	"\x0e_source_sha256\"\xdd\x03\n" +
 	"\x1aUpdatePolicyPackageRequest\x12!\n" +
 	"\ttenant_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\btenantId\x12%\n" +
 	"\vresource_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\n" +
@@ -381,12 +411,14 @@ const file_switchyard_v1_policy_package_proto_rawDesc = "" +
 	"\n" +
 	"draft_json\x18\x05 \x01(\fH\x02R\tdraftJson\x88\x01\x01\x12\x1f\n" +
 	"\barchived\x18\x06 \x01(\bH\x03R\barchived\x88\x01\x01\x127\n" +
-	"\x15expected_draft_sha256\x18\a \x01(\tH\x04R\x13expectedDraftSha256\x88\x01\x01B\x14\n" +
+	"\x15expected_draft_sha256\x18\a \x01(\tH\x04R\x13expectedDraftSha256\x88\x01\x01\x127\n" +
+	"\x15follow_object_library\x18\b \x01(\tH\x05R\x13followObjectLibrary\x88\x01\x01B\x14\n" +
 	"\x12_expected_revisionB\a\n" +
 	"\x05_nameB\r\n" +
 	"\v_draft_jsonB\v\n" +
 	"\t_archivedB\x18\n" +
-	"\x16_expected_draft_sha256\"\x8a\x02\n" +
+	"\x16_expected_draft_sha256B\x18\n" +
+	"\x16_follow_object_library\"\xbe\x02\n" +
 	"\rPolicyPackage\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x1f\n" +
 	"\vresource_id\x18\x02 \x01(\tR\n" +
@@ -397,7 +429,8 @@ const file_switchyard_v1_policy_package_proto_rawDesc = "" +
 	"draft_json\x18\x05 \x01(\fR\tdraftJson\x12!\n" +
 	"\fdraft_sha256\x18\x06 \x01(\tR\vdraftSha256\x12\x1a\n" +
 	"\barchived\x18\a \x01(\bR\barchived\x12-\n" +
-	"\x12published_revision\x18\b \x01(\x04R\x11publishedRevision2\x93\x03\n" +
+	"\x12published_revision\x18\b \x01(\x04R\x11publishedRevision\x122\n" +
+	"\x15follow_object_library\x18\t \x01(\tR\x13followObjectLibrary2\x93\x03\n" +
 	"\x14PolicyPackageService\x12t\n" +
 	"\x10GetPolicyPackage\x12&.switchyard.v1.GetPolicyPackageRequest\x1a\x1c.switchyard.v1.PolicyPackage\"\x1a\x82\xd3\xe4\x93\x02\x14\x12\x12/v1/policy-package\x12~\n" +
 	"\x13CreatePolicyPackage\x12).switchyard.v1.CreatePolicyPackageRequest\x1a\x1c.switchyard.v1.PolicyPackage\"\x1e\x82\xd3\xe4\x93\x02\x18:\x01*\"\x13/v1/policy-packages\x12\x84\x01\n" +
