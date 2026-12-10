@@ -19,6 +19,9 @@ const usage = `usage: labctl <command> [arguments]
                               simulate an exit backend outage while the
                               interface stays UP
   verify TOPOLOGY.json        run the reachability, TUN, DNS and netem checks
+  shadow TOPOLOGY.json [--plan CLASSES.json] [--report OUT.json] [--table OUT.txt]
+                              run a shadow comparison; the classes file names the
+                              candidate egress per device and destination
   serve ...                   internal: in-namespace helpers
 `
 
@@ -35,6 +38,42 @@ func main() {
 		}
 		return
 	case "up", "reset", "status", "toggle", "verify":
+	case "shadow":
+		if len(os.Args) < 4 {
+			fmt.Fprint(os.Stderr, usage)
+			os.Exit(2)
+		}
+		t, err := LoadFile(os.Args[2])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		if len(os.Args) < 4 {
+			fmt.Fprint(os.Stderr, usage)
+			os.Exit(2)
+		}
+		plan, err := LoadShadowPlan(os.Args[3])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		var jsonOut, tableOut string
+		for i := 4; i+1 < len(os.Args); i += 2 {
+			switch os.Args[i] {
+			case "--report":
+				jsonOut = os.Args[i+1]
+			case "--table":
+				tableOut = os.Args[i+1]
+			default:
+				fmt.Fprint(os.Stderr, usage)
+				os.Exit(2)
+			}
+		}
+		if err := shadow(t, plan.Classes, jsonOut, tableOut); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
 	default:
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)

@@ -239,6 +239,19 @@ OpenWrt 使用同一选择位：`RenderOpenWrtPolicy` 在本机策略存在时�
 
 证据：[WireGuard 直连选路与真实转发](../../verification/linux-wireguard-direct-fib-2026-11-25.json)
 
+## 影子运行
+
+影子运行只计算候选并与现网实际路由逐设备比对，不安装任何原生状态。
+
+- `switchyard node-egress-shadow --config FILE` 先把进程写闸门置为影子模式：nftables 批提交、RPDB 租约安装与拆除、fw4 reload、UCI 注册脚本在原生写入原语处直接拒绝，调用方不检查模式也无法写入。
+- 每类按 `device`、`source`、`destination` 用节点自身 nftables 规则读出该设备的 mark，再用一次内核路由查找读出实际选中的出口；候选出口不参与读，观测无法自证。
+- 出口原生名须能解析为已发布出口；解析不到、规则集对同一设备给出两个 mark、或内核未回报出口时，该类别记 `unknown` 差异，不按匹配处理。
+- `report` 与 `table` 分别写出机器可读 JSON 与运维表格，均为私有权限；表格只打印设备、目的类别与出口原生名。
+- 比对本身是纯计算：同一原生读数总得到同一报告。
+- 批校验（`nft --check`）不经过提交路径，影子运行仍可验证候选而不安装。
+
+证据：[影子写闸门与原生出口观测](../../verification/linux-egress-shadow-2026-12-11.json)
+
 ## 主机路由发布版本
 
 ### 路由能力编码 v1–v6

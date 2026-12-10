@@ -71,6 +71,10 @@ func runNodeEgressSwitchWatch(_ []string, _ io.Writer) error {
 	return errors.New("node-egress-switch-watch requires Linux")
 }
 
+func runNodeEgressShadow(_ []string, _ io.Writer) error {
+	return errors.New("node-egress-shadow requires Linux")
+}
+
 func runNodeTakeover(_ []string, _ io.Writer) error {
 	return errors.New("node-stage-takeover requires Linux")
 }

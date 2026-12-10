@@ -11,6 +11,8 @@ import (
 	"os"
 	"os/exec"
 	"time"
+
+	"switchyard/internal/platform/shadowmode"
 )
 
 //go:embed native/fw4_registration_draft.uc
@@ -42,6 +44,9 @@ func checkFW4RegistrationDraft(ctx context.Context, prepared FW4Registration) er
 	// limited lifetime also discards the isolated delta after interruption.
 	check, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
+	if err := shadowmode.Write(); err != nil {
+		return errors.Join(ErrFW4RegistrationDraft, err)
+	}
 	cmd := exec.CommandContext(check, "/usr/bin/ucode", "-S", "-e", fw4RegistrationDraftScript)
 	cmd.Dir = "/"
 	cmd.Env = []string{"LC_ALL=C", "PATH=/sbin:/bin:/usr/sbin:/usr/bin"}

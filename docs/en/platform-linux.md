@@ -234,6 +234,19 @@ Evidence: [real WireGuard two-ended observation](../../verification/linux-wiregu
 
 Evidence: [WireGuard direct route selection and real forwarding](../../verification/linux-wireguard-direct-fib-2026-11-25.json)
 
+## Shadow run
+
+A shadow run computes the candidate and compares it with the live egress of every device without installing anything.
+
+- `switchyard node-egress-shadow --config FILE` sets the process write gate to shadow first: nftables batch commits, RPDB lease install and retirement, fw4 reload and the UCI registration script are refused at the native write primitive, so a caller cannot write by forgetting to check the mode.
+- Each class reads the device's mark from the node's own nftables ruleset for its `device`, `source` and `destination`, then reads the egress the kernel selects with one route lookup. The candidate egress never participates, so the observation cannot confirm itself.
+- A native name must resolve to a published egress. An unresolvable name, two marks for one device, or a lookup that names no output device reports the class as an `unknown` divergence, never as a match.
+- `report` and `table` write the machine-readable JSON and the operator table with private permissions; the table prints only the device, the destination class and the native egress name.
+- The comparison itself is pure calculation: the same native read always produces the same report.
+- A batch check (`nft --check`) does not pass through the commit path, so a shadow run can still validate a candidate without installing it.
+
+Evidence: [shadow write gate and native egress observation](../../verification/linux-egress-shadow-2026-12-11.json)
+
 ## Host route release versions
 
 ### Route capability encodings v1–v6

@@ -19,6 +19,7 @@ import (
 
 	"switchyard/internal/domain"
 	"switchyard/internal/inventory"
+	"switchyard/internal/platform/shadowmode"
 )
 
 type MeshLeasePath struct {
@@ -115,6 +116,9 @@ func InstallOwnedMeshEgress(ctx context.Context, device, inode uint64, program d
 	if ctx == nil || record == nil || authorize == nil {
 		return ErrMeshLease
 	}
+	if err := shadowmode.Write(); err != nil {
+		return errors.Join(ErrMeshLease, err)
+	}
 	desired, err := MeshLeasePrograms(program, slots, pool)
 	if err != nil {
 		return err
@@ -187,6 +191,9 @@ func RetireOwnedMeshEgress(ctx context.Context, device, inode uint64, program do
 ) error {
 	if ctx == nil || authorize == nil {
 		return ErrMeshLease
+	}
+	if err := shadowmode.Write(); err != nil {
+		return errors.Join(ErrMeshLease, err)
 	}
 	retired, err := MeshLeasePrograms(program, slots, pool)
 	if err != nil {

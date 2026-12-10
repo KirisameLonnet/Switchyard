@@ -150,6 +150,24 @@ func TestIsolatedScopedBlockGeneration(t *testing.T) {
 	t.Log("native Netlink rejected stale removal, cleared only the binding chain and verified exact empty readback")
 }
 
+// isolatedInterfaces accepts a namespace that holds only loopback and the tunnel
+// devices the kernel creates in every new network namespace. Anything else means
+// the test would touch a real link, so the helper refuses to run.
+func isolatedInterfaces(interfaces []net.Interface) bool {
+	kernelTunnels := map[string]bool{"gre0": true, "gretap0": true, "erspan0": true, "sit0": true, "ip6tnl0": true}
+	seenLoopback := false
+	for _, iface := range interfaces {
+		if iface.Flags&net.FlagLoopback != 0 {
+			seenLoopback = true
+			continue
+		}
+		if !kernelTunnels[iface.Name] {
+			return false
+		}
+	}
+	return seenLoopback
+}
+
 func isolatedNFTCommand(t *testing.T) func(string, ...string) []byte {
 	t.Helper()
 	parent := os.Getenv("SWITCHYARD_ISOLATED_PARENT_NET")
@@ -163,7 +181,7 @@ func isolatedNFTCommand(t *testing.T) func(string, ...string) []byte {
 	mapped, uidErr := strconv.ParseUint(os.Getenv("SWITCHYARD_ISOLATED_UID"), 10, 32)
 	if os.Geteuid() != 0 || uidErr != nil || mapped == 0 || nsErr != nil || namespace == parent || mapErr != nil ||
 		len(uidMap) != 3 || uidMap[0] != "0" || uidMap[1] != strconv.FormatUint(mapped, 10) || uidMap[2] != "1" ||
-		ifErr != nil || len(interfaces) != 1 || interfaces[0].Flags&net.FlagLoopback == 0 {
+		ifErr != nil || !isolatedInterfaces(interfaces) {
 		t.Fatal("unexpected test namespace")
 	}
 	nft := func(input string, args ...string) []byte {

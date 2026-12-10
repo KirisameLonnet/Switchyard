@@ -231,6 +231,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "node-egress-switch-watch" {
 		return runNodeEgressSwitchWatch(args[1:], out)
 	}
+	if len(args) != 0 && args[0] == "node-egress-shadow" {
+		return runNodeEgressShadow(args[1:], out)
+	}
 	if len(args) != 0 && (args[0] == "node-routed-observe" || args[0] == "node-routed-resume") {
 		return runNodeRoutedObservation(args[0], args[1:], out)
 	}

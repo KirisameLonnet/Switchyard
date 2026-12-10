@@ -19,6 +19,12 @@ if [ -z "${SWITCHYARD_TAKEOVER_IMAGES:-}" ] && [ -n "${SUDO_USER:-}" ]; then
   SWITCHYARD_TAKEOVER_IMAGES=$(sudo -u "$SUDO_USER" sh -c 'printf %s "$HOME"')/.cache/switchyard/images
   export SWITCHYARD_TAKEOVER_IMAGES
 fi
+# Package payloads live beside the images; under sudo the driver would otherwise
+# look in root's home and fail to seed the guests.
+if [ -z "${SWITCHYARD_TAKEOVER_PAYLOADS:-}" ] && [ -n "${SWITCHYARD_TAKEOVER_IMAGES:-}" ]; then
+  SWITCHYARD_TAKEOVER_PAYLOADS=$SWITCHYARD_TAKEOVER_IMAGES/payloads
+  export SWITCHYARD_TAKEOVER_PAYLOADS
+fi
 runtime=$(sed -n 's/.*"runtimeDir"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$topology")
 if [ -z "$runtime" ]; then
   echo "cannot read runtimeDir from $topology" >&2

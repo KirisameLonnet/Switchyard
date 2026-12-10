@@ -17,6 +17,7 @@ import (
 
 	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
+	"switchyard/internal/platform/shadowmode"
 )
 
 // ErrDrift means that the kernel generation changed before execution.
@@ -89,6 +90,12 @@ func replaceBlockChain(conn *netlink.Conn, generation uint32, program domain.Lin
 }
 
 func sendBatch(conn *netlink.Conn, messages []netlink.Message) error {
+	// Shadow mode refuses here: this is the one function that installs a batch,
+	// while validateNFTBatch stays available so a shadow run can check a
+	// candidate without writing it.
+	if err := shadowmode.Write(); err != nil {
+		return errors.Join(ErrInvalidProgram, err)
+	}
 	return sendNFTRequests(conn, messages, len(messages)-1)
 }
 

@@ -17,6 +17,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"switchyard/internal/platform/shadowmode"
 )
 
 const observationLimit = 8 << 20
@@ -235,6 +237,16 @@ func (b *boundedObservation) Write(raw []byte) (int, error) {
 		return 0, ErrObservation
 	}
 	return b.Buffer.Write(raw)
+}
+
+// nativeWriteQuery runs a native command that changes UCI, configd or a native
+// service. Shadow mode refuses it before the command runs; nativeQuery stays the
+// read-only path, so no call site can write by forgetting to check the mode.
+func nativeWriteQuery(ctx context.Context, path string, args ...string) ([]byte, error) {
+	if err := shadowmode.Write(); err != nil {
+		return nil, err
+	}
+	return nativeQuery(ctx, path, args...)
 }
 
 func nativeQuery(ctx context.Context, path string, args ...string) ([]byte, error) {

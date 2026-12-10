@@ -1,0 +1,8 @@
+影子运行 2026-12-10T18:55:14.226913686Z · dorm/swy-shadow-live
+设备	目的类别	实际出口	候选出口	差异
+lan	default	tun1	tun5	候选会选择另一出口
+lan	dorm-internal	tun1	tun2	候选会选择另一出口
+lan	wg-return	tun1	wg0	候选会选择另一出口
+lan	lingti-youtube	tun1	tun3	候选会选择另一出口
+lan	matched	tun1	tun1	一致
+合计 5 个类别，4 处差异

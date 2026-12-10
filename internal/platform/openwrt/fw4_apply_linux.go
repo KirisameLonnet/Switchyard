@@ -17,6 +17,7 @@ import (
 
 	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
+	"switchyard/internal/platform/shadowmode"
 )
 
 var ErrFW4Reload = errors.New("OpenWrt native fw4 reload failed")
@@ -362,6 +363,11 @@ func recoverFW4Reload(ctx context.Context) error {
 }
 
 func runFW4(ctx context.Context, action string) error {
+	// A reload or restart rewrites native firewall state, so it passes the write
+	// gate; shadow mode refuses it before fw4 runs.
+	if err := shadowmode.Write(); err != nil {
+		return errors.Join(ErrFW4Reload, err)
+	}
 	bounded, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(bounded, "/sbin/fw4", action)

@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-10",
+  "requirements": [
+    "icsm-1423",
+    "icsm-1400"
+  ],
+  "branch": "swy-1423-shadow",
+  "environment": {
+    "go": "go1.27.4-X linux/amd64",
+    "host": "Linux 6.18.60-2-cachyos-lts, x86-64, run as root for network namespaces",
+    "isolation": "one disposable network namespace (swy-shadow-live) holding dummy lan/tun1/tun2/tun3/wan/wg0 devices; no host interface, no production device and no QEMU guest is touched",
+    "nativeObjects": "reproduces the dorm node's 2026-12-10 read-only survey: main default tun1, marks 0xca13 (table 203), 0x51280 (151280), 0x1a117 (151281), the wg0 return routes and the lan prerouting chain that sets 0xca13",
+    "scope": "The egress observation reads the node's own nftables ruleset for the device mark and one kernel route lookup. It is a selection, not a lease match: it proves which egress the kernel chooses now and claims nothing about authorization, forwarding, ACLs or installation safety."
+  },
+  "runs": [
+    {
+      "command": "go test ./internal/platform/shadowmode ./internal/platform/linuxnft -tags switchyard_isolated_test -count=1 (through internal/integration/linux/test_shadow_isolated.sh)",
+      "exit": 0,
+      "scope": "In an empty network namespace: a shadow-mode node refuses an nftables batch before it reaches netlink, the ruleset is byte-identical after the refused write, and a check-only batch still succeeds without installing the candidate chain."
+    },
+    {
+      "command": "go test ./internal/egressshadow -tags switchyard_isolated_test -count=1 (through internal/integration/linux/test_shadow_probe_isolated.sh)",
+      "exit": 0,
+      "scope": "In a prepared namespace: the mark comes from the namespace's own ruleset, the kernel selects tunB through the fwmark policy table, the probe reports tunB, and the locked thread returns to its original namespace."
+    },
+    {
+      "command": "sudo ./internal/integration/linux/test_shadow_live.sh",
+      "exit": 0,
+      "scope": "Real node-egress-shadow run against the dorm replica namespace: five classes covering a group match, the default class, a domain group and a class whose candidate matches the live egress. The report lists tun1 as the actual egress for all five and marks four as moves, one as a match.",
+      "nativeState": "nft -j list ruleset, ip rule show and ip route show table all are byte-identical before and after the run; their SHA-256 values are in linux-egress-shadow-native-2026-12-10.sha256."
+    }
+  ],
+  "limitations": [
+    "The OpenWrt and OPNsense nodes run as QEMU guests in the takeover replica and did not boot in this environment, so this run covers the Linux egress observation only. The fw4 classification chain and the PF route-to observation are implemented in the platform packages but are not exercised by this evidence.",
+    "The namespace reproduces the recorded native objects rather than the live router, so it proves the observation logic and the write gate, not the production device's current state.",
+    "A forwarded flow is resolved by the kernel as an input lookup, so the reply names the covering table instead of the policy table the rule selected. The report therefore records the egress device and the mark and leaves the table unset rather than inventing one."
+  ]
+}
