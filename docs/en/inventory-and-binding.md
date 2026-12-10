@@ -54,7 +54,25 @@ Collection projects only the native interface configuration key, device name and
 
 Evidence: [OPNsense inventory joint acceptance](../../verification/opnsense-inventory-serve-2026-12-01.json)
 
-### 1.4 Source version `nativeVersion`
+### 1.4 Read-only suggested names (wg-portal)
+
+A node may add an optional read-only source to the private `collector` configuration to attach suggested aliases to WireGuard candidates:
+
+```json
+"wgPortal": {"baseUrl": "https://wgportal.example", "credentialsFile": "/etc/switchyard/wg-portal.json", "timeout": "3s"}
+```
+
+- `baseUrl` carries no `/api/v1` suffix. `credentialsFile` is a node-private `0600` JSON file owned by the service user: `{"username": "<user identifier>", "apiToken": "<user API token>"}`. The credential is read into memory only for the request and never written to logs, reports, snapshots or audit.
+- The node only sends `GET /api/v1/peer/by-interface/<interface>` (wg-portal REST API v1; the official base path of the 2.x product is `/api/v1`, not `/api/v2`) with HTTP Basic authentication, and matches peer display names by public key.
+- Only `Identifier` (the public key) and `DisplayName` are decoded. `PrivateKey`, `PresharedKey` and other fields are ignored even when present in a response. Conflicting or invalid display names leave that key without a suggestion.
+- A suggested alias fills only WireGuard candidates that have no native name yet; a kernel or native name always wins. Registration may accept or edit it, aliases are stored independently, and names never drive product logic.
+- An unreachable, slow, non-200 or malformed source only omits suggestions; discovery, identity and fingerprints are unchanged, and the node never writes to wg-portal or WireGuard.
+
+On an enrolled node, add the same object to the `wgPortal` field of `route-executor.json` to enable it for resident device-policy collection.
+
+Evidence: `internal/inventory/wgportal_test.go`, `internal/agent/inventory_wgportal_unix_test.go` (httptest covers the normal case, unreachability, malformed responses and no key leakage).
+
+### 1.5 Source version `nativeVersion`
 
 All three native collectors write `nativeVersion` into the signed snapshot, and production reads return the source version from the same original. A historical observation without this field means the version is unknown.
 

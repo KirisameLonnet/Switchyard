@@ -54,7 +54,25 @@
 
 证据：[OPNsense 清单联合验收](../../verification/opnsense-inventory-serve-2026-12-01.json)
 
-### 1.4 来源版本 nativeVersion
+### 1.4 只读建议名称（wg-portal）
+
+节点可在私有配置的 `collector` 中加入可选的只读数据源，为 WireGuard 候选附带建议别名：
+
+```json
+"wgPortal": {"baseUrl": "https://wgportal.example", "credentialsFile": "/etc/switchyard/wg-portal.json", "timeout": "3s"}
+```
+
+- `baseUrl` 不带 `/api/v1` 后缀；`credentialsFile` 是节点上权限为 `0600`、属于运行用户的私有 JSON：`{"username": "<用户标识>", "apiToken": "<用户 API token>"}`。凭据只在发起请求时从文件读入内存，不写入日志、报告、快照或审计。
+- 节点只发送 `GET /api/v1/peer/by-interface/<接口>`（wg-portal REST API v1；产品版本 2.x 的官方 basePath 即为 `/api/v1`，并非 `/api/v2`），使用 HTTP Basic 认证。按 peer 公钥匹配显示名作为建议别名。
+- 只解析 `Identifier`（即公钥）和 `DisplayName` 两个字段；`PrivateKey`、`PresharedKey` 等字段即使出现在响应中也不解码、不记录。多个 peer 的显示名冲突或名称非法时，该 key 不给出建议。
+- 建议别名只填充尚无原生名称的 WireGuard 候选；内核或原生配置给出的名称优先。登记设备时可直接采用或改写，别名独立保存，不参与任何产品逻辑分支。
+- 数据源不可达、超时、返回非 200 或畸形响应时仅缺少建议名称，发现、身份与指纹不变；节点绝不写入 wg-portal 或 WireGuard。
+
+在已接入节点上，把同一对象写入 `route-executor.json` 的 `wgPortal` 字段即可在常驻设备策略采集时生效。
+
+证据：`internal/inventory/wgportal_test.go`、`internal/agent/inventory_wgportal_unix_test.go`（httptest 覆盖正常、不可达、畸形响应与含密钥字段不外泄）。
+
+### 1.5 来源版本 nativeVersion
 
 三类原生采集均把 `nativeVersion` 写入签名快照，正式读取从同一原件返回来源版本；历史观察缺少该字段表示版本未知。
 

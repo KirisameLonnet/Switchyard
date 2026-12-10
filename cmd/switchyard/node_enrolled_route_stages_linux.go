@@ -21,6 +21,7 @@ import (
 	"switchyard/internal/agent"
 	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
+	"switchyard/internal/inventory"
 	"switchyard/internal/platform/openwrt"
 )
 
@@ -30,6 +31,10 @@ type enrolledRouteProfile struct {
 	DevicePolicy     *compiler.LinuxDevicePolicyCapabilities `json:"devicePolicy,omitempty"`
 	MeshUplinks      []domain.LinuxMeshUplink                `json:"meshUplinks,omitempty"`
 	MeshNFTVersion   string                                  `json:"meshNftVersion,omitempty"`
+	// WGPortal optionally names peers from a read-only wg-portal source. Only
+	// the base URL and the credentials file path are stored here; the token
+	// stays in the separate private file.
+	WGPortal *inventory.WGPortalSource `json:"wgPortal,omitempty"`
 }
 
 func pollEnrolledLinuxDevicePolicy(ctx context.Context, directory string, client v1.RoutedReceiptServiceClient, scope domain.NodeRecoveryScope,
@@ -117,6 +122,7 @@ func enrolledInventoryCollectorConfig(directory string, platform v1.NodeEnrollme
 		return nil, err
 	}
 	collector.ForwardingProbes = profile.ForwardingProbes
+	collector.WGPortal = profile.WGPortal
 	if profile.MeshRoutePool != nil {
 		tables := []string{profile.Leases.Prerouting.Table}
 		if profile.Leases.Forwarding.Table != profile.Leases.Prerouting.Table {

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"switchyard/internal/domain"
+	"switchyard/internal/inventory"
 	"switchyard/internal/platform/opnsense"
 )
 
@@ -21,6 +22,9 @@ type OPNsenseInventoryCollector struct {
 	DiscoverClients  bool                              `json:"discoverClients,omitempty"`
 	ForwardingProbes []opnsense.MeshOriginProbe        `json:"forwardingProbes,omitempty"`
 	PreparedPolicy   *domain.OPNsensePolicyPreparation `json:"preparedPolicy,omitempty"`
+	// WGPortal is an optional read-only name source; failures only omit the
+	// suggested alias.
+	WGPortal *inventory.WGPortalSource `json:"wgPortal,omitempty"`
 }
 
 func (c OPNsenseInventoryCollector) Collect(ctx context.Context) (NativeInventoryCensus, error) {
@@ -60,6 +64,9 @@ func (c OPNsenseInventoryCollector) Collect(ctx context.Context) (NativeInventor
 		if err != nil {
 			return empty, err
 		}
+	}
+	if c.WGPortal != nil {
+		_ = applyWGPortalNames(ctx, c.WGPortal, result.Clients)
 	}
 	result.Forwarding = c.observeMeshOrigins(ctx, result.Interfaces)
 	return result, nil

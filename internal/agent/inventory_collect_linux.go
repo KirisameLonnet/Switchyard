@@ -28,6 +28,9 @@ type LinuxInventoryCollector struct {
 	ForwardingProbes []LinuxForwardingProbe        `json:"forwardingProbes,omitempty"`
 	MeshForwarding   *LinuxMeshForwarding          `json:"meshForwarding,omitempty"`
 	MeshDeployment   *LinuxInventoryMeshDeployment `json:"meshDeployment,omitempty"`
+	// WGPortal is an optional read-only name source. Failures only omit the
+	// suggested alias; discovery and identity are unaffected.
+	WGPortal *inventory.WGPortalSource `json:"wgPortal,omitempty"`
 }
 
 type LinuxInventoryMeshDeployment struct {
@@ -85,6 +88,11 @@ func (c LinuxInventoryCollector) Collect(ctx context.Context) (NativeInventoryCe
 			return NativeInventoryCensus{}, err
 		}
 		result.Clients = clients
+	}
+	if c.WGPortal != nil {
+		// A name suggestion is optional evidence: an unreachable, slow or
+		// malformed source must never fail discovery.
+		_ = applyWGPortalNames(ctx, c.WGPortal, result.Clients)
 	}
 	return result, nil
 }
