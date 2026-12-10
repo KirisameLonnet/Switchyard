@@ -135,3 +135,10 @@ Commit metadata was cleaned up before the first public push on 2026-12-10. Histo
 - A commit carries the matching specification, implementation and verification changes together.
 - Never commit keys, tokens, real proxy credentials or unredacted device configuration. `tools/check-workspace.mjs` rejects common private-key and token patterns.
 - Run `make check` (or, without ICSM, `make go-check web-check api-check`; `api-check` needs network access and installed console dependencies) before submitting.
+
+## License notes
+
+Switchyard is licensed under the [Apache License 2.0](../../LICENSE). The following files retain their upstream licensing:
+
+- `.agents/skills/icsm/` contains skill documentation copied from ICSM and is not covered by Switchyard's license. The private ICSM source remains a submodule dependency.
+- `api/third_party/` contains Google API definitions under [their own license](../../api/third_party/LICENSE.googleapis).

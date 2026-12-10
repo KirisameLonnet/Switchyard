@@ -6,17 +6,13 @@
 
 ## 前置条件
 
-- 开发与构建：Go 1.26 或更新版本、Git、Node.js 24、npm 12、make，以及读取私有 ICSM 上游的 GitHub 身份。
+- 从源码构建：Go 1.26 或更新版本、Git；构建 Web 控制台还需要 Node.js 24 和 npm 12。
 - 产品身份存储：PostgreSQL，独立于 Kratos 的身份库。
 - 本地登录：自托管 Ory Kratos（需要 26.2.0 的原生 `code` 恢复和 `use_continue_with_transitions`，见[账户重置](#账户重置)）。Cloudflare 不属于系统运行的必需依赖。
 - 意图集群：etcd（代码依赖 etcd v3.6.17 客户端）；独立恢复权威同样使用 mTLS 连接。
 - 容器与部署：[Dockerfile](../../deploy/Dockerfile)、[Helm chart](../../deploy/chart/switchyard/Chart.yaml) 和 [Helm values](../../deploy/chart/switchyard/values.yaml)；部署合同见 [operations 规范](../../spec/modules/operations/design.yaml)。
 
-初始化仓库内工具和前端依赖：
-
-```sh
-make bootstrap
-```
+先按[构建指南](development.md#构建)生成服务程序和 Web 控制台，再执行以下安装步骤。
 
 ## 首次安装
 

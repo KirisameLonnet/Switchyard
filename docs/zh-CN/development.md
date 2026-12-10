@@ -135,3 +135,10 @@ reconcile 按规范生成任务和 Gate，不能为了得到空列表而删除�
 - 一次提交同时包含对应的规范、实现和验证变更。
 - 禁止提交密钥、令牌、真实代理凭据或未脱敏的设备配置。`tools/check-workspace.mjs` 会拒绝常见的私钥和令牌模式。
 - 提交前运行 `make check`；没有 ICSM 时运行 `make go-check web-check api-check`（`api-check` 需要外网和已安装的控制台依赖）。
+
+## 许可证说明
+
+Switchyard 使用 [Apache License 2.0](../../LICENSE)。以下文件保留上游许可：
+
+- `.agents/skills/icsm/` 是从 ICSM 复制的 skill 文档，不适用 Switchyard 的许可证。私有 ICSM 源码以子模块依赖引用。
+- `api/third_party/` 中的 Google API 定义按[其自身许可证](../../api/third_party/LICENSE.googleapis)分发。

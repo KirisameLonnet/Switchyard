@@ -6,17 +6,13 @@ This is the operator guide for the control plane: prerequisites, first-time inst
 
 ## Prerequisites
 
-- Development and build: Go 1.26 or newer, Git, Node.js 24, npm 12, make, and a GitHub identity that can read the private ICSM upstream.
+- Building from source: Go 1.26 or newer and Git; the web console also requires Node.js 24 and npm 12.
 - Product identity store: PostgreSQL, separate from the Kratos identity database.
 - Local login: self-hosted Ory Kratos (26.2.0 needs native `code` recovery and `use_continue_with_transitions` enabled; see [Account reset](#account-reset)). Cloudflare is not a required runtime dependency.
 - Intent cluster: etcd (the code depends on the etcd v3.6.17 client); the independent recovery authority is also reached over mTLS.
 - Containers and deployment: the [Dockerfile](../../deploy/Dockerfile), the [Helm chart](../../deploy/chart/switchyard/Chart.yaml), and the [Helm values](../../deploy/chart/switchyard/values.yaml); the deployment contract is in the [operations spec](../../spec/modules/operations/design.yaml).
 
-Initialize the in-repository tooling and frontend dependencies:
-
-```sh
-make bootstrap
-```
+Follow the [build guide](development.md#build) to build the server and web console before proceeding with installation.
 
 ## First-time installation
 
