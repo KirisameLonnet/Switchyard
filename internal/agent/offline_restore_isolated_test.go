@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/netip"
 	"os"
 	"os/exec"
@@ -202,6 +203,218 @@ func TestIsolatedOfflineRestore(t *testing.T) {
 		if !bytes.Equal(before[name], chainContent(name)) {
 			t.Fatalf("%s rules did not return after the guard was cleared", name)
 		}
+	}
+}
+
+// TestIsolatedOfflineRestoreReplaysConfirmedProtectChange proves the boot
+// restore reproduces a confirmed protect guard change, not just the base
+// activation: after a reboot the managed sources stay blocked and the
+// classifier stays empty, exactly as before the reboot.
+func TestIsolatedOfflineRestoreReplaysConfirmedProtectChange(t *testing.T) {
+	work := os.Getenv("SWITCHYARD_OFFLINE_RESTORE_WORK")
+	if work == "" {
+		t.Skip("run internal/integration/linux/test_offline_restore_isolated.sh")
+	}
+	if os.Geteuid() != 0 {
+		t.Fatal("isolated mapped root required")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	nftPath, err := exec.LookPath("nft")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ipPath, err := exec.LookPath("ip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(name string, args ...string) []byte {
+		t.Helper()
+		cmd := exec.CommandContext(ctx, name, args...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s %v: %s %v", name, args, out, err)
+		}
+		return out
+	}
+	nft := func(input string, args ...string) []byte {
+		t.Helper()
+		cmd := exec.CommandContext(ctx, nftPath, args...)
+		cmd.Stdin = strings.NewReader(input)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("nft %v: %s %v", args, out, err)
+		}
+		return out
+	}
+	chainDigest := func(name string) string {
+		raw := nft("", "-j", "list", "chain", "inet", "offline_test", name)
+		sum := sha256.Sum256(raw)
+		return hex.EncodeToString(sum[:])
+	}
+	chainContent := func(name string) []byte {
+		raw := nft("", "-j", "list", "chain", "inet", "offline_test", name)
+		var parsed map[string]any
+		if err := json.Unmarshal(raw, &parsed); err != nil {
+			t.Fatal(err)
+		}
+		stripHandles(parsed)
+		out, err := json.Marshal(parsed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	createBase := func() {
+		nft(`table inet offline_test {
+  chain pre_hook { type filter hook prerouting priority -150; policy accept; jump classify; }
+  chain forward_hook { type filter hook forward priority 0; policy accept; jump guard; }
+  chain classify { comment "switchyard:classified"; }
+  chain guard { comment "switchyard:guarded"; }
+}`, "-f", "-")
+	}
+	createBase()
+	run(ipPath, "link", "add", "lan", "type", "veth", "peer", "name", "lanp")
+	run(ipPath, "link", "add", "wan", "type", "veth", "peer", "name", "wanp")
+	for _, link := range []string{"lan", "lanp", "wan", "wanp"} {
+		run(ipPath, "link", "set", link, "up")
+	}
+	run(ipPath, "addr", "add", "192.0.2.1/24", "dev", "lan")
+	run(ipPath, "addr", "add", "198.51.100.2/24", "dev", "wan")
+	run(ipPath, "-4", "rule", "add", "priority", "80", "fwmark", "0x1/0xff", "table", "10001")
+	run(ipPath, "-4", "rule", "add", "priority", "81", "fwmark", "0x1/0xff", "type", "unreachable")
+	run(ipPath, "-4", "route", "add", "default", "via", "198.51.100.1", "dev", "wan", "table", "10001", "proto", "bird")
+	run(ipPath, "-4", "route", "add", "203.0.113.0/24", "via", "198.51.100.1", "dev", "wan")
+
+	scope := domain.NodeRecoveryScope{TenantID: "tenant-a", NodeID: "router", NamespaceID: "root"}
+	tenant := scope.TenantID
+	var stat unix.Stat_t
+	if err := unix.Stat("/proc/thread-self/ns/net", &stat); err != nil {
+		t.Fatal(err)
+	}
+	leases := linuxnft.RoutedLease{
+		Prerouting: linuxnft.BlockLease{TenantID: tenant, NodeID: scope.NodeID, Namespace: scope.NamespaceID,
+			Device: uint64(stat.Dev), Inode: stat.Ino, LeaseID: "classified", Table: "offline_test", Chain: "classify",
+			HookChain: "pre_hook", Priority: -150},
+		Forwarding: linuxnft.BlockLease{TenantID: tenant, NodeID: scope.NodeID, Namespace: scope.NamespaceID,
+			Device: uint64(stat.Dev), Inode: stat.Ino, LeaseID: "guarded", Table: "offline_test", Chain: "guard",
+			HookChain: "forward_hook", Priority: 0},
+	}
+	journalDirectory := filepath.Join(work, "journal-protect")
+	if err := os.Mkdir(journalDirectory, 0700); err != nil && !os.IsExist(err) {
+		t.Fatal(err)
+	}
+	executor := RoutedExecutor{JournalDirectory: journalDirectory, NFTPath: nftPath, Leases: leases, ReturnTable: 254}
+	program, projection, artifact, operation, planHash := compileOfflineRestoreFixture(t, ctx, scope, chainDigest("classify"), chainDigest("guard"), nftPath)
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := installOfflineRestoreFixture(t, ctx, executor, scope, key, program, projection, artifact, operation, planHash)
+	if err := writeOfflineRestoreJournal(t, executor, record); err != nil {
+		t.Fatal(err)
+	}
+
+	// Apply one confirmed protect change and persist its signed checkpoint,
+	// exactly as ChangeLinuxRouteGuard would after the control plane confirms.
+	writeOfflineProtectFixture(t, ctx, executor, record, program, key)
+	before := map[string][]byte{"classify": chainContent("classify"), "guard": chainContent("guard")}
+	if len(before["classify"]) == 0 {
+		t.Fatal("protect change did not produce a readable classifier readback")
+	}
+	// A protect change intentionally holds the activation, so the ordinary
+	// reconciliation reports a dependency-held conflict. Record that exact
+	// outcome to require the same verdict after the reboot.
+	preReboot, preErr := executor.RefreshLinuxRouteActivation(ctx, record.Intent.Permit, key,
+		func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error) {
+			return record.Intent.Projection, nil
+		})
+	var preConflict *ObservedRouteStageConflict
+	if preErr == nil || !errors.As(preErr, &preConflict) || preConflict.Proof.Observation.Reason != domain.RoutedConflictDependency {
+		t.Fatalf("pre-reboot protect reconciliation is not the expected dependency hold: %+v %v", preReboot, preErr)
+	}
+
+	nft("", "delete", "table", "inet", "offline_test")
+	createBase()
+	result, err := executor.RestoreLinuxOfflineActivation(ctx, scope, key)
+	if err != nil || result.State != "restored" || result.GuardAction != "protect" || result.GuardChangeFence == 0 {
+		t.Fatalf("offline restore did not replay the confirmed protect change: %+v %v", result, err)
+	}
+	for _, name := range []string{"classify", "guard"} {
+		if !bytes.Equal(before[name], chainContent(name)) {
+			t.Fatalf("%s rules after offline restore differ from the confirmed protect state", name)
+		}
+	}
+	marker, found := executor.OfflineRestoreMarker(scope, key)
+	if !found || marker.GuardAction != "protect" || marker.GuardFence == 0 || marker.GuardDigest != result.GuardDigest {
+		t.Fatalf("offline restore marker lost the replayed guard change: %+v %v", marker, found)
+	}
+	// A second boot-time run must recognise the replayed protect state and
+	// report it as already installed, not as drift or a fresh rewrite.
+	repeated, err := executor.RestoreLinuxOfflineActivation(ctx, scope, key)
+	if err != nil || repeated.State != "already-installed" || repeated.GuardAction != "protect" {
+		t.Fatalf("repeated restore did not recognise the replayed protect state: %+v %v", repeated, err)
+	}
+	postReboot, postErr := executor.RefreshLinuxRouteActivation(ctx, record.Intent.Permit, key,
+		func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error) {
+			return record.Intent.Projection, nil
+		})
+	var postConflict *ObservedRouteStageConflict
+	if postErr == nil || !errors.As(postErr, &postConflict) ||
+		postConflict.Proof.Observation.Reason != preConflict.Proof.Observation.Reason ||
+		postConflict.Proof.Observation.NativeDigest == "" {
+		t.Fatalf("post-recovery reconciliation differs from the pre-reboot protect verdict: %+v %v", postReboot, postErr)
+	}
+}
+
+// writeOfflineProtectFixture performs one native protect transition and
+// writes the signed guard-change checkpoint with its signed result.
+func writeOfflineProtectFixture(t *testing.T, ctx context.Context, executor RoutedExecutor, activation linuxActivationRecord,
+	program domain.LinuxRoutedProgram, key ed25519.PrivateKey,
+) {
+	t.Helper()
+	toBatch := randomHex(t)
+	current, err := linuxnft.ObserveRoutedActivation(ctx, executor.NFTPath, activation.Intent.Permit.Target.Scope.TenantID,
+		executor.Leases, program, activation.Intent.BatchID)
+	if err != nil || !current.Prerouting.Installed || !current.Forwarding.Installed {
+		t.Fatalf("pre-protect activation is not installed: %v", err)
+	}
+	held, err := linuxnft.RestoreRoutedStageProtection(ctx, executor.NFTPath, activation.Intent.Permit.Target.Scope.TenantID,
+		executor.Leases, program, toBatch, activation.Intent.BatchID, current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	change := domain.RouteStageGuardChange{SchemaVersion: domain.RouteStageGuardChangeVersion,
+		Target: activation.Intent.Permit.Target, ReceiptDigest: "", Fence: 1, Action: "protect",
+		ConflictDigest: strings.Repeat("1", 64),
+		IssuedAt:       now.Format(time.RFC3339Nano), ExpiresAt: now.Add(30 * time.Second).Format(time.RFC3339Nano)}
+	receiptDigest, err := activation.Receipt.Digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	change.ReceiptDigest = receiptDigest
+	intent := linuxGuardChangeIntent{Change: change, Before: *activation.Readback,
+		FromBatch: activation.Intent.BatchID, ToBatch: toBatch, Generation: current.Generation}
+	raw, err := json.Marshal(intent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := linuxGuardChangeRecord{Intent: intent, Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(key, raw))}
+	record.Result = &linuxActivationReadback{GuardDigest: held.Forwarding.Digest, ClassifierDigest: held.Prerouting.Digest,
+		ObservedAt: now.Format(time.RFC3339Nano)}
+	resultRaw, err := record.resultPayload()
+	if err != nil {
+		t.Fatal(err)
+	}
+	record.ResultSignature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(key, resultRaw))
+	journal, err := openNodeJournalRaw(executor.JournalDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer journal.close()
+	if err := journal.writeRecord(linuxGuardChangeFile(activation.Intent.Permit), routeStageJournalLimit, record); err != nil {
+		t.Fatal(err)
 	}
 }
 

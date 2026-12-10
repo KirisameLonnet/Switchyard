@@ -40,6 +40,8 @@ type LinuxOfflineRestoreResult struct {
 	PlanHash         string `json:"planHash,omitempty"`
 	ProgramDigest    string `json:"programSha256,omitempty"`
 	GuardDigest      string `json:"guardSha256,omitempty"`
+	GuardChangeFence uint64 `json:"guardChangeFence,omitempty"`
+	GuardAction      string `json:"guardAction,omitempty"`
 	ClassifierDigest string `json:"classifierSha256,omitempty"`
 	FailClosed       bool   `json:"failClosed,omitempty"`
 	Error            string `json:"error,omitempty"`
@@ -55,7 +57,11 @@ type linuxOfflineRestoreRecord struct {
 	ObservedAt       string                  `json:"observedAt"`
 	GuardDigest      string                  `json:"guardSha256"`
 	ClassifierDigest string                  `json:"classifierSha256"`
-	Signature        string                  `json:"signature"`
+	// GuardFence and GuardAction name the confirmed guard change replayed
+	// after the base activation, if any. Zero means the activation itself.
+	GuardFence  uint64 `json:"guardChangeFence,omitempty"`
+	GuardAction string `json:"guardAction,omitempty"`
+	Signature   string `json:"signature"`
 }
 
 type linuxOfflineRestorePayload struct {
@@ -65,6 +71,8 @@ type linuxOfflineRestorePayload struct {
 	ObservedAt    string `json:"observedAt"`
 	GuardDigest   string `json:"guardSha256"`
 	Classifier    string `json:"classifierSha256"`
+	GuardFence    uint64 `json:"guardChangeFence,omitempty"`
+	GuardAction   string `json:"guardAction,omitempty"`
 }
 
 // RestoreLinuxOfflineActivation reinstalls the last locally signed and
@@ -103,10 +111,32 @@ func (e RoutedExecutor) RestoreLinuxOfflineActivation(ctx context.Context, scope
 	result.PlanHash = record.Intent.Permit.Assignment.Release.PlanHash
 	result.ProgramDigest = record.Intent.Permit.Target.ProgramDigest
 
+	change, hasChange, err := readLinuxGuardChange(journal, record, key)
+	if err != nil {
+		return e.refuseLinuxOfflineRestore(ctx, scope, result, errors.Join(ErrRoutedActivationUncertain, err))
+	}
+	if hasChange && change.Result == nil {
+		// A confirmed guard change must have a signed result; a half-written
+		// record cannot be trusted as the post-change state.
+		return e.refuseLinuxOfflineRestore(ctx, scope, result, ErrRoutedActivationUncertain)
+	}
+
 	if native, err := linuxnft.ObserveRoutedActivation(ctx, e.NFTPath, scope.TenantID, e.Leases, program, record.Intent.BatchID); err == nil &&
 		native.Prerouting.Installed && native.Forwarding.Installed {
 		if err := e.verifyLinuxActivationPaths(ctx, artifact, record.Intent); err == nil {
 			result.State = "already-installed"
+			result.GuardDigest, result.ClassifierDigest = native.Forwarding.Digest, native.Prerouting.Digest
+			return result, nil
+		}
+	}
+
+	if hasChange {
+		// A repeated run must recognise the already replayed guard change
+		// instead of treating the non-empty chains as drift.
+		if native, err := e.observeChangedLinuxGuard(ctx, record, program, change); err == nil &&
+			change.Result.matches(native) && native.Prerouting.Installed && native.Forwarding.Installed {
+			result.State = "already-installed"
+			result.GuardChangeFence, result.GuardAction = change.Intent.Change.Fence, change.Intent.Change.Action
 			result.GuardDigest, result.ClassifierDigest = native.Forwarding.Digest, native.Prerouting.Digest
 			return result, nil
 		}
@@ -189,13 +219,71 @@ func (e RoutedExecutor) RestoreLinuxOfflineActivation(ctx context.Context, scope
 		// second observation proves no external writer interleaved.
 		return rollbackDNS(ErrRoutedState)
 	}
+	final := confirmed
+	if hasChange {
+		// Reinstate the last locally confirmed guard change on top of the
+		// freshly restored activation so the post-boot rules match the
+		// pre-boot state exactly. The signed change, its signed result and the
+		// exact native predecessor are all verified before any write.
+		replayed, err := e.replayLinuxOfflineGuardChange(ctx, record, artifact, change, confirmed)
+		if err != nil {
+			return rollbackDNS(err)
+		}
+		final = replayed
+		result.GuardChangeFence, result.GuardAction = change.Intent.Change.Fence, change.Intent.Change.Action
+	}
 	result.State = "restored"
-	result.GuardDigest, result.ClassifierDigest = confirmed.Forwarding.Digest, confirmed.Prerouting.Digest
-	if err := e.writeLinuxOfflineRestoreMarker(journal, record, confirmed, key); err != nil {
+	result.GuardDigest, result.ClassifierDigest = final.Forwarding.Digest, final.Prerouting.Digest
+	marker := linuxOfflineRestoreRecord{GuardFence: result.GuardChangeFence, GuardAction: result.GuardAction}
+	if err := e.writeLinuxOfflineRestoreMarker(journal, record, final, marker, key); err != nil {
 		result.Error = err.Error()
 		return result, err
 	}
 	return result, nil
+}
+
+// replayLinuxOfflineGuardChange reproduces the last locally confirmed
+// protect/resume change after the boot restore reinstalled the base
+// activation. The signed change and result are verified first; the native
+// transition then uses the same primitives as the online guard change.
+func (e RoutedExecutor) replayLinuxOfflineGuardChange(ctx context.Context, activation linuxActivationRecord,
+	artifact compiler.StagedRouteNodeArtifact, change linuxGuardChangeRecord, current linuxnft.RoutedNFTObservation,
+) (linuxnft.RoutedNFTObservation, error) {
+	var empty linuxnft.RoutedNFTObservation
+	if change.Result == nil || !change.Intent.Change.Matches(*activation.Receipt) ||
+		(change.Intent.Change.Action != "protect" && change.Intent.Change.Action != "resume") {
+		return empty, ErrRoutedActivationUncertain
+	}
+	if !change.Intent.Change.Valid() {
+		return empty, ErrRoutedActivationUncertain
+	}
+	switch change.Intent.Change.Action {
+	case "resume":
+		// The confirmed activation already carries the resumed classifier and
+		// guard; the offline restore just rewrote exactly those rules.
+		return current, nil
+	default:
+		program := artifact.Linux.EffectiveProgram()
+		tenant := activation.Intent.Permit.Target.Scope.TenantID
+		// The change moved from the activation batch to its own protection
+		// batch; reinstating it means replacing this activation with the
+		// drop-only classifier.
+		if change.Intent.FromBatch != activation.Intent.BatchID {
+			return empty, ErrRoutedActivationUncertain
+		}
+		replayed, err := linuxnft.RestoreRoutedStageProtection(ctx, e.NFTPath, tenant, e.Leases, program,
+			change.Intent.ToBatch, change.Intent.FromBatch, current)
+		if err != nil {
+			return empty, errors.Join(ErrRoutedActivationUncertain, err)
+		}
+		if !replayed.Prerouting.Installed || !replayed.Forwarding.Installed {
+			return empty, ErrRoutedActivationUncertain
+		}
+		if err := linuxnft.ConfirmRoutedGeneration(ctx, e.Leases, replayed.Generation); err != nil {
+			return empty, err
+		}
+		return replayed, nil
+	}
 }
 
 // OfflineRestoreMarker returns the locally signed marker for an offline
@@ -228,7 +316,7 @@ func readLinuxOfflineRestoreMarker(journal *nodeJournal, scope domain.NodeRecove
 	}
 	payload, err := json.Marshal(linuxOfflineRestorePayload{Schema: record.Schema, PermitDigest: permitDigest,
 		ReceiptDigest: record.ReceiptDigest, ObservedAt: record.ObservedAt, GuardDigest: record.GuardDigest,
-		Classifier: record.ClassifierDigest})
+		Classifier: record.ClassifierDigest, GuardFence: record.GuardFence, GuardAction: record.GuardAction})
 	signature, err := base64.RawURLEncoding.Strict().DecodeString(record.Signature)
 	if err != nil || !ed25519.Verify(key.Public().(ed25519.PublicKey), payload, signature) {
 		return linuxOfflineRestoreRecord{}, false
@@ -344,7 +432,7 @@ func (e RoutedExecutor) restoreLinuxOfflineMesh(ctx context.Context, journal *no
 }
 
 func (e RoutedExecutor) writeLinuxOfflineRestoreMarker(journal *nodeJournal, record linuxActivationRecord,
-	native linuxnft.RoutedNFTObservation, key ed25519.PrivateKey,
+	native linuxnft.RoutedNFTObservation, extra linuxOfflineRestoreRecord, key ed25519.PrivateKey,
 ) error {
 	receipt, err := record.Receipt.Digest()
 	if err != nil {
@@ -352,14 +440,15 @@ func (e RoutedExecutor) writeLinuxOfflineRestoreMarker(journal *nodeJournal, rec
 	}
 	marker := linuxOfflineRestoreRecord{Schema: linuxOfflineRestoreSchema, Permit: record.Intent.Permit,
 		ReceiptDigest: receipt, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano),
-		GuardDigest: native.Forwarding.Digest, ClassifierDigest: native.Prerouting.Digest}
+		GuardDigest: native.Forwarding.Digest, ClassifierDigest: native.Prerouting.Digest,
+		GuardFence: extra.GuardFence, GuardAction: extra.GuardAction}
 	permitDigest, err := routedDigest(marker.Permit)
 	if err != nil {
 		return err
 	}
 	payload, err := json.Marshal(linuxOfflineRestorePayload{Schema: marker.Schema, PermitDigest: permitDigest,
 		ReceiptDigest: marker.ReceiptDigest, ObservedAt: marker.ObservedAt, GuardDigest: marker.GuardDigest,
-		Classifier: marker.ClassifierDigest})
+		Classifier: marker.ClassifierDigest, GuardFence: marker.GuardFence, GuardAction: marker.GuardAction})
 	if err != nil {
 		return err
 	}

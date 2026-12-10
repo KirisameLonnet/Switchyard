@@ -113,7 +113,21 @@ func (e RoutedExecutor) effectiveLinuxRouteGuard(ctx context.Context, journal *n
 		return linuxnft.RoutedNFTObservation{}, linuxActivationReadback{}, false, ErrRoutedActivationUncertain
 	}
 	native, err := e.observeChangedLinuxGuard(ctx, activation, program, change)
-	return native, *change.Result, change.Intent.Change.Action == "protect", err
+	expected := *change.Result
+	// The same marker that reconciles an offline-restored activation also
+	// records a replayed guard change. Kernel handles change across reboot,
+	// so the historical raw readback cannot match; the signed marker names
+	// the exact digests this node installed from the same signed change.
+	if err == nil && !expected.matches(native) {
+		if marker, ok := readLinuxOfflineRestoreMarker(journal, activation.Intent.Permit.Target.Scope, key); ok &&
+			marker.Permit.Equal(activation.Intent.Permit) && marker.GuardFence == change.Intent.Change.Fence &&
+			marker.GuardAction == change.Intent.Change.Action && marker.GuardDigest == native.Forwarding.Digest &&
+			marker.ClassifierDigest == native.Prerouting.Digest {
+			expected = linuxActivationReadback{GuardDigest: marker.GuardDigest, ClassifierDigest: marker.ClassifierDigest,
+				ObservedAt: marker.ObservedAt}
+		}
+	}
+	return native, expected, change.Intent.Change.Action == "protect", err
 }
 
 // ChangeLinuxRouteGuard serializes a protection inverse or an explicitly

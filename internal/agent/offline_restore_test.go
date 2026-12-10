@@ -89,7 +89,7 @@ func TestOfflineRestoreMarkerRequiresNodeSignature(t *testing.T) {
 	native := linuxnft.RoutedNFTObservation{}
 	native.Forwarding.Digest = strings.Repeat("8", 64)
 	native.Prerouting.Digest = strings.Repeat("9", 64)
-	if err := executor.writeLinuxOfflineRestoreMarker(journal, record, native, key); err != nil {
+	if err := executor.writeLinuxOfflineRestoreMarker(journal, record, native, linuxOfflineRestoreRecord{}, key); err != nil {
 		journal.close()
 		t.Fatal(err)
 	}
