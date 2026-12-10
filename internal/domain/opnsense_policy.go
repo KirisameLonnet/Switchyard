@@ -59,7 +59,16 @@ type OPNsenseDNSChange struct {
 	Provision []string            `json:"provision,omitempty"`
 }
 type OPNsensePolicyRule struct {
-	UUID         string           `json:"uuid"`
+	UUID string `json:"uuid"`
+	// SelectorID names the policy group whose ordered candidates this rule
+	// belongs to; CandidatePosition is its approved position. Both are empty
+	// for a rule that is fixed by the published version.
+	SelectorID        string  `json:"selectorId,omitempty"`
+	CandidatePosition *uint32 `json:"candidatePosition,omitempty"`
+	// Disabled marks a preinstalled candidate that is not currently selected.
+	// PF renders only enabled rows, so a switch flips these flags in one
+	// native configuration commit.
+	Disabled     bool             `json:"disabled,omitempty"`
 	SubjectID    string           `json:"subjectId"`
 	RuleID       string           `json:"ruleId"`
 	InterfaceKey string           `json:"interfaceKey"`

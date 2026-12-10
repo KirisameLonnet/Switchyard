@@ -92,6 +92,13 @@ func ValidOpenWrtPolicyPreparation(p domain.OpenWrtPolicyPreparation) bool {
 	return true
 }
 
+// capacityDeclared reports whether this capability carries a measured
+// resolver capacity. A capability written before capacity was declared keeps
+// the compiler ceiling, so an absent declaration is not an error.
+func capacityDeclared(capacity domain.OpenWrtDNSCapacity) bool {
+	return capacity != (domain.OpenWrtDNSCapacity{})
+}
+
 func policyDigest(raw []byte) string { sum := sha256.Sum256(raw); return hex.EncodeToString(sum[:]) }
 
 func validOpenWrtPolicyCapabilities(tenant string, c OpenWrtPolicyCapabilities) bool {
@@ -104,6 +111,7 @@ func validOpenWrtPolicyCapabilities(tenant string, c OpenWrtPolicyCapabilities) 
 		reflect.DeepEqual(m.DNS, p.Candidate.Program.DNS) && (m.DNS == nil || m.DNS.Scope.Node.TenantID == tenant) &&
 		validOpenWrtDNSResolverProfile(m, c.DNSResolver) &&
 		reflect.DeepEqual(m.Sources, p.Candidate.Program.Routing.ManagedSources) &&
+		(!capacityDeclared(m.Capacity) || m.Capacity.Valid()) &&
 		(c.Bootstrap == nil || validOpenWrtPolicyBootstrap(c))
 }
 

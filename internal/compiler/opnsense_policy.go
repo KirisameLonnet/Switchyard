@@ -91,7 +91,7 @@ func compileOPNsensePolicyProgram(tenant string, model domain.OPNsensePolicyMode
 			}
 			appendClass := func(class PolicyTrafficClass, protocol *uint8, ports *domain.PortRange) error {
 				action := class.Action
-				if action.Kind != domain.ActionBlock && action.Kind != domain.ActionRoute || len(action.Alternatives) != 0 {
+				if action.Kind != domain.ActionBlock && action.Kind != domain.ActionRoute {
 					return ErrInvalidPlan
 				}
 				excluded := append(slices.Clone(scope.InternalDestinations), scope.ManagementDestinations...)
@@ -110,30 +110,60 @@ func compileOPNsensePolicyProgram(tenant string, model domain.OPNsensePolicyMode
 						continue
 					}
 					for _, interval := range domain.SplitLinuxUnicastRange(a, b, excluded...) {
-						var gateway *domain.OPNsenseGateway
-						if action.Kind == domain.ActionRoute {
+						// An ordered candidate list is preinstalled as one row
+						// per candidate. Exactly one row is enabled, so PF holds
+						// every approved route-to and a switch is a single
+						// vendor-model commit rather than a recompile.
+						group, selects, err := pfSelectorGroup(class.RuleID, *action, exits, source.Source.Addr().BitLen())
+						if err != nil {
+							return err
+						}
+						var candidates []domain.OPNsensePolicyEgress
+						switch {
+						case selects:
+							for _, candidate := range group.Candidates {
+								e, ok := exits[opnsensePolicyEgressKey{candidate.EgressID, source.Source.Addr().BitLen()}]
+								if !ok {
+									return ErrInvalidPlan
+								}
+								candidates = append(candidates, e)
+							}
+						case action.Kind == domain.ActionRoute:
 							e, ok := exits[opnsensePolicyEgressKey{action.Egress, source.Source.Addr().BitLen()}]
 							if !ok {
 								return ErrInvalidPlan
 							}
-							g := e.Gateway
-							gateway = &g
+							candidates = append(candidates, e)
+						default:
+							candidates = append(candidates, domain.OPNsensePolicyEgress{})
 						}
 						for _, destination := range policyRangePrefixes(interval.First, interval.Last) {
-							rule := domain.OPNsensePolicyRule{SubjectID: source.SubjectID, RuleID: class.RuleID, InterfaceKey: source.InterfaceKey, Device: source.Device, Source: source.Source, Destinations: []netip.Prefix{destination}, Protocol: protocol, Ports: ports, Action: action.Kind, EgressID: action.Egress, Gateway: gateway}
-							encoded, _ := json.Marshal(rule)
-							sum := sha256.Sum256(append([]byte("switchyard/pf-policy/v2/"+model.Lease.ID+"\x00"), encoded...))
-							sum[6] = (sum[6] & 15) | 0x50
-							sum[8] = (sum[8] & 63) | 0x80
-							id := hex.EncodeToString(sum[:16])
-							rule.UUID = id[:8] + "-" + id[8:12] + "-" + id[12:16] + "-" + id[16:20] + "-" + id[20:]
-							if seen[rule.UUID] {
-								return ErrInvalidPlan
-							}
-							seen[rule.UUID] = true
-							program.Rules = append(program.Rules, rule)
-							if len(program.Rules) > MaxOPNsensePolicyRules {
-								return ErrPolicyClassLimit
+							for index, candidate := range candidates {
+								var gateway *domain.OPNsenseGateway
+								if action.Kind == domain.ActionRoute {
+									g := candidate.Gateway
+									gateway = &g
+								}
+								rule := domain.OPNsensePolicyRule{SubjectID: source.SubjectID, RuleID: class.RuleID, InterfaceKey: source.InterfaceKey, Device: source.Device, Source: source.Source, Destinations: []netip.Prefix{destination}, Protocol: protocol, Ports: ports, Action: action.Kind, EgressID: candidate.ID, Gateway: gateway}
+								if selects {
+									position := uint32(index)
+									rule.SelectorID, rule.CandidatePosition = group.ID, &position
+									rule.Disabled = domain.SelectorPosition(index) != group.Initial
+								}
+								encoded, _ := json.Marshal(rule)
+								sum := sha256.Sum256(append([]byte("switchyard/pf-policy/v2/"+model.Lease.ID+"\x00"), encoded...))
+								sum[6] = (sum[6] & 15) | 0x50
+								sum[8] = (sum[8] & 63) | 0x80
+								id := hex.EncodeToString(sum[:16])
+								rule.UUID = id[:8] + "-" + id[8:12] + "-" + id[12:16] + "-" + id[16:20] + "-" + id[20:]
+								if seen[rule.UUID] {
+									return ErrInvalidPlan
+								}
+								seen[rule.UUID] = true
+								program.Rules = append(program.Rules, rule)
+								if len(program.Rules) > MaxOPNsensePolicyRules {
+									return ErrPolicyClassLimit
+								}
 							}
 						}
 					}
@@ -201,6 +231,49 @@ type opnsensePolicyEgressKey struct {
 	family int
 }
 
+// pfSelectorGroup resolves a rule's ordered candidate list into one published
+// group. A single choice stays a fixed row; two or more preinstall every
+// candidate, exactly as the Linux and OpenWrt paths do. PF has no verdict map,
+// so the group identity lives in the rows and the selected position is the
+// only enabled row.
+func pfSelectorGroup(rule string, action domain.Action, exits map[opnsensePolicyEgressKey]domain.OPNsensePolicyEgress,
+	bits int,
+) (domain.LinuxSelectorGroup, bool, error) {
+	key := rule
+	if key == "" {
+		key = "default"
+	}
+	choices := append([]string{action.Egress}, action.Alternatives...)
+	if action.Kind != domain.ActionRoute || len(choices) < 2 {
+		return domain.LinuxSelectorGroup{}, false, nil
+	}
+	if len(choices) > maxLinuxSelectorCandidates {
+		return domain.LinuxSelectorGroup{}, false, hostRouteUnsupported("intent.rules."+key, "the policy group exceeds the approved candidate limit")
+	}
+	family := domain.PathIPv4
+	if bits == 128 {
+		family = domain.PathIPv6
+	}
+	seen := make(map[string]bool, len(choices))
+	group := domain.LinuxSelectorGroup{ID: hostSelectorID(choices, bits), Family: family}
+	for index, target := range choices {
+		if seen[target] {
+			return domain.LinuxSelectorGroup{}, false, hostRouteUnsupported("intent.rules."+key, "the policy group repeats a candidate egress")
+		}
+		seen[target] = true
+		exit, ok := exits[opnsensePolicyEgressKey{target, bits}]
+		if !ok {
+			return domain.LinuxSelectorGroup{}, false, hostRouteUnsupported("intent.rules."+key, "an egress choice is absent from the verified OPNsense model")
+		}
+		group.Candidates = append(group.Candidates, domain.LinuxSelectorCandidate{Position: domain.SelectorPosition(index),
+			EgressID: exit.ID, Interface: exit.Gateway.Device, Gateway: exit.Gateway.NextHop})
+	}
+	// PF has no per-candidate availability proof in this model, so the
+	// published version starts on the operator's leading candidate.
+	group.Initial = 0
+	return group, true, nil
+}
+
 func policyRangePrefixes(first, last netip.Addr) []netip.Prefix {
 	result := []netip.Prefix{}
 	for first.IsValid() && first.Compare(last) <= 0 {
@@ -256,7 +329,13 @@ func OPNsensePolicyRows(program domain.OPNsensePolicyProgram) []map[string]strin
 				ports += ":" + strconv.Itoa(int(r.Ports.Last))
 			}
 		}
-		fields := map[string]string{"uuid": r.UUID, "description": "switchyard:" + program.Model.Lease.ID + ":policy", "sequence": strconv.Itoa(int(program.Model.Lease.Sequence) + len(rows)), "enabled": "1", "action": action, "quick": "1", "interface": r.InterfaceKey, "interfacenot": "0", "direction": "in", "ipprotocol": family, "protocol": protocol, "source_net": r.Source.String(), "source_not": "0", "source_port": "", "destination_net": policyPrefixList(r.Destinations, ","), "destination_not": "0", "destination_port": ports, "gateway": gateway, "statetype": state}
+		enabled := "1"
+		if r.Disabled {
+			// A preinstalled candidate that is not currently selected stays in
+			// the vendor model but PF never loads it.
+			enabled = "0"
+		}
+		fields := map[string]string{"uuid": r.UUID, "description": "switchyard:" + program.Model.Lease.ID + ":policy", "sequence": strconv.Itoa(int(program.Model.Lease.Sequence) + len(rows)), "enabled": enabled, "action": action, "quick": "1", "interface": r.InterfaceKey, "interfacenot": "0", "direction": "in", "ipprotocol": family, "protocol": protocol, "source_net": r.Source.String(), "source_not": "0", "source_port": "", "destination_net": policyPrefixList(r.Destinations, ","), "destination_not": "0", "destination_port": ports, "gateway": gateway, "statetype": state}
 		if row.tag != "" {
 			fields["quick"] = "0"
 			fields["tag"] = row.tag
@@ -277,6 +356,12 @@ func RenderOPNsensePolicy(program domain.OPNsensePolicyProgram) []byte {
 		if len(r.Destinations) == 0 || r.Action != domain.ActionBlock && r.Action != domain.ActionRoute || r.Action == domain.ActionRoute && r.Gateway == nil ||
 			row.tagged != "" && (!validOPNsenseDNSAlias(r.DNSAlias) || r.Action != domain.ActionRoute) {
 			return nil
+		}
+		// PF only loads enabled rows. A disabled preinstalled candidate and its
+		// DNS guard stay out of the rendered ruleset, so the readback proves
+		// exactly what PF evaluates.
+		if r.Disabled || row.tag != "" && row.disabled {
+			continue
 		}
 		family := "inet"
 		if r.Source.Addr().Is6() {
@@ -362,6 +447,103 @@ func policyPrefixList(prefixes []netip.Prefix, separator string) string {
 	}
 	return strings.Join(values, separator)
 }
+
+// OPNsensePolicySelectorGroups returns every published policy group of one
+// program in deterministic order. It is the interface a health orchestrator
+// uses to enumerate switchable groups without recompiling.
+func OPNsensePolicySelectorGroups(program domain.OPNsensePolicyProgram) []domain.LinuxSelectorGroup {
+	groups := make(map[string]domain.LinuxSelectorGroup)
+	var order []string
+	for _, rule := range program.Rules {
+		if rule.SelectorID == "" || rule.CandidatePosition == nil {
+			continue
+		}
+		group, exists := groups[rule.SelectorID]
+		if !exists {
+			group = domain.LinuxSelectorGroup{ID: rule.SelectorID}
+			if rule.Source.Addr().Is6() {
+				group.Family = domain.PathIPv6
+			} else {
+				group.Family = domain.PathIPv4
+			}
+			order = append(order, rule.SelectorID)
+		}
+		position := domain.SelectorPosition(*rule.CandidatePosition)
+		if _, known := group.CandidateOf(position); known {
+			continue
+		}
+		candidate := domain.LinuxSelectorCandidate{Position: position, EgressID: rule.EgressID, Interface: rule.Device}
+		if rule.Gateway != nil {
+			candidate.Gateway = rule.Gateway.NextHop
+			candidate.Interface = rule.Gateway.Device
+		}
+		group.Candidates = append(group.Candidates, candidate)
+		groups[rule.SelectorID] = group
+	}
+	slices.Sort(order)
+	result := make([]domain.LinuxSelectorGroup, 0, len(order))
+	for _, id := range order {
+		group := groups[id]
+		slices.SortFunc(group.Candidates, func(a, b domain.LinuxSelectorCandidate) int {
+			return int(a.Position) - int(b.Position)
+		})
+		result = append(result, group)
+	}
+	return result
+}
+
+// OPNsensePolicySelectorPosition reports the enabled position of one group.
+func OPNsensePolicySelectorPosition(program domain.OPNsensePolicyProgram, selectorID string) (domain.SelectorPosition, bool) {
+	for _, rule := range program.Rules {
+		if rule.SelectorID == selectorID && rule.CandidatePosition != nil && !rule.Disabled {
+			return domain.SelectorPosition(*rule.CandidatePosition), true
+		}
+	}
+	return 0, false
+}
+
+// SelectOPNsensePolicyPosition returns a copy of the program with exactly one
+// candidate of one group enabled. It never changes the candidate set, so a
+// switch needs no recompile and cannot introduce an unapproved egress. The
+// copy is what the native write path persists; the caller keeps the version.
+func SelectOPNsensePolicyPosition(program domain.OPNsensePolicyProgram, selectorID string, position domain.SelectorPosition) (domain.OPNsensePolicyProgram, error) {
+	group, ok := SelectorGroupOfOPNsense(program, selectorID)
+	if !ok {
+		return domain.OPNsensePolicyProgram{}, ErrInvalidPlan
+	}
+	if _, ok := group.CandidateOf(position); !ok {
+		return domain.OPNsensePolicyProgram{}, ErrInvalidPlan
+	}
+	result := program
+	result.Rules = slices.Clone(program.Rules)
+	seen := false
+	for index := range result.Rules {
+		rule := &result.Rules[index]
+		if rule.SelectorID != selectorID || rule.CandidatePosition == nil {
+			continue
+		}
+		rule.Disabled = domain.SelectorPosition(*rule.CandidatePosition) != position
+		seen = true
+	}
+	if !seen {
+		return domain.OPNsensePolicyProgram{}, ErrInvalidPlan
+	}
+	if len(RenderOPNsensePolicy(result)) == 0 {
+		return domain.OPNsensePolicyProgram{}, ErrInvalidPlan
+	}
+	return result, nil
+}
+
+// SelectorGroupOfOPNsense returns one published group by identity.
+func SelectorGroupOfOPNsense(program domain.OPNsensePolicyProgram, selectorID string) (domain.LinuxSelectorGroup, bool) {
+	for _, group := range OPNsensePolicySelectorGroups(program) {
+		if group.ID == selectorID {
+			return group, true
+		}
+	}
+	return domain.LinuxSelectorGroup{}, false
+}
+
 func coalesceOPNsensePolicyRules(lease string, rules []domain.OPNsensePolicyRule) []domain.OPNsensePolicyRule {
 	result := []domain.OPNsensePolicyRule{}
 	positions := map[string]int{}

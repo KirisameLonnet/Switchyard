@@ -49,6 +49,8 @@ func OpenWrtDNSSetDefinitions(keys []domain.DNSAddressSetKey, timeout uint32) st
 
 // ValidateOpenWrtDNSIntent checks that every ordered rule uses the frozen
 // group version from the draft. The native profile has a blocking default.
+// An ordered candidate list is allowed: the class compiler turns it into one
+// published selector group, exactly as it does for a non-DNS rule.
 func ValidateOpenWrtDNSIntent(analysis domain.IntentAnalysis, model OpenWrtPolicyModel) error {
 	if model.DNS == nil {
 		return ValidateDNSPolicyTarget(analysis, OpenWrtPolicyReleaseCompiler, model.NodeID)
@@ -64,13 +66,41 @@ func ValidateOpenWrtDNSIntent(analysis domain.IntentAnalysis, model OpenWrtPolic
 			return openWrtDNSProfileError(model.NodeID)
 		}
 	}
+	if err := validateOpenWrtDNSCapacity(dns, model.Capacity); err != nil {
+		return err
+	}
+	return nil
+}
+
+// validateOpenWrtDNSCapacity refuses a policy above the capacity this node
+// measured. It never truncates: an oversized request is an explicit error.
+func validateOpenWrtDNSCapacity(dns *domain.OpenWrtDNSPolicy, capacity domain.OpenWrtDNSCapacity) error {
+	if capacity == (domain.OpenWrtDNSCapacity{}) {
+		// A capability written before measured capacity was declared keeps the
+		// compiler's historic ceiling per group and per rule count.
+		return nil
+	}
+	if !capacity.Valid() {
+		return openWrtDNSProfileError("")
+	}
+	// A single ordered rule is canonicalized to an empty RuleOrder, so the
+	// rule count comes from the distinct bound rule IDs, never from the
+	// optional order list alone.
+	rules := make(map[string]bool, len(dns.Routes))
+	for _, binding := range dns.Routes {
+		rules[binding.RuleID] = true
+	}
+	if uint32(len(dns.DomainGroups())) > capacity.Groups || uint32(len(rules)) > capacity.Rules {
+		return CompileDiagnostic{Code: "unsupported-capability", Field: dnsPolicyTargetField,
+			Details: "the policy exceeds the OpenWrt DNS capacity this node measured"}
+	}
 	return nil
 }
 
 func openWrtDNSConditions(analysis domain.IntentAnalysis, node string) ([]domain.DNSRuleCondition, []string, error) {
 	policy := analysis.Resolved.Policy
 	rules, err := orderedPolicyRules(policy)
-	if err != nil || len(rules) == 0 || len(rules) > domain.MaxOpenWrtDNSRules ||
+	if err != nil || len(rules) == 0 || uint32(len(rules)) > domain.MaxOpenWrtDNSRules ||
 		len(rules) != len(analysis.DNSConditions) || policy.Default.Kind != domain.ActionBlock {
 		return nil, nil, openWrtDNSProfileError(node)
 	}
@@ -83,14 +113,15 @@ func openWrtDNSConditions(analysis domain.IntentAnalysis, node string) ([]domain
 	groups := make(map[domain.DNSGroupVersion]bool)
 	for _, rule := range rules {
 		condition := byRule[rule.ID]
-		if len(condition.Groups) != 1 || rule.Action.Kind != domain.ActionRoute || len(rule.Action.Alternatives) != 0 {
+		if len(condition.Groups) != 1 || rule.Action.Kind != domain.ActionRoute ||
+			len(rule.Action.Alternatives)+1 > maxLinuxSelectorCandidates {
 			return nil, nil, openWrtDNSProfileError(node)
 		}
 		conditions = append(conditions, condition)
 		order = append(order, rule.ID)
 		groups[condition.Groups[0]] = true
 	}
-	if len(groups) > domain.DNSRuntimeGroupLimit {
+	if len(groups) > domain.MaxOpenWrtDNSGroups {
 		return nil, nil, openWrtDNSProfileError(node)
 	}
 	if len(order) == 1 {
@@ -105,7 +136,7 @@ func openWrtDNSProfileError(node string) error {
 }
 
 func openWrtDNSRuleGroups(dns *domain.OpenWrtDNSPolicy) map[string]domain.DNSGroupVersion {
-	if len(dns.AdditionalGroups) >= domain.DNSRuntimeGroupLimit {
+	if len(dns.AdditionalGroups) >= domain.MaxOpenWrtDNSGroups {
 		return nil
 	}
 	groups := make(map[domain.DNSGroupVersion]bool)
@@ -139,7 +170,7 @@ func openWrtDNSRuleGroups(dns *domain.OpenWrtDNSPolicy) map[string]domain.DNSGro
 		}
 		return byRule
 	}
-	if len(dns.RuleOrder) < 2 || len(dns.RuleOrder) > domain.MaxOpenWrtDNSRules || len(dns.RuleOrder) != len(byRule) {
+	if len(dns.RuleOrder) < 2 || uint32(len(dns.RuleOrder)) > domain.MaxOpenWrtDNSRules || len(dns.RuleOrder) != len(byRule) {
 		return nil
 	}
 	seen := make(map[string]bool, len(dns.RuleOrder))

@@ -122,7 +122,7 @@ func (job PolicyPreparationJob) Valid() bool {
 		meshBase = job.OpenWrtMesh.LocalNeutral.Installation.Permit.TargetRevision
 	}
 	if job.DevicePolicyChange != nil && job.DevicePolicyBatch != nil ||
-		len(job.OpenWrtDNSAdditionalGroups) >= DNSRuntimeGroupLimit ||
+		len(job.OpenWrtDNSAdditionalGroups) >= MaxOpenWrtDNSGroups ||
 		len(job.OpenWrtDNSAdditionalGroups) != 0 && job.OpenWrtDNSGroup == nil ||
 		job.OpenWrtDNSGroup != nil && (hasDevicePolicy || len(job.DevicePolicy) != 0) ||
 		len(job.OPNsenseDNSGroups) > DNSRuntimeGroupLimit ||

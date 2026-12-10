@@ -36,7 +36,28 @@ type OpenWrtDNSPolicy struct {
 	RuleOrder        []string          `json:"ruleOrder,omitempty"`
 }
 
-const MaxOpenWrtDNSRules = 16
+// MaxOpenWrtDNSRules is the compiler's hard ceiling. A node publishes the
+// capacity it measured in OpenWrtDNSCapacity and the compiler refuses a policy
+// above that measured value, so this constant is only a work bound.
+const MaxOpenWrtDNSRules = 64
+
+// MaxOpenWrtDNSGroups bounds the independent domain groups one resolver
+// profile may carry. fw4 creates two sets per group, so the bound also keeps
+// the native fragment inside MaxOpenWrtFW4Fragment.
+const MaxOpenWrtDNSGroups = 32
+
+// OpenWrtDNSCapacity is the measured OpenWrt DNS capacity a node declares.
+// The compiler never plans above it; a larger policy is rejected explicitly
+// instead of being truncated or silently degraded.
+type OpenWrtDNSCapacity struct {
+	Rules  uint32 `json:"rules"`
+	Groups uint32 `json:"groups"`
+}
+
+// Valid reports a capacity the compiler can plan against.
+func (c OpenWrtDNSCapacity) Valid() bool {
+	return c.Rules > 0 && c.Rules <= MaxOpenWrtDNSRules && c.Groups > 0 && c.Groups <= MaxOpenWrtDNSGroups
+}
 
 func (p OpenWrtDNSPolicy) DomainGroups() []DNSDomainGroup {
 	return append([]DNSDomainGroup{p.Group}, p.AdditionalGroups...)

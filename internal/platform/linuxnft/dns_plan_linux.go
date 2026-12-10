@@ -84,7 +84,7 @@ func CompileLinuxDNSPlan(scope domain.DNSResolverScope, table string, timeout ti
 	var empty LinuxDNSPlan
 	nativeScope := domain.InventoryObservationScope{NodeRecoveryScope: scope.Node, IngressPointID: scope.IngressPointID}
 	if !nativeScope.Valid() || !compiler.ValidDNSDomainGroupID(scope.ResolverID) || scope.Generation == 0 || !validName(table, 128) ||
-		timeout < time.Second || timeout > 24*time.Hour || timeout%time.Second != 0 || len(groups) == 0 || len(groups) > domain.DNSRuntimeGroupLimit {
+		timeout < time.Second || timeout > 24*time.Hour || timeout%time.Second != 0 || len(groups) == 0 || len(groups) > domain.MaxOpenWrtDNSGroups {
 		return empty, ErrLinuxDNSBinding
 	}
 	result := LinuxDNSPlan{scope: scope, table: table, timeout: timeout}

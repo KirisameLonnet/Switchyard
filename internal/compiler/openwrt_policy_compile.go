@@ -25,6 +25,9 @@ type OpenWrtPolicyModel struct {
 	Egresses             []OpenWrtPolicyEgress      `json:"egresses"`
 	RemovalOf            string                     `json:"removalOf,omitempty"`
 	DNS                  *domain.OpenWrtDNSPolicy   `json:"dns,omitempty"`
+	// Capacity is the resolver and firewall capacity this node measured and
+	// declared. The compiler plans only inside it.
+	Capacity domain.OpenWrtDNSCapacity `json:"capacity,omitzero"`
 }
 
 type OpenWrtPolicyEgress struct {
@@ -128,7 +131,10 @@ func forEachOpenWrtPolicyClass(sources []domain.LinuxForwardBlock, dns *domain.O
 			return ErrInvalidPlan
 		}
 		for i, rule := range rules {
-			if rule.ID != dns.RuleOrder[i] || rule.Action.Kind != domain.ActionRoute || len(rule.Action.Alternatives) != 0 {
+			// An ordered candidate list compiles to one published selector
+			// group, so the DNS rule keeps its own egress and alternatives.
+			if rule.ID != dns.RuleOrder[i] || rule.Action.Kind != domain.ActionRoute ||
+				len(rule.Action.Alternatives)+1 > maxLinuxSelectorCandidates {
 				return ErrInvalidPlan
 			}
 		}

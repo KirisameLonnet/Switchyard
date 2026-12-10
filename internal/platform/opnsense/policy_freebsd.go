@@ -409,7 +409,7 @@ func expectedPolicyRules(ctx context.Context, program domain.OPNsensePolicyProgr
 	if err != nil {
 		return nil, err
 	}
-	owned := policyRowIDs(program)
+	owned := policyActiveRowIDs(program)
 	result, err := canonicalPolicyRules(parsed, owned)
 	if err != nil {
 		return nil, fmt.Errorf("%w: native candidate normalization", ErrPolicy)
@@ -426,7 +426,7 @@ func policyActiveRulesFrom(ctx context.Context, read func() (activeRuleSet, erro
 	if err != nil {
 		return "", err
 	}
-	owned := policyRowIDs(program)
+	owned := policyActiveRowIDs(program)
 	active, err := read()
 	if err != nil {
 		return "", err

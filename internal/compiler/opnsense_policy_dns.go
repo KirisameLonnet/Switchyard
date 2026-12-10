@@ -279,7 +279,8 @@ func compileOPNsenseDNSPolicyProgram(analysis domain.IntentAnalysis, model domai
 	result.Rules = nil
 	for _, rule := range rules {
 		alias := aliases[rule.ID]
-		if alias == "" && !scopedMesh || alias != "" && rule.Action.Kind != domain.ActionRoute || len(rule.Action.Alternatives) != 0 {
+		if alias == "" && !scopedMesh || alias != "" && rule.Action.Kind != domain.ActionRoute ||
+			len(rule.Action.Alternatives)+1 > maxLinuxSelectorCandidates {
 			return empty, ErrInvalidPlan
 		}
 		// Partition each rule separately. The native membership test, rather
@@ -291,6 +292,11 @@ func compileOPNsenseDNSPolicyProgram(analysis domain.IntentAnalysis, model domai
 		for _, native := range single.Rules {
 			if native.RuleID == rule.ID {
 				native.DNSAlias = alias
+				// A domain rule with ordered candidates is preinstalled per
+				// candidate; the selected one is the only enabled row. DNS
+				// gating is unchanged: the alias membership predicate stays on
+				// the rule, so an address enters the effective set before the
+				// route can carry it.
 				result.Rules = append(result.Rules, native)
 			}
 		}
@@ -315,9 +321,10 @@ func validOPNsenseDNSAlias(alias string) bool {
 }
 
 type opnsensePolicyPhysicalRow struct {
-	rule   domain.OPNsensePolicyRule
-	tag    string
-	tagged string
+	rule     domain.OPNsensePolicyRule
+	tag      string
+	tagged   string
+	disabled bool
 }
 
 func opnsensePolicyPhysicalRows(program domain.OPNsensePolicyProgram) []opnsensePolicyPhysicalRow {
@@ -329,11 +336,12 @@ func opnsensePolicyPhysicalRows(program domain.OPNsensePolicyProgram) []opnsense
 			guard := rule
 			guard.UUID = digest[:8] + "-" + digest[8:12] + "-5" + digest[13:16] + "-a" + digest[17:20] + "-" + digest[20:32]
 			guard.Action, guard.Gateway, guard.EgressID, guard.DNSAlias = domain.ActionBlock, nil, "", ""
+			guard.Disabled = rule.Disabled
 			// PF updates the packet's evaluation tag even on a non-quick
 			// block. The quick route then needs that exact static match and
 			// current alias membership. The scoped quick block ends misses.
 			row.tagged = "sy_dnsg_" + digest[:24]
-			rows = append(rows, opnsensePolicyPhysicalRow{rule: guard, tag: row.tagged})
+			rows = append(rows, opnsensePolicyPhysicalRow{rule: guard, tag: row.tagged, disabled: rule.Disabled})
 		}
 		rows = append(rows, row)
 	}

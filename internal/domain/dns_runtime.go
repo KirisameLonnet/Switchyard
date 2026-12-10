@@ -6,6 +6,9 @@ import (
 )
 
 const DNSRuntimeSampleLimit = 32
+
+// DNSRuntimeGroupLimit bounds the groups one resolver report may carry on a
+// backend whose native alias batch is smaller than the OpenWrt firewall path.
 const DNSRuntimeGroupLimit = 8
 
 type DNSRuntimeState string
@@ -56,7 +59,17 @@ func DNSRuntimeBackend(origin InventorySourceKind) string {
 }
 
 func validDNSRuntimeEntries(entries []DNSRuntimeObservation) bool {
-	if len(entries) > DNSRuntimeGroupLimit {
+	// An OpenWrt resolver may publish MaxOpenWrtDNSGroups groups, so a complete
+	// report of a fully loaded resolver must still validate. Every other
+	// backend keeps the smaller native alias bound.
+	byBackend := map[string]int{}
+	for _, entry := range entries {
+		byBackend[entry.Backend]++
+	}
+	if byBackend["openwrt-mosdns"] > MaxOpenWrtDNSGroups {
+		return false
+	}
+	if len(entries)-byBackend["openwrt-mosdns"] > DNSRuntimeGroupLimit {
 		return false
 	}
 	type identity struct {

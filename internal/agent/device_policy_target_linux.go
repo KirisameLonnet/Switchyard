@@ -118,6 +118,13 @@ func observeOpenWrtDevicePolicyTarget(ctx context.Context, scope domain.NodeReco
 	device, inode := uint64(root.Dev), root.Ino
 	mask := leases[0].Path.Native.Mask
 	verified := make([]compiler.OpenWrtPolicyLeaseWitness, 0, len(leases))
+	// The declaration must be this node's measured value, never a constant: a
+	// different kernel or firewall may accept less than the compiler ceiling.
+	capacity, err := openwrt.MeasureOpenWrtDNSCapacity(ctx, "/usr/sbin/nft")
+	if err != nil {
+		return empty, errors.Join(domain.ErrDevicePolicyTargetProof, err)
+	}
+	model.Capacity = capacity
 	result := compiler.OpenWrtPolicyCapabilities{SchemaVersion: compiler.OpenWrtPolicyCapabilitiesSchema}
 	err = inventory.ObserveStableLocalRouting(ctx, func() error {
 		anchor, marks, err := openwrt.ObserveBlankPolicyTarget(ctx, model.Lease, mask)

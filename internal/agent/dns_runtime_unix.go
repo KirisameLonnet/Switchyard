@@ -30,14 +30,22 @@ type DNSRuntimeResolverConfig struct {
 // preview. A missing or unverified native program records a reason and no
 // membership. Inventory reporting itself can continue normally.
 func CollectDNSRuntime(ctx context.Context, scope domain.InventoryObservationScope, source domain.InventorySourceKind, configs []DNSRuntimeResolverConfig) []domain.DNSRuntimeObservation {
-	if ctx == nil || len(configs) > domain.DNSRuntimeGroupLimit {
+	// The OpenWrt firewall path preinstalls one set per (group, family) and
+	// plans up to MaxOpenWrtDNSGroups groups, so its runtime report must be
+	// able to describe the same resolver. Other backends keep the smaller
+	// native alias batch bound.
+	groups := domain.DNSRuntimeGroupLimit
+	if source == domain.InventoryOpenWrtNetifd {
+		groups = domain.MaxOpenWrtDNSGroups
+	}
+	if ctx == nil || len(configs) > groups {
 		return nil
 	}
 	var result []domain.DNSRuntimeObservation
 	seen := map[string]bool{}
 	for _, config := range configs {
 		if config.ResolverID == "" || !compiler.ValidDNSDomainGroupID(config.ResolverID) || config.Generation == 0 || seen[config.ResolverID] ||
-			len(config.Groups) == 0 || len(config.Groups)+len(result) > domain.DNSRuntimeGroupLimit {
+			len(config.Groups) == 0 || len(config.Groups)+len(result) > groups {
 			return nil
 		}
 		seen[config.ResolverID] = true

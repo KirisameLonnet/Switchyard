@@ -14,6 +14,23 @@ import (
 
 var ErrPolicy = errors.New("OPNsense policy group changed or native installation could not be verified")
 
+// policyActiveRowIDs is the subset of owned rows PF actually loads. A
+// preinstalled but unselected candidate stays in the vendor model and never
+// appears in the rendered ruleset, so it must not be required in the live
+// ruleset either.
+func policyActiveRowIDs(programs ...domain.OPNsensePolicyProgram) map[string]bool {
+	owned := map[string]bool{}
+	for _, program := range programs {
+		for _, rule := range program.Rules {
+			if rule.Disabled {
+				continue
+			}
+			owned[rule.UUID] = true
+		}
+	}
+	return owned
+}
+
 func policyRowIDs(programs ...domain.OPNsensePolicyProgram) map[string]bool {
 	owned := map[string]bool{}
 	for _, program := range programs {
