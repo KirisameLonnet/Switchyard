@@ -1,0 +1,331 @@
+# 控制面安装与部署
+
+[English](../en/deployment.md) | 简体中文
+
+本文是控制面的运维指南：前置条件、首次安装、`serve` 配置、登录与会话、账户管理、授权、节点接入、对象库与出口、控制台、编译输入与规则源、大制品发布、Helm 部署与升级、可观测性、审计，以及数据库迁移的应用顺序。备份、封存与恢复流程见 [recovery.md](recovery.md)；各平台节点安装见 [platform-linux.md](platform-linux.md)、[platform-openwrt.md](platform-openwrt.md) 和 [platform-opnsense.md](platform-opnsense.md)；当前交付范围见 [status.md](status.md)。
+
+## 前置条件
+
+- 开发与构建：Go 1.26 或更新版本、Git、Node.js 24、npm 12、make，以及读取私有 ICSM 上游的 GitHub 身份。
+- 产品身份存储：PostgreSQL，独立于 Kratos 的身份库。
+- 本地登录：自托管 Ory Kratos（需要 26.2.0 的原生 `code` 恢复和 `use_continue_with_transitions`，见[账户重置](#账户重置)）。Cloudflare 不属于系统运行的必需依赖。
+- 意图集群：etcd（代码依赖 etcd v3.6.17 客户端）；独立恢复权威同样使用 mTLS 连接。
+- 容器与部署：[Dockerfile](../../deploy/Dockerfile)、[Helm chart](../../deploy/chart/switchyard/Chart.yaml) 和 [Helm values](../../deploy/chart/switchyard/values.yaml)；部署合同见 [operations 规范](../../spec/modules/operations/design.yaml)。
+
+初始化仓库内工具和前端依赖：
+
+```sh
+make bootstrap
+```
+
+## 首次安装
+
+按以下顺序执行。步骤 1 至 5 在启动 `serve` 之前完成。
+
+1. 将 [001_bootstrap.sql](../../internal/adapters/postgres/migrations/001_bootstrap.sql) 应用到独立的产品身份存储。同时将 Kratos admin 监听配置为 `unix:/绝对路径/admin.sock`：该目录权限为 `0700`，Kratos 的 `serve.admin.socket.mode` 为十进制 `384`（`0600`）。各初始化进程使用同一产品身份存储和 Kratos 身份库。
+2. 准备初始化配置（私有 JSON 文件），必须包含：
+   - `adminSocket`：Kratos admin socket 路径；
+   - `postgresDSN`：产品身份存储；
+   - `requestKeyFile`：密钥文件，内容为随机生成的 32 字节。
+
+   密码通过私有文件或管道交给标准输入。创建首个管理员：
+
+   ```sh
+   switchyard init-admin --config BOOTSTRAP_CONFIG --username ADMIN < PASSWORD_FILE
+   ```
+
+   本地登录使用自托管 Ory Kratos。PostgreSQL 持久记录初始化完成及封闭状态，`serve` 启动前检查这两项状态。初始化成功后会移除 admin socket 的文件系统入口；若 Kratos 重启重新创建该入口，先运行 `switchyard init-admin --config BOOTSTRAP_CONFIG --seal`，再启动控制面。遇到响应丢失，在账号完成前使用相同的配置和凭据恢复原操作。
+   证据：[隔离验证记录](../../verification/admin-bootstrap-2026-11-25.json)
+3. 使用私有运维配置签发首个恢复权威代次：
+
+   ```sh
+   switchyard provision-authority --config OPERATOR_CONFIG
+   ```
+
+   配置中的 `initialHead` 绑定意图集群 ID、服务端公钥摘要及控制器证书摘要。重新签发仍需恢复对账和节点验证，见 [recovery.md](recovery.md)。
+4. 发布租户授权快照，见[授权](#授权)：
+
+   ```sh
+   switchyard authorize --config OPERATOR_CONFIG --change GRANTS_FILE
+   ```
+
+5. 应用其余迁移（顺序见[数据库迁移顺序](#数据库迁移顺序)）。若启用审计 API，先应用 [008_audit_projection.sql](../../internal/adapters/postgres/migrations/008_audit_projection.sql)。
+6. 准备 `serve` 配置（见下节），构建镜像并用私有 values 安装：
+
+   ```sh
+   docker build -f deploy/Dockerfile -t switchyard:local .
+   helm upgrade --install switchyard deploy/chart/switchyard -f PRIVATE_VALUES
+   ```
+
+   在私有 values 中配置镜像引用、配置/证书 Secret、独立存储及 bootstrap 持久卷。
+
+## serve 配置要点
+
+`switchyard serve --config FILE` 读取私有配置。本文涉及的配置键如下，完整字段以 [operations 规范](../../spec/modules/operations/design.yaml)和生成的契约为准。
+
+| 配置键 | 含义 |
+| --- | --- |
+| `etcd` | 意图集群的 mTLS 连接配置。意图集群和独立恢复权威均须使用 mTLS。 |
+| `recoveryAuthority` | 独立权威的地址，以及固定的 `headKey`、`clusterId`、`authorityId` 和 `epoch`。 |
+| `bootstrapSocket` | 指向初始化时使用的同一 admin socket 路径。 |
+| `postgres.dsn` | 保存初始化状态的产品身份存储。 |
+| `postgres.key` | 登录节流使用的 32 字节随机密钥的 Base64 编码；各副本配置相同的值。 |
+| `browserOrigin` | 与 Kratos 的公共 base URL 一致。 |
+| `ory.whoami` | 指向受信的本机 HTTPS Kratos 监听器。 |
+| `ory.principalBinding` | 各副本使用相同的值（应用 004 迁移后）。 |
+| `grpc.clientCaPem` | 正式 gRPC 监听共享的专用客户端 CA。 |
+| `grpc.inventory` | 清单监听地址；机器调用与节点接入使用其独立 mTLS 监听。 |
+| `grpc.release` | 发布监听；对象库与稳定出口的 gRPC 服务挂在此监听。 |
+| `grpc.audit` | 可选，审计的 gRPC 查询监听。 |
+| `serve.nodeEnrollment` | 启用节点接入向导，见[节点接入](#节点接入)。 |
+| `webRoot` | 控制台构建目录的绝对路径，见[控制台](#控制台)。 |
+| `releaseObjects` | 可选，大制品使用的 S3 存储，见[大制品发布](#大制品发布)。 |
+| `probeListen` | 提供 `/livez`、`/readyz` 和 `/metrics`。 |
+
+## 登录与会话
+
+`browserOrigin` 与 Kratos 的公共 base URL 一致，`ory.whoami` 指向受信的本机 HTTPS Kratos 监听器。应用身份存储须应用[登录节流迁移](../../internal/adapters/postgres/migrations/002_login_rate_limit.sql)，各副本配置相同的 `postgres.key`。浏览器可在同源提交登录，并通过 `POST /self-service/logout` 撤销当前会话。
+证据：[正式入口隔离联测](../../verification/serve-browser-2026-11-25.json)
+
+应用[本地会话迁移](../../internal/adapters/postgres/migrations/004_local_sessions.sql)后，既有登录需要重新验证以取得 Switchyard 会话登记，各副本使用相同的 `ory.principalBinding`。
+
+升级正式会话服务前应用[会话 Cookie 摘要迁移](../../internal/adapters/postgres/migrations/010_session_cookie_proofs.sql)。迁移后的新登录会登记摘要，已有有效会话可继续使用原登记；没有摘要的旧会话仍按原规则处理 Kratos 的 401。
+
+## 账户管理
+
+### 禁用账户
+
+运维人员可通过下列命令禁止账户访问 Switchyard：
+
+```sh
+switchyard disable-account --config OPERATOR_CONFIG --identity KRATOS_UUID
+```
+
+私有配置包含 `postgresDSN`、`bootstrapSocket` 和 `principalBinding`；用于验证活动代次时还须包含 `etcd` 与 `recoveryAuthority`。
+证据：[双副本会话验证](../../verification/local-session-disable-2026-11-25.json)
+
+### 密码更改
+
+应用[密码更改迁移](../../internal/adapters/postgres/migrations/005_password_changes.sql)后，用户可自助改密：
+
+1. 从同源 `GET /self-service/settings/browser` 创建密码流程。
+2. 用新密码、CSRF token 和 `method=password` 提交该流程。
+3. 成功后使用新密码重新登录。
+
+响应丢失时，在原 Kratos 会话和流程有效期间，同源调用 `POST /self-service/settings/recover?flow=FLOW_ID` 可确认已应用的密码更改。
+证据：[密码更改隔离验证](../../verification/local-password-change-2026-11-25.json)
+
+### 账户重置
+
+正式会话服务还需要[密码重置迁移](../../internal/adapters/postgres/migrations/006_password_resets.sql)。持有私有运维配置和恢复 socket 访问权的操作员可重置本地密码：
+
+```sh
+switchyard reset-account-password --config OPERATOR_CONFIG --identity KRATOS_UUID --operation OPERATION_UUID < PASSWORD_FILE
+```
+
+运维配置在 `disable-account` 配置基础上增加：
+
+- `resetKeyFile`：私有的随机 32 字节密钥文件；
+- `recoverySocket`：恢复 socket，使用独立的 `0700` 目录和 `0600` 权限；
+- `kratosPublicURL`、`kratosCAPEM`；
+- `browserOrigin`。
+
+约束与行为：独立权威须固定活动 Kratos 公钥；管理 socket 与 HTTPS 监听必须连接同一个活动 Kratos 库；Kratos 26.2.0 需要启用原生 `code` 恢复和 `use_continue_with_transitions`。进程中断后使用相同操作 ID 和相同密码重试，原生结果未知期间账户保持关闭。
+证据：[正式重置隔离验证](../../verification/local-durable-reset-2026-11-25.json)
+
+### 账户恢复相关
+
+以下内容与身份恢复和后继代次有关，完整恢复流程见 [recovery.md](recovery.md)。
+
+- **Kratos 公钥固定**：为身份恢复配置 `initialHead.identityOrigin` 时，可一并在 `initialHead.kratosServerKeySha256` 固定 Kratos 服务端公钥。后继的私有恢复配置使用 `restoredKratosServerKeySha256`，并由对应证书启动连接已复核身份库的本地 Kratos。后继服务要求公钥固定，所有浏览器及会话请求沿用独立权威的绑定。
+  证据：[Kratos 连接隔离验证](../../verification/recovery-kratos-binding-2026-11-25.json)
+- **会话与改密流程的代次**：会话和改密流程关联由正式服务绑定到独立权威签发的代次。首代登记可继续读取，后继要求重新登录；未完成的旧改密操作仍需可验证的运维恢复。
+  证据：[会话代次隔离验证](../../verification/recovery-session-scope-2026-11-25.json)
+- **退役操作的恢复**：应用[退役操作迁移](../../internal/adapters/postgres/migrations/007_retired_password_operations.sql)后，正式会话服务把挂起的普通改密与活动代次绑定。过期或没有原生成功记录时，通过成对身份库恢复并独立启用后继代次，再以 `reset-account-password --replace-retired PREVIOUS_UUID` 指定该账户的已退役操作，同时给出新的操作 ID 和新密码。相同代次或操作不符会保持账户关闭。
+  证据：[退役凭据恢复隔离验收](../../verification/local-retired-credential-recovery-2026-11-25.json)
+
+## 授权
+
+应用[授权迁移](../../internal/adapters/postgres/migrations/003_authorization.sql)后，受保护的运维命令可发布租户的精确授权快照：
+
+```sh
+switchyard authorize --config OPERATOR_CONFIG --change GRANTS_FILE
+```
+
+变更文件包含 `operationId`、`tenantId`、`expectedRevision`、`commitGrants` 和 `readGrants`。初始修订前置值为 `0`。主体、资源和操作逐项授权，空列表可撤销相应权限。发布中断后使用同一操作 ID 和同一内容重试。启用 `switchyard.commit-grants.v2` 前，先升级全部控制面副本。
+证据：[授权发布验证](../../verification/authorization-publication-2026-11-25.json)
+
+### gRPC 客户端 CA 与机器客户端
+
+正式 gRPC 监听共享专用客户端 CA，通过 `grpc.clientCaPem` 配置。运维人员用 `mtls:v1:` 加客户端叶证书 DER 的小写 SHA-256 作为授权主体，按租户、资源和操作授予机器客户端所需权限。证书更换时为新摘要发布授权，并撤销旧摘要。浏览器使用独立的 HTTPS 会话入口。
+证据：[正式 gRPC 联测](../../verification/serve-grpc-2026-11-25.json)
+
+### 登记未管理角色
+
+使用下列命令显式登记一个未管理角色：
+
+```sh
+switchyard register-ingress-subject --config AUTHORITY_CONFIG --subject SUBJECT_FILE
+```
+
+私有 JSON 提供 `tenantId`、`nodeId`、`ingressPointId`、`subjectId` 及可选 `alias`。用 `inventory.get-subject` 授权读取该角色 ID；正式 HTTPS 路径为 `/v1/ingress-subject`，查询字段为 `tenantId` 和 `subjectId`。机器调用可在 `grpc.inventory` 启用独立的 mTLS 监听。登记保留稳定 ID 并保持原生流量行为。
+证据：[正式角色读取隔离验收](../../verification/ingress-subject-serve-2026-11-26.json)
+
+## 节点接入
+
+节点接入向导由 `serve.nodeEnrollment` 启用：
+
+1. 提供独立节点签发 CA 的 `caCertFile`、`caKeyFile`，以及节点可达的 `inventoryEndpoint`（主机名或 IP 加端口）。
+2. 配置 `grpc.inventory` 监听地址。节点 CA 仅加入清单监听器的客户端信任库。
+3. 授予管理员租户资源的 `nodes.enroll` 权限；接口与设备数据仍按各自资源授权。
+4. 在目标节点安装对应平台的 Switchyard 二进制。仓库未提供节点二进制下载、校验或版本兼容矩阵命令。
+5. 从向导复制 `switchyard node-enroll` 命令并在提示时粘贴短期凭据。控制台使用私有 HTTPS CA 时，在命令追加 `--ca-file /绝对路径/controller-ca.pem`。使用一次或多次 `--client-interface NAME` 选择需要采集客户端的本机接口；默认采集接口清单。
+6. 节点私钥及证书保存于权限为 `0700` 的 `/etc/switchyard-node` 目录。接入命令提交首次只读清单，之后以本机服务管理器运行 `switchyard node-enrollment-agent` 保持采集并自动轮换证书。
+
+向导仅在收到经过验证的清单后显示接入完成。
+
+各平台的常驻服务与原生文件：
+
+- Linux 的常驻阶段路由与角色绑定服务分别见 [switchyard-node.service](../../deploy/systemd/switchyard-node.service) 和 [switchyard-binding.service](../../deploy/systemd/switchyard-binding.service)。
+- OpenWrt 使用 [switchyard_fw4](../../internal/platform/openwrt/native/switchyard_fw4)。
+- OPNsense 使用 [switchyard_stages](../../deploy/opnsense/switchyard_stages)、[configd 动作](../../internal/platform/opnsense/native/actions_switchyard.conf)、[受管规则脚本](../../internal/platform/opnsense/native/scoped_filter.php)及 [switchyard_gateway](../../internal/platform/opnsense/native/switchyard_gateway)。
+
+### 路由节点授权与 Linux 路由安装
+
+运维可签发当前路由 Work 的节点授权：
+
+```sh
+switchyard authorize-routed --config AUTHORITY_CONFIG --permit PERMIT_FILE
+```
+
+授权包含租户、节点和命名空间、目标和期望前置修订、观察代次、PlanHash、制品摘要、原生租约、有效期及独立代次和递增节点 fence。节点以 `switchyard node-routed-plan --config NODE_CONFIG` 通过只读 mTLS 领取本作用域的原生程序与 PlanHash 证明，配置包含 `authority` 及带本地期望的 `request`。冻结观察或目标修订推进会使旧授权失效。领取结果供后续节点协调使用。
+证据：[路由节点授权隔离验收](../../verification/routed-node-authorization-2026-11-25.json)
+
+Linux 节点随后使用 `switchyard node-routed-prepare --config NODE_CONFIG` 检查两条已挂接的 nftables 租用链和实际双栈路径，再用 `switchyard node-routed-apply --config NODE_CONFIG` 安装或更新路由。节点配置、持久日志目录要求、版本切换与恢复语义见 [platform-linux.md](platform-linux.md)，混合拓扑见 [mixed-routing.md](mixed-routing.md)。
+证据：[Linux 路由预检](../../verification/linux-routed-preflight-2026-11-25.json) · [首次双栈安装](../../verification/linux-routed-install-2026-11-25.json) · [双栈版本切换](../../verification/linux-routed-transition-2026-11-25.json) · [区间变更验收](../../verification/linux-routed-interval-transition-2026-11-25.json)
+
+## 对象库与出口
+
+### 对象库
+
+对象库提供 `GET /v1/object-library`、`POST /v1/object-library:preview` 和 `POST /v1/object-library:submit`，并在现有 `grpc.release` 监听提供生成的 `ObjectLibraryService`。请求明确租户和库 ID，地址组与规则源引用通过独立修订、PlanHash、授权 CAS 和幂等键提交；预览给出逐组变化及仅配置的效果，提交返回 Work。对象变更不安装网络规则。已在真实双副本与两租户验证会话/mTLS、旧预览拒绝、并发及重放。
+证据：[对象库核心](../../verification/object-library-core-2026-12-01.json) · [正式对象库 API 验收](../../verification/object-library-api-2026-12-01.json)
+
+首次预览前，运维登记该库的来源代次：
+
+```sh
+switchyard register-object-library-sources --config AUTHORITY_CONFIG --sources INPUT_FILE
+```
+
+私有输入为 `switchyard.object-library-sources.v1`，包含 `tenantId`、`libraryId`、从 1 开始的 `generation` 及 `sources`（同租户 `switchyard.compile-rule-sources.v2` 快照）；手工地址库也须显式登记空来源列表。同代精确重试不改写，后继须逐代推进；来源更新不替换已提交库的旧引用。完整策略消费及对象界面继续实现。
+
+### 稳定出口
+
+稳定出口提供 `GET /v1/egress-target`、`POST /v1/egress-target:preview` 和 `POST /v1/egress-target:submit`，以及同一 `grpc.release` 上的生成 `EgressTargetService`。出口固定来源资源代次与摘要、已确认接口及确认修订、各地址族候选和租约；PF 保留角色上下文。预览和写入分别需要出口提交权、来源目录读取权和节点观察读取权，更新预览另需出口读取权。名称别名独立保存，原生名称和网关来自已核验来源。已验证双副本、两租户、CAS、重放和撤权；效果仅为保存配置及 Work，完整策略消费与出口界面继续实现。
+证据：[稳定出口 API 验证范围](../../verification/egress-target-api-2026-12-01.json)
+
+## 控制台
+
+使用下列命令构建控制台，并将 `serve` 的 `webRoot` 指向构建目录的绝对路径：
+
+```sh
+npm --prefix web run build
+```
+
+浏览器可在“接入角色”和“节点与接口”按授权范围查询、分页及查看原生属性；接口身份确认先预览依据，响应未知时沿用原操作号重试。失权清除原数据，断线显示上次结果已过期；确认不托管流量。策略包支持读取、阻断规则编辑、预览和意图提交。安装记录按租户、资源和工作 ID 查询提交版本、目标版本、逐节点确认版本和签名观察摘要。完整绑定、对象及审计界面继续开发。
+证据：[清单与确认界面验证](../../verification/inventory-console-2026-12-01.json) · [策略操作验收](../../verification/control-console-2026-11-25.json) · [双节点安装记录验收](../../verification/routed-console-installations-2026-11-25.json) · [混合平台冲突显示验收](../../verification/mixed-work-console-2026-11-26.json)
+
+协议字段以 [Protobuf](../../api/switchyard/v1) 和 [OpenAPI](../../api/openapi.yaml) 为准。
+
+## 编译输入与规则源
+
+### 登记编译输入
+
+在私有运维配置下登记纯阻断或固定双栈主机路由发布的编译依据：
+
+```sh
+switchyard register-compilation-inputs --config AUTHORITY_CONFIG --inputs SNAPSHOTS
+```
+
+配置使用 `etcd` 和 `recoveryAuthority`。输入 JSON 包含 `tenantId`、`resourceId`、从 1 开始的 `generation`、`inventory`、`capabilities` 和 `sources`。每个快照包含 `Kind`、`Version`、小写 SHA-256 `Digest` 和 Base64 `Content`，种类依次为 `inventory`、`capabilities` 和 `sources`。对登记资源，`/v1/intent:preview` 返回提交所需的 `planHash`；已有资源传 `expectedRevision`，创建传 `createIfAbsent`。Work 可核对同事务持久化的计划和制品摘要。
+证据：[纯阻断发布隔离验收](../../verification/atomic-release-2026-11-25.json) · [主机路由发布隔离验收](../../verification/routed-host-publication-2026-11-25.json)
+
+### 导入规则源
+
+从配置的租户目录导入 `cidr-list.v1` 普通文件：
+
+```sh
+switchyard import-rule-sources --config PRIVATE_FILE
+```
+
+私有 JSON 包含 `tenantId`、`version`、绝对目录 `root` 及 `sources` 列表。每个来源填写：
+
+- `sourceId`、`groupId`、`format`；
+- `upstreamVersion`、`upstreamSha256`；
+- 目录内的相对 `file` 与 `maximumBytes`；
+- 可选的 Base64URL 无填充 Ed25519 `signer`、`signature`。
+
+输出的 `snapshot` 用于登记的 `sources`，`addressGroups` 用于候选意图。编译时使用这些组须保留完整成员。任何一项导入失败均返回错误，原登记代次可继续使用。
+证据：[本地规则源和实际路由验收](../../verification/linux-routed-ip-source-2026-11-25.json)
+
+离线分析与编译命令见 [intent-analysis.md](intent-analysis.md)。
+
+## 大制品发布
+
+大制品发布使用 `serve` 的可选 `releaseObjects`。启用前先升级全部控制面副本，然后：
+
+1. 配置同一个 S3 `endpoint`、`region`、`bucket` 和 `caPem`。
+2. 用 `credentialsFile` 指向私有绝对路径。凭据 JSON 包含 `accessKeyId` 和 `secretAccessKey`；临时凭据还需提供 `sessionToken` 和 `expiresAt`。
+3. 存储角色需要条件创建和读取权限，删除由独立的回收角色管理。
+
+对象不可验证时，Work 查询和幂等重放返回不可用。S3 进程恢复后可以用原提交内容和幂等键续发。含外置制品的历史在封存与恢复时的 `releaseObjects` 要求见 [recovery.md](recovery.md)。
+证据：[S3 崩溃续发验收](../../verification/s3-crash-resume-2026-11-25.json)
+
+## 部署组件与升级
+
+控制面镜像与部署入口见 [Dockerfile](../../deploy/Dockerfile)、[Helm values](../../deploy/chart/switchyard/values.yaml) 和[部署合同](../../spec/modules/operations/design.yaml)。构建镜像后，在私有 values 中配置镜像引用、配置/证书 Secret、独立存储及 bootstrap 持久卷，再安装：
+
+```sh
+docker build -f deploy/Dockerfile -t switchyard:local .
+helm upgrade --install switchyard deploy/chart/switchyard -f PRIVATE_VALUES
+```
+
+升级控制面：
+
+1. 更新私有 values 中的 `image.reference`。
+2. Secret 或配置变化时，更新对应组件的 `configRevision`。
+3. 再执行同一 Helm 命令。
+4. 启用 `switchyard.commit-grants.v2` 或 `serve.releaseObjects` 前，先升级全部控制面副本。
+5. 升级正式会话服务前应用 010 迁移（见下文迁移顺序）。
+
+`switchyard serve --config FILE` 默认一体运行；分别指定 `--component api`、`compiler`、`coordinator` 可独立扩缩。API 使用配置的 mTLS 编译端点，编译进程只处理固定输入；协调进程使用明确的租户资源范围。
+证据：[拆分运行的真实联测](../../verification/operations-split-runtime-2026-12-01.json)
+
+## 可观测性
+
+`probeListen` 提供 `/livez`、`/readyz` 和 `/metrics`，OTLP 使用标准 `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` 配置。
+
+Prometheus 的 `rule_files` 可载入[基础告警](../../deploy/observability/alerts.yaml)，采集作业名使用 `switchyard` 前缀；默认规则覆盖进程不可采集、权威核对失败、协调阻止及操作错误比例，阈值按部署流量调整。
+
+## 审计
+
+审计部署须先应用 [008_audit_projection.sql](../../internal/adapters/postgres/migrations/008_audit_projection.sql)。正式 HTTPS 的 `/v1/audit/events`、`/v1/audit/event` 与可选 `grpc.audit` 提供逐页授权查询；投影可从 etcd 事实重建，不能反向修改意图。前端使用生成契约接入，完整审计页面仍在继续交付。
+证据：[审计双副本验收](../../verification/audit-events-2026-12-01.json)
+
+## 数据库迁移顺序
+
+迁移文件位于 `internal/adapters/postgres/migrations/`，均应用到产品身份存储。
+
+| 迁移 | 何时应用 |
+| --- | --- |
+| [001_bootstrap.sql](../../internal/adapters/postgres/migrations/001_bootstrap.sql) | 初始化管理员前，首次安装的第一步。 |
+| [002_login_rate_limit.sql](../../internal/adapters/postgres/migrations/002_login_rate_limit.sql) | 启用正式浏览器登录入口前（登录节流）。 |
+| [003_authorization.sql](../../internal/adapters/postgres/migrations/003_authorization.sql) | 首次运行 `switchyard authorize` 发布租户授权前。 |
+| [004_local_sessions.sql](../../internal/adapters/postgres/migrations/004_local_sessions.sql) | 启用本地会话登记前；应用后既有登录需重新验证。 |
+| [005_password_changes.sql](../../internal/adapters/postgres/migrations/005_password_changes.sql) | 开放用户自助改密前。 |
+| [006_password_resets.sql](../../internal/adapters/postgres/migrations/006_password_resets.sql) | 正式会话服务运行前，且在使用 `reset-account-password` 前。 |
+| [007_retired_password_operations.sql](../../internal/adapters/postgres/migrations/007_retired_password_operations.sql) | 正式会话服务把挂起改密与活动代次绑定前，也是退役操作恢复的前提。 |
+| [008_audit_projection.sql](../../internal/adapters/postgres/migrations/008_audit_projection.sql) | 启用审计 API 前。 |
+| [010_session_cookie_proofs.sql](../../internal/adapters/postgres/migrations/010_session_cookie_proofs.sql) | 升级正式会话服务前。 |
+
+此外，目录中还有 `009_local_account_access.sql`，本文所依据的资料未说明其应用时机，因此不在此给出顺序；请以迁移文件本身为准。

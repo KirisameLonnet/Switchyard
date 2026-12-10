@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "switchyard.intent.v1",
+  "tenantId": "demo",
+  "defaultAction": { "kind": "route", "egress": "wan" },
+  "rules": [
+    {
+      "id": "lab-via-tunnel",
+      "order": 1,
+      "match": { "sourceGroups": [{ "tenantId": "demo", "groupId": "lab" }] },
+      "action": { "kind": "route", "egress": "tunnel-a", "alternatives": ["tunnel-b"] }
+    },
+    {
+      "id": "guest-block",
+      "order": 2,
+      "match": { "sources": ["192.0.2.128/25"] },
+      "action": { "kind": "block" }
+    }
+  ],
+  "addressGroups": [
+    { "tenantId": "demo", "id": "lab", "members": [{ "id": "lab-net", "prefix": "192.0.2.0/25" }] }
+  ]
+}

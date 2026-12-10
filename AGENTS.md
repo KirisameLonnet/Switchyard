@@ -1,6 +1,6 @@
 # Switchyard 开发约定
 
-先读 [README.md](README.md) 的文档索引，再读 [.agents/skills/icsm/SKILL.md](.agents/skills/icsm/SKILL.md)。ICSM 是本项目明确指定的开发工具，必须使用。
+先读 [README.md](README.md) 及 [docs/zh-CN/README.md](docs/zh-CN/README.md) 的文档索引，再读 [.agents/skills/icsm/SKILL.md](.agents/skills/icsm/SKILL.md)。ICSM 是本项目明确指定的开发工具，必须使用。
 
 ## 规范与工作记录
 

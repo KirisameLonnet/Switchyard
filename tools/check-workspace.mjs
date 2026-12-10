@@ -29,10 +29,20 @@ assert.deepEqual(
   'Installed skill differs from the pinned upstream skill',
 );
 
-const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-for (const match of readme.matchAll(/\]\(([^)]+)\)/g)) {
-  if (/^[a-z]+:\/\//i.test(match[1]) || match[1].startsWith('#')) continue;
-  assert(fs.existsSync(path.resolve(root, match[1].split('#')[0])), `Broken README link: ${match[1]}`);
+const markdownDocuments = ['README.md', 'README.zh-CN.md', 'web/README.md', 'web/README.zh-CN.md'];
+for (const language of fs.readdirSync(path.join(root, 'docs'), { withFileTypes: true })) {
+  if (!language.isDirectory()) continue;
+  for (const entry of fs.readdirSync(path.join(root, 'docs', language.name))) {
+    if (entry.endsWith('.md')) markdownDocuments.push(path.join('docs', language.name, entry));
+  }
+}
+for (const document of markdownDocuments) {
+  const text = fs.readFileSync(path.join(root, document), 'utf8');
+  for (const match of text.matchAll(/\]\(([^)\s]+)\)/g)) {
+    if (/^[a-z]+:/i.test(match[1]) || match[1].startsWith('#')) continue;
+    const target = path.resolve(root, path.dirname(document), match[1].split('#')[0]);
+    assert(fs.existsSync(target), `Broken link in ${document}: ${match[1]}`);
+  }
 }
 for (const forbidden of ['tasks.md', 'docs/design', 'docs/generated']) {
   assert(!fs.existsSync(path.join(root, forbidden)), `Parallel authority: ${forbidden}`);
