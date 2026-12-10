@@ -20,6 +20,9 @@ type nodeLinuxReturnConfig struct {
 	Authority blockAuthorityConfig     `json:"authority"`
 	Scope     domain.NodeRecoveryScope `json:"scope"`
 	Receiver  nodeReceiptEndpoint      `json:"receiver"`
+	// LocalPolicy is the node's optional declaration of local-originated
+	// traffic classes. Empty means the node installs no OUTPUT policy.
+	LocalPolicy *domain.LinuxLocalPolicy `json:"localPolicy,omitempty"`
 	agent.RoutedExecutor
 }
 
@@ -31,6 +34,15 @@ func runNodeRoutedFollowStages(args []string, out io.Writer) error {
 		}
 		follow := linuxRouteStageFollowConfig(config.Scope, config.RoutedExecutor)
 		follow.authority, follow.receiver = config.Authority, config.Receiver
+		if config.LocalPolicy != nil {
+			declared := *config.LocalPolicy
+			follow.localPolicy = &declared
+			executor := config.RoutedExecutor
+			follow.installLocal = func(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey) error {
+				return executor.InstallConfirmedLocalPolicy(ctx, permit, declared, key)
+			}
+			follow.localInstalls = &nodeStageLocalInstalls{}
+		}
 		return follow, nil
 	})
 }

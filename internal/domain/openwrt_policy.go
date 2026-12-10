@@ -12,6 +12,10 @@ type OpenWrtPolicyProgram struct {
 	Scope         *LinuxBlockScope    `json:"scope,omitempty"`
 	RemovalOf     string              `json:"removalOf,omitempty"`
 	DNS           *OpenWrtDNSPolicy   `json:"dns,omitempty"`
+	// Local is the node's own OUTPUT classification. It reuses the routing
+	// program's selector groups, so one switch moves forwarded and local
+	// traffic together.
+	Local *LinuxLocalPolicy `json:"local,omitempty"`
 }
 
 const OpenWrtPolicyProgramVersion = "switchyard.openwrt-policy.v2"

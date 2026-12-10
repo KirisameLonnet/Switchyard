@@ -44,6 +44,7 @@ type LinuxOfflineRestoreResult struct {
 	GuardAction      string `json:"guardAction,omitempty"`
 	ClassifierDigest string `json:"classifierSha256,omitempty"`
 	FailClosed       bool   `json:"failClosed,omitempty"`
+	LocalPolicy      string `json:"localPolicy,omitempty"`
 	Error            string `json:"error,omitempty"`
 }
 
@@ -231,6 +232,15 @@ func (e RoutedExecutor) RestoreLinuxOfflineActivation(ctx context.Context, scope
 		}
 		final = replayed
 		result.GuardChangeFence, result.GuardAction = change.Intent.Change.Fence, change.Intent.Change.Action
+	}
+	// Local-originated rules are part of the confirmed state. Reinstall them
+	// from the same signed activation when the node declared an OUTPUT lease.
+	localPolicy, positions, hasLocal := readLocalPolicyRecord(journal, record.Intent.Permit, key)
+	if hasLocal {
+		if _, err := e.RestoreLocalPolicy(ctx, program, localPolicy, positions); err != nil {
+			return rollbackDNS(errors.Join(ErrLocalPolicyMismatch, err))
+		}
+		result.LocalPolicy = "restored"
 	}
 	result.State = "restored"
 	result.GuardDigest, result.ClassifierDigest = final.Forwarding.Digest, final.Prerouting.Digest

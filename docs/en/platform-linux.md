@@ -107,6 +107,21 @@ Evidence: [isolated signing and recording acceptance](../../verification/routed-
 
 The repository's [switchyard-node.service](../../deploy/systemd/switchyard-node.service) runs the resident agent as `node-routed-follow-stages --config /etc/switchyard/node.json --sign-key /etc/switchyard/node.seed`; for the stage flow see [mixed-routing.md](mixed-routing.md).
 
+### Router-originated traffic egress
+
+Traffic the router originates itself (resolver upstreams abroad, NTP) uses a separate OUTPUT lease and shares the same selector groups as forwarded traffic:
+
+- The private configuration adds `localLease` (`table`, `chain`, `hookChain`, `hookPriority`, `leaseId` and the namespace device/inode) and `localPolicy`: `probeMark` (a reserved probe mark that no business policy uses), `underlayPrefixes` (proxy-client server prefixes kept on native static routes) and `classes[]` with `id`, family, destination prefixes, protocols, destination ports, an optional `socketOwnerUid` and the ordered `egresses`.
+- Candidates derive the group identity from the ordered egress tuple, exactly as the forwarded path does; a switch rewrites that group's single verdict-map element and moves both directions together.
+- Classification uses only native conditions — destination address, transport ports and socket owner — never a hostname, place or interface display name.
+- Render order is fixed: the reserved probe mark is excluded first, then the underlay prefixes, and only then the registered classes. Neither can be reclassified by business policy.
+- The forwarded and local chains never overwrite each other: the local install writes only its own OUTPUT chain and the shared selector groups, and tests assert the forwarded chain is byte-identical before and after.
+- The resident flow installs the local policy after a confirmed activation and reports `local-policy-failed` with a reason on failure. On an offline reboot, `node-routed-restore-offline` reinstalls the local rules and approved positions from the same signed activation after replaying the guard change.
+
+OpenWrt uses the same element: `RenderOpenWrtPolicy` appends an `swy_<lease>_local` OUTPUT chain when a local policy is present, while the selector definitions stay in the forwarded fragment; `LocalPolicyMatchesRouting` rejects any local group that differs from a published routed group.
+
+Evidence: `internal/integration/linux/test_local_policy_isolated.sh` (a local connection follows the switch to the next candidate, probes and underlay are unaffected, the forwarded chain is byte-identical) · `internal/integration/linux/test_openwrt_local_policy_isolated.sh` (fw4 fragment installs, exclusions come first, the atomic switch leaves the classifier unchanged).
+
 ### Boot-time recovery while the control plane is unreachable
 
 A reboot removes the kernel nftables rules. With [switchyard-node-restore.service](../../deploy/systemd/switchyard-node-restore.service) deployed, each boot first runs `switchyard node-routed-restore-offline --config /etc/switchyard/node.json --sign-key /etc/switchyard/node.seed`:

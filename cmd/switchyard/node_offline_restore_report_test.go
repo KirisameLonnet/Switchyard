@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -91,4 +92,61 @@ func offlineReportPermit(scope domain.NodeRecoveryScope) domain.RouteStagePermit
 		AttemptFence: 1, OperationID: "offline-op",
 		IssuedAt:  time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano),
 		ExpiresAt: time.Now().Add(time.Minute).UTC().Format(time.RFC3339Nano)}
+}
+
+func TestFollowedActivationInstallsLocalPolicyOnce(t *testing.T) {
+	scope := domain.NodeRecoveryScope{TenantID: "tenant", NodeID: "router", NamespaceID: "root"}
+	permit := offlineReportPermit(scope)
+	var installed int
+	config := nodeStageFollowConfig{scope: scope, platform: "linux",
+		handlers: []nodeStageHandler{{stage: domain.ActivateIngress,
+			observe: func(context.Context, domain.RouteStagePermit, ed25519.PrivateKey,
+				func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
+			) (domain.SignedRouteStageObservation, error) {
+				return domain.SignedRouteStageObservation{}, nil
+			}}},
+		installLocal: func(context.Context, domain.RouteStagePermit, ed25519.PrivateKey) error {
+			installed++
+			return nil
+		},
+		localInstalls: &nodeStageLocalInstalls{}}
+	var output bytes.Buffer
+	var replay nodeStageFailureReplay
+	last := map[domain.NativeStage]nodeStageEvent{}
+	for range 2 {
+		if err := followNodeRouteStagePass(t.Context(), offlineReportClient{permit: permit}, config, nil,
+			last, json.NewEncoder(&output), &replay); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if installed != 1 {
+		t.Fatalf("local policy installed %d times for a stable activation", installed)
+	}
+	if !strings.Contains(output.String(), `"localPolicy":"installed"`) {
+		t.Fatalf("local policy installation was not reported: %s", output.String())
+	}
+}
+
+func TestFollowedActivationReportsLocalPolicyFailure(t *testing.T) {
+	scope := domain.NodeRecoveryScope{TenantID: "tenant", NodeID: "router", NamespaceID: "root"}
+	permit := offlineReportPermit(scope)
+	var output bytes.Buffer
+	config := nodeStageFollowConfig{scope: scope, platform: "linux",
+		handlers: []nodeStageHandler{{stage: domain.ActivateIngress,
+			observe: func(context.Context, domain.RouteStagePermit, ed25519.PrivateKey,
+				func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
+			) (domain.SignedRouteStageObservation, error) {
+				return domain.SignedRouteStageObservation{}, nil
+			}}},
+		installLocal: func(context.Context, domain.RouteStagePermit, ed25519.PrivateKey) error {
+			return errors.New("selector group mismatch")
+		}}
+	var replay nodeStageFailureReplay
+	if err := followNodeRouteStagePass(t.Context(), offlineReportClient{permit: permit}, config, nil,
+		map[domain.NativeStage]nodeStageEvent{}, json.NewEncoder(&output), &replay); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output.String(), `"state":"local-policy-failed"`) {
+		t.Fatalf("local policy failure was hidden: %s", output.String())
+	}
 }

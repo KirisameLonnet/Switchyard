@@ -107,6 +107,24 @@ switchyard node-routed-apply --config NODE_CONFIG     # 安装或更新该节点
 
 仓库提供的 [switchyard-node.service](../../deploy/systemd/switchyard-node.service) 以 `node-routed-follow-stages --config /etc/switchyard/node.json --sign-key /etc/switchyard/node.seed` 运行常驻代理，阶段流程见 [mixed-routing.md](mixed-routing.md)。
 
+### 路由器本机流量出口
+
+路由器自身发起的业务流量（境外解析上游、NTP 等）使用独立的 OUTPUT 租约，与转发流量共用同一选择位组：
+
+- 私有配置增加 `localLease`（`table`、`chain`、`hookChain`、`hookPriority`、`leaseId` 与 namespace 设备/inode）和 `localPolicy`：
+  - `probeMark`：节点保留的探测 mark，必须是业务策略未使用的值；
+  - `underlayPrefixes`：代理客户端服务器的原生静态路由前缀；
+  - `classes[]`：每条登记 `id`、地址族、目标前缀、协议、目的端口、可选 `socketOwnerUid` 与有序候选 `egresses`。
+- 候选按有序 egress 元组推导组标识，与转发侧完全一致；切换只更新该组的单个 verdict-map 元素，转发与本机流量同步生效。
+- 分类条件仅使用原生可表达的目标地址、传输层端口与套接字属主，不使用主机名、地点或接口显示名。
+- 渲染顺序固定：先按 `probeMark` 排除探测流量，再按 `underlayPrefixes` 排除代理 underlay，最后才按登记类分类，因此两者永不被业务策略改道。
+- 转发链与本机链互不覆盖：本机安装只写自己的 OUTPUT 链与共享选择位组，测试断言转发链在安装前后逐字节相同。
+- 常驻流程在激活记录后安装本机策略，失败时输出 `local-policy-failed` 并附原因。控制器离线重启时，`node-routed-restore-offline` 在重放防护变更后按同一签名激活重装本机规则与已批准选择位。
+
+OpenWrt 使用同一选择位：`RenderOpenWrtPolicy` 在本机策略存在时追加 `swy_<lease>_local` OUTPUT 链，选择位定义仍由转发片段唯一提供；`LocalPolicyMatchesRouting` 拒绝任何与转发发布组不一致的本机选择位。
+
+证据：`internal/integration/linux/test_local_policy_isolated.sh`（本机连接随选择位改走另一候选、探测与 underlay 不受影响、转发链字节不变） · `internal/integration/linux/test_openwrt_local_policy_isolated.sh`（fw4 片段安装、排除项在前、原子切换不改写分类链）。
+
 证据：[节点中断与压缩恢复验收](../../verification/routed-node-watch-2026-11-25.json) · [回执过期后重放验收](../../verification/routed-durable-receipt-2026-11-25.json)
 
 ### 控制面离线时的开机自恢复

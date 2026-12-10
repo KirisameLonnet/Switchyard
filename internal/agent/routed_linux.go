@@ -27,6 +27,9 @@ type RoutedExecutor struct {
 	MeshRoutePool    *domain.LinuxMeshPool    `json:"meshRoutePool,omitempty"`
 	DNS              *LinuxStageDNSProfile    `json:"dns,omitempty"`
 	RestartDNS       linuxnft.LinuxDNSRestart `json:"-"`
+	// LocalLease is the node's own OUTPUT classification chain. It is optional:
+	// a node that declares no local policy leaves it nil and installs nothing.
+	LocalLease *linuxnft.LocalLease `json:"localLease,omitempty"`
 }
 
 type RoutedAssignment struct {

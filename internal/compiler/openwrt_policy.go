@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"net/netip"
+	"reflect"
 	"strings"
 
 	"switchyard/internal/domain"
@@ -31,6 +32,13 @@ func RenderOpenWrtPolicy(p domain.OpenWrtPolicyProgram) ([]byte, error) {
 	}
 	if err := renderOpenWrtSelectors(&out, p); err != nil {
 		return nil, err
+	}
+	if p.Local != nil {
+		if parent, err := RenderOpenWrtLocalPolicyChain(*p.Local, p.Lease.LeaseID); err != nil {
+			return nil, err
+		} else {
+			out.Write(parent)
+		}
 	}
 	chain := "swy_" + p.Lease.LeaseID
 	fmt.Fprintf(&out, "chain %s_cls {\n", chain)
@@ -129,7 +137,7 @@ func ValidateOpenWrtPolicy(p domain.OpenWrtPolicyProgram) error {
 		p.Routing.Forwarding.LeaseID != p.Lease.LeaseID || p.Routing.Prerouting.LeaseID != p.Lease.LeaseID+"_cls" {
 		return ErrInvalidPlan
 	}
-	if len(p.Routing.UnavailableEgresses) != 0 || !LinuxSelectorValid(p.Routing) {
+	if len(p.Routing.UnavailableEgresses) != 0 || !LinuxSelectorValid(p.Routing) || !LocalPolicyMatchesRouting(p.Local, p.Routing) {
 		return ErrInvalidPlan
 	}
 	if p.RemovalOf != "" {
@@ -258,4 +266,28 @@ func openWrtPolicyPacket(route domain.LinuxRouteSelection, checkLength bool) str
 		parts = append(parts, fmt.Sprintf("meta l4proto %d", *route.IPProtocol))
 	}
 	return strings.Join(parts, " ")
+}
+
+// LocalPolicyMatchesRouting proves every local selector group is exactly one of
+// the routed program's published groups, so a single element switch moves both
+// the forwarded and the local direction and the two can never disagree.
+func LocalPolicyMatchesRouting(local *domain.LinuxLocalPolicy, routing domain.LinuxRoutedProgram) bool {
+	if local == nil {
+		return true
+	}
+	if local.ProbeMark == 0 || len(local.Classes) > maxLocalPolicyClasses || len(local.Routes) == 0 || len(local.Selectors) == 0 {
+		return false
+	}
+	for _, group := range local.Selectors {
+		published, ok := LinuxSelectorGroupOf(routing, group.ID)
+		if !ok || !reflect.DeepEqual(published, group) {
+			return false
+		}
+	}
+	for _, route := range local.Routes {
+		if _, ok := LinuxSelectorGroupOf(routing, route.SelectorID); !ok || route.SelectorID == "" {
+			return false
+		}
+	}
+	return true
 }

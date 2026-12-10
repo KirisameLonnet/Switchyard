@@ -64,3 +64,59 @@ func (g LinuxSelectorGroup) Bits() int {
 	}
 	return 0
 }
+
+// LinuxLocalPolicyClass is one registered class of traffic the router itself
+// originates. The node declares its own destinations, transport and optional
+// socket owner; the compiler never derives a class from a hostname or a place.
+type LinuxLocalPolicyClass struct {
+	// ID names the class in audit and diagnostics only.
+	ID string `json:"id"`
+	// Family is the destination address width.
+	Family PathAddressFamily `json:"family"`
+	// Destinations are literal unicast prefixes or exact addresses.
+	Destinations []netip.Prefix `json:"destinations"`
+	// Protocols is the transport set; empty means every protocol.
+	Protocols []uint8 `json:"protocols,omitempty"`
+	// DestinationPorts bounds TCP/UDP destination ports; nil means any port.
+	DestinationPorts []PortRange `json:"destinationPorts,omitempty"`
+	// SocketOwnerUID restricts the class to one local socket owner.
+	SocketOwnerUID *uint32 `json:"socketOwnerUid,omitempty"`
+	// Egresses is the approved ordered candidate list.
+	Egresses []string `json:"egresses"`
+}
+
+// LinuxLocalPolicy is the node's declared local-originated traffic policy. It
+// reuses the same selector groups as forwarded traffic: candidates resolve to
+// groups by their ordered egress tuple, so one switch moves both directions.
+type LinuxLocalPolicy struct {
+	// ProbeMark is the node's reserved probe mark. The renderer excludes it so
+	// probe traffic is never classified by business policy.
+	ProbeMark uint32 `json:"probeMark"`
+	// UnderlayPrefixes are proxy-client server prefixes whose native static
+	// routes must stay untouched. They are excluded by destination.
+	UnderlayPrefixes []netip.Prefix          `json:"underlayPrefixes,omitempty"`
+	Classes          []LinuxLocalPolicyClass `json:"classes"`
+	// Routes and Selectors are the resolved output: one OUTPUT classification
+	// per class and the selector groups its candidates reference.
+	Routes    []LinuxLocalRoute    `json:"routes,omitempty"`
+	Selectors []LinuxSelectorGroup `json:"selectors,omitempty"`
+}
+
+// LinuxLocalRoute is one rendered OUTPUT classification of a local class.
+type LinuxLocalRoute struct {
+	ClassID         string                `json:"classId"`
+	Family          PathAddressFamily     `json:"family"`
+	Destination     netip.Addr            `json:"destination"`
+	DestinationLast netip.Addr            `json:"destinationLast,omitzero"`
+	Protocols       []uint8               `json:"protocols,omitempty"`
+	Transport       *LinuxRoutedTransport `json:"transport,omitempty"`
+	SocketOwnerUID  *uint32               `json:"socketOwnerUid,omitempty"`
+	EgressID        string                `json:"egressId"`
+	EgressLeaseID   string                `json:"egressLeaseId"`
+	Egress          string                `json:"egress"`
+	Gateway         netip.Addr            `json:"gateway"`
+	Mark            uint32                `json:"mark"`
+	Mask            uint32                `json:"mask"`
+	Table           uint32                `json:"table"`
+	SelectorID      string                `json:"selectorId,omitempty"`
+}

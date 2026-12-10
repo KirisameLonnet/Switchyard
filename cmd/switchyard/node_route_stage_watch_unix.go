@@ -32,11 +32,36 @@ type nodeStageHandler struct {
 	observe func(context.Context, domain.RouteStagePermit, ed25519.PrivateKey, func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error)) (domain.SignedRouteStageObservation, error)
 }
 
+// nodeStageLocalInstalls is the shared record of activations whose local
+// OUTPUT policy has already been installed in this process.
+type nodeStageLocalInstalls struct {
+	installed map[string]bool
+}
+
+func (r *nodeStageLocalInstalls) done(operationID string) bool {
+	if r == nil {
+		return false
+	}
+	return r.installed[operationID]
+}
+
+func (r *nodeStageLocalInstalls) mark(operationID string) {
+	if r == nil {
+		return
+	}
+	if r.installed == nil {
+		r.installed = make(map[string]bool, 4)
+	}
+	r.installed[operationID] = true
+}
+
 type nodeStageEvent struct {
 	Stage          domain.NativeStage       `json:"stage"`
 	OperationID    string                   `json:"operationId,omitempty"`
 	State          string                   `json:"state"`
 	OfflineRestore *nodeStageOfflineRestore `json:"offlineRestore,omitempty"`
+	LocalPolicy    string                   `json:"localPolicy,omitempty"`
+	permit         *domain.RouteStagePermit
 	reason         string
 }
 
@@ -64,6 +89,14 @@ type nodeStageFollowConfig struct {
 	protect        func(context.Context, v1.RoutedReceiptServiceClient, domain.RouteStagePermit, ed25519.PrivateKey) (string, error)
 	retirePeer     func(context.Context, v1.RoutedReceiptServiceClient, ed25519.PrivateKey) (bool, error)
 	offlineRestore func(string, ed25519.PrivateKey) *nodeStageOfflineRestore
+	// localPolicy installs the node's own OUTPUT classification after the
+	// activation is confirmed. nil means this platform installs none.
+	localPolicy  *domain.LinuxLocalPolicy
+	installLocal func(context.Context, domain.RouteStagePermit, ed25519.PrivateKey) error
+	// localInstalls remembers the activations whose local policy was already
+	// installed, so a stable poll does not rewrite the OUTPUT chain. The
+	// pointer is shared by every pass; a per-call copy would forget it.
+	localInstalls *nodeStageLocalInstalls
 	// readinessBurst finalizes every shared-measurement readiness stage in one
 	// burst after the per-handler pass (nil = sequential handlers, unchanged).
 	readinessBurst func(context.Context, v1.RoutedReceiptServiceClient, nodeStageFollowConfig, ed25519.PrivateKey,
@@ -180,6 +213,21 @@ func followNodeRouteStagePass(ctx context.Context, receiver v1.RoutedReceiptServ
 		if ctx.Err() != nil {
 			return nil
 		}
+		if event.Stage == domain.ActivateIngress && (event.State == "confirmed" || event.State == "observed") &&
+			config.installLocal != nil && event.permit != nil && !config.localInstalls.done(event.OperationID) {
+			// A recorded activation installs the local policy that reuses its
+			// published selector groups. Failure is reported, never hidden.
+			phase, cancel := context.WithTimeout(ctx, 12*time.Second)
+			installErr := config.installLocal(phase, *event.permit, key)
+			cancel()
+			if installErr != nil {
+				event.State = "local-policy-failed"
+				event.reason = installErr.Error()
+			} else {
+				config.localInstalls.mark(event.OperationID)
+				event.LocalPolicy = "installed"
+			}
+		}
 		if event.Stage == domain.ActivateIngress && (event.State == "observed" || event.State == "confirmed") &&
 			config.offlineRestore != nil {
 			event.OfflineRestore = config.offlineRestore(event.OperationID, key)
@@ -188,6 +236,7 @@ func followNodeRouteStagePass(ctx context.Context, receiver v1.RoutedReceiptServ
 		// it out of the deduplication key so a stable report is emitted once.
 		comparable := event
 		comparable.OfflineRestore = nil
+		comparable.permit = nil
 		if comparable != last[handler.stage] {
 			if event.State == "unavailable" && event.reason != "" {
 				log.Printf("route stage unavailable: platform=%s stage=%s operation=%s reason=%s", config.platform, event.Stage, event.OperationID, event.reason)
@@ -241,6 +290,8 @@ func followNodeRouteStage(ctx context.Context, receiver v1.RoutedReceiptServiceC
 	observability.OperationID(ctx, permit.OperationID)
 	defer func() { done(err) }()
 	if current.Recorded {
+		active := permit
+		event.permit = &active
 		var protectionErr error
 		if handler.stage == domain.ActivateIngress && config.protect != nil {
 			_, guardErr := config.protect(ctx, receiver, permit, key)
