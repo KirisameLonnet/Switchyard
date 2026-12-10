@@ -1,0 +1,413 @@
+{
+  "version": 1,
+  "runtimeDir": "/var/tmp/swy-takeover-lab",
+  "namespacePrefix": "swy1422",
+  "switches": [
+    { "name": "dorm-lan", "bridge": "br0" },
+    { "name": "dorm-wan", "bridge": "br0" },
+    { "name": "tunnel-transit", "bridge": "br0" },
+    { "name": "company-lan", "bridge": "br0" },
+    { "name": "company-wan", "bridge": "br0" },
+    { "name": "ctl-mesh", "bridge": "br0" }
+  ],
+  "nodes": [
+    {
+      "name": "dorm",
+      "kind": "openwrt",
+      "sysctls": {
+        "net.ipv4.ip_forward": "1",
+        "net.ipv4.conf.all.rp_filter": "0",
+        "net.ipv4.conf.default.rp_filter": "0"
+      },
+      "ifaces": [
+        { "name": "lan", "type": "veth", "peer": "dorm-lan:Ethernet0", "addr": ["10.20.0.1/24"] },
+        { "name": "wan", "type": "veth", "peer": "dorm-wan:Ethernet0", "addr": ["198.18.10.2/24"] },
+        { "name": "tr", "type": "veth", "peer": "tunnel-transit:Ethernet0", "addr": ["198.18.20.1/24"] },
+        { "name": "tun0", "type": "gre", "local": "198.18.20.1", "remote": "198.18.20.10", "addr": ["172.30.0.2/30"], "mtu": 1400 },
+        { "name": "tun1", "type": "gre", "local": "198.18.20.1", "remote": "198.18.20.11", "addr": ["172.30.1.2/30"], "mtu": 1400 },
+        { "name": "tun2", "type": "gre", "local": "198.18.20.1", "remote": "198.18.20.12", "addr": ["172.30.2.2/30"], "mtu": 1400 },
+        { "name": "tun3", "type": "gre", "local": "198.18.20.1", "remote": "198.18.20.13", "addr": ["172.30.3.2/30"], "mtu": 1400 },
+        { "name": "tun4", "type": "gre", "local": "198.18.20.1", "remote": "198.18.20.14", "addr": ["172.30.4.2/30"], "mtu": 1400 },
+        { "name": "tun5", "type": "gre", "local": "198.18.20.1", "remote": "198.18.20.15", "addr": ["172.30.5.2/30"], "mtu": 1400 },
+        { "name": "wg0", "type": "wireguard", "addr": ["10.0.0.1/24"], "mtu": 1380 }
+      ]
+    },
+    {
+      "name": "exit0", "kind": "linux",
+      "ifaces": [
+        { "name": "tr", "type": "veth", "peer": "tunnel-transit:Ethernet1", "addr": ["198.18.20.10/24"] },
+        { "name": "tun0", "type": "gre", "local": "198.18.20.10", "remote": "198.18.20.1", "addr": ["172.30.0.1/30", "203.0.113.10/32"], "mtu": 1400 }
+      ]
+    },
+    {
+      "name": "exit1", "kind": "linux",
+      "ifaces": [
+        { "name": "tr", "type": "veth", "peer": "tunnel-transit:Ethernet2", "addr": ["198.18.20.11/24"] },
+        { "name": "tun1", "type": "gre", "local": "198.18.20.11", "remote": "198.18.20.1", "addr": ["172.30.1.1/30", "203.0.113.11/32"], "mtu": 1400 }
+      ]
+    },
+    {
+      "name": "exit2", "kind": "linux",
+      "ifaces": [
+        { "name": "tr", "type": "veth", "peer": "tunnel-transit:Ethernet3", "addr": ["198.18.20.12/24"] },
+        { "name": "tun2", "type": "gre", "local": "198.18.20.12", "remote": "198.18.20.1", "addr": ["172.30.2.1/30", "203.0.113.12/32"], "mtu": 1400 }
+      ]
+    },
+    {
+      "name": "exit3", "kind": "linux",
+      "ifaces": [
+        { "name": "tr", "type": "veth", "peer": "tunnel-transit:Ethernet4", "addr": ["198.18.20.13/24"] },
+        { "name": "tun3", "type": "gre", "local": "198.18.20.13", "remote": "198.18.20.1", "addr": ["172.30.3.1/30", "203.0.113.13/32"], "mtu": 1400 }
+      ]
+    },
+    {
+      "name": "exit4", "kind": "linux",
+      "ifaces": [
+        { "name": "tr", "type": "veth", "peer": "tunnel-transit:Ethernet5", "addr": ["198.18.20.14/24"] },
+        { "name": "tun4", "type": "gre", "local": "198.18.20.14", "remote": "198.18.20.1", "addr": ["172.30.4.1/30", "203.0.113.14/32", "203.0.113.30/32"], "mtu": 1400 }
+      ]
+    },
+    {
+      "name": "exit5", "kind": "linux",
+      "ifaces": [
+        { "name": "tr", "type": "veth", "peer": "tunnel-transit:Ethernet6", "addr": ["198.18.20.15/24"] },
+        { "name": "tun5", "type": "gre", "local": "198.18.20.15", "remote": "198.18.20.1", "addr": ["172.30.5.1/30", "203.0.113.15/32"], "mtu": 1400 }
+      ]
+    },
+    {
+      "name": "ailelix",
+      "kind": "linux",
+      "sysctls": { "net.ipv4.ip_forward": "1", "net.ipv4.conf.all.rp_filter": "0" },
+      "ifaces": [
+        { "name": "peer", "type": "veth", "peer": "dorm-wan:Ethernet1", "addr": ["198.18.10.1/24"] },
+        { "name": "core", "type": "veth", "peer": "upstream:dorm", "addr": ["198.18.11.1/24"] }
+      ]
+    },
+    {
+      "name": "dorm-client",
+      "kind": "linux",
+      "ifaces": [
+        { "name": "lan", "type": "veth", "peer": "dorm-lan:Ethernet1", "addr": ["10.20.0.11/24"] }
+      ]
+    },
+    {
+      "name": "opnsense",
+      "kind": "opnsense",
+      "sysctls": {
+        "net.ipv4.ip_forward": "1",
+        "net.ipv4.conf.all.rp_filter": "0",
+        "net.ipv4.conf.default.rp_filter": "0"
+      },
+      "ifaces": [
+        { "name": "wan", "type": "veth", "peer": "company-wan:Ethernet0", "addr": ["198.18.30.2/24"] },
+        { "name": "lan", "type": "veth", "peer": "company-lan:Ethernet0", "addr": ["10.30.0.1/24"] },
+        { "name": "wg_dorm", "type": "wireguard", "addr": ["10.0.0.18/24"], "mtu": 1380 }
+      ]
+    },
+    {
+      "name": "lxc110",
+      "kind": "linux",
+      "sysctls": {
+        "net.ipv4.ip_forward": "1",
+        "net.ipv4.conf.all.rp_filter": "0",
+        "net.ipv4.conf.default.rp_filter": "0"
+      },
+      "ifaces": [
+        { "name": "eth0", "type": "veth", "peer": "company-lan:Ethernet1", "addr": ["10.30.0.10/24"] },
+        { "name": "tr", "type": "veth", "peer": "tunnel-transit:Ethernet8", "addr": ["198.18.40.1/24"] },
+        { "name": "tun0", "type": "gre", "local": "198.18.40.1", "remote": "198.18.40.10", "addr": ["172.31.0.1/30"], "mtu": 1400 },
+        { "name": "tun1", "type": "gre", "local": "198.18.40.1", "remote": "198.18.40.11", "addr": ["172.31.1.1/30"], "mtu": 1400 },
+        { "name": "tun2", "type": "gre", "local": "198.18.40.1", "remote": "198.18.40.12", "addr": ["172.31.2.1/30"], "mtu": 1400 },
+        { "name": "tun3", "type": "gre", "local": "198.18.40.1", "remote": "198.18.40.13", "addr": ["172.31.3.1/30"], "mtu": 1400 },
+        { "name": "tun5", "type": "gre", "local": "198.18.40.1", "remote": "198.18.40.14", "addr": ["172.31.5.1/30"], "mtu": 1400 }
+      ]
+    },
+    {
+      "name": "lxc110-exit1",
+      "kind": "linux",
+      "ifaces": [
+        { "name": "tr", "type": "veth", "peer": "tunnel-transit:Ethernet7", "addr": ["198.18.40.11/24"] },
+        { "name": "tun1", "type": "gre", "local": "198.18.40.11", "remote": "198.18.40.1", "addr": ["172.31.1.2/30"], "mtu": 1400 }
+      ]
+    },
+    {
+      "name": "ct120",
+      "kind": "linux",
+      "sysctls": { "net.ipv4.ip_forward": "1", "net.ipv4.conf.all.rp_filter": "0" },
+      "ifaces": [
+        { "name": "eth0", "type": "veth", "peer": "company-lan:Ethernet2", "addr": ["10.30.0.120/24"] },
+        { "name": "wg0", "type": "wireguard", "addr": ["10.0.0.120/24"], "mtu": 1380 }
+      ]
+    },
+    {
+      "name": "company-client",
+      "kind": "linux",
+      "ifaces": [
+        { "name": "lan", "type": "veth", "peer": "company-lan:Ethernet3", "addr": ["10.30.0.50/24"] }
+      ]
+    },
+    {
+      "name": "upstream",
+      "kind": "linux",
+      "sysctls": { "net.ipv4.ip_forward": "1", "net.ipv4.conf.all.rp_filter": "0" },
+      "ifaces": [
+        { "name": "dorm", "type": "veth", "peer": "ailelix:core", "addr": ["198.18.11.2/24"] },
+        { "name": "company", "type": "veth", "peer": "company-wan:Ethernet1", "addr": ["198.18.30.3/24", "198.18.60.1/32"] },
+        { "name": "mesh", "type": "veth", "peer": "ctl-mesh:Ethernet0", "addr": ["198.18.90.1/24"] }
+      ]
+    },
+    {
+      "name": "ctl-dorm", "kind": "linux",
+      "ifaces": [
+        { "name": "c2", "type": "veth", "peer": "ctl-company:c1", "addr": ["10.90.0.1/24"] },
+        { "name": "c3", "type": "veth", "peer": "ctl-arbiter:c1", "addr": ["10.91.0.1/24"] }
+      ]
+    },
+    {
+      "name": "ctl-company", "kind": "linux",
+      "ifaces": [
+        { "name": "c1", "type": "veth", "peer": "ctl-dorm:c2", "addr": ["10.90.0.2/24"] },
+        { "name": "c3", "type": "veth", "peer": "ctl-arbiter:c2", "addr": ["10.91.1.2/24"] }
+      ]
+    },
+    {
+      "name": "ctl-arbiter", "kind": "linux",
+      "ifaces": [
+        { "name": "c1", "type": "veth", "peer": "ctl-dorm:c3", "addr": ["10.91.0.3/24"] },
+        { "name": "c2", "type": "veth", "peer": "ctl-company:c3", "addr": ["10.91.1.3/24"] }
+      ]
+    }
+  ],
+  "exits": [
+    { "name": "tun0", "profile": "warp", "node": "dorm", "interface": "tun0", "backend": "exit0", "identity": "tun0-warp", "target": "172.30.0.1:8443" },
+    { "name": "tun1", "profile": "us", "node": "dorm", "interface": "tun1", "backend": "exit1", "identity": "tun1-us", "target": "172.30.1.1:8443" },
+    { "name": "tun2", "profile": "jp", "node": "dorm", "interface": "tun2", "backend": "exit2", "identity": "tun2-jp", "target": "172.30.2.1:8443" },
+    { "name": "tun3", "profile": "lax", "node": "dorm", "interface": "tun3", "backend": "exit3", "identity": "tun3-lax", "target": "172.30.3.1:8443" },
+    { "name": "tun4", "profile": "claude", "node": "dorm", "interface": "tun4", "backend": "exit4", "identity": "tun4-claude", "target": "172.30.4.1:8443" },
+    { "name": "tun5", "profile": "de", "node": "dorm", "interface": "tun5", "backend": "exit5", "identity": "tun5-de", "target": "172.30.5.1:8443" }
+  ],
+  "routes": [
+    { "node": "dorm", "table": "main", "args": ["default", "dev", "tun1"] },
+    { "node": "dorm", "table": "main", "args": ["203.0.113.30/32", "dev", "tun4"] },
+    { "node": "dorm", "table": "main", "args": ["198.18.11.0/24", "via", "198.18.10.1", "dev", "wan"] },
+    { "node": "dorm", "table": "main", "args": ["198.18.30.0/24", "via", "198.18.10.1", "dev", "wan"] },
+    { "node": "dorm", "table": "main", "args": ["10.0.0.0/24", "dev", "wg0"] },
+    { "node": "dorm", "table": "main", "args": ["10.30.0.0/24", "via", "10.0.0.18", "dev", "wg0"] },
+    { "node": "dorm", "table": "203", "args": ["default", "dev", "tun1"] },
+    { "node": "dorm", "table": "204", "args": ["default", "dev", "tun2"] },
+    { "node": "dorm", "table": "205", "args": ["default", "dev", "tun5"] },
+    { "node": "dorm", "table": "151280", "args": ["default", "via", "198.18.10.1", "dev", "wan"] },
+    { "node": "dorm", "table": "151281", "args": ["default", "dev", "tun3"] },
+
+    { "node": "ailelix", "table": "main", "args": ["default", "via", "198.18.11.2", "dev", "core"] },
+
+    { "node": "exit0", "table": "main", "args": ["default", "dev", "tun0"] },
+    { "node": "exit1", "table": "main", "args": ["default", "dev", "tun1"] },
+    { "node": "exit2", "table": "main", "args": ["default", "dev", "tun2"] },
+    { "node": "exit3", "table": "main", "args": ["default", "dev", "tun3"] },
+    { "node": "exit4", "table": "main", "args": ["default", "dev", "tun4"] },
+    { "node": "exit5", "table": "main", "args": ["default", "dev", "tun5"] },
+
+    { "node": "opnsense", "table": "main", "args": ["default", "via", "198.18.30.3", "dev", "wan"] },
+    { "node": "opnsense", "table": "main", "args": ["10.0.0.0/24", "dev", "wg_dorm"] },
+    { "node": "opnsense", "table": "200", "args": ["default", "dev", "wg_dorm"] },
+    { "node": "opnsense", "table": "100", "args": ["default", "via", "10.30.0.10", "dev", "lan"] },
+
+    { "node": "lxc110", "table": "main", "args": ["default", "dev", "tun1"] },
+    { "node": "lxc110", "table": "main", "args": ["10.30.0.0/24", "dev", "eth0"] },
+    { "node": "lxc110", "table": "main", "args": ["10.0.0.0/24", "via", "10.30.0.1", "dev", "eth0"] },
+    { "node": "lxc110", "table": "main", "args": ["198.19.60.0/24", "blackhole"] },
+
+    { "node": "lxc110-exit1", "table": "main", "args": ["default", "dev", "tun1"] },
+
+    { "node": "ct120", "table": "main", "args": ["default", "via", "10.30.0.1", "dev", "eth0"] },
+    { "node": "ct120", "table": "main", "args": ["10.0.0.0/24", "dev", "wg0"] },
+
+    { "node": "dorm-client", "table": "main", "args": ["default", "via", "10.20.0.1", "dev", "lan"] },
+    { "node": "company-client", "table": "main", "args": ["default", "via", "10.30.0.1", "dev", "lan"] },
+
+    { "node": "upstream", "table": "main", "args": ["198.18.10.0/24", "via", "198.18.11.1", "dev", "dorm"] },
+    { "node": "upstream", "table": "main", "args": ["198.18.20.0/24", "via", "198.18.11.1", "dev", "dorm"] },
+    { "node": "upstream", "table": "main", "args": ["10.30.0.0/24", "via", "198.18.30.2", "dev", "company"] },
+
+    { "node": "ctl-dorm", "table": "main", "args": ["10.91.0.0/24", "dev", "c3"] },
+    { "node": "ctl-company", "table": "main", "args": ["10.91.1.0/24", "dev", "c3"] },
+    { "node": "ctl-arbiter", "table": "main", "args": ["10.90.0.0/24", "dev", "c1"] }
+  ],
+  "rules": [
+    { "node": "dorm", "args": ["pref", "94", "fwmark", "0xca13/0xffffffff", "lookup", "203"] },
+    { "node": "dorm", "args": ["pref", "95", "fwmark", "0xca13/0xffffffff", "unreachable"] },
+    { "node": "dorm", "args": ["pref", "96", "fwmark", "0x51280/0xffffffff", "lookup", "151280"] },
+    { "node": "dorm", "args": ["pref", "97", "fwmark", "0x1a117/0xffffffff", "lookup", "151281"] },
+
+    { "node": "opnsense", "args": ["pref", "90", "to", "198.18.10.2/32", "lookup", "main"] },
+    { "node": "opnsense", "args": ["pref", "95", "from", "203.0.113.30/32", "lookup", "main"] },
+    { "node": "opnsense", "args": ["pref", "100", "fwmark", "0xa1/0xffffffff", "lookup", "200"] },
+    { "node": "opnsense", "args": ["pref", "110", "fwmark", "0xa2/0xffffffff", "lookup", "100"] }
+  ],
+  "firewall": [
+    {
+      "node": "dorm",
+      "table": "dorm_nat",
+      "sets": [],
+      "chains": [
+        {
+          "name": "post", "type": "nat", "hook": "postrouting", "priority": 100,
+          "rules": [
+            "oifname { \"tun0\", \"tun1\", \"tun2\", \"tun3\", \"tun4\", \"tun5\" } counter masquerade"
+          ]
+        }
+      ]
+    },
+    {
+      "node": "lxc110",
+      "table": "lxc110_nat",
+      "sets": [],
+      "chains": [
+        {
+          "name": "post", "type": "nat", "hook": "postrouting", "priority": 100,
+          "rules": [
+            "oifname { \"eth0\", \"tun0\", \"tun1\", \"tun2\", \"tun3\", \"tun5\" } counter masquerade"
+          ]
+        }
+      ]
+    },
+    {
+      "node": "opnsense",
+      "table": "pf",
+      "sets": [
+        { "name": "WRT_WHITELIST_GUARD", "elements": ["203.0.113.30/32"] },
+        { "name": "GeoIP_CN", "elements": ["198.18.60.0/24"] }
+      ],
+      "chains": [
+        {
+          "name": "lan_in", "type": "filter", "hook": "prerouting", "priority": -200,
+          "rules": [
+            "iifname \"lan\" ip daddr @GeoIP_CN counter return",
+            "iifname \"lan\" ip daddr @WRT_WHITELIST_GUARD counter meta mark set 0xa1 return",
+            "iifname \"lan\" ip daddr 10.30.0.0/24 counter return",
+            "iifname \"lan\" counter meta mark set 0xa2"
+          ]
+        }
+      ]
+    },
+    {
+      "node": "ct120",
+      "table": "wg_portal",
+      "sets": [],
+      "chains": [
+        {
+          "name": "post", "type": "nat", "hook": "postrouting", "priority": 100,
+          "rules": [
+            "oifname \"eth0\" ip saddr 10.0.0.0/24 counter masquerade"
+          ]
+        }
+      ]
+    }
+  ],
+  "services": [
+    { "kind": "echo", "name": "exit-echo", "node": "exit0", "listen": "172.30.0.1:8443", "identity": "tun0-warp" },
+    { "kind": "echo", "name": "exit-echo", "node": "exit1", "listen": "172.30.1.1:8443", "identity": "tun1-us" },
+    { "kind": "echo", "name": "exit-echo", "node": "exit2", "listen": "172.30.2.1:8443", "identity": "tun2-jp" },
+    { "kind": "echo", "name": "exit-echo", "node": "exit3", "listen": "172.30.3.1:8443", "identity": "tun3-lax" },
+    { "kind": "echo", "name": "exit-echo", "node": "exit4", "listen": "172.30.4.1:8443", "identity": "tun4-claude" },
+    { "kind": "echo", "name": "exit-echo", "node": "exit5", "listen": "172.30.5.1:8443", "identity": "tun5-de" },
+    { "kind": "echo", "name": "lxc-echo", "node": "lxc110-exit1", "listen": "172.31.1.2:8443", "identity": "lxc110-tun1" },
+    { "kind": "echo", "name": "wg-client", "node": "upstream", "listen": "198.18.11.2:51820", "identity": "wg-client" },
+    {
+      "kind": "dnsmasq", "name": "dnsmasq", "node": "dorm", "listen": "10.20.0.1:53",
+      "args": ["--listen-address=10.20.0.1", "--listen-address=10.0.0.1", "--listen-address=127.0.0.1",
+        "--port=53", "--server=127.0.0.1#5335", "--cache-size=0", "--no-negcache", "--no-poll"],
+      "records": []
+    },
+    {
+      "kind": "gate", "name": "dns-gate", "node": "dorm", "listen": "127.0.0.1:5335",
+      "upstream": "127.0.0.1:5355", "identity": "claude-dns-gate",
+      "deny": ["blocked.example"]
+    },
+    {
+      "kind": "zone", "name": "mosdns", "node": "dorm", "listen": "127.0.0.1:5355", "identity": "mosdns",
+      "records": [
+        { "name": "dorm.internal", "address": "10.20.0.1" },
+        { "name": "dns-probe.example", "address": "203.0.113.90" }
+      ]
+    },
+    {
+      "kind": "zone", "name": "mosdns-cn", "node": "dorm", "listen": "127.0.0.1:5356", "identity": "mosdns-cn",
+      "records": [
+        { "name": "dorm.internal", "address": "10.20.0.1" },
+        { "name": "dns-probe.example", "address": "203.0.113.90" }
+      ]
+    },
+    {
+      "kind": "forward", "name": "unbound", "node": "opnsense", "listen": "10.30.0.1:53",
+      "upstream": "10.0.0.1:53", "identity": "unbound"
+    },
+    { "kind": "echo", "name": "wg-portal", "node": "ct120", "listen": "10.30.0.120:9090", "identity": "wg-portal" },
+    { "kind": "echo", "name": "ctl-dorm", "node": "ctl-dorm", "listen": "10.90.0.1:2379", "identity": "ctl-dorm" },
+    { "kind": "echo", "name": "ctl-company", "node": "ctl-company", "listen": "10.90.0.2:2379", "identity": "ctl-company" },
+    { "kind": "echo", "name": "ctl-arbiter", "node": "ctl-arbiter", "listen": "10.91.0.3:2379", "identity": "ctl-arbiter" }
+  ],
+  "birds": [
+    {
+      "node": "dorm", "routerID": "10.20.0.1", "localAddress": "198.18.10.2",
+      "localAS": 4200010002, "neighbor": "198.18.10.1", "neighborAS": 4200010001,
+      "staticRoutes": ["198.19.60.0/24 blackhole"]
+    },
+    {
+      "node": "ailelix", "routerID": "198.18.10.1", "localAddress": "198.18.10.1",
+      "localAS": 4200010001, "neighbor": "198.18.10.2", "neighborAS": 4200010002,
+      "staticRoutes": ["198.19.61.0/24 blackhole"]
+    }
+  ],
+  "wireguard": [
+    {
+      "node": "dorm", "interface": "wg0", "addresses": ["10.0.0.1/24"], "listenPort": 26666,
+      "routes": [],
+      "peers": [
+        { "name": "opnsense", "allowedIPs": ["10.0.0.18/32", "10.30.0.0/24"], "endpoint": "198.18.30.2:26666", "keepalive": 25, "peerRef": "opnsense:wg_dorm" },
+        { "name": "portal-101", "allowedIPs": ["10.0.0.101/32"] },
+        { "name": "portal-102", "allowedIPs": ["10.0.0.102/32"] }
+      ]
+    },
+    {
+      "node": "opnsense", "interface": "wg_dorm", "addresses": ["10.0.0.18/24"], "listenPort": 26666,
+      "routes": [],
+      "peers": [
+        { "name": "dorm", "allowedIPs": ["0.0.0.0/0"], "endpoint": "198.18.10.2:26666", "keepalive": 25, "peerRef": "dorm:wg0" }
+      ]
+    },
+    {
+      "node": "ct120", "interface": "wg0", "addresses": ["10.0.0.120/24"], "listenPort": 26667,
+      "routes": ["10.0.0.0/24 dev wg0"],
+      "peers": [
+        { "name": "laptop", "allowedIPs": ["10.0.0.200/32"], "endpoint": "198.18.11.2:51820", "keepalive": 25 }
+      ]
+    }
+  ],
+  "netem": [
+    { "node": "ctl-dorm", "iface": "c2", "delayMs": 4 },
+    { "node": "ctl-company", "iface": "c1", "delayMs": 4 },
+    { "node": "ctl-dorm", "iface": "c3", "delayMs": 80 },
+    { "node": "ctl-arbiter", "iface": "c1", "delayMs": 80 },
+    { "node": "ctl-company", "iface": "c3", "delayMs": 80 },
+    { "node": "ctl-arbiter", "iface": "c2", "delayMs": 80 }
+  ],
+  "pings": [
+    { "from": "dorm", "to": "198.18.10.1", "note": "dorm to Ailelix eBGP neighbor" },
+    { "from": "dorm", "to": "198.18.11.2", "note": "dorm to upstream core" },
+    { "from": "dorm", "to": "10.0.0.18", "note": "dorm to OPNsense over WireGuard" },
+    { "from": "dorm-client", "to": "203.0.113.11", "note": "dorm client through default exit tun1" },
+    { "from": "company-client", "to": "198.18.60.1", "note": "GeoIP_CN destination stays on the company WAN" },
+    { "from": "company-client", "to": "172.31.1.1", "note": "company client through default route-to LXC 110 (routed inside the LXC, no address translation at OPNsense)" },
+    { "from": "company-client", "to": "203.0.113.30", "note": "whitelisted destination route-to WG to the dorm router, then dorm tun4" },
+    { "from": "ctl-dorm", "to": "10.90.0.2", "note": "control plane dorm to company" },
+    { "from": "ctl-dorm", "to": "10.91.0.3", "note": "control plane dorm to arbiter" }
+  ],
+  "dnsProbes": [
+    { "node": "dorm-client", "server": "10.20.0.1", "name": "dorm.internal", "want": "10.20.0.1", "status": "NOERROR", "note": "dnsmasq to gate to mosdns" },
+    { "node": "dorm-client", "server": "10.20.0.1", "name": "dns-probe.example", "want": "203.0.113.90", "status": "NOERROR", "note": "mosdns authoritative answer" },
+    { "node": "dorm-client", "server": "10.20.0.1", "name": "blocked.example", "want": "", "status": "NXDOMAIN", "note": "DNS gate denies the suffix" },
+    { "node": "opnsense", "server": "10.30.0.1", "name": "dorm.internal", "want": "10.20.0.1", "status": "NOERROR", "note": "Unbound forwards to the dorm router" }
+  ]
+}

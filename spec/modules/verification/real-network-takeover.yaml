@@ -10,7 +10,7 @@ designDescriptions:
     views:
       - name: interaction
         description: |
-          上线标准是"一上线即完整、稳定地接管"，因此全部新功能先在按现场重建的 GNS3 复刻环境中演练。复刻环境依据 2026-12-10 只读核查：宿舍 ImmortalWrt 24.10.4，六条 TUN 出口（其中两条后端不可达但网卡 UP）、pppoe 直连、dnsmasq 经 DNS 门控到 mosdns 的解析链、wg0 与 wg-portal 管理的 peer、Lingti 与 WireGuard 回程的既有 mark 和路由表、Ailelix eBGP；公司 OPNsense 26.1.11 以 route-to 把 LAN 交给不做地址转换的 Linux 出口节点（LXC 110 复刻，五条 TUN），CT 120 复刻对 WG 客户端做地址伪装，Unbound 转发到宿舍；三地控制面以 netem 模拟延迟。
+          上线标准是"一上线即完整、稳定地接管"，因此全部新功能先在按现场重建的复刻环境中演练。路由器与防火墙以 QEMU 来宾机运行与现场相同版本的 ImmortalWrt 和 OPNsense 固件（可由 GNS3 或等价的 QEMU 编排启动），使 fw4、procd、PF 等原生行为与现场一致；Linux 出口节点、隧道后端、上游与仲裁等其余对象可用网络命名空间在真实内核上物化。复刻环境依据 2026-12-10 只读核查：宿舍 ImmortalWrt 24.10.4，六条 TUN 出口（其中两条后端不可达但网卡 UP）、pppoe 直连、dnsmasq 经 DNS 门控到 mosdns 的解析链、wg0 与 wg-portal 管理的 peer、Lingti 与 WireGuard 回程的既有 mark 和路由表、Ailelix eBGP；公司 OPNsense 26.1.11 以 route-to 把 LAN 交给不做地址转换的 Linux 出口节点（LXC 110 复刻，五条 TUN），CT 120 复刻对 WG 客户端做地址伪装，Unbound 转发到宿舍；三地控制面以 netem 模拟延迟。
 
           演练覆盖：出口后端失效、抖动、全部失效、恢复防抖、手动上限；三地控制面的单站、链路与仲裁故障及控制面整体停止时转发不受影响；PVE 整机关机再开（含控制面晚于节点启动）与 wrtdorm 断电重启；在 wrtdorm 同型号 Celeron 上测量全量规则时的吞吐与 CPU，真机测量须单独授权。
 

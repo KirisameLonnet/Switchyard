@@ -70,6 +70,19 @@ go test ./...
 其中许多测试会创建网络命名空间或虚拟机，需要相应权限和预先准备的镜像，只应在可丢弃的测试主机上运行。GNS3「交付 B」验收夹具版本化保存在 [`internal/integration/deliveryb`](../../internal/integration/deliveryb)。
 
 验收结果以 JSON 记录在 [`verification/`](../../verification)，写明环境、版本、命令及适用范围。文档或规范校验通过不能记为路由、隔离、故障恢复或吞吐测试通过。
+### 现网接管复刻环境
+
+按 2026-12-10 现场核查重建的接管演练环境位于 [`internal/integration/takeoverlab`](../../internal/integration/takeoverlab)，以 Linux 网络命名空间物化真实内核对象：六条 TUN 出口、dnsmasq→门控→mosdns 解析链、既有 fwmark 与路由表、宿舍与 Ailelix 的 eBGP、公司 OPNsense 的 route-to、CT 120 伪装、Unbound 转发，以及三地控制面 netem 延迟。全部地址为文档地址，不连接任何生产设备。
+
+```sh
+sh internal/integration/takeoverlab/lab.sh up      # 建好全部命名空间与服务（需要 root）
+sh internal/integration/takeoverlab/lab.sh verify  # 连通性、TUN 通断、DNS 链与延迟
+sh internal/integration/takeoverlab/lab.sh toggle tun2 down   # 后端不可达、链路仍 UP
+sh internal/integration/takeoverlab/lab.sh reset   # 删除全部命名空间与服务
+```
+
+运行时目录默认为 `/var/tmp/swy-takeover-lab`，`verify` 的机器可读结果写在该目录下的 `verify.json`。逐项对照现场事实的复刻清单见 [`verification/takeover-replica-2026-12-10.json`](../../verification/takeover-replica-2026-12-10.json)；其中列出未复刻项及原因，主要是 GNS3 工程与 QEMU 来宾机。切换演练的场景与记录要求见 `spec/modules/verification/real-network-takeover.yaml`。
+
 
 ### 本机控制台调试环境
 

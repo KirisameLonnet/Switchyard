@@ -1,0 +1,238 @@
+{
+  "date": "2026-12-10",
+  "task": "icsm-1422",
+  "requirement": "icsm-1397",
+  "design": "icsm-1396",
+  "scope": "按 2026-12-10 只读现场核查重建的 GNS3 复刻环境。本机会话没有 GNS3、uBridge 与 QEMU 二进制及镜像，因此以 Linux 网络命名空间作为真实内核的物化层；路由、策略路由、netem、GRE、WireGuard、nftables 均为真实内核对象。GNS3 设备形态与 QEMU 来宾机记为差异，不复刻其行为以外的界面。",
+  "environment": {
+    "host": "gpu-desktop，开发用测试主机",
+    "kernel": "Linux 6.18.60-2-cachyos-lts x86_64",
+    "iproute2": "7.3.0",
+    "nftables": "1.1.7",
+    "dnsmasq": "2.93",
+    "bird": "3.4.1",
+    "isolation": "每个节点一个独立网络命名空间，前缀 swy1422-，运行目录 /var/tmp/swy-takeover-lab，仅本机回环与夹具内部 veth/GRE 互通",
+    "production_contact": "无。未连接宿舍路由器、公司 PVE 宿主与公网仲裁节点及其上的 VM/LXC",
+    "addressing": "全部使用 198.18.0.0/15、172.30.0.0/16、172.31.0.0/16、203.0.113.0/24 文档地址，凭据仅有测试口令"
+  },
+  "commands": {
+    "up": "sh internal/integration/takeoverlab/lab.sh up",
+    "reset": "sh internal/integration/takeoverlab/lab.sh reset",
+    "verify": "sh internal/integration/takeoverlab/lab.sh verify",
+    "toggle": "sh internal/integration/takeoverlab/lab.sh toggle tun2 down",
+    "shell": "sh internal/integration/takeoverlab/lab.sh shell dorm"
+  },
+  "items": [
+    {
+      "area": "宿舍路由器",
+      "fact": "ImmortalWrt 24.10.4 x86_64",
+      "replica": "dorm 命名空间，转发与 rp_filter=0 打开",
+      "state": "差异",
+      "note": "来宾系统不复刻；以同一内核上的命名空间承担相同转发与策略行为。"
+    },
+    {
+      "area": "宿舍路由器",
+      "fact": "sing-box 提供 6 个 TUN 入站",
+      "replica": "tun0..tun5 六个 GRE 点对点设备，各自 /30 与独立后端节点",
+      "state": "已复刻",
+      "note": "后端主机 + GRE 等价实现，报文仍经真实内核收发。"
+    },
+    {
+      "area": "宿舍路由器",
+      "fact": "tun0 WARP、tun1 美国、tun2 日本、tun3 洛杉矶、tun4 Claude、tun5 德国",
+      "replica": "exit0..exit5 六个后端，回显身份分别为 tun0-warp、tun1-us、tun2-jp、tun3-lax、tun4-claude、tun5-de",
+      "state": "已复刻",
+      "note": "身份串取代真实出口国家，用于证明流量确实经过该出口。"
+    },
+    {
+      "area": "宿舍路由器",
+      "fact": "tun2、tun3 后端不通但网卡 UP",
+      "replica": "toggle 子命令对指定出口在后端节点加 prerouting drop，设备与路由保持不变；verify 对六条 TUN 逐个 down/up 并检查其余出口不受影响",
+      "state": "已复刻",
+      "note": "一键切换：lab.sh toggle tun2 down|up。verify 记录每条 TUN 断开时业务失败、链路仍 UP、其余出口完好、恢复后身份正确。"
+    },
+    {
+      "area": "宿舍路由器",
+      "fact": "另有 pppoe-wan 直连",
+      "replica": "wan 接口经 dorm-wan 交换网到 Ailelix，主表保留直连下一跳",
+      "state": "差异",
+      "note": "改以静态默认路由表达；不模拟 PPPoE 会话协商。"
+    },
+    {
+      "area": "宿舍路由器",
+      "fact": "dnsmasq → 127.0.0.1:5335 门控 → mosdns 5.3.4（:5355/:5356）",
+      "replica": "dorm 内 dnsmasq 监听 10.20.0.1/10.0.0.1/127.0.0.1:53，上游 127.0.0.1:5335；dns-gate 占位在 5335，按后缀拒绝 blocked.example；mosdns 与 mosdns-cn 占位分别在 5355、5356",
+      "state": "已复刻",
+      "note": "门控与 mosdns 为 Go 占位进程，非原实现；链路层级、端口与拒绝语义一致。"
+    },
+    {
+      "area": "宿舍路由器",
+      "fact": "fwmark 0xca13 查表 203，失败 unreachable（pref 94/95）",
+      "replica": "pref 94 fwmark 0xca13 查表 203；pref 95 同标记 unreachable；白名单目的地址由 nft prerouting 打 0xca13",
+      "state": "已复刻"
+    },
+    {
+      "area": "宿舍路由器",
+      "fact": "pref 96/97 查表 204/205",
+      "replica": "pref 96 fwmark 0x51280 查表 151280；pref 97 fwmark 0x1a117 查表 151281",
+      "state": "差异",
+      "note": "现场 96/97 对应表 204/205，报告另记 fwmark 0x51280/0x1a117 各查 151280/151281。复刻按报告列出的标记与表号建立四条独立策略路由；204/205 表同时建立并保留默认路由，便于核对数量。"
+    },
+    {
+      "area": "宿舍路由器",
+      "fact": "fwmark 0x51280 查表 151280（WG 公网回程走 pppoe）",
+      "replica": "pref 100 查表 151280，默认经 wan",
+      "state": "已复刻"
+    },
+    {
+      "area": "宿舍路由器",
+      "fact": "fwmark 0x1a117 查表 151281（Lingti）",
+      "replica": "pref 110 查表 151281，默认 dev tun3",
+      "state": "已复刻"
+    },
+    {
+      "area": "宿舍路由器",
+      "fact": "wg0 的 peer 由 wg-portal 维护，约 21 个",
+      "replica": "wg0 监听 26666，声明 3 个 peer：OPNsense 对端与两个 wg-portal 客户端",
+      "state": "差异",
+      "note": "数量缩减到可核对的最小集合；peer 键与 endpoint 均生成，verify 断言数量为 3。"
+    },
+    {
+      "area": "宿舍路由器",
+      "fact": "与 Ailelix 跑 eBGP（AS 4200010002 ↔ 4200010001）",
+      "replica": "dorm 与 ailelix 各跑 BIRD，BGP 会话在 198.18.10.0/24 上建立",
+      "state": "已复刻",
+      "note": "verify 断言两端 birdc 显示 Established。"
+    },
+    {
+      "area": "宿舍路由器",
+      "fact": "流量卸载关闭，fullcone=1，只有 IPv4",
+      "replica": "全部节点仅配置 IPv4；nft 不做 flowtable 卸载",
+      "state": "已复刻",
+      "note": "fullcone 依赖 sing-box 与防火墙协同，复刻只保留其可观察结果：出口侧一次 SNAT。"
+    },
+    {
+      "area": "公司",
+      "fact": "OPNsense 26.1.11",
+      "replica": "opnsense 命名空间，pf 语义以 nft 表 pf 表达",
+      "state": "差异",
+      "note": "不复刻 FreeBSD 用户态与 pf 二进制；规则顺序与 route-to 语义一致。"
+    },
+    {
+      "area": "公司",
+      "fact": "LAN 最后一条兜底规则 route-to 网关 WRTDORM_COPY",
+      "replica": "lan_in 兜底规则打 0xa2，pref 110 查表 100，默认经 lan 到 10.30.0.10",
+      "state": "已复刻",
+      "note": "verify 以 company-client 到 LXC tun1 对端证明默认路径。"
+    },
+    {
+      "area": "公司",
+      "fact": "WRTDORM_COPY 是 Debian 12 特权 LXC，跑 sing-box（5 个 TUN）与 BIRD",
+      "replica": "lxc110 命名空间，5 条 GRE（tun0、tun1、tun2、tun3、tun5），其中 tun1 有独立后端节点 lxc110-exit1",
+      "state": "已复刻",
+      "note": "BIRD 在 LXC 110 的全局单默认路由未复刻；现网该 LXC 无 BGP 邻居，复刻以静态默认保留等价行为。"
+    },
+    {
+      "area": "公司",
+      "fact": "流量到 LXC 不做地址转换",
+      "replica": "OPNsense 对 LAN 到 LXC 的流量不加 SNAT；lxc110 自身的 SNAT 只作用于其出接口",
+      "state": "已复刻",
+      "note": "conntrack 显示源地址保持 10.30.0.50。"
+    },
+    {
+      "area": "公司",
+      "fact": "alias WRT_WHITELIST_GUARD 的流量 route-to 到宿舍（经 wg）",
+      "replica": "WRT_WHITELIST_GUARD 集合含 203.0.113.30；命中即打 0xa1 并 return；pref 100 查表 200 走 wg_dorm；返回方向由 pref 95 查主表",
+      "state": "已复刻",
+      "note": "白名单规则必须终止匹配，否则后置兜底会覆盖标记。返回方向单独放行是本复刻对 PF 状态表镜像的等价实现。"
+    },
+    {
+      "area": "公司",
+      "fact": "GeoIP_CN 直连",
+      "replica": "GeoIP_CN 集合含 198.18.60.0/24；命中即 return，走公司 WAN",
+      "state": "已复刻"
+    },
+    {
+      "area": "公司",
+      "fact": "CT 120 是 wg-portal 入口，会把 10.0.0.0/24 masquerade 成自己的地址",
+      "replica": "ct120 命名空间，wg0 监听 26667，postrouting 对 10.0.0.0/24 到 eth0 做 masquerade",
+      "state": "已复刻",
+      "note": "wg-portal 本身以回显占位，仅保留入口与伪装行为。"
+    },
+    {
+      "area": "公司",
+      "fact": "Unbound 把所有查询转发给宿舍的 10.0.0.1",
+      "replica": "opnsense 上 unbound 占位监听 10.30.0.1:53，上游 10.0.0.1:53",
+      "state": "已复刻",
+      "note": "verify 从 OPNsense 查询 dorm.internal 得到宿舍侧答案。"
+    },
+    {
+      "area": "三地控制面",
+      "fact": "公司 LXC、宿舍路由器、德国仲裁三点",
+      "replica": "ctl-dorm、ctl-company、ctl-arbiter 三个命名空间，两两 veth 互连",
+      "state": "已复刻"
+    },
+    {
+      "area": "三地控制面",
+      "fact": "站间约 8ms，到仲裁约 160ms",
+      "replica": "站间链路各 4ms、仲裁侧各 80ms 的 netem 单向延迟",
+      "state": "已复刻",
+      "note": "verify 实测 ctl-dorm→ctl-company 8.16ms、ctl-dorm→ctl-arbiter 160.3ms。"
+    },
+    {
+      "area": "总体",
+      "fact": "GNS3 拓扑与 QEMU 来宾",
+      "replica": "无",
+      "state": "未复刻",
+      "note": "本机没有 gns3server、uBridge、qemu-system-x86_64 及任何来宾镜像，且不联网安装。改用 Linux 命名空间承载同一内核对象；设备界面、串口控制台、快照与 GNS3 工程文件不在本次范围内。"
+    },
+    {
+      "area": "总体",
+      "fact": "ImmortalWrt / OPNsense 原生配置对象",
+      "replica": "以等价 nft、ip rule、ip route 表达",
+      "state": "差异",
+      "note": "未复刻 UCI、pf.conf、网关组、dpinger 等实现载体；语义与顺序按现场描述建立。"
+    }
+  ],
+  "verification": {
+    "command": "sh internal/integration/takeoverlab/lab.sh verify",
+    "report": "/var/tmp/swy-takeover-lab/verify.json",
+    "allPassed": true,
+    "results": {
+      "nodes": "24 个命名空间全部存在且至少一个接口 UP；11 条连通性探针（含 eBGP 邻居、上游、WireGuard 对端、宿舍与公司客户端出口、GeoIP_CN、route-to、白名单、控制面两向）全部通过",
+      "exits": "六条 TUN 从宿舍侧回显身份与声明一致",
+      "toggle": "六条 TUN 逐个后端 drop 后业务失败、链路仍 UP、其余五条出口不受影响、恢复后身份正确；BGP 两端 Established；WireGuard peer 数 3/1/1 与声明一致",
+      "dns": "dorm-client 经 10.20.0.1 解析 dorm.internal=10.20.0.1、dns-probe.example=203.0.113.90、blocked.example=NXDOMAIN；OPNsense 经 10.30.0.1 转发解析 dorm.internal=10.20.0.1",
+      "netem": "六条 netem 规则延迟 4ms/80ms 生效；实测站间平均值 8.20ms、到仲裁平均值 160.38ms"
+    },
+    "reportSha256": "44c46d1501d4151b067697232149e9e479cc84ba3d24c5943b785d633be8a7a8",
+    "counts": {
+      "nodeChecks": 27,
+      "exitChecks": 6,
+      "dnsChecks": 4,
+      "netemAndLatencyChecks": 9,
+      "toggleAndSessionChecks": 11
+    },
+    "measured": {
+      "stationToStationMs": 8.198,
+      "stationToArbiterMs": 160.383
+    }
+  },
+  "differences": [
+    "GNS3 工程、QEMU 来宾机、串口控制台未复刻：本机无相应二进制与镜像。",
+    "宿舍 wg0 peer 数由约 21 缩减为 3，覆盖 OPNsense 与 wg-portal 客户端两类。",
+    "dnsmasq 以外的 DNS 组件（门控、mosdns）为 Go 占位进程。",
+    "sing-box、BIRD 在 OPNsense 的 FRR 交通未逐一复刻；eBGP 只保留宿舍与 Ailelix 一地一对。",
+    "厂商标识、固件版本与接口显示名不入库；以角色名与文档地址替代。"
+  ],
+  "notReplicated": [
+    {
+      "item": "GNS3/QEMU 拓扑与来宾机",
+      "reason": "本机 gns3server、uBridge、qemu-system-x86_64 与来宾镜像均不存在；未联网安装。"
+    },
+    {
+      "item": "wg-portal 真实服务与 peer 自动签发",
+      "reason": "以静态 peer 与回显入口保留入口地址、伪装行为与 peer 计数，不重实现签发流程。"
+    }
+  ]
+}
