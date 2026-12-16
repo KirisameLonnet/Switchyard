@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
-	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -50,12 +49,32 @@ type nodeEgressSwitchConfig struct {
 	// AuthorityPublicKey is the control plane's directive-signing key, in
 	// raw URL-safe base64. It is the node's enrolled trust root, never the
 	// node's own key: a directive signed by this node must be refused.
-	AuthorityPublicKey string               `json:"authorityPublicKey"`
-	Journal            string               `json:"journalDirectory"`
-	ProbeListen        string               `json:"probeListen,omitempty"`
-	SigningKey         string               `json:"signingKey"`
-	Executors          agent.RoutedExecutor `json:"routedExecutor"`
-	Receipt            nodeReceiptEndpoint  `json:"receipt"`
+	AuthorityPublicKey string `json:"authorityPublicKey,omitempty"`
+	// AuthorityPublicKeys is the trust set for two-site control planes: one
+	// directive-signing key per site. A directive signed by any one of them is
+	// accepted and any other key is refused. It is merged with
+	// AuthorityPublicKey, which stays valid for single-site configurations.
+	AuthorityPublicKeys []string             `json:"authorityPublicKeys,omitempty"`
+	Journal             string               `json:"journalDirectory"`
+	ProbeListen         string               `json:"probeListen,omitempty"`
+	SigningKey          string               `json:"signingKey"`
+	Executors           agent.RoutedExecutor `json:"routedExecutor"`
+	Receipt             nodeReceiptEndpoint  `json:"receipt"`
+}
+
+// authoritySigners is the node's control-plane trust set, deduplicated and in
+// configuration order.
+func (c nodeEgressSwitchConfig) authoritySigners() []domain.NodeRecoverySigner {
+	var signers []domain.NodeRecoverySigner
+	seen := map[string]bool{}
+	for _, key := range append([]string{c.AuthorityPublicKey}, c.AuthorityPublicKeys...) {
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		signers = append(signers, domain.NodeRecoverySigner{Scope: c.Scope, PublicKey: key})
+	}
+	return signers
 }
 
 type nodeEgressProbeConfig struct {
@@ -118,8 +137,18 @@ func readNodeEgressSwitchConfig(path string, config *nodeEgressSwitchConfig) boo
 		config.Journal == "" || config.SigningKey == "" {
 		return false
 	}
-	if _, _, err := domain.NodeRecoveryPublicKey(config.AuthorityPublicKey); err != nil {
+	if len(config.authoritySigners()) == 0 {
 		return false
+	}
+	for _, key := range config.AuthorityPublicKeys {
+		if _, _, err := domain.NodeRecoveryPublicKey(key); err != nil {
+			return false
+		}
+	}
+	if config.AuthorityPublicKey != "" {
+		if _, _, err := domain.NodeRecoveryPublicKey(config.AuthorityPublicKey); err != nil {
+			return false
+		}
 	}
 	if config.DefaultMode != "" && !config.DefaultMode.Valid() {
 		return false
@@ -191,7 +220,7 @@ type nodeEgressSwitchWatch struct {
 	engine   agent.EgressSwitchEngine
 	program  domain.LinuxRoutedProgram
 	key      ed25519.PrivateKey
-	receiver *grpc.ClientConn
+	receiver *nodeControlSwitch
 	client   v1.RoutedReceiptServiceClient
 	send     func(context.Context, agent.EgressSwitchQueued) error
 	out      *json.Encoder
@@ -253,6 +282,12 @@ func newNodeEgressSwitchWatch(config nodeEgressSwitchConfig, out io.Writer) (*no
 	watch := &nodeEgressSwitchWatch{config: config, probes: probes, engine: engine, program: program, key: key,
 		receiver: receiver, client: client, out: json.NewEncoder(out), issued: issued, startupErr: startupErr}
 	watch.send = watch.record
+	// Control plane switches are operational events: the operator sees which
+	// site the node claims from and why it moved.
+	receiver.SetOnSwitch(func(from, to, reason string) {
+		watch.encode(map[string]string{"state": "control-plane-switched", "from": from, "to": to, "reason": reason})
+		log.Printf("egress switch watch: control plane %s -> %s (%s)", from, to, reason)
+	})
 	return watch, nil
 }
 
@@ -483,13 +518,21 @@ func (w *nodeEgressSwitchWatch) claimDirective(ctx context.Context) error {
 	if json.Unmarshal(response.GetDirective(), &signed) != nil {
 		return errors.New("invalid operator egress switch directive")
 	}
-	signer := domain.NodeRecoverySigner{Scope: w.config.Scope, PublicKey: w.config.AuthorityPublicKey}
 	groups := make(map[string]bool, len(w.program.Selectors))
 	for _, group := range w.program.Selectors {
 		groups[group.ID] = true
 	}
 	receivedAt := time.Now().UTC()
-	directives, err := w.engine.ApplyEgressSwitchDirective(ctx, w.config.PlanHash, signed, signer, receivedAt, groups)
+	directives, err := w.engine.ApplyEgressSwitchDirectiveTrusted(ctx, w.config.PlanHash, signed, w.config.authoritySigners(), receivedAt, groups)
+	var stale *agent.EgressSwitchStaleError
+	if errors.As(err, &stale) {
+		// The node already holds an equal or higher version, possibly from the
+		// peer site. Report it so the issuing site renumbers instead of
+		// re-offering the same stale directive every round.
+		w.encode(map[string]any{"state": "directive-stale", "group": signed.Directive.GroupID,
+			"version": signed.Directive.Version, "acceptedVersion": stale.Accepted})
+		return w.reportDirective(ctx, response.GetDirective(), signed.Directive, domain.EgressSwitchDirectiveStale, stale.Accepted, receivedAt)
+	}
 	if err != nil {
 		w.encode(map[string]string{"state": "directive-rejected", "group": signed.Directive.GroupID, "error": err.Error()})
 		return nil
@@ -501,21 +544,29 @@ func (w *nodeEgressSwitchWatch) claimDirective(ctx context.Context) error {
 	// node. A failed confirmation is retried next round because the control
 	// plane reissues until it is acknowledged.
 	d := signed.Directive
+	return w.reportDirective(ctx, response.GetDirective(), d, domain.EgressSwitchDirectiveApplied, d.Version, receivedAt)
+}
+
+// reportDirective sends the node's signed receipt, which always names the
+// highest version the node has accepted for the group.
+func (w *nodeEgressSwitchWatch) reportDirective(ctx context.Context, raw []byte, d domain.EgressSwitchGroupDirective,
+	result string, accepted uint64, receivedAt time.Time,
+) error {
 	receipt, err := domain.SignEgressSwitchDirectiveReceipt(domain.EgressSwitchDirectiveReceipt{
 		OperationID: d.OperationID, GroupID: d.GroupID, Version: d.Version, PlanHash: d.PlanHash,
-		Result: domain.EgressSwitchDirectiveApplied, ReceivedAt: receivedAt,
+		Result: result, AcceptedVersion: accepted, ReceivedAt: receivedAt,
 	}, w.key)
 	if err != nil {
 		return err
 	}
-	raw, err := json.Marshal(receipt)
+	encoded, err := json.Marshal(receipt)
 	if err != nil {
 		return err
 	}
 	report, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
 	_, err = w.client.ReportEgressSwitchDirective(report, &v1.ReportEgressSwitchDirectiveRequest{
-		Directive: response.GetDirective(), Receipt: raw})
+		Directive: raw, Receipt: encoded})
 	return err
 }
 

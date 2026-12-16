@@ -562,11 +562,11 @@ func TestEgressWatchSignsReceiptAfterPersistenceAndRetriesExactDirective(t *test
 		},
 		report: func(in *v1.ReportEgressSwitchDirectiveRequest) (*v1.ReportEgressSwitchDirectiveResponse, error) {
 			reports++
-			if !bytes.Equal(in.GetDirective(), original) {
+			if reports <= 2 && !bytes.Equal(in.GetDirective(), original) {
 				t.Fatal("receipt did not echo the original authority bytes")
 			}
 			stored, err := engine.LoadEgressSwitchDirectives(plan)
-			if err != nil || stored[group].Version != directive.Version || stored[group].OperationID != directive.OperationID {
+			if err != nil || stored[group].Version != directive.Version || reports <= 2 && stored[group].OperationID != directive.OperationID {
 				t.Fatalf("reported before persistence: %+v %v", stored, err)
 			}
 			var wire struct {
@@ -579,7 +579,8 @@ func TestEgressWatchSignsReceiptAfterPersistenceAndRetriesExactDirective(t *test
 			var payload domain.EgressSwitchDirectiveReceipt
 			if err := json.Unmarshal(wire.Receipt, &payload); err != nil || payload.OperationID != directive.OperationID ||
 				payload.GroupID != group || payload.Version != directive.Version || payload.PlanHash != plan ||
-				payload.Result != "applied" || payload.ReceivedAt.Before(now) || payload.ReceivedAt.After(time.Now()) ||
+				payload.Result != map[bool]string{true: "applied", false: "stale"}[reports <= 2] ||
+				(reports > 2 && payload.AcceptedVersion != directive.Version) || payload.ReceivedAt.Before(now) || payload.ReceivedAt.After(time.Now()) ||
 				payload.ReceivedAt.Location() != time.UTC {
 				t.Fatalf("unexpected receipt payload: %+v %v", payload, err)
 			}
@@ -607,8 +608,13 @@ func TestEgressWatchSignsReceiptAfterPersistenceAndRetriesExactDirective(t *test
 	}
 	directive.OperationID = "different-operation"
 	current = encodeDirective(directive)
-	if err := watch.claimDirective(t.Context()); err != nil || reports != 2 || !strings.Contains(out.String(), "directive-rejected") {
-		t.Fatalf("a different same-version command was acknowledged: reports=%d err=%v", reports, err)
+	// A different command at the accepted version is not applied. The node
+	// reports it stale with the version it holds, so the issuing site renumbers.
+	if err := watch.claimDirective(t.Context()); err != nil || reports != 3 || !strings.Contains(out.String(), "directive-stale") {
+		t.Fatalf("a different same-version command was not reported stale: reports=%d err=%v", reports, err)
+	}
+	if stored, err := engine.LoadEgressSwitchDirectives(plan); err != nil || stored[group].OperationID != "pin-123" {
+		t.Fatalf("a stale directive replaced the accepted one: %+v %v", stored, err)
 	}
 }
 

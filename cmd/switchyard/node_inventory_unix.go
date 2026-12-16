@@ -183,7 +183,7 @@ func runNodeNativeInventory(command string, args []string, out io.Writer) error 
 	return json.NewEncoder(out).Encode(proof)
 }
 
-func pollNodeNativeImport(ctx context.Context, connection *grpc.ClientConn, scope domain.NodeRecoveryScope, platform domain.NodeEnrollmentPlatform) {
+func pollNodeNativeImport(ctx context.Context, connection grpc.ClientConnInterface, scope domain.NodeRecoveryScope, platform domain.NodeEnrollmentPlatform) {
 	if platform == "" {
 		return
 	}

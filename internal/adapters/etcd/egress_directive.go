@@ -331,6 +331,9 @@ func (i *EgressSwitchDirectiveIssuer) RecordEgressSwitchDirective(ctx context.Co
 	if rows[0] == nil || !bytes.Equal(rows[0].Value, directiveJSON) {
 		return domain.ErrEgressSwitchDirective
 	}
+	if proof.Receipt.Result == domain.EgressSwitchDirectiveStale {
+		return i.reissueStaleDirective(ctx, scope, signed, proof.Receipt.AcceptedVersion, rows[0])
+	}
 	committed, err := i.store.txn(ctx).If(recordCondition(pending, rows[0])).Then(
 		clientv3.OpPut(key, string(receipt)), clientv3.OpDelete(pending),
 	).Commit()
@@ -413,4 +416,63 @@ func (s *Store) checkEgressSwitchDirectiveTarget(ctx context.Context, scope doma
 func sha256Hex(raw []byte) string {
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
+}
+
+// reissueStaleDirective handles a node's "version too old" receipt. The node is
+// the serialization point across sites: it already accepted accepted >= the
+// directive's version, possibly from the peer site whose counter this site
+// cannot see. The version counter moves past the node's version and, while the
+// command is still within its validity window, the same command is signed
+// again at the next version so the lagging site's operator intent is not lost.
+// An expired command is released instead, leaving only the advanced counter.
+// The pending row is compare-and-swapped, so a concurrent issue wins cleanly.
+func (i *EgressSwitchDirectiveIssuer) reissueStaleDirective(ctx context.Context, scope domain.NodeRecoveryScope,
+	signed domain.SignedEgressSwitchGroupDirective, accepted uint64, pending *mvccpb.KeyValue,
+) error {
+	d := signed.Directive
+	if accepted < d.Version || accepted == math.MaxUint64 {
+		return domain.ErrEgressSwitchDirective
+	}
+	versionKey := egressSwitchDirectiveKey(i.store.root, scope, d.PlanHash, d.GroupID)
+	claimKey := egressSwitchDirectiveClaimKey(i.store.root, scope, d.PlanHash, d.GroupID)
+	reply, err := i.store.txn(ctx).Then(clientv3.OpGet(versionKey)).Commit()
+	if err != nil {
+		return err
+	}
+	rows, err := transactionReads(reply.Responses, 1)
+	if err != nil {
+		return err
+	}
+	var current uint64
+	if rows[0] != nil {
+		if current, err = strconv.ParseUint(string(rows[0].Value), 10, 64); err != nil {
+			return err
+		}
+	}
+	next := max(current, accepted)
+	operations := []clientv3.Op{}
+	if d.ValidAt(i.now()) {
+		next++
+		d.Version = next
+		resigned, err := domain.SignEgressSwitchGroupDirective(d, i.key)
+		if err != nil {
+			return domain.ErrEgressSwitchDirective
+		}
+		raw, err := json.Marshal(resigned)
+		if err != nil {
+			return domain.ErrEgressSwitchDirective
+		}
+		operations = append(operations, clientv3.OpPut(claimKey, string(raw)))
+	} else {
+		operations = append(operations, clientv3.OpDelete(claimKey))
+	}
+	operations = append(operations, clientv3.OpPut(versionKey, strconv.FormatUint(next, 10)))
+	committed, err := i.store.txn(ctx).If(recordCondition(claimKey, pending), recordCondition(versionKey, rows[0])).Then(operations...).Commit()
+	if err != nil {
+		return err
+	}
+	if !committed.Succeeded {
+		return errEgressSwitchUnavailable
+	}
+	return nil
 }

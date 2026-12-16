@@ -10,16 +10,25 @@ import (
 const (
 	egressSwitchDirectiveReceiptContext = "switchyard.egress-switch-directive-receipt.v1\n"
 	EgressSwitchDirectiveApplied        = "applied"
+	// EgressSwitchDirectiveStale reports a directive refused because the node
+	// already accepted an equal or higher version. AcceptedVersion tells the
+	// issuer where to continue numbering.
+	EgressSwitchDirectiveStale = "stale"
 )
 
 // EgressSwitchDirectiveReceipt confirms that the node persisted a directive.
 type EgressSwitchDirectiveReceipt struct {
-	OperationID string    `json:"operationId"`
-	GroupID     string    `json:"groupId"`
-	Version     uint64    `json:"version"`
-	PlanHash    string    `json:"planHash"`
-	Result      string    `json:"result"`
-	ReceivedAt  time.Time `json:"receivedAt"`
+	OperationID string `json:"operationId"`
+	GroupID     string `json:"groupId"`
+	Version     uint64 `json:"version"`
+	PlanHash    string `json:"planHash"`
+	Result      string `json:"result"`
+	// AcceptedVersion is the highest version the node has accepted for the
+	// group. It is the node-side serialization point: the receipt of an
+	// applied directive carries the directive version, a stale one carries the
+	// newer version that won.
+	AcceptedVersion uint64    `json:"acceptedVersion,omitempty"`
+	ReceivedAt      time.Time `json:"receivedAt"`
 }
 
 type SignedEgressSwitchDirectiveReceipt struct {
@@ -30,7 +39,7 @@ type SignedEgressSwitchDirectiveReceipt struct {
 func (r EgressSwitchDirectiveReceipt) signable() ([]byte, error) {
 	_, offset := r.ReceivedAt.Zone()
 	if !validEgressSwitchID(r.OperationID) || !isEgressGroupID(r.GroupID) ||
-		r.Version == 0 || !proofDigest(r.PlanHash) || r.Result != EgressSwitchDirectiveApplied ||
+		r.Version == 0 || !proofDigest(r.PlanHash) || !r.validResult() ||
 		r.ReceivedAt.IsZero() || offset != 0 {
 		return nil, ErrEgressSwitchDirective
 	}
@@ -73,4 +82,17 @@ func (s SignedEgressSwitchDirectiveReceipt) Verify(d EgressSwitchGroupDirective,
 		return ErrEgressSwitchDirective
 	}
 	return nil
+}
+
+// validResult accepts an applied receipt (accepted version, when reported, is
+// the directive's own) or a stale one, which must name a version at least as
+// high as the refused directive.
+func (r EgressSwitchDirectiveReceipt) validResult() bool {
+	switch r.Result {
+	case EgressSwitchDirectiveApplied:
+		return r.AcceptedVersion == 0 || r.AcceptedVersion == r.Version
+	case EgressSwitchDirectiveStale:
+		return r.AcceptedVersion >= r.Version
+	}
+	return false
 }

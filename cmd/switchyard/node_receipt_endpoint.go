@@ -5,8 +5,10 @@ import (
 	"errors"
 	"net"
 	"strconv"
+	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/backoff"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/metadata"
 
@@ -20,20 +22,78 @@ type nodeReceiptEndpoint struct {
 	CertFile   string `json:"clientCertFile"`
 	KeyFile    string `json:"clientKeyFile"`
 	ServerName string `json:"tlsServerName,omitempty"`
+	// Addresses is the ordered control plane list of a two-site deployment:
+	// the node's own site first, the peer after it. Each is host:port, where
+	// host is a loopback or private address or a name, and TLS verifies it as
+	// before (ServerName, when set, applies to every address). When Address is
+	// also set it must be the first entry; a config with only Address behaves
+	// as a one-entry list.
+	Addresses []string `json:"addresses,omitempty"`
+	// FailoverAfter is how long the active address may keep failing before the
+	// node moves to the next. ProbeInterval is how often a non-preferred node
+	// checks whether a more preferred address is back. Zero means the defaults
+	// (15s and 10s).
+	FailoverAfter time.Duration `json:"failoverAfter,omitempty"`
+	ProbeInterval time.Duration `json:"probeInterval,omitempty"`
 }
 
-func openNodeReceiptConnection(config nodeReceiptEndpoint) (*grpc.ClientConn, error) {
-	host, port, addressErr := net.SplitHostPort(config.Address)
-	number, portErr := strconv.ParseUint(port, 10, 16)
-	if addressErr != nil || host == "" || portErr != nil || number == 0 {
+// controlAddresses returns the ordered, validated address list.
+func (c nodeReceiptEndpoint) controlAddresses() ([]string, error) {
+	list := c.Addresses
+	if c.Address != "" {
+		if len(list) > 0 && list[0] != c.Address {
+			return nil, errors.New("invalid routed receipt service address")
+		}
+		if len(list) == 0 {
+			list = []string{c.Address}
+		}
+	}
+	if len(list) == 0 || len(list) > 4 {
 		return nil, errors.New("invalid routed receipt service address")
+	}
+	seen := map[string]bool{}
+	for _, address := range list {
+		host, port, addressErr := net.SplitHostPort(address)
+		number, portErr := strconv.ParseUint(port, 10, 16)
+		if addressErr != nil || host == "" || portErr != nil || number == 0 || seen[address] {
+			return nil, errors.New("invalid routed receipt service address")
+		}
+		seen[address] = true
+	}
+	return list, nil
+}
+
+// openNodeReceiptConnection opens the node's control plane connection. It is
+// a failover view over every configured address (see nodeControlSwitch); the
+// connections are lazy, so an unreachable site does not fail the open.
+func openNodeReceiptConnection(config nodeReceiptEndpoint) (*nodeControlSwitch, error) {
+	addresses, err := config.controlAddresses()
+	if err != nil {
+		return nil, err
 	}
 	transport, err := etcdClientTLS(serveETCD{CAPEM: config.CAPEM, CertFile: config.CertFile, KeyFile: config.KeyFile})
 	if err != nil {
 		return nil, errors.New("invalid routed receipt service credentials")
 	}
 	transport.ServerName = config.ServerName
-	return grpc.NewClient("passthrough:///"+config.Address, grpc.WithTransportCredentials(credentials.NewTLS(transport)), grpc.WithUnaryInterceptor(injectNodeTrace))
+	targets := make([]controlTarget, 0, len(addresses))
+	for _, address := range addresses {
+		connection, err := grpc.NewClient("passthrough:///"+address, grpc.WithTransportCredentials(credentials.NewTLS(transport.Clone())),
+			grpc.WithUnaryInterceptor(injectNodeTrace), grpc.WithConnectParams(grpc.ConnectParams{
+				Backoff:           backoff.Config{BaseDelay: time.Second, Multiplier: 1.6, Jitter: 0.2, MaxDelay: 10 * time.Second},
+				MinConnectTimeout: 3 * time.Second,
+			}))
+		if err != nil {
+			for _, opened := range targets {
+				opened.Close()
+			}
+			return nil, err
+		}
+		targets = append(targets, grpcControlTarget{connection})
+	}
+	control := newNodeControlSwitch(addresses, targets, config.FailoverAfter, config.ProbeInterval)
+	control.start()
+	return control, nil
 }
 
 func injectNodeTrace(ctx context.Context, method string, request, reply any, connection *grpc.ClientConn, invoke grpc.UnaryInvoker, options ...grpc.CallOption) error {

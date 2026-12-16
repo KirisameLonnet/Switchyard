@@ -1107,12 +1107,47 @@ func (e EgressSwitchEngine) ApplyEgressSwitchDirective(ctx context.Context, plan
 	signed domain.SignedEgressSwitchGroupDirective, signer domain.NodeRecoverySigner, now time.Time,
 	groups map[string]bool,
 ) (map[string]domain.EgressSwitchGroupDirective, error) {
+	return e.ApplyEgressSwitchDirectiveTrusted(ctx, planHash, signed, []domain.NodeRecoverySigner{signer}, now, groups)
+}
+
+// EgressSwitchStaleError reports a directive refused because the node already
+// accepted an equal or higher version for the group. Accepted is that version,
+// which the issuer needs to number its next directive. It satisfies
+// errors.Is(err, ErrEgressSwitchDirective).
+type EgressSwitchStaleError struct {
+	GroupID  string
+	Accepted uint64
+}
+
+func (e *EgressSwitchStaleError) Error() string {
+	return "egress switch directive does not advance past the accepted version"
+}
+
+func (e *EgressSwitchStaleError) Is(target error) bool { return target == ErrEgressSwitchDirective }
+
+// ApplyEgressSwitchDirectiveTrusted is ApplyEgressSwitchDirective for a trust
+// set: the directive may be signed by any one of the control-plane authority
+// keys (one per site) and a key outside the set is refused. The node, not the
+// issuer, is the serialization point: only a version strictly higher than the
+// highest one already accepted for the group is taken, so two sites issuing the
+// same version cannot both apply.
+func (e EgressSwitchEngine) ApplyEgressSwitchDirectiveTrusted(ctx context.Context, planHash string,
+	signed domain.SignedEgressSwitchGroupDirective, signers []domain.NodeRecoverySigner, now time.Time,
+	groups map[string]bool,
+) (map[string]domain.EgressSwitchGroupDirective, error) {
 	if ctx == nil || planHash == "" || now.IsZero() || e.JournalDirectory == "" {
 		return nil, ErrEgressSwitchDirective
 	}
 	directive := signed.Directive
-	if signed.Verify(signer) != nil || directive.PlanHash != planHash ||
-		directive.RecoveryScope() != e.Scope() || signer.Scope != e.Scope() ||
+	trusted := false
+	for _, signer := range signers {
+		if signer.Scope == e.Scope() && signed.Verify(signer) == nil {
+			trusted = true
+			break
+		}
+	}
+	if !trusted || directive.PlanHash != planHash ||
+		directive.RecoveryScope() != e.Scope() ||
 		!directive.ValidAt(now) || !groups[directive.GroupID] {
 		return nil, ErrEgressSwitchDirective
 	}
@@ -1139,7 +1174,7 @@ func (e EgressSwitchEngine) ApplyEgressSwitchDirective(ctx context.Context, plan
 		if reflect.DeepEqual(directive, previous) {
 			return record.Directives, nil
 		}
-		return nil, ErrEgressSwitchDirective
+		return nil, &EgressSwitchStaleError{GroupID: directive.GroupID, Accepted: previous.Version}
 	}
 	record.Directives[directive.GroupID] = directive
 	if err := journal.writeRecord(egressSwitchDirectiveFile, maxEgressSwitchDirectiveBytes, record); err != nil {

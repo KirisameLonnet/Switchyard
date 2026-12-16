@@ -381,3 +381,74 @@ func TestServeEgressSwitchDirectiveIssuerRetainsSigningKey(t *testing.T) {
 		t.Fatalf("a node-signed directive was accepted: %v", err)
 	}
 }
+
+func staleDirectiveReceipt(t *testing.T, d domain.EgressSwitchGroupDirective, accepted uint64, key ed25519.PrivateKey) []byte {
+	t.Helper()
+	proof, err := domain.SignEgressSwitchDirectiveReceipt(domain.EgressSwitchDirectiveReceipt{
+		OperationID: d.OperationID, GroupID: d.GroupID, Version: d.Version, PlanHash: d.PlanHash,
+		Result: domain.EgressSwitchDirectiveStale, AcceptedVersion: accepted, ReceivedAt: time.Now().UTC(),
+	}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(proof)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+// TestEgressSwitchDirectiveStaleReceiptRenumbersPastTheNode proves the node is
+// the serialization point across sites: a "version too old" receipt moves this
+// site's counter past the node's version and re-signs the still-valid command,
+// while an expired command is released and only the counter advances.
+func TestEgressSwitchDirectiveStaleReceiptRenumbersPastTheNode(t *testing.T) {
+	issuer, store, scope, nodeKey := egressDirectiveAuthorityFixture(t)
+	first := issueDirective(t, issuer, scope, 0, "op-1")
+	// The peer site's directive at the same version reached the node first, and
+	// the node has since moved on to version 5.
+	if err := issuer.RecordEgressSwitchDirective(t.Context(), scope, first, staleDirectiveReceipt(t, first.Directive, 5, nodeKey)); err != nil {
+		t.Fatalf("stale receipt was refused: %v", err)
+	}
+	renumbered, found, err := issuer.ClaimEgressSwitchDirective(t.Context(), scope, egressSwitchFixturePlan)
+	if err != nil || !found {
+		t.Fatalf("the command was not re-issued: found=%v err=%v", found, err)
+	}
+	if renumbered.Directive.Version != 6 || renumbered.Directive.OperationID != "op-1" ||
+		renumbered.Directive.ExpiresAt != first.Directive.ExpiresAt || renumbered.Signature == first.Signature {
+		t.Fatalf("unexpected re-issued directive: %+v", renumbered.Directive)
+	}
+	// The re-issued version applies normally. No receipt row is written for the
+	// stale one: only an applied directive is evidence.
+	if err := issuer.RecordEgressSwitchDirective(t.Context(), scope, renumbered, signedDirectiveReceipt(t, renumbered.Directive, nodeKey)); err != nil {
+		t.Fatal(err)
+	}
+	if next := issueDirective(t, issuer, scope, 0, "op-2"); next.Directive.Version != 7 {
+		t.Fatalf("the counter did not move past the re-issue: %d", next.Directive.Version)
+	}
+	if _, _, err := issuer.ClaimEgressSwitchDirective(t.Context(), scope, egressSwitchFixturePlan); err != nil {
+		t.Fatal(err)
+	}
+	// An expired command is released rather than revived.
+	issuer.now = func() time.Time { return time.Now().Add(3 * time.Hour) }
+	later, found, err := issuer.ClaimEgressSwitchDirective(t.Context(), scope, egressSwitchFixturePlan)
+	if err != nil || found {
+		t.Fatalf("expired directive still claimable: %+v %v", later, err)
+	}
+	issuer.now = time.Now
+	pending := issueDirective(t, issuer, scope, 0, "op-3")
+	issuer.now = func() time.Time { return time.Now().Add(3 * time.Hour) }
+	if err := issuer.RecordEgressSwitchDirective(t.Context(), scope, pending, staleDirectiveReceipt(t, pending.Directive, 20, nodeKey)); err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := issuer.ClaimEgressSwitchDirective(t.Context(), scope, egressSwitchFixturePlan); err != nil || found {
+		t.Fatalf("an expired directive was re-issued: %v", err)
+	}
+	issuer.now = time.Now
+	if next := issueDirective(t, issuer, scope, 0, "op-4"); next.Directive.Version != 21 {
+		t.Fatalf("the counter did not follow the node's version: %d", next.Directive.Version)
+	}
+	if rows, err := store.client.Get(t.Context(), egressSwitchDirectivePrefix(store.root, scope)+"receipt/", clientv3.WithPrefix()); err != nil || len(rows.Kvs) != 1 {
+		t.Fatalf("a stale receipt was stored as evidence: %v", err)
+	}
+}
