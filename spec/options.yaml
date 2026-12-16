@@ -1184,6 +1184,7 @@ options:
     cost: 已有依赖
     related:
       - icsm-1539
+      - icsm-1564
   - id: icsm-1546
     title: etcdctl snapshot 与 pg_dump 互备
     status: selected

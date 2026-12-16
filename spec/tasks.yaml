@@ -17830,6 +17830,7 @@ tasks:
       - icsm-1539
       - icsm-1540
       - icsm-1541
+      - icsm-1564
   - id: icsm-1429
     title: wrtdorm 同型硬件全量规则性能测量
     status: ready
@@ -17877,6 +17878,7 @@ tasks:
       - icsm-1539
       - icsm-1540
       - icsm-1541
+      - icsm-1564
     requires:
       - icsm-1424
       - icsm-1426
@@ -19028,9 +19030,8 @@ tasks:
     originKey: vv:icsm-85:gap~2
   - id: icsm-1536
     title: 站点意图复制器：版本向量、墓碑、重连对账与冲突区
-    status: ready
-    lifecycle: active
-    readiness: ready
+    status: done
+    lifecycle: accepted
     priority: high
     intent: build
     description: serve 内的复制器经 mTLS 双向传播意图与墓碑；复制写入不回流；并发修改进入冲突区，本站继续用本站版本；复制协议版本不兼容时拒绝并告警。
@@ -19043,12 +19044,12 @@ tasks:
       worktree: scared-rat
       branch: scared-rat
       since: 2026-12-16T09:14:49.170Z
-      until: 2026-12-16T21:14:49.170Z
-      epoch: 1
+      until: 2026-12-17T00:18:45.631Z
+      epoch: 3
   - id: icsm-1537
     title: 意图冲突裁定接口与控制台冲突页
     status: ready
-    lifecycle: open
+    lifecycle: active
     readiness: ready
     priority: high
     intent: build
@@ -19057,11 +19058,18 @@ tasks:
       - icsm-1531
     dependsOn:
       - icsm-1536
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T12:21:01.271Z
+      until: 2026-12-17T00:21:01.271Z
+      epoch: 1
   - id: icsm-1538
     title: 站点限定标识与追加型记录复制合并
-    status: ready
-    lifecycle: active
-    readiness: ready
+    status: done
+    lifecycle: accepted
     priority: medium
     intent: build
     description: 审计、切换历史、告警、回执以站点加站内序号为键复制并合并显示；新建对象标识带站点前缀。
@@ -19073,13 +19081,12 @@ tasks:
       worktree: scared-rat
       branch: scared-rat
       since: 2026-12-16T09:15:11.834Z
-      until: 2026-12-16T21:15:11.834Z
-      epoch: 1
+      until: 2026-12-17T00:19:13.158Z
+      epoch: 3
   - id: icsm-1539
     title: 节点双控制面连接与节点侧版本序列化
-    status: ready
-    lifecycle: active
-    readiness: ready
+    status: done
+    lifecycle: accepted
     priority: high
     intent: build
     description: 节点配置两站地址，优先本站，不可达切对端并切回；同一时刻只从一个控制面领取；信任两站授权密钥；只接受高于已接受版本的指令与计划。
@@ -19091,13 +19098,12 @@ tasks:
       worktree: scared-rat
       branch: scared-rat
       since: 2026-12-16T09:15:32.860Z
-      until: 2026-12-16T21:15:32.860Z
-      epoch: 1
+      until: 2026-12-17T00:19:42.053Z
+      epoch: 3
   - id: icsm-1540
     title: PostgreSQL 双向逻辑复制、会话本地化与复制冲突监控
-    status: ready
-    lifecycle: active
-    readiness: ready
+    status: done
+    lifecycle: accepted
     priority: high
     intent: build
     description: 两站 PostgreSQL 18 以 origin=none 双向复制 Kratos 身份与凭据及 serve 全局表；会话与登录流程本地；按 confl_* 冲突计数告警账户复制冲突，应用进程缺席告警复制中断；运维手册写入配置与处理步骤。
@@ -19109,12 +19115,12 @@ tasks:
       worktree: scared-rat
       branch: scared-rat
       since: 2026-12-16T09:15:55.634Z
-      until: 2026-12-16T21:15:55.634Z
-      epoch: 1
+      until: 2026-12-17T00:20:09.129Z
+      epoch: 3
   - id: icsm-1541
     title: 两站原生部署样例、站点互备快照与文档更新
     status: ready
-    lifecycle: open
+    lifecycle: active
     readiness: ready
     priority: medium
     intent: build
@@ -19126,6 +19132,14 @@ tasks:
     dependsOn:
       - icsm-1536
       - icsm-1540
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T12:21:14.822Z
+      until: 2026-12-17T00:21:14.823Z
+      epoch: 1
   - id: icsm-1548
     title: Define verification method for requirement icsm-1389
     status: ready
@@ -19434,3 +19448,25 @@ tasks:
       kind: uncertainty-record
     resultSubject: icsm-880
     originKey: auto-4fcb2860:icsm-880:uncertainty
+  - id: icsm-1564
+    title: 节点登记与签名者跨站互信
+    status: ready
+    lifecycle: active
+    readiness: ready
+    priority: high
+    intent: build
+    description: 节点在一站登记后另一站也能识别并为其签发路由许可、角色绑定与计划：拆分可复制的登记事实与绑定本站 epoch 的封条；两站 writer head 在引导与轮换时把对端站点签名者列为受信；节点切到对端控制面后完整工作。
+    source:
+      - icsm-1533
+      - icsm-1531
+    dependsOn:
+      - icsm-1536
+      - icsm-1539
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T12:21:28.518Z
+      until: 2026-12-17T00:21:28.518Z
+      epoch: 1
