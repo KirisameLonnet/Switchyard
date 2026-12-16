@@ -17547,7 +17547,7 @@ tasks:
       epoch: 3
   - id: icsm-1409
     title: 控制台出口健康页与接口
-    status: ready
+    status: done
     priority: high
     intent: build
     description: Protobuf 定义出口健康、生效出口、切换记录、固定与上限接口并生成 HTTP/OpenAPI 与客户端；控制台按节点展示并管理，用户语言不暴露内部标识，操作写审计；取代现网 9092 面板。完成后请 agy 评审。验收按 icsm-1381。
@@ -17555,6 +17555,15 @@ tasks:
       - icsm-1381
     dependsOn:
       - icsm-1408
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T09:04:17.424Z
+      until: 2026-12-16T21:04:57.528Z
+      epoch: 3
   - id: icsm-1410
     title: 路由器本机流量出口租约与健康切换
     status: done
@@ -18053,7 +18062,7 @@ tasks:
       epoch: 3
   - id: icsm-1445
     title: Survey mature/COTS alternatives before building 域名策略有序候选出口与规则容量放宽
-    status: ready
+    status: done
     source:
       - icsm-1412
     priority: high
@@ -18073,19 +18082,18 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-1412
     originKey: reuse:task:icsm-1412:survey
-    lifecycle: active
-    readiness: ready
+    lifecycle: accepted
     claim:
       by: claude-director@scared-rat#scared-rat
       host: gpu-desktop
       worktree: scared-rat
       branch: scared-rat
       since: 2026-12-10T09:45:26.787Z
-      until: 2026-12-10T21:45:26.787Z
-      epoch: 4
+      until: 2026-12-16T20:33:32.725Z
+      epoch: 7
   - id: icsm-1447
     title: Survey mature/COTS alternatives before building IP 规则源 HTTPS 定时刷新与异常保留
-    status: ready
+    status: done
     source:
       - icsm-1413
     priority: high
@@ -18105,19 +18113,18 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-1413
     originKey: reuse:task:icsm-1413:survey
-    lifecycle: active
-    readiness: ready
+    lifecycle: accepted
     claim:
       by: claude-director@scared-rat#scared-rat
       host: gpu-desktop
       worktree: scared-rat
       branch: scared-rat
       since: 2026-12-10T09:46:04.721Z
-      until: 2026-12-10T21:46:04.721Z
-      epoch: 3
+      until: 2026-12-16T20:34:30.412Z
+      epoch: 6
   - id: icsm-1449
     title: Survey mature/COTS alternatives before building 大型前缀列表编译为 nft interval set 与 PF table
-    status: ready
+    status: done
     source:
       - icsm-1414
     priority: high
@@ -18137,19 +18144,18 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-1414
     originKey: reuse:task:icsm-1414:survey
-    lifecycle: active
-    readiness: ready
+    lifecycle: accepted
     claim:
       by: claude-director@scared-rat#scared-rat
       host: gpu-desktop
       worktree: scared-rat
       branch: scared-rat
       since: 2026-12-10T09:46:43.262Z
-      until: 2026-12-10T21:46:43.262Z
-      epoch: 3
+      until: 2026-12-16T20:35:30.280Z
+      epoch: 6
   - id: icsm-1451
     title: Survey mature/COTS alternatives before building 三地 etcd 成员支持、可配置超时与 leader 迁回
-    status: ready
+    status: done
     source:
       - icsm-1415
     priority: high
@@ -18169,19 +18175,18 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-1415
     originKey: reuse:task:icsm-1415:survey
-    lifecycle: active
-    readiness: ready
+    lifecycle: accepted
     claim:
       by: claude-director@scared-rat#scared-rat
       host: gpu-desktop
       worktree: scared-rat
       branch: scared-rat
       since: 2026-12-10T09:47:15.958Z
-      until: 2026-12-10T21:47:15.958Z
-      epoch: 3
+      until: 2026-12-16T20:36:27.413Z
+      epoch: 6
   - id: icsm-1453
     title: Survey mature/COTS alternatives before building 节点连接回环、私网或主机名控制面地址
-    status: ready
+    status: done
     source:
       - icsm-1416
     priority: high
@@ -18201,19 +18206,18 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-1416
     originKey: reuse:task:icsm-1416:survey
-    lifecycle: active
-    readiness: ready
+    lifecycle: accepted
     claim:
       by: claude-director@scared-rat#scared-rat
       host: gpu-desktop
       worktree: scared-rat
       branch: scared-rat
       since: 2026-12-10T09:47:47.329Z
-      until: 2026-12-10T21:47:47.330Z
-      epoch: 3
+      until: 2026-12-16T20:37:24.260Z
+      epoch: 6
   - id: icsm-1455
     title: Survey mature/COTS alternatives before building 控制面 procd 与 systemd 原生部署及开机自启
-    status: ready
+    status: done
     source:
       - icsm-1417
     priority: high
@@ -18233,19 +18237,18 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-1417
     originKey: reuse:task:icsm-1417:survey
-    lifecycle: active
-    readiness: ready
+    lifecycle: accepted
     claim:
       by: claude-director@scared-rat#scared-rat
       host: gpu-desktop
       worktree: scared-rat
       branch: scared-rat
       since: 2026-12-10T09:48:28.396Z
-      until: 2026-12-10T21:48:28.397Z
-      epoch: 3
+      until: 2026-12-16T20:38:22.659Z
+      epoch: 6
   - id: icsm-1457
     title: Survey mature/COTS alternatives before building 发布 ipk、deb 与静态二进制并维护版本兼容表
-    status: ready
+    status: done
     source:
       - icsm-1418
     priority: high
@@ -18265,19 +18268,18 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-1418
     originKey: reuse:task:icsm-1418:survey
-    lifecycle: active
-    readiness: ready
+    lifecycle: accepted
     claim:
       by: claude-director@scared-rat#scared-rat
       host: gpu-desktop
       worktree: scared-rat
       branch: scared-rat
       since: 2026-12-10T09:50:34.465Z
-      until: 2026-12-10T21:50:34.465Z
-      epoch: 3
+      until: 2026-12-16T20:39:22.388Z
+      epoch: 6
   - id: icsm-1459
     title: Survey mature/COTS alternatives before building 告警推送到外部渠道
-    status: ready
+    status: done
     source:
       - icsm-1420
     priority: high
@@ -18297,19 +18299,18 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-1420
     originKey: reuse:task:icsm-1420:survey
-    lifecycle: active
-    readiness: ready
+    lifecycle: accepted
     claim:
       by: claude-director@scared-rat#scared-rat
       host: gpu-desktop
       worktree: scared-rat
       branch: scared-rat
       since: 2026-12-10T09:51:37.221Z
-      until: 2026-12-10T21:51:37.221Z
-      epoch: 3
+      until: 2026-12-16T20:40:21.093Z
+      epoch: 6
   - id: icsm-1461
     title: Survey mature/COTS alternatives before building wg-portal 设备名只读导入
-    status: ready
+    status: done
     source:
       - icsm-1421
     priority: high
@@ -18329,19 +18330,18 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-1421
     originKey: reuse:task:icsm-1421:survey
-    lifecycle: active
-    readiness: ready
+    lifecycle: accepted
     claim:
       by: claude-director@scared-rat#scared-rat
       host: gpu-desktop
       worktree: scared-rat
       branch: scared-rat
       since: 2026-12-10T09:52:24.321Z
-      until: 2026-12-10T21:52:24.321Z
-      epoch: 3
+      until: 2026-12-16T20:41:18.987Z
+      epoch: 6
   - id: icsm-1463
     title: Survey mature/COTS alternatives before building 影子运行：只计算候选并与现网路由逐设备比对
-    status: ready
+    status: done
     source:
       - icsm-1423
     priority: high
@@ -18361,19 +18361,18 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-1423
     originKey: reuse:task:icsm-1423:survey
-    lifecycle: active
-    readiness: ready
+    lifecycle: accepted
     claim:
       by: claude-director@scared-rat#scared-rat
       host: gpu-desktop
       worktree: scared-rat
       branch: scared-rat
       since: 2026-12-10T09:53:50.244Z
-      until: 2026-12-10T21:53:50.244Z
-      epoch: 3
+      until: 2026-12-16T20:42:21.137Z
+      epoch: 6
   - id: icsm-1484
     title: Research mature COTS for icsm-1464
-    status: ready
+    status: done
     source:
       - icsm-1464
     priority: high
@@ -18389,9 +18388,18 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1464
     originKey: issue:icsm-7:icsm-1464
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T08:42:41.454Z
+      until: 2026-12-16T20:43:21.241Z
+      epoch: 3
   - id: icsm-1485
     title: Research mature COTS for icsm-1465
-    status: ready
+    status: done
     source:
       - icsm-1465
     priority: high
@@ -18407,9 +18415,18 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1465
     originKey: issue:icsm-7:icsm-1465
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T08:43:41.197Z
+      until: 2026-12-16T20:44:19.904Z
+      epoch: 3
   - id: icsm-1486
     title: Research mature COTS for icsm-1466
-    status: ready
+    status: done
     source:
       - icsm-1466
     priority: high
@@ -18425,9 +18442,18 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1466
     originKey: issue:icsm-7:icsm-1466
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T08:44:38.068Z
+      until: 2026-12-16T20:45:15.607Z
+      epoch: 3
   - id: icsm-1487
     title: Research mature COTS for icsm-1467
-    status: ready
+    status: done
     source:
       - icsm-1467
     priority: high
@@ -18443,9 +18469,18 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1467
     originKey: issue:icsm-7:icsm-1467
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T08:45:40.364Z
+      until: 2026-12-16T20:46:18.888Z
+      epoch: 3
   - id: icsm-1488
     title: Research mature COTS for icsm-1468
-    status: ready
+    status: done
     source:
       - icsm-1468
     priority: high
@@ -18461,9 +18496,18 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1468
     originKey: issue:icsm-7:icsm-1468
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T08:46:39.143Z
+      until: 2026-12-16T20:47:19.139Z
+      epoch: 3
   - id: icsm-1489
     title: Research mature COTS for icsm-1469
-    status: ready
+    status: done
     source:
       - icsm-1469
     priority: high
@@ -18479,9 +18523,18 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1469
     originKey: issue:icsm-7:icsm-1469
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T08:47:40.031Z
+      until: 2026-12-16T20:48:18.887Z
+      epoch: 3
   - id: icsm-1490
     title: Research mature COTS for icsm-1470
-    status: ready
+    status: done
     source:
       - icsm-1470
     priority: high
@@ -18497,9 +18550,18 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1470
     originKey: issue:icsm-7:icsm-1470
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T08:48:37.745Z
+      until: 2026-12-16T20:49:18.416Z
+      epoch: 3
   - id: icsm-1491
     title: Research mature COTS for icsm-1471
-    status: ready
+    status: done
     source:
       - icsm-1471
     priority: high
@@ -18515,9 +18577,18 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1471
     originKey: issue:icsm-7:icsm-1471
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T08:49:38.147Z
+      until: 2026-12-16T20:50:15.583Z
+      epoch: 3
   - id: icsm-1492
     title: Research mature COTS for icsm-1472
-    status: ready
+    status: done
     source:
       - icsm-1472
     priority: high
@@ -18533,9 +18604,18 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1472
     originKey: issue:icsm-7:icsm-1472
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T08:50:34.549Z
+      until: 2026-12-16T20:51:13.443Z
+      epoch: 3
   - id: icsm-1493
     title: Research mature COTS for icsm-1473
-    status: ready
+    status: done
     source:
       - icsm-1473
     priority: high
@@ -18551,9 +18631,18 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1473
     originKey: issue:icsm-7:icsm-1473
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T08:51:31.744Z
+      until: 2026-12-16T20:52:12.197Z
+      epoch: 3
   - id: icsm-1494
     title: Research mature COTS for icsm-1474
-    status: ready
+    status: done
     source:
       - icsm-1474
     priority: high
@@ -18569,9 +18658,18 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1474
     originKey: issue:icsm-7:icsm-1474
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T08:52:32.227Z
+      until: 2026-12-16T20:53:10.168Z
+      epoch: 3
   - id: icsm-1495
     title: Research mature COTS for icsm-1475
-    status: ready
+    status: done
     source:
       - icsm-1475
     priority: high
@@ -18587,9 +18685,18 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1475
     originKey: issue:icsm-7:icsm-1475
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T08:53:29.932Z
+      until: 2026-12-16T20:54:09.570Z
+      epoch: 3
   - id: icsm-1496
     title: Research mature COTS for icsm-1476
-    status: ready
+    status: done
     source:
       - icsm-1476
     priority: high
@@ -18605,9 +18712,18 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1476
     originKey: issue:icsm-7:icsm-1476
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T08:54:28.535Z
+      until: 2026-12-16T20:55:08.331Z
+      epoch: 3
   - id: icsm-1497
     title: Research mature COTS for icsm-1477
-    status: ready
+    status: done
     source:
       - icsm-1477
     priority: high
@@ -18623,9 +18739,18 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1477
     originKey: issue:icsm-7:icsm-1477
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T08:55:27.037Z
+      until: 2026-12-16T20:56:04.520Z
+      epoch: 3
   - id: icsm-1498
     title: Research mature COTS for icsm-1478
-    status: ready
+    status: done
     source:
       - icsm-1478
     priority: high
@@ -18641,9 +18766,18 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1478
     originKey: issue:icsm-7:icsm-1478
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T08:56:24.984Z
+      until: 2026-12-16T20:57:01.414Z
+      epoch: 3
   - id: icsm-1499
     title: Research mature COTS for icsm-1479
-    status: ready
+    status: done
     source:
       - icsm-1479
     priority: high
@@ -18659,9 +18793,18 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1479
     originKey: issue:icsm-7:icsm-1479
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T08:57:20.559Z
+      until: 2026-12-16T20:57:58.836Z
+      epoch: 3
   - id: icsm-1500
     title: Research mature COTS for icsm-1480
-    status: ready
+    status: done
     source:
       - icsm-1480
     priority: high
@@ -18677,9 +18820,18 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1480
     originKey: issue:icsm-7:icsm-1480
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T08:58:18.688Z
+      until: 2026-12-16T20:58:57.273Z
+      epoch: 3
   - id: icsm-1501
     title: Research mature COTS for icsm-1481
-    status: ready
+    status: done
     source:
       - icsm-1481
     priority: high
@@ -18695,9 +18847,18 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1481
     originKey: issue:icsm-7:icsm-1481
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T08:59:15.765Z
+      until: 2026-12-16T20:59:55.299Z
+      epoch: 3
   - id: icsm-1502
     title: Research mature COTS for icsm-1482
-    status: ready
+    status: done
     source:
       - icsm-1482
     priority: high
@@ -18713,9 +18874,18 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1482
     originKey: issue:icsm-7:icsm-1482
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T09:00:15.590Z
+      until: 2026-12-16T21:00:54.492Z
+      epoch: 3
   - id: icsm-1503
     title: Research mature COTS for icsm-1483
-    status: ready
+    status: done
     source:
       - icsm-1483
     priority: high
@@ -18731,9 +18901,18 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1483
     originKey: issue:icsm-7:icsm-1483
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T09:01:14.424Z
+      until: 2026-12-16T21:01:53.423Z
+      epoch: 3
   - id: icsm-1504
     title: Elicit six-part quality scenario for icsm-85
-    status: ready
+    status: done
     source:
       - icsm-85
     priority: high
@@ -18745,9 +18924,18 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-85:scenario~2
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T09:02:11.779Z
+      until: 2026-12-16T21:02:52.064Z
+      epoch: 3
   - id: icsm-1505
     title: Quantify response measure in quality scenario for icsm-85
-    status: ready
+    status: done
     source:
       - icsm-85
     question: Quantify response measure in quality scenario for icsm-85
@@ -18765,6 +18953,15 @@ tasks:
     originKey: qaw:icsm-85:measure~2
     dependsOn:
       - icsm-1504
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T09:03:11.809Z
+      until: 2026-12-16T21:03:49.505Z
+      epoch: 3
   - id: icsm-1506
     title: Rank quality scenario for icsm-85 in a stakeholder workshop
     status: ready
