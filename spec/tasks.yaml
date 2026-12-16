@@ -17830,7 +17830,6 @@ tasks:
       - icsm-1539
       - icsm-1540
       - icsm-1541
-      - icsm-1564
       - icsm-1565
   - id: icsm-1429
     title: wrtdorm 同型硬件全量规则性能测量
@@ -17879,7 +17878,6 @@ tasks:
       - icsm-1539
       - icsm-1540
       - icsm-1541
-      - icsm-1564
       - icsm-1565
     requires:
       - icsm-1424
@@ -19455,7 +19453,7 @@ tasks:
     readiness: ready
     priority: high
     intent: build
-    description: 节点在一站登记后另一站也能识别并为其签发路由许可、角色绑定与计划：拆分可复制的登记事实与绑定本站 epoch 的封条；两站 writer head 在引导与轮换时把对端站点签名者列为受信；节点切到对端控制面后完整工作。
+    description: 节点在一站登记后另一站也能识别并为其签发路由许可、角色绑定与计划：拆分可复制的登记事实与绑定本站 epoch 的封条；两站 writer head 在引导与轮换时把对端站点签名者列为受信；节点切到对端控制面后完整工作。 2026-12-16 现状：登记复制、站点信任记录、node-rebinds、节点 authority registry 与路由阶段/角色绑定/Linux 路由许可交接已合入（9d374dfd、提交 icsm-1564 第二部分）；剩余 takeover 日志按 authority 分区、OPNsense 与 OpenWrt 许可链交接、路由许可 watch 双控制面取件。两站各自独立可用不依赖本任务，故不阻塞 1428/1431。
     source:
       - icsm-1533
       - icsm-1531
