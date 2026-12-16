@@ -19050,9 +19050,8 @@ tasks:
       epoch: 3
   - id: icsm-1537
     title: 意图冲突裁定接口与控制台冲突页
-    status: ready
-    lifecycle: active
-    readiness: ready
+    status: done
+    lifecycle: accepted
     priority: high
     intent: build
     description: Protobuf 定义冲突列表与裁定接口；控制台展示双方版本并允许选定或改写，裁定结果作为新版本复制。
@@ -19066,8 +19065,8 @@ tasks:
       worktree: scared-rat
       branch: scared-rat
       since: 2026-12-16T12:21:01.271Z
-      until: 2026-12-17T00:21:01.271Z
-      epoch: 1
+      until: 2026-12-17T00:40:29.366Z
+      epoch: 3
   - id: icsm-1538
     title: 站点限定标识与追加型记录复制合并
     status: done
