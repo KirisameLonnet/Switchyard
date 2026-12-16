@@ -1165,9 +1165,9 @@ options:
     related:
       - icsm-1537
   - id: icsm-1544
-    title: PostgreSQL 17 原生双向逻辑复制
+    title: PostgreSQL 18 原生双向逻辑复制
     status: selected
-    description: PostgreSQL 16 起支持 origin = none 的订阅，可在两站之间双向复制而不回流；冲突时订阅停止并记录错误，不自动跳过。pglogical、BDR 等扩展需额外组件或商业许可，不采用。结论：采用原生能力。
+    description: PostgreSQL 16 起支持 origin = none 的订阅，可在两站之间双向复制而不回流。2026-12-16 实测 PostgreSQL 17 对两站并发 UPDATE 同一行不报错不计数并静默分叉；18 在 pg_stat_subscription_stats 提供 confl_* 冲突计数（需 track_commit_timestamp），可检测分叉，故要求 18。不自动跳过冲突。pglogical、BDR 等扩展需额外组件或商业许可，不采用。结论：采用原生能力。
     kind: cots
     catalog: https://www.postgresql.org/docs/17/logical-replication.html
     expected: 只需发布、订阅配置与监控

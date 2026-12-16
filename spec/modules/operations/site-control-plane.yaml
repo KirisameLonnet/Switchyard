@@ -10,7 +10,7 @@ designDescriptions:
     views:
       - name: resource
         description: |
-          目标：任一站点（或两站之间的链路）失效时，另一站保有全部状态并完整可用，包括登录、管理意图、节点切换与查看历史。没有固定主站。按 icsm-151，每个站点各运行一套完整控制面：意图 etcd 与恢复权威 etcd（各为本站单成员或本站多成员，站内仍是事务/CAS 权威）、PostgreSQL 17、Kratos 与 switchyard serve。公司站点在 PVE 的 Switchyard 专用 LXC，宿舍站点在 wrtdorm。nosla-fra 不属于控制面。
+          目标：任一站点（或两站之间的链路）失效时，另一站保有全部状态并完整可用，包括登录、管理意图、节点切换与查看历史。没有固定主站。按 icsm-151，每个站点各运行一套完整控制面：意图 etcd 与恢复权威 etcd（各为本站单成员或本站多成员，站内仍是事务/CAS 权威）、PostgreSQL 18、Kratos 与 switchyard serve。公司站点在 PVE 的 Switchyard 专用 LXC，宿舍站点在 wrtdorm。nosla-fra 不属于控制面。
 
           意图复制：每个意图对象带版本向量与来源站点。本站写入时只递增本站分量；复制器经两站之间已有、已验证可达的链路（2026-12-10 实测往返约 8 ms）用 mTLS 把本站变更推给对端，并在重连后按版本向量做全量对账。对端收到的版本若支配本地版本则写入，被本地支配则丢弃，二者并发则两份都保留在冲突区，本站继续使用本站版本，控制台在两站都显示冲突并由 Lonnet 选定或改写，裁定结果作为新版本复制。复制写入不改变版本向量，不会回流。删除以墓碑复制，墓碑在两站都确认后才回收。产品不创建站间隧道，链路不可达只告警。
 
@@ -18,7 +18,7 @@ designDescriptions:
 
           节点：节点配置两站控制面地址（回环、私网地址或主机名），优先本站，本站不可达时切到对端，恢复后切回；同一时刻只从一个控制面领取。指令、计划等节点范围产物以节点为序列化点：两站的控制面授权密钥都受信任，节点只接受版本高于已接受版本的产物并在回执中报告当前版本，落后的一方据此重新出版本。控制面全部停止时节点按已安装规则继续转发并本地切换。
 
-          账户：PostgreSQL 17 原生双向逻辑复制（origin = none）复制 Kratos 身份与凭据表及 serve 需要全局可见的表；会话、登录流程与站点本地数据不复制，各站 serve 的 ory.whoami 指向本站 Kratos。复制冲突会使对应订阅停止应用，监控把它报告为“账户复制冲突”，处理步骤写入运维手册，不自动跳过。
+          账户：PostgreSQL 18 原生双向逻辑复制（origin = none，track_commit_timestamp 开启，出错不停用订阅）复制 Kratos 身份与凭据表及 serve 需要全局可见的表；会话、登录流程与站点本地数据不复制，各站 serve 的 ory.whoami 指向本站 Kratos。PostgreSQL 17 对两站并发 UPDATE 同一行既不报错也不计数，会静默分叉，因此要求 18：监控按 pg_stat_subscription_stats 的 confl_* 冲突计数报告“账户复制冲突”（含并发更新导致的分叉与主键冲突），按应用进程缺席报告“账户复制中断”；对端停机只算中断，恢复后自动续传。冲突由人工比对后在一站重写选定值并复制到对端，不自动跳过。
 
           部署除 Helm 外提供原生形态：wrtdorm 使用 procd 服务与 /etc/config/switchyard，二进制与 etcd 数据放在独立目录并加入 sysupgrade 保留列表，运行态写 /var；公司 LXC 使用 systemd。各站开机按 etcd、PostgreSQL、Kratos、serve、复制器顺序自启，依赖或对端未就绪时重试而非退出。管理路径独立性检查对本机回环按本机处理。
 
@@ -48,11 +48,11 @@ requirements:
       - icsm-1388
   - id: icsm-1532
     title: 账户与身份数据双站复制
-    statement: 两站 PostgreSQL 应以原生双向逻辑复制同步 Kratos 身份与凭据及 serve 的全局表，会话与登录流程留在本站；复制冲突应报告而不自动跳过。
+    statement: 两站 PostgreSQL 18 应以原生双向逻辑复制同步 Kratos 身份与凭据及 serve 的全局表，会话与登录流程留在本站；复制冲突应报告而不自动跳过。
     priority: high
     characteristic: reliability
     verificationMethod: test
-    acceptance: 在一站创建账户或改密码后，另一站可用新凭据登录；任一站停止时另一站可登录；人为制造同一行冲突时订阅停止并产生“账户复制冲突”告警；复制配置与恢复步骤写入运维手册。
+    acceptance: 在一站创建账户或改密码后，另一站可用新凭据登录；任一站停止时另一站可登录；人为制造同主键插入冲突与两站并发更新同一行时均产生“账户复制冲突”告警，对端停机只产生“账户复制中断”且恢复后自动续传；复制配置与恢复步骤写入运维手册。
     source:
       - icsm-1388
   - id: icsm-1533

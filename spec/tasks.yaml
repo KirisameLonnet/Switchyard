@@ -19100,7 +19100,7 @@ tasks:
     readiness: ready
     priority: high
     intent: build
-    description: 两站 PostgreSQL 17 以 origin=none 双向复制 Kratos 身份与凭据及 serve 全局表；会话与登录流程本地；订阅停止时告警账户复制冲突；运维手册写入配置与处理步骤。
+    description: 两站 PostgreSQL 18 以 origin=none 双向复制 Kratos 身份与凭据及 serve 全局表；会话与登录流程本地；按 confl_* 冲突计数告警账户复制冲突，应用进程缺席告警复制中断；运维手册写入配置与处理步骤。
     source:
       - icsm-1532
     claim:
