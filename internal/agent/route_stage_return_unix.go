@@ -128,7 +128,7 @@ func prepareRouteStage(ctx context.Context, journalPath string, stage domain.Nat
 	if err != nil {
 		return empty, err
 	}
-	signed, err := domain.SignRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion,
+	signed, err := signRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion,
 		Permit: permit, ObservedAt: measurement.ObservedAt, ObservationDigest: observed, JournalDigest: digest}, key)
 	if err != nil {
 		return empty, err

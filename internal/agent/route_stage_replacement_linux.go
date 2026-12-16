@@ -147,7 +147,7 @@ func (e RoutedExecutor) replacementBefore(ctx context.Context, journal *nodeJour
 		return e.recordedLinuxStagePair(ctx, journal, previous, previousArtifact.Linux.EffectiveProgram(), key)
 	}
 	a, next := cursor.Assignment, permit.Assignment
-	if a.Epoch != next.Epoch || a.AuthorityGeneration != next.AuthorityGeneration {
+	if a.Epoch != next.Epoch || a.AuthorityGeneration != next.AuthorityGeneration || a.AuthorityID != next.AuthorityID {
 		if previous.Receipt == nil || a != previous.Receipt.Receipt.Permit.Assignment ||
 			verifyNativeStagePredecessor(journal, next, *previous.Receipt, key) != nil {
 			return empty, linuxnft.RoutedNFTObservation{}, domain.ErrRouteStagePermit

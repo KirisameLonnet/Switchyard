@@ -218,7 +218,7 @@ func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.Manag
 	if err != nil {
 		return unconfirmed(err)
 	}
-	proof, err := domain.SignRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion,
+	proof, err := signRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion,
 		Permit: permit, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), ObservationDigest: observation, JournalDigest: digest}, key)
 	if err != nil {
 		return unconfirmed(err)
@@ -252,7 +252,7 @@ func SignOPNsenseActivationFailure(permit domain.RouteStagePermit, key ed25519.P
 	if activePF != nil {
 		summary += activePF.Diagnostics.String()
 	}
-	return domain.SignRouteStageReceipt(domain.RouteStageReceipt{
+	return signRouteStageReceipt(domain.RouteStageReceipt{
 		SchemaVersion: domain.RouteStageReceiptVersion, Permit: permit, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano),
 		FailureCode: code, FailureSummary: summary,
 	}, key)

@@ -132,13 +132,12 @@ func (r *AuthorityRegistry) SetActive(id string) error {
 	return nil
 }
 
-// Admit accepts an artifact's authority position or refuses it. The position
-// must be the active authority's and not older than the recorded mark for that
-// authority; the same generation is admitted only with the same epoch, so a
-// replayed or re-signed artifact of an already accepted position keeps
-// working while an older one does not. The mark advances durably before Admit
-// returns.
-func (r *AuthorityRegistry) Admit(authorityID, epoch string, generation uint64) error {
+// Check reports whether an artifact's authority position would be accepted,
+// without recording anything. The position must belong to the active authority
+// and not be older than the recorded mark for that authority; the same
+// generation is acceptable only with the same epoch, so a replay of an
+// accepted position keeps working while an older or conflicting one does not.
+func (r *AuthorityRegistry) Check(authorityID, epoch string, generation uint64) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if !slices.Contains(r.trusted, authorityID) {
@@ -147,10 +146,33 @@ func (r *AuthorityRegistry) Admit(authorityID, epoch string, generation uint64) 
 	if authorityID != r.state.Active {
 		return ErrAuthorityNotActive
 	}
+	return r.rollbackLocked(authorityID, epoch, generation)
+}
+
+func (r *AuthorityRegistry) rollbackLocked(authorityID, epoch string, generation uint64) error {
 	mark, seen := r.state.Marks[authorityID]
 	if seen && (generation < mark.Generation || generation == mark.Generation && epoch != mark.Epoch) {
 		return ErrAuthorityRollback
 	}
+	return nil
+}
+
+// Record advances the authority's mark to a position whose artifact has passed
+// every validation and taken effect. Calling it before that would let an
+// artifact that later fails raise the mark and lock out the authority's valid
+// artifacts, so callers record only at the commit point. It never lowers a
+// mark and does not require the authority to be active: the artifact was
+// accepted while it was.
+func (r *AuthorityRegistry) Record(authorityID, epoch string, generation uint64) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !slices.Contains(r.trusted, authorityID) {
+		return ErrAuthorityUnknown
+	}
+	if err := r.rollbackLocked(authorityID, epoch, generation); err != nil {
+		return err
+	}
+	mark, seen := r.state.Marks[authorityID]
 	if seen && mark.Generation == generation {
 		return nil
 	}
@@ -164,4 +186,21 @@ func (r *AuthorityRegistry) Admit(authorityID, epoch string, generation uint64) 
 		return err
 	}
 	return nil
+}
+
+// Admit is Check followed by Record, for callers whose acceptance is a single
+// atomic step.
+func (r *AuthorityRegistry) Admit(authorityID, epoch string, generation uint64) error {
+	if err := r.Check(authorityID, epoch, generation); err != nil {
+		return err
+	}
+	return r.Record(authorityID, epoch, generation)
+}
+
+// Mark returns the recorded position of an authority.
+func (r *AuthorityRegistry) Mark(authorityID string) (epoch string, generation uint64, ok bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	mark, ok := r.state.Marks[authorityID]
+	return mark.Epoch, mark.Generation, ok
 }

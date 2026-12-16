@@ -9,16 +9,30 @@ func (a RouteStageAssignment) VerifyPredecessor(previous SignedRouteStageReceipt
 		a.AuthorityGeneration != previous.Receipt.Permit.Assignment.AuthorityGeneration {
 		return ErrRouteStagePermit
 	}
-	return a.verifyPredecessorIdentity(previous, signer)
+	return a.verifyPredecessorIdentity(previous, signer, false)
 }
 
-func (a RouteStageAssignment) verifyPredecessorIdentity(previous SignedRouteStageReceipt, signer NodeRecoverySigner) error {
+// VerifyAuthorityHandoverPredecessor admits the first publication of a different
+// trusted authority over an installed predecessor. Epoch and generation belong
+// to each authority's own chain, so they are not compared; everything else
+// about the predecessor (signature, scope, release lineage, revision order,
+// fence order) is verified exactly as for a continuation. The caller must have
+// established that the new authority is trusted, active and newer than its own
+// recorded position.
+func (a RouteStageAssignment) VerifyAuthorityHandoverPredecessor(previous SignedRouteStageReceipt, signer NodeRecoverySigner) error {
+	if a.TakeoverDigest != "" || a.AuthorityID == previous.Receipt.Permit.Assignment.AuthorityID {
+		return ErrRouteStagePermit
+	}
+	return a.verifyPredecessorIdentity(previous, signer, true)
+}
+
+func (a RouteStageAssignment) verifyPredecessorIdentity(previous SignedRouteStageReceipt, signer NodeRecoverySigner, handover bool) error {
 	p := previous.Receipt.Permit
 	old := p.Assignment
 	digest, err := previous.Digest()
 	if !a.Valid() || a.PredecessorDigest == "" || err != nil || digest != a.PredecessorDigest ||
 		previous.Verify(p, signer) != nil || p.Target.Stage != ActivateIngress ||
-		a.Scope != old.Scope || a.Platform != old.Platform || a.AuthorityID != old.AuthorityID ||
+		a.Scope != old.Scope || a.Platform != old.Platform || !handover && a.AuthorityID != old.AuthorityID ||
 		a.Release.ResourceID != old.Release.ResourceID || a.Fence <= old.Fence ||
 		a.ExpectedRevision != old.Release.Revision {
 		return ErrRouteStagePermit
@@ -53,5 +67,5 @@ func (a RouteStageAssignment) VerifyTakeoverPredecessor(previous SignedRouteStag
 		sourceErr != nil || previousErr != nil || sourceDigest != previousDigest {
 		return ErrRouteStagePermit
 	}
-	return a.verifyPredecessorIdentity(previous, signer)
+	return a.verifyPredecessorIdentity(previous, signer, false)
 }

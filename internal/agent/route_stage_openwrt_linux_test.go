@@ -184,7 +184,7 @@ func burstPermits(t *testing.T, key ed25519.PrivateKey, dir string, assignment d
 			journal.close()
 			t.Fatal(err)
 		}
-		proof, err := domain.SignRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion,
+		proof, err := signRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion,
 			Permit: permit, ObservedAt: measurement.ObservedAt, ObservationDigest: measurement.ObservationDigest,
 			JournalDigest: journalDigest}, key)
 		if err != nil {

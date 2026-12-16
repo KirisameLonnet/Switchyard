@@ -113,7 +113,7 @@ func SetRouteAuthorityRegistry(r *AuthorityRegistry) { routeAuthorityRegistry.St
 func checkRouteAuthorityFence(journal *nodeJournal, a domain.RouteStageAssignment, key ed25519.PrivateKey) error {
 	registry := routeAuthorityRegistry.Load()
 	if registry != nil {
-		if err := registry.Admit(a.AuthorityID, a.Epoch, a.AuthorityGeneration); err != nil {
+		if err := registry.Check(a.AuthorityID, a.Epoch, a.AuthorityGeneration); err != nil {
 			return errors.Join(ErrRouteAuthorityFenced, err)
 		}
 	}
@@ -159,6 +159,9 @@ func verifyNativeStagePredecessor(journal *nodeJournal, a domain.RouteStageAssig
 	proof, err := nativeStageTakeover(journal, a, key)
 	if err != nil {
 		return err
+	}
+	if routeAuthorityHandover(a, previous) {
+		return a.VerifyAuthorityHandoverPredecessor(previous, signer)
 	}
 	if proof != nil {
 		return a.VerifyTakeoverPredecessor(previous, *proof, signer)
@@ -268,4 +271,64 @@ func persistRouteTakeover(ctx context.Context, journal *nodeJournal, expected do
 		return empty, err
 	}
 	return proof, nil
+}
+
+// signRouteStageReceipt signs a stage receipt and, for a successful one, is the
+// commit point that records the artifact's authority position. Failure
+// receipts never advance it.
+func signRouteStageReceipt(receipt domain.RouteStageReceipt, key ed25519.PrivateKey) (domain.SignedRouteStageReceipt, error) {
+	signed, err := domain.SignRouteStageReceipt(receipt, key)
+	if err != nil || receipt.FailureCode != "" {
+		return signed, err
+	}
+	if registry := routeAuthorityRegistry.Load(); registry != nil {
+		a := receipt.Permit.Assignment
+		if err := registry.Record(a.AuthorityID, a.Epoch, a.AuthorityGeneration); err != nil {
+			return domain.SignedRouteStageReceipt{}, errors.Join(ErrRouteAuthorityFenced, err)
+		}
+	}
+	return signed, nil
+}
+
+// routeAuthorityHandover reports that an assignment comes from a trusted,
+// active authority other than the one that issued the installed predecessor
+// and is not older than that authority's own recorded position: its first
+// publication over the other authority's work. It never applies without a
+// registry, so single-authority nodes keep the strict continuation rules.
+func routeAuthorityHandover(a domain.RouteStageAssignment, previous domain.SignedRouteStageReceipt) bool {
+	registry := routeAuthorityRegistry.Load()
+	return registry != nil && a.AuthorityID != previous.Receipt.Permit.Assignment.AuthorityID &&
+		registry.Check(a.AuthorityID, a.Epoch, a.AuthorityGeneration) == nil
+}
+
+// checkAuthorityPosition is the read-only admission test for artifacts that
+// carry only an authority id, epoch and generation (permits). Without a
+// registry every artifact passes, as before.
+func checkAuthorityPosition(authorityID, epoch string, generation uint64) error {
+	if registry := routeAuthorityRegistry.Load(); registry != nil {
+		if err := registry.Check(authorityID, epoch, generation); err != nil {
+			return errors.Join(ErrRouteAuthorityFenced, err)
+		}
+	}
+	return nil
+}
+
+// recordAuthorityPosition advances the authority's mark at an artifact's
+// commit point (after its receipt exists and is durable).
+func recordAuthorityPosition(authorityID, epoch string, generation uint64) error {
+	if registry := routeAuthorityRegistry.Load(); registry != nil {
+		if err := registry.Record(authorityID, epoch, generation); err != nil {
+			return errors.Join(ErrRouteAuthorityFenced, err)
+		}
+	}
+	return nil
+}
+
+// authorityHandover reports that an artifact of the current authority
+// replaces one installed under previousAuthority: different authorities, the
+// new one trusted, active and not older than its own recorded position.
+func authorityHandover(currentAuthority, previousAuthority, epoch string, generation uint64) bool {
+	registry := routeAuthorityRegistry.Load()
+	return registry != nil && previousAuthority != "" && currentAuthority != previousAuthority &&
+		registry.Check(currentAuthority, epoch, generation) == nil
 }

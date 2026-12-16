@@ -81,8 +81,11 @@ func (e RoutedExecutor) advance(ctx context.Context, journal *nodeJournal, curre
 	if current.Permit.TargetRevision == p.TargetRevision {
 		return e.repeatConfirmed(ctx, journal, current, target, verify)
 	}
-	if current.Permit.TargetRevision != p.ExpectedCurrentRevision || current.Permit.AuthorityEpoch != p.AuthorityEpoch ||
-		current.Permit.AuthorityGeneration != p.AuthorityGeneration || current.Permit.ReleaseResourceID != p.ReleaseResourceID ||
+	// A permit of a different trusted, active authority replaces what the
+	// previous authority installed without continuing its epoch and generation.
+	handover := authorityHandover(e.AuthorityID, current.AuthorityID, p.AuthorityEpoch, p.AuthorityGeneration)
+	if current.Permit.TargetRevision != p.ExpectedCurrentRevision || !handover && (current.Permit.AuthorityEpoch != p.AuthorityEpoch ||
+		current.Permit.AuthorityGeneration != p.AuthorityGeneration) || current.Permit.ReleaseResourceID != p.ReleaseResourceID ||
 		current.Permit.NodeFence >= p.NodeFence || current.GuardDigest != program.Forwarding.BaseDigest ||
 		current.ClassifierDigest != program.Prerouting.BaseDigest {
 		return empty, ErrRoutedState
@@ -161,12 +164,17 @@ func (e RoutedExecutor) advance(ctx context.Context, journal *nodeJournal, curre
 	if err := linuxnft.ConfirmRoutedGeneration(ctx, e.Leases, fresh.Generation); err != nil {
 		return empty, err
 	}
-	confirmed := routedJournalRecord{Schema: routedJournalSchema, Permit: p, BindingDigest: current.BindingDigest,
+	confirmed := routedJournalRecord{Schema: routedJournalSchema, AuthorityID: e.AuthorityID, Permit: p, BindingDigest: current.BindingDigest,
 		PreroutingBase: program.Prerouting.BaseDigest, ForwardingBase: program.Forwarding.BaseDigest, RouteDigest: routes,
 		GuardAttempt: guard.Attempt, GuardDigest: guard.Digest, GuardGeneration: guard.Generation,
 		ClassifierAttempt: classifier.Attempt, ClassifierDigest: classifier.Digest, ConfirmedGeneration: fresh.Generation, Program: &program}
 	if err := confirmed.save(journal); err != nil {
 		return empty, err
+	}
+	if e.AuthorityID != "" {
+		if err := recordAuthorityPosition(e.AuthorityID, p.AuthorityEpoch, p.AuthorityGeneration); err != nil {
+			return empty, err
+		}
 	}
 	return confirmed.receipt(found), nil
 }

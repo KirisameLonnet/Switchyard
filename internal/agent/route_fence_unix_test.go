@@ -227,3 +227,163 @@ func TestRouteFenceUsesPerAuthorityRegistry(t *testing.T) {
 		t.Fatalf("current generation refused after failback: %v", err)
 	}
 }
+
+func observedAfterIssue(p domain.RouteStagePermit) string {
+	issued, _ := time.Parse(time.RFC3339Nano, p.IssuedAt)
+	return issued.Add(time.Second).Format(time.RFC3339Nano)
+}
+
+// handoverFixture returns a node journal directory, the key, the first
+// authority's installed activation receipt and a builder for assignments of
+// either authority that continue the release lineage.
+func handoverFixture(t *testing.T, platform string) (string, ed25519.PrivateKey, domain.SignedRouteStageReceipt, func(authority, epoch string, generation uint64, previous domain.SignedRouteStageReceipt) (domain.RouteStageAssignment, domain.RouteStagePermit)) {
+	t.Helper()
+	key, c, _, _ := routeFenceFixture(t, platform, 1)
+	first := c.Source.Measurement.Challenge.Activation
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	build := func(authority, epoch string, generation uint64, previous domain.SignedRouteStageReceipt) (domain.RouteStageAssignment, domain.RouteStagePermit) {
+		old := previous.Receipt.Permit
+		a := old.Assignment
+		a.AuthorityID, a.Epoch, a.AuthorityGeneration = authority, epoch, generation
+		a.Fence, a.ExpectedRevision, a.Release.Revision = old.Assignment.Fence+1, old.Assignment.Release.Revision, old.Assignment.Release.Revision+1
+		a.PredecessorDigest, _ = previous.Digest()
+		p := old
+		p.Assignment = a
+		return a, p
+	}
+	return dir, key, first, build
+}
+
+func openAssignment(dir string, a domain.RouteStageAssignment, key ed25519.PrivateKey) error {
+	j, err := openRouteNodeJournal(dir, a, key)
+	if j != nil {
+		j.close()
+	}
+	return err
+}
+
+func TestAuthorityHighWaterAdvancesOnlyAtCommit(t *testing.T) {
+	dir, key, first, build := handoverFixture(t, "opnsense")
+	registry, err := OpenAuthorityRegistry(filepath.Join(t.TempDir(), "registry.json"), []string{"authority", "peer"}, "authority")
+	if err != nil {
+		t.Fatal(err)
+	}
+	SetRouteAuthorityRegistry(registry)
+	t.Cleanup(func() { SetRouteAuthorityRegistry(nil) })
+
+	// A much higher generation passes admission but then fails a later
+	// check (a failure receipt). The mark must not move.
+	higher, permit := build("authority", "epoch-9", 9, first)
+	if err := openAssignment(dir, higher, key); err != nil {
+		t.Fatalf("higher generation refused at admission: %v", err)
+	}
+	if _, err := signRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion, Permit: permit,
+		ObservedAt: observedAfterIssue(permit), FailureCode: domain.OPNsenseActivationCheckpoint, FailureSummary: domain.OPNsenseActivationFailureSummary(domain.OPNsenseActivationCheckpoint)}, key); err != nil {
+		t.Fatal(err)
+	}
+	if _, generation, ok := registry.Mark("authority"); ok {
+		t.Fatalf("admission or a failure receipt raised the mark to %d", generation)
+	}
+	// The authority's real next generation is therefore still acceptable.
+	next, _ := build("authority", "epoch-2", 2, first)
+	if err := openAssignment(dir, next, key); err != nil {
+		t.Fatalf("valid artifact locked out by an earlier failed one: %v", err)
+	}
+	// A successful receipt is the commit point.
+	if _, err := signRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion, Permit: permit,
+		ObservedAt: observedAfterIssue(permit), ObservationDigest: strings.Repeat("a", 64), JournalDigest: strings.Repeat("a", 64)}, key); err != nil {
+		t.Fatal(err)
+	}
+	if _, generation, ok := registry.Mark("authority"); !ok || generation != 9 {
+		t.Fatalf("commit did not record the position: %d %t", generation, ok)
+	}
+	if err := openAssignment(dir, next, key); !errors.Is(err, ErrAuthorityRollback) {
+		t.Fatalf("older generation accepted after commit: %v", err)
+	}
+}
+
+func TestRouteStageHandoverAndFailbackBetweenAuthorities(t *testing.T) {
+	dir, key, first, build := handoverFixture(t, "linux")
+	signer := domain.NodeRecoverySigner{Scope: first.Receipt.Permit.Target.Scope, PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))}
+	registry, err := OpenAuthorityRegistry(filepath.Join(t.TempDir(), "registry.json"), []string{"authority", "peer"}, "authority")
+	if err != nil {
+		t.Fatal(err)
+	}
+	SetRouteAuthorityRegistry(registry)
+	t.Cleanup(func() { SetRouteAuthorityRegistry(nil) })
+	commit := func(permit domain.RouteStagePermit) domain.SignedRouteStageReceipt {
+		t.Helper()
+		receipt, err := signRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion, Permit: permit,
+			ObservedAt: observedAfterIssue(permit), ObservationDigest: strings.Repeat("a", 64), JournalDigest: strings.Repeat("a", 64)}, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return receipt
+	}
+	verify := func(a domain.RouteStageAssignment, previous domain.SignedRouteStageReceipt) error {
+		j, err := openNodeJournalRaw(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer j.close()
+		return verifyNativeStagePredecessor(j, a, previous, key)
+	}
+
+	// A installs its first artifact.
+	a1 := first.Receipt.Permit
+	if err := openAssignment(dir, a1.Assignment, key); err != nil {
+		t.Fatal(err)
+	}
+	aReceipt := commit(a1)
+
+	// Handover: the connected control plane is now B. A's artifacts stop being
+	// accepted; B's first artifact replaces A's installed one.
+	if err := registry.SetActive("peer"); err != nil {
+		t.Fatal(err)
+	}
+	aStale, _ := build("authority", "epoch-1", 2, aReceipt)
+	if err := openAssignment(dir, aStale, key); !errors.Is(err, ErrAuthorityNotActive) {
+		t.Fatalf("A accepted while B is active: %v", err)
+	}
+	b1, b1Permit := build("peer", "peer-e1", 1, aReceipt)
+	if err := openAssignment(dir, b1, key); err != nil {
+		t.Fatalf("B's first artifact refused: %v", err)
+	}
+	if err := verify(b1, aReceipt); err != nil {
+		t.Fatalf("handover over A's installed receipt refused: %v", err)
+	}
+	// Without the handover rule, plain continuation is still strict.
+	if aReceipt.Receipt.Permit.Assignment.VerifyPredecessor(aReceipt, signer) == nil {
+		t.Fatal("self-continuation across epochs unexpectedly passed")
+	}
+	bReceipt := commit(b1Permit)
+	// The handover still validates the artifact itself: a broken lineage fails.
+	broken := b1
+	broken.ExpectedRevision++
+	if err := verify(broken, aReceipt); err == nil {
+		t.Fatal("handover skipped lineage validation")
+	}
+
+	// Failback: A is the connected control plane again. A's new artifact
+	// replaces B's; A's old and B's old artifacts are refused.
+	if err := registry.SetActive("authority"); err != nil {
+		t.Fatal(err)
+	}
+	a2, a2Permit := build("authority", "epoch-2", 2, bReceipt)
+	if err := openAssignment(dir, a2, key); err != nil {
+		t.Fatalf("A's new artifact refused after failback: %v", err)
+	}
+	if err := verify(a2, bReceipt); err != nil {
+		t.Fatalf("A's takeover back over B refused: %v", err)
+	}
+	commit(a2Permit)
+	if err := openAssignment(dir, a1.Assignment, key); !errors.Is(err, ErrAuthorityRollback) {
+		t.Fatalf("A's old artifact accepted after failback: %v", err)
+	}
+	if err := openAssignment(dir, b1, key); !errors.Is(err, ErrAuthorityNotActive) {
+		t.Fatalf("B's old artifact accepted after failback: %v", err)
+	}
+}

@@ -92,7 +92,7 @@ func interruptedPFJournalFixture(t *testing.T) (domain.RouteStagePermit, domain.
 		Target:   domain.RouteStageIdentity{Scope: scope, Platform: a.Platform, Stage: domain.ActivateIngress, StepID: hash, ProgramDigest: hash},
 		IssuedAt: issued.Format(time.RFC3339Nano), ExpiresAt: issued.Add(24 * time.Second).Format(time.RFC3339Nano)}
 	key := ed25519.NewKeyFromSeed([]byte("interrupted-pf-test-seed-0000000"))
-	prior, err := domain.SignRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion, Permit: priorPermit,
+	prior, err := signRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion, Permit: priorPermit,
 		ObservedAt: issued.Add(time.Second).Format(time.RFC3339Nano), ObservationDigest: hash, JournalDigest: hash}, key)
 	if err != nil {
 		t.Fatal(err)

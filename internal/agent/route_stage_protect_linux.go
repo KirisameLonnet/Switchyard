@@ -224,7 +224,7 @@ func (e RoutedExecutor) ProtectLinuxRouteIngress(ctx context.Context, permit dom
 	if err != nil {
 		return empty, err
 	}
-	proof, err := domain.SignRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion,
+	proof, err := signRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion,
 		Permit: permit, ObservedAt: record.Protected.ObservedAt, ObservationDigest: observedDigest, JournalDigest: checkpointDigest}, key)
 	if err != nil {
 		return empty, err

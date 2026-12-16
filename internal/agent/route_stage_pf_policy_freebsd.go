@@ -780,7 +780,7 @@ func savePreparedPFActivation(ctx context.Context, journal *nodeJournal, record 
 	if err != nil {
 		return empty, err
 	}
-	proof, err := domain.SignRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion,
+	proof, err := signRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion,
 		Permit: permit, ObservedAt: at.Format(time.RFC3339Nano), ObservationDigest: observed, JournalDigest: durable}, key)
 	if err != nil {
 		return empty, err

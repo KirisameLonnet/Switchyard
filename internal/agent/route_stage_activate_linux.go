@@ -224,7 +224,7 @@ func (e RoutedExecutor) ActivateLinuxRouteIngress(ctx context.Context, permit do
 	if err != nil {
 		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, key, err)
 	}
-	proof, err := domain.SignRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion,
+	proof, err := signRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion,
 		Permit: permit, ObservedAt: record.Readback.ObservedAt, ObservationDigest: observed, JournalDigest: checkpoint}, key)
 	if err != nil {
 		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, key, err)

@@ -40,6 +40,8 @@
   },
   "receipt": {
     "addresses": ["10.20.0.11:8446", "10.20.1.11:8446"],
+    "authorityIds": ["REPLACE_SITE_A_AUTHORITY_ID", "REPLACE_SITE_B_AUTHORITY_ID"],
+    "authorityRegistry": "/var/lib/switchyard/node-authority-registry.json",
     "caPem": "REPLACE_CONTROL_CA_PEM",
     "clientCertFile": "/etc/switchyard/pki/node.crt",
     "clientKeyFile": "/etc/switchyard/pki/node.key",

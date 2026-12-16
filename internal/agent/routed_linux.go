@@ -30,6 +30,11 @@ type RoutedExecutor struct {
 	// LocalLease is the node's own OUTPUT classification chain. It is optional:
 	// a node that declares no local policy leaves it nil and installs nothing.
 	LocalLease *linuxnft.LocalLease `json:"localLease,omitempty"`
+	// AuthorityID is the authority of the control plane the permit was fetched
+	// from. It is recorded beside the installed permit so a later artifact of a
+	// different trusted authority is recognised as a handover. It is not part of
+	// the executor binding digest.
+	AuthorityID string `json:"-"`
 }
 
 type RoutedAssignment struct {
@@ -54,6 +59,7 @@ type RoutedReceipt struct {
 
 type routedJournalRecord struct {
 	Schema              string                     `json:"schemaVersion"`
+	AuthorityID         string                     `json:"authorityId,omitempty"`
 	Permit              domain.RoutedPlanPermit    `json:"permit"`
 	BindingDigest       string                     `json:"bindingSha256"`
 	PreroutingBase      string                     `json:"preroutingBaseDigest"`
@@ -127,6 +133,9 @@ func (e RoutedExecutor) ApplyRouted(ctx context.Context, authorize RoutedAuthori
 		!program.GuardNextHop || p.TenantID != e.Leases.Prerouting.TenantID || p.NodeID != program.NodeID || p.NamespaceID != program.NamespaceID {
 		return empty, ErrRoutedAuthorization
 	}
+	if err := e.checkAuthority(p); err != nil {
+		return empty, err
+	}
 	verify := func() error {
 		current, err := authorize(ctx)
 		if err != nil || !time.Now().Before(expiry) || !reflect.DeepEqual(current, assignment) {
@@ -177,6 +186,7 @@ func (e RoutedExecutor) ApplyRouted(ctx context.Context, authorize RoutedAuthori
 	}
 	changedPermit := !found || !reflect.DeepEqual(record.Permit, p)
 	record.Permit = p
+	record.AuthorityID = e.AuthorityID
 	if err := verify(); err != nil {
 		return empty, err
 	}
@@ -259,6 +269,9 @@ func (e RoutedExecutor) ApplyRouted(ctx context.Context, authorize RoutedAuthori
 			return empty, err
 		}
 	}
+	if err := recordAuthorityPosition(e.AuthorityID, p.AuthorityEpoch, p.AuthorityGeneration); e.AuthorityID != "" && err != nil {
+		return empty, err
+	}
 	return record.receipt(found), nil
 }
 
@@ -288,4 +301,17 @@ func (e RoutedExecutor) observeRoutedPaths(ctx context.Context, program domain.L
 		return "", err
 	}
 	return routes.Digest, nil
+}
+
+// checkAuthority is the read-only admission test of a permit against the
+// node's per-authority registry (see AuthorityRegistry). It is a no-op for
+// single-authority nodes.
+func (e RoutedExecutor) checkAuthority(p domain.RoutedPlanPermit) error {
+	if routeAuthorityRegistry.Load() == nil {
+		return nil
+	}
+	if err := checkAuthorityPosition(e.AuthorityID, p.AuthorityEpoch, p.AuthorityGeneration); err != nil {
+		return errors.Join(ErrRoutedAuthorization, err)
+	}
+	return nil
 }

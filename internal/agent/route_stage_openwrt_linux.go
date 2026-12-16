@@ -46,7 +46,7 @@ func SignOpenWrtActivationFailure(permit domain.RouteStagePermit, key ed25519.Pr
 		errors.Is(cause, domain.ErrRouteStagePermit):
 		code = domain.OpenWrtActivationCheckpoint
 	}
-	return domain.SignRouteStageReceipt(domain.RouteStageReceipt{
+	return signRouteStageReceipt(domain.RouteStageReceipt{
 		SchemaVersion: domain.RouteStageReceiptVersion, Permit: permit, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano),
 		FailureCode: code, FailureSummary: domain.OpenWrtActivationFailureSummary(code),
 	}, key)
@@ -100,7 +100,7 @@ func (r openWrtPolicyRecord) validStage() bool {
 
 func (r *openWrtPolicyRecord) sealStage(stage openWrtPolicyStage, key ed25519.PrivateKey) error {
 	observed, journal := r.stageDigests()
-	proof, err := domain.SignRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion,
+	proof, err := signRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion,
 		Permit: stage.Permit, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), ObservationDigest: observed, JournalDigest: journal}, key)
 	if err != nil {
 		return err

@@ -64,6 +64,9 @@ func ApplyRoleBinding(ctx context.Context, directory, nftPath string, lease linu
 		lease.TenantID != p.TenantID || lease.NodeID != p.NodeID || lease.Namespace != p.NamespaceID || lease.LeaseID != p.ResourceID {
 		return empty, domain.ErrRoleBindingInstallation
 	}
+	if err := checkAuthorityPosition(authorityID, p.AuthorityEpoch, p.AuthorityGeneration); err != nil {
+		return empty, errors.Join(domain.ErrRoleBindingInstallation, err)
+	}
 	program := plan.NativePlans[0].Program
 	expiry, _ := time.Parse(time.RFC3339, p.ExpiresAt)
 	if !time.Now().Before(expiry) {
@@ -76,9 +79,14 @@ func ApplyRoleBinding(ctx context.Context, directory, nftPath string, lease linu
 	} else {
 		raw, _ := json.Marshal(a.Predecessor)
 		previous := a.Predecessor.Installation.Permit
-		if a.Predecessor.Verify(authorityID, signer) != nil || bindingHash(raw) != p.PreviousReceiptSHA256 ||
+		// The predecessor was signed under the authority that installed it. When a
+		// different trusted, active authority publishes over it, epoch and
+		// generation are that authority's own and are not continued.
+		previousAuthority := a.Predecessor.Installation.AuthorityID
+		handover := authorityHandover(authorityID, previousAuthority, p.AuthorityEpoch, p.AuthorityGeneration)
+		if a.Predecessor.Verify(previousAuthority, signer) != nil || bindingHash(raw) != p.PreviousReceiptSHA256 ||
 			previous.ResourceID != p.ResourceID || previous.TargetRevision != p.ExpectedCurrentRevision ||
-			previous.NodeFence >= p.NodeFence || previous.AuthorityEpoch != p.AuthorityEpoch || previous.AuthorityGeneration != p.AuthorityGeneration ||
+			previous.NodeFence >= p.NodeFence || !handover && (previous.AuthorityEpoch != p.AuthorityEpoch || previous.AuthorityGeneration != p.AuthorityGeneration) ||
 			a.Predecessor.Installation.ObservedDigest != program.ExpectedBaseDigest {
 			return empty, domain.ErrRoleBindingInstallation
 		}
@@ -92,7 +100,7 @@ func ApplyRoleBinding(ctx context.Context, directory, nftPath string, lease linu
 	if found && (old.SchemaVersion != bindingJournalVersion || !old.Permit.Valid() || !validJournalDigest(old.BaseDigest)) {
 		return empty, ErrJournal
 	}
-	if old.Receipt != nil && (old.Receipt.Installation.Permit != old.Permit || old.Receipt.Verify(authorityID, signer) != nil) {
+	if old.Receipt != nil && (old.Receipt.Installation.Permit != old.Permit || old.Receipt.Verify(old.Receipt.Installation.AuthorityID, signer) != nil) {
 		return empty, ErrJournal
 	}
 	resuming := found && old.Permit == p
@@ -115,6 +123,9 @@ func ApplyRoleBinding(ctx context.Context, directory, nftPath string, lease linu
 		}
 		record := bindingJournalRecord{SchemaVersion: bindingJournalVersion, Permit: p, BaseDigest: program.ExpectedBaseDigest, Receipt: &r}
 		if err := j.writeRecord(name, maxJournalBytes, record); err != nil {
+			return empty, err
+		}
+		if err := recordAuthorityPosition(authorityID, p.AuthorityEpoch, p.AuthorityGeneration); err != nil {
 			return empty, err
 		}
 		return r, nil

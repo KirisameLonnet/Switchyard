@@ -34,7 +34,7 @@ func (j *nodeJournal) saveInterruptedPFActivation(permit domain.RouteStagePermit
 	if err := readback(); err != nil {
 		return err
 	}
-	failure, err := domain.SignRouteStageReceipt(domain.RouteStageReceipt{
+	failure, err := signRouteStageReceipt(domain.RouteStageReceipt{
 		SchemaVersion: domain.RouteStageReceiptVersion, Permit: permit, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano),
 		FailureCode:    domain.OPNsenseActivationInterrupted,
 		FailureSummary: domain.OPNsenseActivationFailureSummary(domain.OPNsenseActivationInterrupted),
