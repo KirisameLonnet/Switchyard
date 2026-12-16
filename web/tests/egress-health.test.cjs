@@ -62,3 +62,13 @@ test('the page shows evidence gaps in operator words and never selector position
   assert.ok(source.includes('证据不连续'));
   assert.equal(/选择位(?!、)(?!或)/.test(source.replace(/\/\/.*$/gm, '')), false);
 });
+
+test('the group drawer renders the switch history as a table without plan or selector identity', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/pages/egress-health.tsx'), 'utf8');
+  assert.ok(source.includes('切换历史'));
+  assert.ok(source.includes('dataSource={group.switches ?? []}'));
+  for (const column of ['时间', '原出口', '新出口', '原因']) assert.ok(source.includes(`title: '${column}'`));
+  assert.ok(source.includes('record.blocked'));
+  assert.ok(source.includes('record.gap'));
+  assert.equal(/record\.(planHash|position|fromPosition|toPosition)/.test(source), false);
+});

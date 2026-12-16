@@ -103,6 +103,11 @@ message EgressHealthSwitch {
   string mode = 7;
   // Operator-facing probe evidence, e.g. "连续 3 次探测失败".
   string evidence = 8;
+  // The group moved into the managed block; to_egress_id is then empty.
+  bool blocked = 9;
+  // The record replaced older queued ones, so the history is not continuous
+  // across it.
+  bool gap = 10;
 }
 
 message EgressHealthAlert {

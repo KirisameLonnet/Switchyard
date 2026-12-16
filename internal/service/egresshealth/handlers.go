@@ -124,7 +124,7 @@ func groupProto(group domain.EgressHealthGroup) *v1.EgressHealthGroup {
 	for _, record := range group.Switches {
 		out.Switches = append(out.Switches, &v1.EgressHealthSwitch{At: record.At, FromEgressId: record.FromEgress,
 			ToEgressId: record.ToEgress, Reason: record.Reason, Mode: string(record.Mode),
-			Evidence: switchEvidence(record.Evidence)})
+			Blocked: record.Blocked, Gap: record.Gap, Evidence: switchEvidence(record.Evidence)})
 	}
 	for _, alert := range group.Alerts {
 		out.Alerts = append(out.Alerts, &v1.EgressHealthAlert{At: alert.At, Kind: string(alert.Kind),

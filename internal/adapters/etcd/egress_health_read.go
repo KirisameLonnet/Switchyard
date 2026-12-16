@@ -50,7 +50,16 @@ func (s *Store) NodeEgressHealth(ctx context.Context, tenant, node, namespace, r
 		if err != nil {
 			return empty, err
 		}
-		group.Groups = append(group.Groups, consoleGroup(selector, planHash, status))
+		history, err := s.EgressSwitchHistory(ctx, nodeScope, planHash, selector.ID)
+		if err != nil {
+			return empty, err
+		}
+		view := consoleGroup(selector, planHash, status)
+		for _, o := range history {
+			view.Switches = append(view.Switches, domain.EgressHealthSwitch{At: o.ObservedAt, FromEgress: o.FromEgressID,
+				ToEgress: o.ToEgressID, Blocked: o.Blocked, Gap: o.Gap, Reason: o.Reason, Mode: o.Mode, Evidence: o.Evidence})
+		}
+		group.Groups = append(group.Groups, view)
 	}
 	sort.Slice(group.Groups, func(i, j int) bool { return group.Groups[i].GroupID < group.Groups[j].GroupID })
 	result.Namespaces = []domain.EgressHealthNamespace{group}

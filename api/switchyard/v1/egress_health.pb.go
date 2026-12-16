@@ -514,7 +514,12 @@ type EgressHealthSwitch struct {
 	Reason       string                 `protobuf:"bytes,6,opt,name=reason,proto3" json:"reason,omitempty"`
 	Mode         string                 `protobuf:"bytes,7,opt,name=mode,proto3" json:"mode,omitempty"`
 	// Operator-facing probe evidence, e.g. "连续 3 次探测失败".
-	Evidence      string `protobuf:"bytes,8,opt,name=evidence,proto3" json:"evidence,omitempty"`
+	Evidence string `protobuf:"bytes,8,opt,name=evidence,proto3" json:"evidence,omitempty"`
+	// The group moved into the managed block; to_egress_id is then empty.
+	Blocked bool `protobuf:"varint,9,opt,name=blocked,proto3" json:"blocked,omitempty"`
+	// The record replaced older queued ones, so the history is not continuous
+	// across it.
+	Gap           bool `protobuf:"varint,10,opt,name=gap,proto3" json:"gap,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -603,6 +608,20 @@ func (x *EgressHealthSwitch) GetEvidence() string {
 		return x.Evidence
 	}
 	return ""
+}
+
+func (x *EgressHealthSwitch) GetBlocked() bool {
+	if x != nil {
+		return x.Blocked
+	}
+	return false
+}
+
+func (x *EgressHealthSwitch) GetGap() bool {
+	if x != nil {
+		return x.Gap
+	}
+	return false
 }
 
 type EgressHealthAlert struct {
@@ -1209,7 +1228,7 @@ const file_switchyard_v1_egress_health_proto_rawDesc = "" +
 	"\afailure\x18\x06 \x01(\tR\afailure\x12\x1a\n" +
 	"\bposition\x18\a \x01(\rR\bposition\x12\x1d\n" +
 	"\n" +
-	"carrier_up\x18\b \x01(\bR\tcarrierUp\"\xee\x01\n" +
+	"carrier_up\x18\b \x01(\bR\tcarrierUp\"\x9a\x02\n" +
 	"\x12EgressHealthSwitch\x12\x0e\n" +
 	"\x02at\x18\x01 \x01(\tR\x02at\x12$\n" +
 	"\x0efrom_egress_id\x18\x02 \x01(\tR\ffromEgressId\x12\x1d\n" +
@@ -1220,7 +1239,10 @@ const file_switchyard_v1_egress_health_proto_rawDesc = "" +
 	"\bto_alias\x18\x05 \x01(\tR\atoAlias\x12\x16\n" +
 	"\x06reason\x18\x06 \x01(\tR\x06reason\x12\x12\n" +
 	"\x04mode\x18\a \x01(\tR\x04mode\x12\x1a\n" +
-	"\bevidence\x18\b \x01(\tR\bevidence\"\x82\x01\n" +
+	"\bevidence\x18\b \x01(\tR\bevidence\x12\x18\n" +
+	"\ablocked\x18\t \x01(\bR\ablocked\x12\x10\n" +
+	"\x03gap\x18\n" +
+	" \x01(\bR\x03gap\"\x82\x01\n" +
 	"\x11EgressHealthAlert\x12\x0e\n" +
 	"\x02at\x18\x01 \x01(\tR\x02at\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x1b\n" +

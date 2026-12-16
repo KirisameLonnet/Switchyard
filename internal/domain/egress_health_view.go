@@ -26,9 +26,13 @@ type EgressHealthSwitch struct {
 	At         string
 	FromEgress string
 	ToEgress   string
-	Reason     string
-	Mode       EgressSwitchMode
-	Evidence   EgressSwitchEvidence
+	// Blocked marks a switch into the managed block, which names no egress.
+	Blocked bool
+	// Gap marks a snapshot that replaced older queued observations.
+	Gap      bool
+	Reason   string
+	Mode     EgressSwitchMode
+	Evidence EgressSwitchEvidence
 }
 
 // EgressHealthAlert is one signed alert the node raised.

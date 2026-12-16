@@ -9,7 +9,7 @@ export type HealthEgress = {
 };
 export type HealthSwitch = {
   at?: string; fromEgressId?: string; fromAlias?: string; toEgressId?: string; toAlias?: string;
-  reason?: string; mode?: string; evidence?: string;
+  reason?: string; mode?: string; evidence?: string; blocked?: boolean; gap?: boolean;
 };
 export type HealthAlert = { at?: string; kind?: string; egressId?: string; alias?: string; reason?: string };
 export type HealthDrift = { observedAt?: string; expectedEgressId?: string; expectedAlias?: string; observedEgressId?: string; observedAlias?: string };

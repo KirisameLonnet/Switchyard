@@ -1859,6 +1859,13 @@ export interface components {
             mode?: string;
             /** @description Operator-facing probe evidence, e.g. "连续 3 次探测失败". */
             evidence?: string;
+            /** @description The group moved into the managed block; to_egress_id is then empty. */
+            blocked?: boolean;
+            /**
+             * @description The record replaced older queued ones, so the history is not continuous
+             *      across it.
+             */
+            gap?: boolean;
         };
         "switchyard.v1.EgressPolicyReference": {
             resourceId?: string;

@@ -209,8 +209,8 @@ func TestEgressSwitchObservationNeverWritesIntent(t *testing.T) {
 			t.Fatalf("reporting a switch wrote outside the evidence subtree: %s", row.Key)
 		}
 	}
-	if len(after.Kvs) != len(before.Kvs)+1 {
-		t.Fatalf("reporting a switch changed %d keys, want exactly one new evidence key", len(after.Kvs)-len(before.Kvs))
+	if len(after.Kvs) != len(before.Kvs)+2 {
+		t.Fatalf("reporting a switch changed %d keys, want the latest record plus one history entry", len(after.Kvs)-len(before.Kvs))
 	}
 }
 
@@ -759,4 +759,51 @@ func egressWindowFixtureRecord(permit domain.RoutedPlanPermit) routedRecord {
 		ReleaseRevision: 1, InputFence: "1:" + hex64()}
 	record.Artifact.Plan.Program = egressSwitchFixtureProgram()
 	return record
+}
+
+func TestEgressSwitchHistoryRetainsLatest64NewestFirst(t *testing.T) {
+	store, key, scope := egressSwitchStoreFixture(t)
+	const group = "0123456789abcdef"
+	at := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	observation := func(sequence uint64) domain.SignedEgressSwitchObservation {
+		from, to := int(sequence%2), int((sequence+1)%2)
+		moment := at.Add(time.Duration(sequence) * time.Second)
+		signed, err := domain.SignEgressSwitchObservation(domain.EgressSwitchObservation{
+			SchemaVersion: domain.EgressSwitchObservationVersion, TenantID: "tenant", NodeID: "node", NamespaceID: "root",
+			PlanHash: egressSwitchFixturePlan, GroupID: group, Sequence: sequence, ObservedAt: moment.Format(time.RFC3339Nano),
+			FromPosition: domain.SelectorPosition(from), ToPosition: domain.SelectorPosition(to),
+			FromEgressID: []string{"primary", "backup"}[from], ToEgressID: []string{"primary", "backup"}[to],
+			Reason: "candidate-down", Mode: domain.EgressSwitchAuto,
+			Evidence: domain.EgressSwitchEvidence{FromPhase: domain.EgressHealthDown, FromObservedAt: moment,
+				ToPhase: domain.EgressHealthHealthy, ToObservedAt: moment, FromFailure: domain.EgressProbeTimedOut}}, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return signed
+	}
+	for seq := uint64(1); seq <= 70; seq++ {
+		if err := store.RecordEgressSwitchObservation(t.Context(), observation(seq)); err != nil {
+			t.Fatalf("record %d: %v", seq, err)
+		}
+	}
+	// A replay and a stale sequence must add nothing.
+	if err := store.RecordEgressSwitchObservation(t.Context(), observation(70)); err != nil {
+		t.Fatalf("replay: %v", err)
+	}
+	if err := store.RecordEgressSwitchObservation(t.Context(), observation(3)); !errors.Is(err, ErrEgressSwitchExpired) {
+		t.Fatalf("stale sequence: %v", err)
+	}
+	history, err := store.EgressSwitchHistory(t.Context(), scope, egressSwitchFixturePlan, group)
+	if err != nil || len(history) != 64 {
+		t.Fatalf("history length %d: %v", len(history), err)
+	}
+	for i, record := range history {
+		if want := uint64(70 - i); record.Sequence != want {
+			t.Fatalf("history[%d] is sequence %d, want %d", i, record.Sequence, want)
+		}
+	}
+	rows, err := store.client.Get(t.Context(), egressSwitchObservationKey(store.root, scope, egressSwitchFixturePlan, group)+"/history/", clientv3.WithPrefix())
+	if err != nil || len(rows.Kvs) != 64 {
+		t.Fatalf("stored history is not bounded to 64: %v", err)
+	}
 }

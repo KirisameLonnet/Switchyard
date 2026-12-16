@@ -2933,6 +2933,14 @@ components:
                 evidence:
                     type: string
                     description: Operator-facing probe evidence, e.g. "连续 3 次探测失败".
+                blocked:
+                    type: boolean
+                    description: The group moved into the managed block; to_egress_id is then empty.
+                gap:
+                    type: boolean
+                    description: |-
+                        The record replaced older queued ones, so the history is not continuous
+                         across it.
         switchyard.v1.EgressPolicyReference:
             type: object
             properties:

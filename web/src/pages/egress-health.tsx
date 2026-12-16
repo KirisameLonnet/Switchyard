@@ -130,12 +130,16 @@ function GroupDirectiveDrawer({ selected, editable, onClose, onProblem }: Drawer
         <Descriptions.Item label="切换方式">{mode}</Descriptions.Item>
         <Descriptions.Item label="候选出口">{group.egresses?.map(egress => egress.alias || egress.egressId).join('、') || '无'}</Descriptions.Item>
       </Descriptions>
-      <Descriptions size="small" column={1} title="最近切换">
-        {group.switches?.length ? group.switches.slice(0, 5).map((record, index) => <Descriptions.Item key={index} label={record.at}>
-          {groupEgressLabel(group, record.fromEgressId) || record.fromEgressId} → {groupEgressLabel(group, record.toEgressId) || record.toEgressId}
-          {record.evidence ? `（${record.evidence}）` : ''}
-        </Descriptions.Item>) : <Descriptions.Item label="—">暂无切换记录</Descriptions.Item>}
-      </Descriptions>
+      <Typography.Text strong>切换历史</Typography.Text>
+      <Table size="small" rowKey={(_, index) => String(index)} pagination={{ pageSize: 8, hideOnSinglePage: true }}
+        dataSource={group.switches ?? []} locale={{ emptyText: '暂无切换记录' }}
+        columns={[
+          { title: '时间', dataIndex: 'at', key: 'at' },
+          { title: '原出口', key: 'from', render: (_, record) => groupEgressLabel(group, record.fromEgressId) || '—' },
+          { title: '新出口', key: 'to', render: (_, record) => record.blocked ? <Tag color="red">已阻断</Tag> : groupEgressLabel(group, record.toEgressId) || '—' },
+          { title: '原因', key: 'reason', render: (_, record) => record.reason || '—' },
+          { title: '证据', key: 'gap', render: (_, record) => record.gap ? <Tag color="gold">证据不连续</Tag> : '连续' },
+        ]} />
       {group.alerts?.length ? <Alert type="warning" showIcon message="节点告警" description={group.alerts.slice(0, 3).map(alert =>
         `${ALERT_LABEL[alert.kind ?? ''] ?? alert.kind} · ${alert.reason}`).join('；')} /> : null}
       {group.drift ? <Alert type="error" showIcon message="检测到未授权切换" description="节点上实际生效的出口与它最近授权的记录不一致，控制面已记录为外部漂移，不会据此改写策略。" /> : null}

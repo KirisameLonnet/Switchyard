@@ -35,7 +35,10 @@ func (expiredEgressSwitchRecordError) ExpiredEgressSwitchRecord() bool { return 
 
 var ErrEgressSwitchExpired error = expiredEgressSwitchRecordError{}
 
-const egressSwitchAlertLimit = 256
+const (
+	egressSwitchAlertLimit   = 256
+	egressSwitchHistoryLimit = 64
+)
 
 var errEgressSwitchUnavailable = errors.New("egress switch authority unavailable")
 
@@ -53,6 +56,12 @@ func egressSwitchAlertKey(root string, scope domain.NodeRecoveryScope, planHash,
 // and a bounded read would return the wrong records.
 func egressSwitchAlertSequenceKey(root string, scope domain.NodeRecoveryScope, planHash, group string, sequence uint64) string {
 	return egressSwitchAlertKey(root, scope, planHash, group) + "/" + fmt.Sprintf("%020d", sequence)
+}
+
+// egressSwitchHistoryKey pads the sequence for the same reason as alerts: a
+// lexicographic listing is then numerically ordered.
+func egressSwitchHistoryKey(root string, scope domain.NodeRecoveryScope, planHash, group string, sequence uint64) string {
+	return egressSwitchObservationKey(root, scope, planHash, group) + "/history/" + fmt.Sprintf("%020d", sequence)
 }
 
 func egressSwitchConflictKey(root string, scope domain.NodeRecoveryScope, planHash, group string) string {
@@ -81,7 +90,11 @@ func (s *Store) RecordEgressSwitchObservation(ctx context.Context, signed domain
 	}
 	key := egressSwitchObservationKey(s.root, signer.Scope, o.PlanHash, o.GroupID)
 	var previous domain.SignedEgressSwitchObservation
-	record, found, err := s.readEgressSwitchRecord(ctx, key, &previous)
+	// The retained history is read with the latest record. The observation
+	// key's compare-and-swap serializes writers, so the window cannot change
+	// before the commit that prunes against it.
+	prefix := egressSwitchObservationKey(s.root, signer.Scope, o.PlanHash, o.GroupID) + "/history/"
+	record, found, history, err := s.readEgressSwitchRecordWith(ctx, key, &previous, latestEgressSwitchHistory(prefix))
 	if err != nil {
 		return err
 	}
@@ -96,7 +109,14 @@ func (s *Store) RecordEgressSwitchObservation(ctx context.Context, signed domain
 			return domain.ErrEgressSwitch
 		}
 	}
-	committed, err := s.txn(ctx).If(recordCondition(key, record)).Then(clientv3.OpPut(key, string(raw))).Commit()
+	// Every accepted observation also becomes a history entry.
+	ops := []clientv3.Op{clientv3.OpPut(key, string(raw)),
+		clientv3.OpPut(egressSwitchHistoryKey(s.root, signer.Scope, o.PlanHash, o.GroupID, o.Sequence), string(raw))}
+	if kvs := history; len(kvs) >= egressSwitchHistoryLimit {
+		// The new entry is the newest, so keep the newest limit-1 existing ones.
+		ops = append(ops, clientv3.OpDelete(prefix, clientv3.WithRange(string(kvs[egressSwitchHistoryLimit-2].Key))))
+	}
+	committed, err := s.txn(ctx).If(recordCondition(key, record)).Then(ops...).Commit()
 	if err != nil {
 		return err
 	}
@@ -104,6 +124,36 @@ func (s *Store) RecordEgressSwitchObservation(ctx context.Context, signed domain
 		return errEgressSwitchUnavailable
 	}
 	return nil
+}
+
+func latestEgressSwitchHistory(prefix string) clientv3.Op {
+	return clientv3.OpGet(prefix, clientv3.WithPrefix(), clientv3.WithLimit(egressSwitchHistoryLimit),
+		clientv3.WithSort(clientv3.SortByKey, clientv3.SortDescend))
+}
+
+// EgressSwitchHistory returns the retained authorized switches of one group,
+// newest first.
+func (s *Store) EgressSwitchHistory(ctx context.Context, scope domain.NodeRecoveryScope, planHash, group string) ([]domain.EgressSwitchObservation, error) {
+	if s == nil || s.writer == nil || ctx == nil || len(planHash) != 64 || len(group) != 16 {
+		return nil, domain.ErrEgressSwitch
+	}
+	signer, found := s.writer.head.routedSigner(scope)
+	if !found {
+		return nil, domain.ErrEgressSwitch
+	}
+	reply, err := s.txn(ctx).Then(latestEgressSwitchHistory(egressSwitchObservationKey(s.root, scope, planHash, group) + "/history/")).Commit()
+	if err != nil {
+		return nil, err
+	}
+	var history []domain.EgressSwitchObservation
+	for _, row := range reply.Responses[0].GetResponseRange().Kvs {
+		var signed domain.SignedEgressSwitchObservation
+		if !canonicalEgressSwitchRecord(row.Value, &signed) || signed.Verify(signer) != nil {
+			return nil, domain.ErrEgressSwitch
+		}
+		history = append(history, signed.Observation)
+	}
+	return history, nil
 }
 
 // verifyEgressSwitchAgainstPlan proves one authorized switch names a candidate
@@ -255,29 +305,40 @@ func canonicalEgressSwitchRecord(raw []byte, out any) bool {
 }
 
 func (s *Store) readEgressSwitchRecord(ctx context.Context, key string, out any) (*mvccpb.KeyValue, bool, error) {
-	reply, err := s.txn(ctx).Then(clientv3.OpGet(key)).Commit()
+	row, found, _, err := s.readEgressSwitchRecordWith(ctx, key, out)
+	return row, found, err
+}
+
+// readEgressSwitchRecordWith reads the record and, in the same transaction, one
+// extra range whose keys it returns.
+func (s *Store) readEgressSwitchRecordWith(ctx context.Context, key string, out any, extra ...clientv3.Op) (*mvccpb.KeyValue, bool, []*mvccpb.KeyValue, error) {
+	reply, err := s.txn(ctx).Then(append([]clientv3.Op{clientv3.OpGet(key)}, extra...)...).Commit()
 	if err != nil {
-		return nil, false, err
+		return nil, false, nil, err
 	}
-	rows, err := transactionReads(reply.Responses, 1)
+	rows, err := transactionReads(reply.Responses[:1], 1)
 	if err != nil {
-		return nil, false, errEgressSwitchUnavailable
+		return nil, false, nil, errEgressSwitchUnavailable
+	}
+	var more []*mvccpb.KeyValue
+	if len(extra) != 0 {
+		more = reply.Responses[1].GetResponseRange().Kvs
 	}
 	row := rows[0]
 	if row == nil {
-		return nil, false, nil
+		return nil, false, more, nil
 	}
 	if !durableAuthRecord(row, maxRoutedReceipt) {
-		return nil, false, errEgressSwitchUnavailable
+		return nil, false, nil, errEgressSwitchUnavailable
 	}
 	// Switch evidence carries probe timestamps as RFC 3339 strings inside
 	// time.Time fields, so the strict shape decoder used for intent records
 	// would reject it. Require a canonical round-trip instead: no unknown,
 	// duplicate or non-canonical field survives it.
 	if !canonicalEgressSwitchRecord(row.Value, out) {
-		return nil, false, errEgressSwitchUnavailable
+		return nil, false, nil, errEgressSwitchUnavailable
 	}
-	return row, true, nil
+	return row, true, more, nil
 }
 
 // EgressSwitchRecords returns the latest authorized observation plus alerts for
