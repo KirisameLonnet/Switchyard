@@ -1,0 +1,13 @@
+[Unit]
+Description=Hourly Switchyard PostgreSQL logical backup and off-site copy
+Documentation=file:/usr/share/doc/switchyard/backup.md
+
+[Timer]
+OnCalendar=hourly
+AccuracySec=1min
+RandomizedDelaySec=120
+Persistent=true
+Unit=switchyard-pg-backup.service
+
+[Install]
+WantedBy=timers.target

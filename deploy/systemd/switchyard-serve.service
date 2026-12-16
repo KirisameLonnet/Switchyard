@@ -1,7 +1,7 @@
 [Unit]
 Description=Switchyard control plane (all components)
 Documentation=file:/usr/share/doc/switchyard/deployment.md
-Wants=network-online.target switchyard-etcd-intent.service switchyard-etcd-recovery.service
+Wants=network-online.target switchyard-etcd-intent.service switchyard-etcd-recovery.service postgresql.service kratos.service
 After=network-online.target switchyard-etcd-intent.service switchyard-etcd-recovery.service postgresql.service kratos.service
 Conflicts=switchyard-serve-api.service switchyard-serve-coordinator.service
 ConditionPathExists=/etc/switchyard/serve.json

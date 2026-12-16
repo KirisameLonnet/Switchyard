@@ -52,7 +52,7 @@ groups:
           severity: warning
         annotations:
           summary: 'etcd leader 未迁回首选成员：{{ $labels.instance }}'
-          description: 核对 leader 与首选成员、站间链路和仲裁可达性；迁移失败不阻断服务，但 leader 长时间停留在高延迟站点会放大写入与选举抖动。
+          description: 核对 leader 与首选成员及站内链路；迁移失败不阻断服务。两站部署每套 etcd 只在本站有成员，通常不会触发。
       - alert: SwitchyardOperationErrors
         expr: sum by (component) (rate(switchyard_operation_duration_seconds_count{result="error"}[5m])) / clamp_min(sum by (component) (rate(switchyard_operation_duration_seconds_count[5m])), 0.001) > 0.1
         for: 2m
@@ -64,39 +64,31 @@ groups:
   - name: switchyard-backup
     rules:
       - alert: SwitchyardBackupFailed
-        expr: switchyard_backup_success{target=~"intent|recovery"} == 0
+        expr: switchyard_backup_success{target=~"intent|recovery|postgres_.*"} == 0
         for: 15m
         labels:
           severity: critical
         annotations:
-          summary: '{{ $labels.target }} etcd 快照或异地复制失败：{{ $labels.site }}'
-          description: '查看 switchyard-backup.service 或路由器 cron 输出、磁盘空间、目标 etcd 可达性和对端 ssh 授权。文案中的 success=0 由备份作业在任一环节失败时写入；上一次成功时间戳保留，便于判断最近可信备份的年龄。'
+          summary: '{{ $labels.target }} 快照或异地复制失败：{{ $labels.site }}'
+          description: '查看 switchyard-backup.service、switchyard-pg-backup.service 或路由器 cron 输出、磁盘空间、目标 etcd 可达性和对端 ssh 授权。文案中的 success=0 由备份作业在任一环节失败时写入；上一次成功时间戳保留，便于判断最近可信备份的年龄。'
       - alert: SwitchyardBackupStale
-        expr: time() - switchyard_backup_last_success_timestamp_seconds{target=~"intent|recovery"} > 10800
+        expr: time() - switchyard_backup_last_success_timestamp_seconds{target=~"intent|recovery|postgres_.*"} > 10800
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: '{{ $labels.target }} etcd 快照已超过三小时未成功：{{ $labels.site }}'
+          summary: '{{ $labels.target }} 快照已超过三小时未成功：{{ $labels.site }}'
           description: '确认定时器或 cron 是否运行、复制目标是否可达。三小时的阈值对应每小时一次的计划周期，允许两次连续失败；更久的空白说明备份链路实际已中断，不能把存在旧文件当作当前备份。'
       - alert: SwitchyardBackupOffsiteMissing
-        expr: switchyard_backup_offsite_success{target=~"intent|recovery"} == 0
+        expr: switchyard_backup_offsite_success{target=~"intent|recovery|postgres_.*"} == 0
         for: 15m
         labels:
           severity: warning
         annotations:
-          summary: '{{ $labels.target }} etcd 快照未复制到另一站点：{{ $labels.site }}'
+          summary: '{{ $labels.target }} 快照未复制到另一站点：{{ $labels.site }}'
           description: '本地快照仍可用于原地恢复，但缺少异地副本时站点级故障不可恢复。核对 rsync 退出码、ssh 密钥与 known_hosts，以及对端目录权限和可用空间。'
   - name: switchyard-etcd
     rules:
-      - alert: SwitchyardEtcdMemberLost
-        expr: count by (cluster) (etcd_server_has_leader) < 3
-        for: 1m
-        labels:
-          severity: critical
-        annotations:
-          summary: 'etcd 集群成员数少于三个：{{ $labels.cluster }}'
-          description: 核对三地成员、网络和成员清单；确认多数派仍在，按 etcd 成员恢复流程处理，不直接覆盖数据目录。
       - alert: SwitchyardEtcdNoLeader
         expr: max by (cluster) (etcd_server_has_leader) == 0
         for: 1m

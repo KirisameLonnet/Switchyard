@@ -1,0 +1,24 @@
+[Unit]
+Description=Switchyard PostgreSQL logical backup and off-site copy
+Documentation=file:/usr/share/doc/switchyard/backup.md
+Wants=network-online.target
+After=network-online.target postgresql.service
+ConditionPathExists=/etc/switchyard/pg-backup.env
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/switchyard-pg-backup /etc/switchyard/pg-backup.env
+User=switchyard
+Group=switchyard
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# 本站备份目录与对端复制来的目录；指标目录前的 - 让它缺失时单元仍可启动。
+ReadWritePaths=/var/lib/switchyard/backup /srv/switchyard/peer-backup -/var/lib/node_exporter/textfile_collector
+StateDirectory=switchyard/backup
+StateDirectoryMode=0700
+
+[Install]
+WantedBy=multi-user.target

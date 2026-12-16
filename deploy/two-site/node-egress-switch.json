@@ -1,0 +1,50 @@
+{
+  "scope": {"tenantId": "REPLACE_TENANT_ID", "nodeId": "REPLACE_NODE_ID", "namespaceId": "REPLACE_NAMESPACE_ID"},
+  "planHash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "interval": 1000000000,
+  "probeMark": 4096,
+  "egressMark": 8192,
+  "defaultMode": "auto",
+  "probes": [
+    {
+      "egressId": "REPLACE_EGRESS_ID",
+      "device": "REPLACE_EGRESS_DEVICE",
+      "config": {
+        "target": "192.0.2.10",
+        "port": 443,
+        "method": "tcp",
+        "interval": 1000000000,
+        "timeout": 1000000000,
+        "failureThreshold": 3,
+        "recoverySuccesses": 3,
+        "recoveryWindow": 10000000000,
+        "minDwell": 30000000000
+      }
+    }
+  ],
+  "authorityPublicKeys": [
+    "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+    "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+  ],
+  "journalDirectory": "/var/lib/switchyard/node-journal",
+  "probeListen": "127.0.0.1:9101",
+  "signingKey": "/etc/switchyard/node.seed",
+  "routedExecutor": {
+    "journalDirectory": "/var/lib/switchyard/node-journal",
+    "nftPath": "/usr/sbin/nft",
+    "returnTable": 100,
+    "leases": {
+      "prerouting": {"tenantId": "REPLACE_TENANT_ID", "nodeId": "REPLACE_NODE_ID", "namespaceId": "REPLACE_NAMESPACE_ID", "namespaceDevice": 0, "namespaceInode": 0, "leaseId": "REPLACE_LEASE_ID", "table": "switchyard", "chain": "classify_prerouting", "hookChain": "hook_prerouting", "hookPriority": -150},
+      "forwarding": {"tenantId": "REPLACE_TENANT_ID", "nodeId": "REPLACE_NODE_ID", "namespaceId": "REPLACE_NAMESPACE_ID", "namespaceDevice": 0, "namespaceInode": 0, "leaseId": "REPLACE_LEASE_ID", "table": "switchyard", "chain": "guard_forward", "hookChain": "hook_forward", "hookPriority": -150}
+    }
+  },
+  "receipt": {
+    "addresses": ["10.20.0.11:8446", "10.20.1.11:8446"],
+    "caPem": "REPLACE_CONTROL_CA_PEM",
+    "clientCertFile": "/etc/switchyard/pki/node.crt",
+    "clientKeyFile": "/etc/switchyard/pki/node.key",
+    "tlsServerName": "switchyard-control.example",
+    "failoverAfter": 15000000000,
+    "probeInterval": 10000000000
+  }
+}

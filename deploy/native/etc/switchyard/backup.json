@@ -1,5 +1,5 @@
 {
-  "site": "company",
+  "site": "site-a",
   "directory": "/var/lib/switchyard/backup",
   "keep": 24,
   "targets": [
@@ -19,8 +19,8 @@
     }
   ],
   "remote": {
-    "host": "dorm-backup",
-    "directory": "/srv/switchyard/backup",
+    "host": "peer-backup",
+    "directory": "/srv/switchyard/peer-backup/site-a",
     "sshKeyFile": "/etc/switchyard/pki/backup-rsync",
     "knownHostsFile": "/etc/switchyard/pki/backup-known-hosts",
     "port": 22

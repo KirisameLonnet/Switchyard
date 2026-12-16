@@ -38,6 +38,15 @@ contents:
     type: config
     file_info:
       mode: 0600
+  - src: deploy/native/etc/switchyard/pg-backup.env
+    dst: /etc/switchyard/pg-backup.env
+    type: config
+    file_info:
+      mode: 0600
+  - src: deploy/native/usr/sbin/switchyard-pg-backup
+    dst: /usr/sbin/switchyard-pg-backup
+    file_info:
+      mode: 0755
   - src: deploy/native/etc/switchyard/serve.json
     dst: /etc/switchyard/serve.json
     type: config

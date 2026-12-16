@@ -170,23 +170,6 @@ tests:
 
   - interval: 1m
     input_series:
-      - series: 'etcd_server_has_leader{cluster="intent",instance="company"}'
-        values: '1 1 1 1'
-      - series: 'etcd_server_has_leader{cluster="intent",instance="dorm"}'
-        values: '1 1 1 1'
-    alert_rule_test:
-      - eval_time: 3m
-        alertname: SwitchyardEtcdMemberLost
-        exp_alerts:
-          - exp_labels:
-              severity: critical
-              cluster: intent
-            exp_annotations:
-              summary: 'etcd 集群成员数少于三个：intent'
-              description: '核对三地成员、网络和成员清单；确认多数派仍在，按 etcd 成员恢复流程处理，不直接覆盖数据目录。'
-
-  - interval: 1m
-    input_series:
       - series: 'etcd_server_has_leader{cluster="recovery",instance="company"}'
         values: '0 0 0 0'
     alert_rule_test:
@@ -217,8 +200,8 @@ tests:
               target: intent
               site: company
             exp_annotations:
-              summary: 'intent etcd 快照或异地复制失败：company'
-              description: '查看 switchyard-backup.service 或路由器 cron 输出、磁盘空间、目标 etcd 可达性和对端 ssh 授权。文案中的 success=0 由备份作业在任一环节失败时写入；上一次成功时间戳保留，便于判断最近可信备份的年龄。'
+              summary: 'intent 快照或异地复制失败：company'
+              description: '查看 switchyard-backup.service、switchyard-pg-backup.service 或路由器 cron 输出、磁盘空间、目标 etcd 可达性和对端 ssh 授权。文案中的 success=0 由备份作业在任一环节失败时写入；上一次成功时间戳保留，便于判断最近可信备份的年龄。'
       - eval_time: 16m
         alertname: SwitchyardBackupStale
         exp_alerts:
@@ -227,7 +210,7 @@ tests:
               target: intent
               site: company
             exp_annotations:
-              summary: 'intent etcd 快照已超过三小时未成功：company'
+              summary: 'intent 快照已超过三小时未成功：company'
               description: '确认定时器或 cron 是否运行、复制目标是否可达。三小时的阈值对应每小时一次的计划周期，允许两次连续失败；更久的空白说明备份链路实际已中断，不能把存在旧文件当作当前备份。'
       - eval_time: 16m
         alertname: SwitchyardBackupOffsiteMissing
@@ -237,5 +220,5 @@ tests:
               target: intent
               site: company
             exp_annotations:
-              summary: 'intent etcd 快照未复制到另一站点：company'
+              summary: 'intent 快照未复制到另一站点：company'
               description: '本地快照仍可用于原地恢复，但缺少异地副本时站点级故障不可恢复。核对 rsync 退出码、ssh 密钥与 known_hosts，以及对端目录权限和可用空间。'

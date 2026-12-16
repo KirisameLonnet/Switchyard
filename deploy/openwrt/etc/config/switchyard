@@ -16,6 +16,21 @@ config etcd 'recovery'
 	option binary '/usr/sbin/etcd'
 	option config_file '/etc/switchyard/etcd-recovery.yaml'
 
+# Start order is etcd, PostgreSQL 18, Kratos, serve. PostgreSQL and Kratos are
+# optional here (disabled by default): enable them only after the binaries are
+# installed, see docs/zh-CN/deployment.md for how to obtain PostgreSQL 18 on
+# musl. procd starts the instances in this order but does not wait; serve
+# retries its dependencies for five minutes.
+config dependency 'postgres'
+	option enabled '0'
+	option user 'postgres'
+	option command '/usr/libexec/postgresql18/bin/postgres -D /srv/switchyard/postgres'
+
+config dependency 'kratos'
+	option enabled '0'
+	option user 'kratos'
+	option command '/usr/sbin/kratos serve --config /etc/switchyard/kratos.yml'
+
 config serve 'main'
 	option enabled '1'
 	option binary '/usr/sbin/switchyard'
@@ -30,11 +45,19 @@ config serve 'compiler'
 	option config_file '/etc/switchyard/serve-compiler.json'
 	option component 'compiler'
 
-# Hourly snapshot of both etcd clusters, off-site copy and metric textfile
+# Hourly snapshot of both local etcd clusters, off-site copy and metric textfile
 # update. The job is a one-shot scheduled by cron, not a procd daemon.
 # interval is in seconds and must be a multiple of 60 that divides an hour.
 config backup 'main'
 	option enabled '1'
 	option binary '/usr/sbin/switchyard'
 	option config_file '/etc/switchyard/backup.json'
+	option interval '3600'
+
+# Hourly pg_dump of both databases, off-site copy and retention, driven by
+# /etc/switchyard/pg-backup.env. Same cron mechanism as the etcd backup.
+config pgbackup 'main'
+	option enabled '1'
+	option binary '/usr/sbin/switchyard-pg-backup'
+	option config_file '/etc/switchyard/pg-backup.env'
 	option interval '3600'

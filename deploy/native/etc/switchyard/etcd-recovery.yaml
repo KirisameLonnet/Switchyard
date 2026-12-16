@@ -1,15 +1,16 @@
-# Switchyard recovery-authority etcd member (company LXC, dorm router or
-# nosla-fra arbiter). Copy to /etc/switchyard/etcd-recovery.yaml and replace
-# every REPLACE_ value. The recovery authority is a second, independent
+# Switchyard recovery-authority etcd, single member of this site (company LXC
+# or dorm router). Copy to /etc/switchyard/etcd-recovery.yaml and replace
+# every REPLACE_ value. Each site runs its own one-member clusters; nothing
+# spans sites. The recovery authority is a second, independent
 # cluster: its member names, token, ports and data directory differ from the
 # intent cluster.
-name: REPLACE_RECOVERY_MEMBER_NAME
+name: REPLACE_SITE_RECOVERY_MEMBER_NAME
 data-dir: /var/lib/switchyard/etcd-recovery
 listen-client-urls: https://REPLACE_MEMBER_ADDRESS:2479,https://127.0.0.1:2479
 advertise-client-urls: https://REPLACE_MEMBER_ADDRESS:2479
 listen-peer-urls: https://REPLACE_MEMBER_ADDRESS:2480
 initial-advertise-peer-urls: https://REPLACE_MEMBER_ADDRESS:2480
-initial-cluster: REPLACE_RECOVERY_COMPANY_NAME=https://REPLACE_COMPANY_ADDRESS:2480,REPLACE_RECOVERY_DORM_NAME=https://REPLACE_DORM_ADDRESS:2480,REPLACE_RECOVERY_ARBITER_NAME=https://REPLACE_ARBITER_ADDRESS:2480
+initial-cluster: REPLACE_SITE_RECOVERY_MEMBER_NAME=https://REPLACE_MEMBER_ADDRESS:2480
 initial-cluster-token: switchyard-recovery
 initial-cluster-state: new
 client-transport-security:
@@ -22,8 +23,6 @@ peer-transport-security:
   key-file: /etc/switchyard/pki/etcd-recovery-peer.key
   trusted-ca-file: /etc/switchyard/pki/etcd-ca.crt
   client-cert-auth: true
-heartbeat-interval: 250
-election-timeout: 3000
 quota-backend-bytes: 8589934592
 logger: zap
 log-level: info

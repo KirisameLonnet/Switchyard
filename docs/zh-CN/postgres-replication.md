@@ -57,7 +57,7 @@ PostgreSQL 中有两个数据库：`kratos`（Kratos 自己的表）和 `switchy
 
 订阅参数：`origin = none` 是双向不回环的关键；`disable_on_error = false`，应用出错时订阅不停止：对端停机等连接类错误在对端恢复后自动续传，冲突由 PostgreSQL 18 的 `confl_*` 统计计数记录。不要改为 `true`，否则对端短暂停机也会使订阅停用且恢复后不再续传。
 
-部署提示：宿舍的 wrtdorm（ImmortalWrt，musl）上运行 PostgreSQL 18 需要 musl 构建的二进制，具体由部署任务 icsm-1541 处理。
+部署提示：宿舍的 wrtdorm（ImmortalWrt，musl）上运行 PostgreSQL 18 需要 musl 构建的二进制，获取方式与验证步骤见[部署手册](deployment.md#wrtdorm-上的-postgresql-18)（未在 wrtdorm 验证）。
 
 验证脚本 [verify-two-site.sh](../../deploy/postgres/two-site/verify-two-site.sh) 在本机建立两个一次性 PostgreSQL 18 实例，按同样顺序建立复制，并检查双向可见、会话表不复制、对端停机时监控报中断且恢复后自动续传、两站先后修改同一行时保持健康、并发更新同一行时由摘要比对报冲突、同主键并发插入时由计数报冲突、双方删除冲突行后订阅恢复。找不到 PostgreSQL 18 二进制时跳过。该脚本使用 Kratos 身份表的最小替身，不能代替真实 Kratos 的登录验证。
 

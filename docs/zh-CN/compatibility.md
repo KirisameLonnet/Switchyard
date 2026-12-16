@@ -76,7 +76,7 @@ go test ./internal/platform/openwrt ./internal/platform/opnsense ./internal/comp
 
 ### 3. 生产 sysupgrade
 
-1. 确认 etcd 多数派：公司和 nosla-fra 仲裁在线。宿舍路由器升级期间该成员不可用，三成员集群仍有 2/3 可写；不要在公司和宿舍同时升级 etcd 成员。
+1. 确认公司站点的控制面在线。两站各有独立的单成员 etcd，宿舍路由器升级期间本站 etcd 不可用，节点和用户改由公司站点服务，站间复制在宿舍恢复后重新对账；不要在公司和宿舍同时升级。
 2. 备份配置、etcd 快照和成员清单：
 
    ```sh
@@ -102,6 +102,8 @@ go test ./internal/platform/openwrt ./internal/platform/opnsense ./internal/comp
 
 ### 4. etcd 数据目录陈旧时的处置
 
+两站部署中每套 etcd 在本站只有一个成员，下面的移除重加只适用于仍有多个成员的旧集群；单成员集群数据陈旧或丢失时，改按[两站互备](backup.md#从快照恢复一站并重新加入站间复制)从快照恢复。
+
 `sysupgrade` 会保留 `/srv/switchyard/etcd-intent` 和 `etcd-recovery`，因此升级后的成员会带着旧数据重新加入。按日志和成员清单判断：
 
 - 正常重入：`member list` 中仍是升级前的同一成员 ID，`endpoint health` 正常，日志没有 `member ... has been removed`、`required revision has been compacted` 或 `cluster ID mismatch`。此时不需要移除成员。
@@ -111,7 +113,7 @@ go test ./internal/platform/openwrt ./internal/platform/opnsense ./internal/comp
   3. 把 `/srv/switchyard/etcd-intent`（以及恢复权威对应目录）移到备份位置，创建空目录。
   4. 用 `etcdctl member add NAME --peer-urls=PEER_URL` 重新加入，按输出的 `ETCD_INITIAL_CLUSTER` 启动，`initial-cluster-state` 使用 `existing`。
   5. 用 `endpoint health`、`member list` 和节点重新上报确认。
-- 多数派已丢失时不要升级或重加成员；先恢复公司和仲裁的 etcd，再处理宿舍成员。
+- 本站 etcd 数据丢失时不要用旧数据强启：按[两站互备](backup.md#从快照恢复一站并重新加入站间复制)从快照恢复，再让站间复制对账。
 - 恢复权威 etcd 与意图 etcd 分别检查、分别处置，不要只恢复其中一套。
 
 ### 5. 回退
@@ -133,19 +135,18 @@ go test ./internal/platform/openwrt ./internal/platform/opnsense ./internal/comp
 
 | 主机 | 版本 | 组件 |
 | --- | --- | --- |
-| 公司 Debian LXC | Debian 12 及以上，systemd 252 及以上 | 两套 etcd、PostgreSQL 17、Kratos、`serve` |
-| 宿舍 ImmortalWrt | 24.10.4，x86_64 | 两套 etcd、本机 Kratos、`serve`；Kratos 与 `serve` 的数据库连接公司 PostgreSQL |
-| nosla-fra 仲裁 | Fedora，systemd | 两套 etcd |
+| 公司 Debian LXC | Debian 12 及以上，systemd 252 及以上 | 本站两套 etcd、PostgreSQL 18、Kratos、`serve` |
+| 宿舍 ImmortalWrt | 24.10.4，x86_64 | 本站两套 etcd、PostgreSQL 18（musl 获取方式见[部署手册](deployment.md#wrtdorm-上的-postgresql-18)，未在 wrtdorm 验证）、本机 Kratos、`serve` |
 
-宿舍的 `serve` 与 Kratos 都使用公司 PostgreSQL。`ory.whoami` 指向宿舍本机 Kratos 的 HTTPS 监听器（`https://127.0.0.1:PORT` 或 `https://[::1]:PORT`），不经过自制代理。
+两站各用本站 PostgreSQL，账户经[两站账户复制](postgres-replication.md)同步。`ory.whoami` 指向宿舍本机 Kratos 的 HTTPS 监听器（`https://127.0.0.1:PORT` 或 `https://[::1]:PORT`），不经过自制代理。
 
 ## 组件版本
 
 | 组件 | 版本 | 适用位置 | 说明 |
 | --- | --- | --- | --- |
 | Switchyard | 0.1.0 | 全部 | 包版本与二进制版本一致；可用 `make packages VERSION=...` 覆盖。 |
-| etcd | 3.6.17 | 三地控制面 | 意图集群与恢复权威各一套，均使用 mTLS。 |
-| PostgreSQL | 17 | 公司 LXC | 产品身份存储；宿舍 Kratos 与 `serve` 远程连接。 |
+| etcd | 3.6.17 | 两站控制面 | 每站意图与恢复权威各一个单成员集群，均使用 mTLS，不跨站。 |
+| PostgreSQL | 18 | 两站各一套 | 产品身份存储与 Kratos 库；两站间原生双向逻辑复制。 |
 | Kratos | 26.2.0 | 公司 LXC、宿舍 | 需要原生 `code` 恢复与 `use_continue_with_transitions`。 |
 | nftables | 1.1.1（ImmortalWrt 24.10.4）、1.1.6（OpenWrt 25.12.6） | 路由器节点 | 节点原生规则安装与回读。 |
 | BIRD | 2.17.1 | ImmortalWrt 24.10.4 | Linux 路由节点的默认下一跳与只读诊断。 |

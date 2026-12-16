@@ -18,3 +18,31 @@ func TestNativeServeConfigTemplatesParse(t *testing.T) {
 		}
 	}
 }
+
+// The two-site samples must keep parsing, and each site must name the other as
+// its peer, so a rename of a field cannot silently break a deployment.
+func TestTwoSiteServeSamplesParse(t *testing.T) {
+	sites := map[string]string{}
+	for _, name := range []string{"serve-site-a.json", "serve-site-b.json"} {
+		path := filepath.Join("..", "..", "deploy", "two-site", name)
+		c, err := readServeComponentConfig(path, componentAll)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if c.SiteReplication == nil || c.AccountReplication == nil || len(c.ETCD.Endpoints) != 1 {
+			t.Fatalf("%s lacks site replication, account replication or a single local etcd endpoint", name)
+		}
+		if len(c.AccountReplication.Peers) != len(c.AccountReplication.Subscriptions) {
+			t.Fatalf("%s: every subscription needs a row comparison peer", name)
+		}
+		sites[c.SiteReplication.SiteID] = c.SiteReplication.Peer.SiteID
+	}
+	if len(sites) != 2 {
+		t.Fatalf("the two samples must be different sites: %v", sites)
+	}
+	for site, peer := range sites {
+		if sites[peer] != site {
+			t.Fatalf("%s names %s as peer, which does not name it back", site, peer)
+		}
+	}
+}

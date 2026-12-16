@@ -17,9 +17,7 @@
   "webRoot": "/usr/share/switchyard/web",
   "etcd": {
     "endpoints": [
-      "https://REPLACE_COMPANY_ADDRESS:2379",
-      "https://REPLACE_DORM_ADDRESS:2379",
-      "https://REPLACE_ARBITER_ADDRESS:2379"
+      "https://127.0.0.1:2379"
     ],
     "root": "/switchyard",
     "caPem": "REPLACE_ETCD_CA_PEM",
@@ -29,9 +27,7 @@
   "recoveryAuthority": {
     "etcd": {
       "endpoints": [
-        "https://REPLACE_COMPANY_ADDRESS:2479",
-        "https://REPLACE_DORM_ADDRESS:2479",
-        "https://REPLACE_ARBITER_ADDRESS:2479"
+        "https://127.0.0.1:2479"
       ],
       "root": "/switchyard-recovery",
       "caPem": "REPLACE_ETCD_CA_PEM",
@@ -52,7 +48,7 @@
     "accountOperationKeyFile": "/etc/switchyard/pki/account-operation.key"
   },
   "postgres": {
-    "dsn": "postgres://switchyard:REPLACE_PASSWORD@REPLACE_POSTGRES_ADDRESS:5432/switchyard?sslmode=verify-full",
+    "dsn": "postgres://switchyard@127.0.0.1:5432/switchyard?sslmode=disable&passfile=/etc/switchyard/pgpass",
     "key": "REPLACE_BASE64_LOGIN_RATE_LIMIT_KEY"
   },
   "nodeEnrollment": {

@@ -7,7 +7,7 @@ The intent authority and the recovery authority are separate clusters. Each is s
 | Component | Role |
 | --- | --- |
 | `switchyard etcd-backup --config FILE` | One cycle: read both members' status, run `etcdctl snapshot save`, set `0600`, hash with SHA-256, optionally copy with rsync, prune to `keep`, and atomically write the metrics file. A failure on one cluster exits non-zero but still finishes the other. |
-| `deploy/systemd/switchyard-backup.{service,timer}` | Hourly timer for the company LXC and the arbiter host. A `oneshot` unit, not a `serve` process. |
+| `deploy/systemd/switchyard-backup.{service,timer}` | Hourly timer for the etcd snapshots of this site (PostgreSQL is covered by `switchyard-pg-backup`, see the zh-CN manual). A `oneshot` unit, not a `serve` process. |
 | `deploy/openwrt/etc/init.d/switchyard` | On the dorm router the procd script derives a marked block in `/etc/crontabs/root` from the UCI `config backup` section and reloads cron. |
 | `deploy/native/etc/switchyard/backup.json` | Configuration template containing paths and labels only. |
 
@@ -19,7 +19,7 @@ No custom snapshot format exists: `etcdctl snapshot save` writes it and `etcdutl
 
 | Field | Meaning |
 | --- | --- |
-| `site` | Native etcd member name (`company`, `dorm`, `nosla-fra`), used as a metric label only. Never inferred from an address. |
+| `site` | Site label (keep it equal to serve `siteReplication.siteId`), used as a metric label only. Never inferred from an address. |
 | `targets[]` | Exactly two: `intent` and `recovery`. Each gives `endpoints` and optionally `caPem`, `clientCertFile`, `clientKeyFile`. The three TLS fields are all-or-none, and mTLS requires `https://` endpoints. |
 | `directory` | Absolute local snapshot directory, created `0700`. |
 | `keep` | Snapshots kept per cluster; `0` disables pruning. The template uses `24`, one day at hourly cadence. |
@@ -44,7 +44,7 @@ The [base alerts](../../deploy/observability/alerts.yaml) define `SwitchyardBack
 
 ## Deployment
 
-Debian LXC and arbiter host:
+Debian LXC:
 
 ```sh
 install -m 0644 deploy/systemd/switchyard-backup.service /etc/systemd/system/
@@ -100,7 +100,7 @@ SWITCHYARD_ETCDUTL_TEST_BINARY=/path/etcdutl \
 go test ./internal/adapters/etcd/ -run TestSnapshotRestoreDrill -count=1 -v
 ```
 
-The test skips when any variable is missing. The run record is [`verification/etcd-backup-restore-2026-12-10.json`](../../verification/etcd-backup-restore-2026-12-10.json). The drill covers a single-host isolated environment; it does not cover three-site partitions, a real rsync peer or site-level failover.
+The test skips when any variable is missing. The run record is [`verification/etcd-backup-restore-2026-12-10.json`](../../verification/etcd-backup-restore-2026-12-10.json). The drill covers a single-host isolated environment; it does not cover inter-site partitions, a real rsync peer or site-level failover.
 
 `switchyard audit-restore` cannot check an in-place snapshot restore: it requires the restored `cluster_id` to differ from the current intent cluster, while `etcdutl snapshot restore` preserves the original `cluster_id`. Cross-cluster migration still follows [Maintenance and independent recovery](recovery.md).
 
@@ -111,5 +111,5 @@ The test skips when any variable is missing. The run record is [`verification/et
 3. Rename the old data directory aside; never restore over it.
 4. For each member run `etcdutl snapshot restore FILE --data-dir NEW --name MEMBER --initial-cluster MEMBER=PEER --initial-advertise-peer-urls PEER --initial-cluster-token TOKEN`, then start with `--initial-cluster-state=existing`. The original `cluster_id` is preserved and member IDs and ports stay as configured.
 5. Restore the two clusters separately; never restore one from the other's snapshot.
-6. Use [section 4 of the compatibility table](../zh-CN/compatibility.md#4-etcd-数据目录陈旧时的处置) to decide whether a member can rejoin directly; a member that cannot is removed with `member remove` and re-added with `member add`. When quorum is lost, recover the company and arbiter sites first, then the dorm.
+6. Use [section 4 of the compatibility table](../zh-CN/compatibility.md#4-etcd-数据目录陈旧时的处置) to decide whether a member can rejoin directly; a member that cannot is removed with `member remove` and re-added with `member add`. Each site runs its own single-member clusters, so a lost data directory is restored from a snapshot and the site replicator then reconciles with the peer; see the zh-CN backup manual.
 7. After the restore, check that `endpoint status` reports the snapshot revision or later, that `serve` can read intent, and that `checkpoint-authority` and `audit-restore` are only used for cross-cluster cases. If intent and the recovery authority come from different points in time, the head in the recovery authority references the older intent state; realign through the maintenance flow instead of activating it.

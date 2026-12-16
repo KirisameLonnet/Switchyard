@@ -1,15 +1,15 @@
-# Switchyard intent etcd member (company LXC, dorm router or nosla-fra arbiter).
+# Switchyard intent etcd, single member of this site (company LXC or dorm router).
 # Copy to /etc/switchyard/etcd-intent.yaml and replace every REPLACE_ value.
 # The data directory matches StateDirectory=switchyard/etcd-intent in the
 # systemd unit; on procd the init script points --data-dir at
 # <data_dir>/etcd-intent instead.
-name: REPLACE_MEMBER_NAME
+name: REPLACE_SITE_INTENT_MEMBER_NAME
 data-dir: /var/lib/switchyard/etcd-intent
 listen-client-urls: https://REPLACE_MEMBER_ADDRESS:2379,https://127.0.0.1:2379
 advertise-client-urls: https://REPLACE_MEMBER_ADDRESS:2379
 listen-peer-urls: https://REPLACE_MEMBER_ADDRESS:2380
 initial-advertise-peer-urls: https://REPLACE_MEMBER_ADDRESS:2380
-initial-cluster: REPLACE_COMPANY_NAME=https://REPLACE_COMPANY_ADDRESS:2380,REPLACE_DORM_NAME=https://REPLACE_DORM_ADDRESS:2380,REPLACE_ARBITER_NAME=https://REPLACE_ARBITER_ADDRESS:2380
+initial-cluster: REPLACE_SITE_INTENT_MEMBER_NAME=https://REPLACE_MEMBER_ADDRESS:2380
 initial-cluster-token: switchyard-intent
 initial-cluster-state: new
 client-transport-security:
@@ -22,8 +22,6 @@ peer-transport-security:
   key-file: /etc/switchyard/pki/etcd-intent-peer.key
   trusted-ca-file: /etc/switchyard/pki/etcd-ca.crt
   client-cert-auth: true
-heartbeat-interval: 250
-election-timeout: 3000
 quota-backend-bytes: 8589934592
 logger: zap
 log-level: info

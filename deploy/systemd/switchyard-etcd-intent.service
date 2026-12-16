@@ -3,7 +3,7 @@ Description=Switchyard intent etcd member
 Documentation=file:/usr/share/doc/switchyard/deployment.md
 Wants=network-online.target
 After=network-online.target
-Before=switchyard-serve.service switchyard-serve-api.service switchyard-serve-coordinator.service
+Before=postgresql.service kratos.service switchyard-serve.service switchyard-serve-api.service switchyard-serve-coordinator.service
 ConditionPathExists=/etc/switchyard/etcd-intent.yaml
 
 [Service]

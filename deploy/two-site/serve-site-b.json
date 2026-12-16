@@ -1,0 +1,99 @@
+{
+  "probeListen": "127.0.0.1:9090",
+  "httpListen": "0.0.0.0:8443",
+  "browserOrigin": "https://switchyard.REPLACE_DOMAIN",
+  "grpc": {
+    "currentIntent": "0.0.0.0:8444",
+    "release": "0.0.0.0:8445",
+    "work": "0.0.0.0:8446",
+    "preview": "0.0.0.0:8447",
+    "inventory": "0.0.0.0:8448",
+    "audit": "",
+    "clientCaPem": "REPLACE_GRPC_CLIENT_CA_PEM"
+  },
+  "tlsCertFile": "/etc/switchyard/pki/serve.crt",
+  "tlsKeyFile": "/etc/switchyard/pki/serve.key",
+  "bootstrapSocket": "/run/switchyard-kratos/admin.sock",
+  "webRoot": "/usr/share/switchyard/web",
+  "etcd": {
+    "endpoints": [
+      "https://127.0.0.1:2379"
+    ],
+    "root": "/switchyard",
+    "caPem": "REPLACE_ETCD_CA_PEM",
+    "clientCertFile": "/etc/switchyard/pki/etcd-client.crt",
+    "clientKeyFile": "/etc/switchyard/pki/etcd-client.key"
+  },
+  "recoveryAuthority": {
+    "etcd": {
+      "endpoints": [
+        "https://127.0.0.1:2479"
+      ],
+      "root": "/switchyard-recovery",
+      "caPem": "REPLACE_ETCD_CA_PEM",
+      "clientCertFile": "/etc/switchyard/pki/etcd-recovery-client.crt",
+      "clientKeyFile": "/etc/switchyard/pki/etcd-recovery-client.key"
+    },
+    "headKey": "REPLACE_RECOVERY_HEAD_KEY",
+    "clusterId": 1,
+    "authorityId": "REPLACE_AUTHORITY_ID",
+    "epoch": "REPLACE_AUTHORITY_EPOCH"
+  },
+  "ory": {
+    "whoami": "https://127.0.0.1:4433",
+    "cookieName": "REPLACE_KRATOS_COOKIE_NAME",
+    "principalBinding": "REPLACE_PRINCIPAL_BINDING",
+    "caPem": "REPLACE_KRATOS_CA_PEM",
+    "accountAdminSocket": "/run/switchyard-kratos/admin.sock",
+    "accountOperationKeyFile": "/etc/switchyard/pki/account-operation.key"
+  },
+  "postgres": {
+    "dsn": "postgres://switchyard@127.0.0.1:5432/switchyard?sslmode=disable&passfile=/etc/switchyard/pgpass",
+    "key": "REPLACE_BASE64_LOGIN_RATE_LIMIT_KEY"
+  },
+  "nodeEnrollment": {
+    "caCertFile": "/etc/switchyard/pki/node-enrollment-ca.crt",
+    "caKeyFile": "/etc/switchyard/pki/node-enrollment-ca.key",
+    "inventoryEndpoint": "REPLACE_NODE_REACHABLE_ADDRESS:8448",
+    "packageDirectory": "/srv/switchyard/packages",
+    "bootstrapCaFile": "/etc/switchyard/pki/bootstrap-ca.crt"
+  },
+  "dnsRuleSourceHosts": [],
+  "routedReceiptNodes": [],
+  "devicePolicyTargets": [],
+  "routedCoordinator": [],
+  "bindingCoordinator": [],
+  "compiler": {
+    "endpoint": "https://127.0.0.1:9443",
+    "caPem": "REPLACE_COMPILER_CA_PEM",
+    "tlsCertFile": "/etc/switchyard/pki/compiler-client.crt",
+    "tlsKeyFile": "/etc/switchyard/pki/compiler-client.key"
+  },
+  "siteReplication": {
+    "siteId": "site-b",
+    "listen": "10.20.1.11:8450",
+    "peer": {
+      "siteId": "site-a",
+      "address": "10.20.0.11:8450",
+      "serverName": "a.switchyard.example"
+    },
+    "peerCaPem": "REPLACE_PEER_SITE_CA_PEM",
+    "reconcileSeconds": 30
+  },
+  "accountReplication": {
+    "subscriptions": [
+      "sub_kratos_from_peer",
+      "sub_switchyard_from_peer"
+    ],
+    "interval": "15s",
+    "peers": {
+      "sub_kratos_from_peer": {
+        "localDsn": "host=127.0.0.1 dbname=kratos user=switchyard_ro passfile=/etc/switchyard/pgpass",
+        "peerDsn": "host=10.20.0.11 dbname=kratos user=switchyard_ro sslmode=verify-full sslrootcert=/etc/switchyard/pki/pg-ca.crt passfile=/etc/switchyard/pgpass"
+      },
+      "sub_switchyard_from_peer": {
+        "peerDsn": "host=10.20.0.11 dbname=switchyard user=switchyard_ro sslmode=verify-full sslrootcert=/etc/switchyard/pki/pg-ca.crt passfile=/etc/switchyard/pgpass"
+      }
+    }
+  }
+}

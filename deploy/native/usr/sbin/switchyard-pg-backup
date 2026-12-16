@@ -1,0 +1,129 @@
+#!/bin/sh
+# Switchyard 两站互备：本站 PostgreSQL 的逻辑备份、复制到对端、保留策略。
+#
+#   switchyard-pg-backup [CONFIG_ENV]     一个周期（默认 /etc/switchyard/pg-backup.env）
+#
+# 每个周期对 PG_BACKUP_DATABASES 中的每个库执行 pg_dump -Fc，写入 PG_BACKUP_DIR，
+# 设 0600 并校验 pg_restore --list 能读出目录；成功后用 rsync 经 ssh 复制到对端
+# （密钥与 known_hosts 只以路径出现），最后按 PG_BACKUP_KEEP 裁剪本站目录与
+# PG_BACKUP_RECEIVED_DIR（对端复制到本站的备份，它们不会被对端裁剪）。
+# 指标按 icsm-1420 的 textfile 约定写入，target 为 postgres_<库名>。
+# 任一库失败时以非零退出，其余库仍照常完成。脚本只依赖 POSIX sh 与 busybox 工具。
+set -u
+umask 077
+
+config=${1:-/etc/switchyard/pg-backup.env}
+[ -r "$config" ] || { echo "switchyard-pg-backup: cannot read $config" >&2; exit 2; }
+# shellcheck disable=SC1090
+. "$config"
+
+: "${PG_BACKUP_SITE:?PG_BACKUP_SITE is required}"
+: "${PG_BACKUP_DIR:?PG_BACKUP_DIR is required}"
+PG_BACKUP_DATABASES=${PG_BACKUP_DATABASES:-"kratos switchyard"}
+PG_BACKUP_KEEP=${PG_BACKUP_KEEP:-24}
+PG_BACKUP_DUMP=${PG_BACKUP_DUMP:-pg_dump}
+PG_BACKUP_RESTORE=${PG_BACKUP_RESTORE:-pg_restore}
+PG_BACKUP_RSYNC=${PG_BACKUP_RSYNC:-rsync}
+
+# 配置值会进入命令行，只接受朴素标签和绝对路径。
+plain() { case $1 in ''|*[!A-Za-z0-9._@-]*) return 1;; esac; }
+absolute() { case $1 in /*[!A-Za-z0-9._/@=+,-]*|/*' '*) return 1;; /*) return 0;; *) return 1;; esac; }
+plain "$PG_BACKUP_SITE" || { echo "switchyard-pg-backup: invalid site label" >&2; exit 2; }
+absolute "$PG_BACKUP_DIR" || { echo "switchyard-pg-backup: invalid directory" >&2; exit 2; }
+case $PG_BACKUP_KEEP in ''|*[!0-9]*) echo "switchyard-pg-backup: invalid keep" >&2; exit 2;; esac
+for db in $PG_BACKUP_DATABASES; do
+  plain "$db" || { echo "switchyard-pg-backup: invalid database name" >&2; exit 2; }
+done
+for v in "${PG_BACKUP_REMOTE_DIR:-/x}" "${PG_BACKUP_SSH_KEY:-/x}" "${PG_BACKUP_KNOWN_HOSTS:-/x}" \
+  "${PG_BACKUP_RECEIVED_DIR:-/x}" "${PG_BACKUP_METRICS:-/x}"; do
+  absolute "$v" || { echo "switchyard-pg-backup: invalid path in configuration" >&2; exit 2; }
+done
+if [ -n "${PG_BACKUP_REMOTE_HOST:-}" ]; then
+  plain "$PG_BACKUP_REMOTE_HOST" || { echo "switchyard-pg-backup: invalid remote host" >&2; exit 2; }
+  : "${PG_BACKUP_REMOTE_DIR:?PG_BACKUP_REMOTE_DIR is required with a remote host}"
+  : "${PG_BACKUP_SSH_KEY:?PG_BACKUP_SSH_KEY is required with a remote host}"
+fi
+
+mkdir -p "$PG_BACKUP_DIR" || exit 1
+chmod 0700 "$PG_BACKUP_DIR"
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+now=$(date -u +%s)
+metrics_body=""
+failures=0
+
+copy_remote() { # file
+  rsh="ssh -i $PG_BACKUP_SSH_KEY -o BatchMode=yes"
+  if [ -n "${PG_BACKUP_KNOWN_HOSTS:-}" ]; then
+    rsh="$rsh -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$PG_BACKUP_KNOWN_HOSTS"
+  else
+    rsh="$rsh -o StrictHostKeyChecking=accept-new"
+  fi
+  [ -z "${PG_BACKUP_SSH_PORT:-}" ] || rsh="$rsh -p $PG_BACKUP_SSH_PORT"
+  RSYNC_RSH=$rsh "$PG_BACKUP_RSYNC" --quiet --archive --checksum --protect-args \
+    "$1" "$PG_BACKUP_REMOTE_HOST:$PG_BACKUP_REMOTE_DIR/"
+}
+
+# 保留每个前缀（文件名去掉 -<时间戳>.<扩展名>）最新的 keep 份；keep 为 0 不裁剪。
+prune_dir() { # dir
+  [ "$PG_BACKUP_KEEP" -gt 0 ] && [ -d "$1" ] || return 0
+  for prefix in $(ls -1 "$1" | sed -n 's/^\(.*\)-[0-9]\{8\}T[0-9]\{6\}Z\.\(db\|dump\)$/\1/p' | sort -u); do
+    ls -1 "$1" | grep -E "^$prefix-[0-9]{8}T[0-9]{6}Z\.(db|dump)\$" | sort -r |
+      tail -n +"$((PG_BACKUP_KEEP + 1))" | while read -r old; do rm -f -- "$1/$old"; done
+  done
+  # 对应备份已被裁剪的校验文件一并清理。
+  for sum in "$1"/*.sha256; do
+    [ -e "$sum" ] || continue
+    [ -e "${sum%.sha256}" ] || rm -f -- "$sum"
+  done
+}
+
+previous_success() { # target
+  [ -n "${PG_BACKUP_METRICS:-}" ] && [ -r "$PG_BACKUP_METRICS" ] || return 0
+  sed -n "s/^switchyard_backup_last_success_timestamp_seconds{target=\"$1\",.*} //p" "$PG_BACKUP_METRICS"
+}
+
+for db in $PG_BACKUP_DATABASES; do
+  target=postgres_$db
+  file=$PG_BACKUP_DIR/pg-$db-$stamp.dump
+  ok=1
+  copied=1
+  if "$PG_BACKUP_DUMP" --format=custom --no-password --file="$file.partial" "$db" &&
+     [ -s "$file.partial" ] && "$PG_BACKUP_RESTORE" --list "$file.partial" >/dev/null &&
+     chmod 0600 "$file.partial" && mv -f "$file.partial" "$file"; then
+    sha256sum "$file" | sed 's|  .*/|  |' > "$file.sha256" || :
+    if [ -n "${PG_BACKUP_REMOTE_HOST:-}" ]; then
+      if copy_remote "$file" && copy_remote "$file.sha256"; then :; else
+        copied=0; ok=0
+        echo "switchyard-pg-backup: off-site copy of $db failed" >&2
+      fi
+    fi
+  else
+    rm -f -- "$file.partial"
+    ok=0
+    [ -z "${PG_BACKUP_REMOTE_HOST:-}" ] || copied=0
+    echo "switchyard-pg-backup: dump of $db failed" >&2
+  fi
+  [ "$ok" -eq 1 ] || failures=$((failures + 1))
+  last=$(previous_success "$target")
+  [ "$ok" -ne 1 ] || last=$now
+  metrics_body="$metrics_body
+switchyard_backup_success{target=\"$target\",site=\"$PG_BACKUP_SITE\"} $ok
+switchyard_backup_offsite_success{target=\"$target\",site=\"$PG_BACKUP_SITE\"} $copied
+switchyard_backup_last_attempt_timestamp_seconds{target=\"$target\",site=\"$PG_BACKUP_SITE\"} $now"
+  [ -z "$last" ] || metrics_body="$metrics_body
+switchyard_backup_last_success_timestamp_seconds{target=\"$target\",site=\"$PG_BACKUP_SITE\"} $last"
+done
+
+prune_dir "$PG_BACKUP_DIR"
+[ -z "${PG_BACKUP_RECEIVED_DIR:-}" ] || prune_dir "$PG_BACKUP_RECEIVED_DIR"
+
+if [ -n "${PG_BACKUP_METRICS:-}" ]; then
+  dir=$(dirname "$PG_BACKUP_METRICS")
+  mkdir -p "$dir" && {
+    printf '# TYPE switchyard_backup_success gauge\n# TYPE switchyard_backup_offsite_success gauge\n'
+    printf '# TYPE switchyard_backup_last_success_timestamp_seconds gauge\n# TYPE switchyard_backup_last_attempt_timestamp_seconds gauge'
+    printf '%s\n' "$metrics_body"
+  } > "$PG_BACKUP_METRICS.tmp" && mv -f "$PG_BACKUP_METRICS.tmp" "$PG_BACKUP_METRICS" && chmod 0644 "$PG_BACKUP_METRICS"
+fi
+
+[ "$failures" -eq 0 ]

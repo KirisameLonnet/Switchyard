@@ -30,6 +30,18 @@ contents:
     dst: /etc/systemd/system/switchyard-backup.timer
     file_info:
       mode: 0644
+  - src: deploy/systemd/switchyard-pg-backup.service
+    dst: /etc/systemd/system/switchyard-pg-backup.service
+    file_info:
+      mode: 0644
+  - src: deploy/systemd/switchyard-pg-backup.timer
+    dst: /etc/systemd/system/switchyard-pg-backup.timer
+    file_info:
+      mode: 0644
+  - src: deploy/systemd/drop-in/kratos-after-postgresql.conf
+    dst: /usr/share/doc/switchyard/kratos-after-postgresql.conf
+    file_info:
+      mode: 0644
   - src: deploy/systemd/switchyard-serve.service
     dst: /etc/systemd/system/switchyard-serve.service
     file_info:
@@ -61,6 +73,15 @@ contents:
     type: config
     file_info:
       mode: 0600
+  - src: deploy/native/etc/switchyard/pg-backup.env
+    dst: /etc/switchyard/pg-backup.env
+    type: config
+    file_info:
+      mode: 0600
+  - src: deploy/native/usr/sbin/switchyard-pg-backup
+    dst: /usr/local/sbin/switchyard-pg-backup
+    file_info:
+      mode: 0755
   - src: deploy/native/etc/switchyard/serve.json
     dst: /etc/switchyard/serve.json
     type: config

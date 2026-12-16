@@ -62,8 +62,9 @@
 | 配置键 | 含义 |
 | --- | --- |
 | `etcd` | 意图集群的 mTLS 连接配置。意图集群和独立恢复权威均须使用 mTLS。 |
-| `etcdTimeouts` | 可选，覆盖 etcd 写入栅栏、拨号与 keepalive 的毫秒值，见[三地 etcd 成员](#三地-etcd-成员)。 |
-| `leaderPreference` | 可选，首选 etcd leader 的原生成员名列表；leader 不在其中时由控制面迁回，见下文。 |
+| `etcdTimeouts` | 可选，覆盖 etcd 写入栅栏、拨号与 keepalive 的毫秒值，用于站内网络，见[两站对等控制面](#两站对等控制面)。 |
+| `siteReplication` | 两站部署必填：本站 `siteId`、站间复制监听 `listen`、对端 `peer`（`siteId`、`address`、`serverName`）和对端 CA `peerCaPem`，见[两站对等控制面](#两站对等控制面)。 |
+| `accountReplication` | 两站部署：监控账户复制的订阅名 `subscriptions`、周期 `interval` 和各订阅的 `peers`（`peerDsn`、`localDsn`），见[两站账户复制](postgres-replication.md)。DSN 不含口令，用 `passfile=`。 |
 | `recoveryAuthority` | 独立权威的地址，以及固定的 `headKey`、`clusterId`、`authorityId` 和 `epoch`。 |
 | `bootstrapSocket` | 指向初始化时使用的同一 admin socket 路径。 |
 | `postgres.dsn` | 保存初始化状态的产品身份存储。 |
@@ -80,11 +81,17 @@
 | `releaseObjects` | 可选，大制品使用的 S3 存储，见[大制品发布](#大制品发布)。 |
 | `probeListen` | 提供 `/livez`、`/readyz` 和 `/metrics`。 |
 
-### 三地 etcd 成员
+### 两站对等控制面
 
-意图 etcd 与恢复权威 etcd 各三个投票成员：公司 PVE 的 Switchyard 专用 LXC、宿舍 wrtdorm、德国 nosla-fra。2026-12-10 实测宿舍与公司往返约 8 ms，国内到 nosla-fra 约 159 ms 且无丢包。启动参数以 [deploy/etcd/three-site-member.env](../../deploy/etcd/three-site-member.env) 为例，关键项是 `heartbeat-interval=250` 与 `election-timeout=3000`：心跳是仲裁站往返的 1.5 倍以上数量级，选举超时是心跳的 12 倍、仲裁往返的 18 倍，延迟抖动不会把仲裁成员误判下线。两套集群使用同一组参数。
+公司与宿舍各运行一套完整控制面：本站意图 etcd 与恢复权威 etcd（各一个成员）、PostgreSQL 18、Kratos 和 `serve`。没有固定主站，也没有第三地仲裁；etcd 不跨站，每套 etcd 只在本站由事务与 CAS 保证写入顺序，站点之间只靠站间复制同步：
 
-`serve` 的 etcd 超时可按部署覆盖，单位为毫秒；缺省值等于此前的固定值，未配置时行为不变：
+- 意图由 `serve` 内的站点复制器经 mTLS gRPC 双向复制（`siteReplication`，规则见 [site-control-plane 规范](../../spec/modules/operations/site-control-plane.yaml)）。对端不可达时 `serve` 不退出：本站写入继续生效并持续记录版本，链路恢复后复制器全量对账。
+- 账户由 PostgreSQL 18 原生双向逻辑复制同步，见[两站账户复制](postgres-replication.md)；`accountReplication` 只负责监控与冲突比对，对端不可达时报“中断”，不阻止启动。
+- 节点在回执端点配置 `addresses`（本站在前、对端在后）和两站的 `authorityPublicKeys`，任一站可用即可，样例见下表。
+
+etcd 启动参数以 [deploy/etcd/two-site-member.env](../../deploy/etcd/two-site-member.env) 为例（单成员，`initial-cluster` 只列本站成员）。站内往返很短，心跳与选举超时保持 etcd 默认值，不再为站间往返放宽。
+
+`serve` 的 etcd 超时可按部署覆盖，单位为毫秒；缺省值等于此前的固定值，未配置时行为不变。该配置只用于站内 etcd 的写入栅栏与连接：
 
 | `etcdTimeouts` 字段 | 缺省 | 作用 |
 | --- | --- | --- |
@@ -93,9 +100,18 @@
 | `keepAliveTimeMs` | 6000 | gRPC keepalive 探测间隔。 |
 | `keepAliveTimeoutMs` | 1000 | keepalive 应答等待。 |
 
-取值有下界与上界，非法值让 `serve` 在启动时拒绝配置。三地部署把 `writeMs` 调到不低于 4000，使栅栏检查在 159 ms 往返下仍有余量，并相应放宽 `dialMs`。
+取值有下界与上界，非法值让 `serve` 在启动时拒绝配置。站内 etcd 磁盘或负载较慢时才需要调大 `writeMs`。
 
-`leaderPreference` 列出首选 leader 的原生 etcd 成员名（例如 `["company", "dorm"]`）。`serve` 每 30 秒检查意图与恢复权威两套集群的 leader；leader 不在列表内时，通过当前 leader 的 `MoveLeader` 迁到列表中第一个可用成员。多副本之间用产品身份存储上的非阻塞咨询锁串行化，每轮只有一个副本执行迁移；该循环随 `api` 或 `all` 组件运行，`coordinator` 只处理协调范围。迁移失败只写日志并增加 `switchyard_events_total{component="authority",event="leader_migration_failed"}`，不影响服务；成功迁移记录 `leader_migrated`。
+#### 两站配置样例
+
+[deploy/two-site](../../deploy/two-site) 提供每站一份的 `serve` 样例和一份节点样例。占位地址取 `10.20.x`，`REPLACE_` 值需替换，口令只经 `passfile` 引用，不进文件：
+
+| 文件 | 用途 |
+| --- | --- |
+| [serve-site-a.json](../../deploy/two-site/serve-site-a.json)、[serve-site-b.json](../../deploy/two-site/serve-site-b.json) | 两站的 `serve`。`etcd` 与 `recoveryAuthority.etcd` 只列本站端点；`siteReplication` 互指对端；`accountReplication` 监控 `sub_kratos_from_peer`、`sub_switchyard_from_peer`，行比对的 `peerDsn` 走 `passfile`。 |
+| [node-egress-switch.json](../../deploy/two-site/node-egress-switch.json) | 节点（`node-egress-switch-watch`）。`receipt.addresses` 列两站控制面，本站在前；`authorityPublicKeys` 列两站的指令签名公钥，缺一都会拒收那一站签发的指令；其余字段沿用单站配置。 |
+
+站点标识 `siteId` 是配置值，只在两站之间必须不同；产品不按主机名或地点名分支。两站间的网络通路用现有站间链路，`serve` 不新建隧道；`siteReplication.listen` 和 `peer.address` 只需在该链路上可达。样例由 `cmd/switchyard` 中的测试按真实配置解析器校验。
 
 ## 登录与会话
 
@@ -342,7 +358,9 @@ switchyard confirm-rule-source --config PRIVATE_FILE --source TENANT/LIBRARY/SOU
 | --- | --- |
 | [deploy/systemd/switchyard-etcd-intent.service](../../deploy/systemd/switchyard-etcd-intent.service) | 意图 etcd 成员。 |
 | [deploy/systemd/switchyard-etcd-recovery.service](../../deploy/systemd/switchyard-etcd-recovery.service) | 恢复权威 etcd 成员。 |
-| [deploy/systemd/switchyard-backup.service](../../deploy/systemd/switchyard-backup.service)、[.timer](../../deploy/systemd/switchyard-backup.timer) | 两套 etcd 的小时级快照与异地复制，见 [etcd 快照与异地备份](backup.md)。 |
+| [deploy/systemd/switchyard-backup.service](../../deploy/systemd/switchyard-backup.service)、[.timer](../../deploy/systemd/switchyard-backup.timer) | 两套 etcd 的小时级快照与向对端站点的复制，见[两站互备](backup.md)。 |
+| [deploy/systemd/switchyard-pg-backup.service](../../deploy/systemd/switchyard-pg-backup.service)、[.timer](../../deploy/systemd/switchyard-pg-backup.timer)、[deploy/native/usr/sbin/switchyard-pg-backup](../../deploy/native/usr/sbin/switchyard-pg-backup)、[pg-backup.env](../../deploy/native/etc/switchyard/pg-backup.env) | 两个库的 `pg_dump`、向对端复制与保留策略。 |
+| [deploy/systemd/drop-in/kratos-after-postgresql.conf](../../deploy/systemd/drop-in/kratos-after-postgresql.conf) | Kratos 排在 PostgreSQL 之后的 drop-in。 |
 | [deploy/systemd/switchyard-serve.service](../../deploy/systemd/switchyard-serve.service) | 一体运行的 `serve`。 |
 | [deploy/systemd/switchyard-serve-api.service](../../deploy/systemd/switchyard-serve-api.service)、[compiler](../../deploy/systemd/switchyard-serve-compiler.service)、[coordinator](../../deploy/systemd/switchyard-serve-coordinator.service) | 拆分运行的 `serve` 组件。 |
 | [deploy/native/etc/switchyard/etcd-intent.yaml](../../deploy/native/etc/switchyard/etcd-intent.yaml)、[etcd-recovery.yaml](../../deploy/native/etc/switchyard/etcd-recovery.yaml) | 两套 etcd 的配置模板。 |
@@ -354,13 +372,13 @@ switchyard confirm-rule-source --config PRIVATE_FILE --source TENANT/LIBRARY/SOU
 
 三种主机的角色：
 
-- 公司 Debian LXC：两套 etcd、PostgreSQL 17、Kratos 和 `serve`。
-- 宿舍 ImmortalWrt 路由器：两套 etcd、Kratos 和 `serve`；宿舍 Kratos 与 `serve` 的数据库均连接公司 PostgreSQL，`serve` 的 `ory.whoami` 指向本机 Kratos。
-- nosla-fra 仲裁（Fedora）：只运行两套 etcd。
+- 公司 Debian LXC：本站两套 etcd、PostgreSQL 18、Kratos 和 `serve`。
+- 宿舍 ImmortalWrt 路由器：同样的四类服务，数据库与 Kratos 都在本机，`serve` 的 `ory.whoami` 指向本机 Kratos。
+- 启动顺序两站相同：etcd → PostgreSQL 18 → Kratos → `serve`（站点复制器和账户复制监控都在 `serve` 内）。
 
-### Debian LXC 与 Fedora 仲裁（systemd）
+### Debian LXC（systemd）
 
-以下步骤在公司 LXC 和仲裁主机上执行。仲裁主机跳过 PostgreSQL、Kratos 和 `serve` 相关步骤。
+以下步骤在每个 Debian 站点上执行。
 
 1. 创建系统用户和目录：
 
@@ -373,14 +391,14 @@ switchyard confirm-rule-source --config PRIVATE_FILE --source TENANT/LIBRARY/SOU
 
 2. 安装 etcd 3.6.17，把二进制放在 `/usr/local/bin/etcd`，按 [etcd-intent.yaml](../../deploy/native/etc/switchyard/etcd-intent.yaml) 和 [etcd-recovery.yaml](../../deploy/native/etc/switchyard/etcd-recovery.yaml) 生成 `/etc/switchyard/etcd-intent.yaml` 与 `/etc/switchyard/etcd-recovery.yaml`。两套集群的成员名、`initial-cluster-token`、端口和数据目录必须不同；数据目录由单元里的 `StateDirectory=` 创建，分别为 `/var/lib/switchyard/etcd-intent` 和 `/var/lib/switchyard/etcd-recovery`。证书放在 `/etc/switchyard/pki`。
 
-3. 公司 LXC 安装 PostgreSQL 17 和 Kratos 的发行版或官方包；宿舍安装本机 Kratos，Kratos 的数据库 DSN 指向公司 PostgreSQL：
+3. 安装 PostgreSQL 18 和 Kratos 的发行版或官方包，Kratos 的数据库 DSN 指向本机 PostgreSQL。PostgreSQL 参数与两站复制的初始化见[两站账户复制](postgres-replication.md)。把 [kratos-after-postgresql.conf](../../deploy/systemd/drop-in/kratos-after-postgresql.conf) 装成 `kratos.service` 的 drop-in，使 Kratos 排在 PostgreSQL 之后：
 
    ```sh
    systemctl enable --now postgresql.service
    systemctl enable --now kratos.service
    ```
 
-   单元名以实际包为准。`serve` 的 `postgres.dsn` 指向产品身份存储；Kratos 的 `whoami` 必须是本机回环 HTTPS 监听器，`serve` 只接受 `https://127.0.0.1:PORT` 或 `https://[::1]:PORT`。Kratos admin socket 放在 `/run/switchyard-kratos/admin.sock`，权限按[首次安装](#首次安装)设置。数据库迁移顺序见[数据库迁移顺序](#数据库迁移顺序)。
+   单元名以实际包为准。`serve` 的 `postgres.dsn` 指向本机的产品身份存储，口令放在 `passfile` 指向的文件里；Kratos 的 `whoami` 必须是本机回环 HTTPS 监听器，`serve` 只接受 `https://127.0.0.1:PORT` 或 `https://[::1]:PORT`。Kratos admin socket 放在 `/run/switchyard-kratos/admin.sock`，权限按[首次安装](#首次安装)设置。数据库迁移顺序见[数据库迁移顺序](#数据库迁移顺序)。
 
 4. 把 `switchyard` 二进制放到 `/usr/local/sbin/switchyard`，Web 控制台构建产物放到 `/usr/share/switchyard/web`，再按 [serve.json](../../deploy/native/etc/switchyard/serve.json) 生成 `/etc/switchyard/serve.json`。证书、CA、节点签发 CA 和 `postgres.key` 放在 `/etc/switchyard/pki` 或其它绝对路径，文件权限设为 `0600`、属主 `switchyard`。
 
@@ -392,10 +410,13 @@ switchyard confirm-rule-source --config PRIVATE_FILE --source TENANT/LIBRARY/SOU
      deploy/systemd/switchyard-serve.service /etc/systemd/system/
    systemctl daemon-reload
    systemctl enable --now switchyard-etcd-intent.service \
-     switchyard-etcd-recovery.service switchyard-serve.service
+     switchyard-etcd-recovery.service
+   systemctl enable --now postgresql.service
+   systemctl enable --now kratos.service
+   systemctl enable --now switchyard-serve.service
    ```
 
-   拆分运行时改用 `switchyard-serve-api.service`、`switchyard-serve-coordinator.service` 和 `switchyard-serve-compiler.service`，并分别生成 `serve-api.json`、`serve-coordinator.json`、`serve-compiler.json`。一体单元与 API、协调单元互斥（`Conflicts=`），不要同时启用；编译单元可以和一体系或拆分体系并存。`serve` 配置里的 `compiler.endpoint` 必须指向实际运行的编译单元。仲裁主机只启用两个 etcd 单元。
+   拆分运行时改用 `switchyard-serve-api.service`、`switchyard-serve-coordinator.service` 和 `switchyard-serve-compiler.service`，并分别生成 `serve-api.json`、`serve-coordinator.json`、`serve-compiler.json`。一体单元与 API、协调单元互斥（`Conflicts=`），不要同时启用；编译单元可以和一体系或拆分体系并存。`serve` 配置里的 `compiler.endpoint` 必须指向实际运行的编译单元。
 
 6. 检查单元语法和状态：
 
@@ -416,7 +437,7 @@ switchyard confirm-rule-source --config PRIVATE_FILE --source TENANT/LIBRARY/SOU
 
    这些目录由脚本以 `0700` 创建，`data_dir` 可在 UCI 的 `main` 段修改。运行态目录 `/var/run/switchyard` 和日志目录 `/var/log/switchyard` 每次开机重建。`nodeEnrollment.inventoryEndpoint` 填节点能到达的清单监听地址：wrtdorm 本机节点用 `127.0.0.1:8448`，其它节点用路由器在接入网中的地址。
 
-3. 宿舍也运行本机 Kratos。把官方 Kratos 二进制与 `kratos.yml` 放到持久目录，数据库 DSN 指向公司 PostgreSQL，HTTPS 监听器绑定 `127.0.0.1:4433` 或 `[::1]:4433`，admin socket 放在 `/run/switchyard-kratos/admin.sock`。`serve.json` 的 `ory.whoami` 使用该本机地址，`ory.caPem` 信任 Kratos 证书；Kratos 与 `serve` 的 PostgreSQL 连接都经站间链路，保留 `sslmode=verify-full`。Kratos 由单独的 procd 服务或官方启动方式管理，`serve` 在其未就绪时重试。
+3. 宿舍运行本机 PostgreSQL 18 和 Kratos。PostgreSQL 18 在 musl 上的获取方式见[下节](#wrtdorm-上的-postgresql-18)。把官方 Kratos 二进制与 `kratos.yml` 放到持久目录，数据库 DSN 指向本机 PostgreSQL，HTTPS 监听器绑定 `127.0.0.1:4433` 或 `[::1]:4433`，admin socket 放在 `/run/switchyard-kratos/admin.sock`。`serve.json` 的 `ory.whoami` 使用该本机地址，`ory.caPem` 信任 Kratos 证书。UCI 的 `config dependency 'postgres'` 与 `'kratos'` 把两者交给同一个 procd 服务，设 `enabled '1'`、`command` 与 `user` 后按 etcd → PostgreSQL → Kratos → `serve` 的顺序启动；也可由其它方式管理，`serve` 在它们未就绪时重试。
 
 4. 把保留项加入 `/etc/sysupgrade.conf`。可以直接追加 [sysupgrade.conf](../../deploy/openwrt/etc/sysupgrade.conf) 的内容：
 
@@ -439,7 +460,7 @@ switchyard confirm-rule-source --config PRIVATE_FILE --source TENANT/LIBRARY/SOU
    logread -e switchyard
    ```
 
-   procd 按 `etcd-intent`、`etcd-recovery`、`serve` 的顺序启动实例，任一进程退出后无限重启（`respawn ... 0`）。修改 `/etc/config/switchyard` 会触发 reload。若路由器自己运行编译进程，把 UCI 中 `config serve 'compiler'` 的 `enabled` 设为 `1` 并生成 `serve-compiler.json`；否则把 `serve.json` 的 `compiler.endpoint` 指向公司可达的编译监听。
+   procd 按 `etcd-intent`、`etcd-recovery`、`postgres`、`kratos`、`serve` 的顺序启动实例（procd 不等待前一个就绪），任一进程退出后无限重启（`respawn ... 0`）。修改 `/etc/config/switchyard` 会触发 reload。若路由器自己运行编译进程，把 UCI 中 `config serve 'compiler'` 的 `enabled` 设为 `1` 并生成 `serve-compiler.json`；否则把 `serve.json` 的 `compiler.endpoint` 指向公司可达的编译监听。
 
 6. 检查语法（安装 shellcheck 时）：
 
@@ -448,15 +469,43 @@ switchyard confirm-rule-source --config PRIVATE_FILE --source TENANT/LIBRARY/SOU
    sh -n /etc/init.d/switchyard
    ```
 
+### wrtdorm 上的 PostgreSQL 18
+
+wrtdorm 是 ImmortalWrt 24.10.4（musl，x86_64）。**以下均为文档调研，没有在 wrtdorm 或任何真机上验证**，落地前须按本节“验证步骤”逐项确认。
+
+可用来源（2026-12 调研）：
+
+| 来源 | 版本 | 结论 |
+| --- | --- | --- |
+| ImmortalWrt/OpenWrt 24.10 的 packages 源（`libs/postgresql`） | 15.x | 版本不够：两站复制依赖 PostgreSQL 18 的 `confl_*` 统计与 `origin = none` 的冲突检测。不可用。 |
+| OpenWrt packages 主线（`libs/postgresql`） | 19.0 | 不是 18，且主线面向新内核与新 toolchain，不能直接套到 24.10。 |
+| Alpine Linux（musl）`postgresql18` 包 | v3.23 为 18.7 | 与 OpenWrt 同为 musl，且带 `pg_dump`、`pg_restore`。可运行性依赖其依赖库，见方案二。 |
+| zonky embedded-postgres-binaries（含 alpine 变体） | 有 18.x | 只含 `postgres`、`initdb`、`pg_ctl`、`psql`，**没有 `pg_dump`/`pg_restore`**（本机核对），做不了互备，只适合测试。不要用于生产。 |
+
+推荐方案一：用 ImmortalWrt 24.10 的 SDK 自行交叉编译 PostgreSQL 18.x，打成 ipk 并随固件镜像或本地 opkg 源分发。把主线 `libs/postgresql` 的配方（Makefile、补丁、`files/`）复制到 24.10 SDK 的 `package/feeds/packages/postgresql`，把 `PKG_VERSION` 改成目标 18.x 小版本、`PKG_HASH` 改成官方源码包的 SHA-256，再 `make package/postgresql/compile`。原因：与 wrtdorm 使用同一 toolchain、musl 和 openssl，库依赖由 opkg 管理，随 `sysupgrade` 保留。主线配方基于 19.0，套到 18.x 时补丁和 `configure` 选项可能需要调整，这一点没有验证。产物应包含 `postgres`、`initdb`、`pg_ctl`、`psql`、`pg_dump`、`pg_restore` 与 `libpq`。
+
+方案二（快速回退，不改固件）：在 wrtdorm 的 `/srv/switchyard/pgroot` 展开 Alpine v3.23 的 minirootfs，用 `apk --root` 装入 `postgresql18`、`postgresql18-client`，由 procd 通过 `chroot` 或容器运行时启动 `postgres`，数据目录放在 `/srv/switchyard/postgres`。musl 的 ABI 与 OpenWrt 兼容，但把 Alpine 的 libc 与 openssl 放进路由器要承担这套用户空间的安全更新，同时需要额外的磁盘。
+
+不推荐：把 glibc 构建的 PostgreSQL 直接拷到 wrtdorm（无法运行）；用 zonky 二进制做生产库（没有备份工具）。
+
+验证步骤（均需在 wrtdorm 的隔离副本或复刻环境中做，生产路由器不得直接试）：
+
+1. `postgres --version` 输出 18.x，且 `ldd` 或 `readelf -d` 显示所依赖的库都在设备上。
+2. 以非特权用户（如 `postgres`）`initdb -D /srv/switchyard/postgres`，按 [postgresql-replication.conf](../../deploy/postgres/two-site/postgresql-replication.conf) 设置并重启，`SHOW wal_level`、`SHOW track_commit_timestamp` 分别为 `logical`、`on`。
+3. 空闲与负载下的内存与磁盘占用在路由器预算内；`shared_buffers` 取较小值并实测。
+4. 在复刻环境跑 [verify-two-site.sh](../../deploy/postgres/two-site/verify-two-site.sh)（`PG_BIN` 指向该构建的 `bin`），确认复制与冲突监控通过。
+5. 跑一次 `switchyard-pg-backup` 并用 `pg_restore --list` 检查产物，再按[备份手册](backup.md)做一次库恢复演练。
+6. 固件 `sysupgrade` 后二进制、数据目录和 `/etc/switchyard/` 仍在（保留项见 [sysupgrade.conf](../../deploy/openwrt/etc/sysupgrade.conf)）。
+
 ### 路由器固件升级
 
-路由器固件升级不得直接在生产设备上试。先按 [compatibility.md](compatibility.md#固件升级与回退) 的复刻验证步骤确认同一镜像；通过后更新代码中的支持列表和兼容表，再执行 `sysupgrade`。升级前确认 etcd 多数派、备份配置与两套 etcd 快照、核对 [sysupgrade.conf](../../deploy/openwrt/etc/sysupgrade.conf) 的保留项；升级后检查 etcd 成员 ID 与数据目录，陈旧数据按文档移除并重加。OPNsense 使用 `opnsense-update`，步骤见同一章节。
+路由器固件升级不得直接在生产设备上试。先按 [compatibility.md](compatibility.md#固件升级与回退) 的复刻验证步骤确认同一镜像；通过后更新代码中的支持列表和兼容表，再执行 `sysupgrade`。升级前确认对端站点的控制面在线（本站升级期间对端继续服务，不要两站同时升级）、备份配置与本站两套 etcd 快照、核对 [sysupgrade.conf](../../deploy/openwrt/etc/sysupgrade.conf) 的保留项；升级后检查 etcd 成员 ID 与数据目录，陈旧数据按文档移除并重加。OPNsense 使用 `opnsense-update`，步骤见同一章节。
 
 ### 启动顺序与依赖重试
 
-systemd 单元通过 `After=` 和 `Wants=` 表达顺序：etcd 在 `serve` 之前，公司 LXC 的 `serve` 在 `postgresql.service` 与 `kratos.service` 之后；PostgreSQL 和 Kratos 由发行版或官方包管理，本仓库只提供依赖与顺序，不提供它们的单元。procd 脚本在同一服务内按实例顺序启动 etcd 和 `serve`。
+systemd 单元通过 `After=` 和 `Wants=` 表达顺序：etcd 在 `serve` 之前，公司 LXC 的 `serve` 在 `postgresql.service` 与 `kratos.service` 之后；PostgreSQL 和 Kratos 由发行版或官方包管理，本仓库只提供依赖与顺序（etcd 单元 `Before=postgresql.service kratos.service`，Kratos 通过 drop-in 排在 PostgreSQL 之后），不提供它们的单元。procd 脚本在同一服务内按 etcd、PostgreSQL、Kratos、`serve` 的顺序启动实例。
 
-`serve` 启动时会等待 etcd、PostgreSQL 连接和 Kratos 回环监听器，每个依赖最多重试 5 分钟（每 2 秒一次，单次探测 10 秒），依赖晚启动时不需要人工重启。超过窗口后进程退出，systemd 的 `Restart=always` 和 procd 的 `respawn` 会再次启动并继续重试。配置解析、TLS 文件缺失等确定性错误不会因为重试而消失，日志中会给出具体依赖和错误。
+`serve` 启动时会等待 etcd、PostgreSQL 连接和 Kratos 回环监听器，每个本站依赖最多重试 5 分钟（每 2 秒一次，单次探测 10 秒），依赖晚启动时不需要人工重启。对端站点不属于启动依赖：站点复制器的对端连接是惰性重连，对端未就绪或站间链路中断时 `serve` 正常启动并持续重试；账户复制监控的对端连接同样惰性建立，不可达时报“中断”而不退出。超过窗口后进程退出，systemd 的 `Restart=always` 和 procd 的 `respawn` 会再次启动并继续重试。配置解析、TLS 文件缺失等确定性错误不会因为重试而消失，日志中会给出具体依赖和错误。
 
 整机重启后逐项确认：
 
