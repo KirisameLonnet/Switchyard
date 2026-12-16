@@ -131,6 +131,18 @@ type serveOry struct {
 type serveAccountReplication struct {
 	Subscriptions []string `json:"subscriptions"`
 	Interval      string   `json:"interval,omitempty"`
+	// Peers optionally enables row comparison per subscription name.
+	Peers map[string]serveReplicationPeer `json:"peers,omitempty"`
+}
+
+// serveReplicationPeer is a read-only connection to the peer site, for the
+// database that holds the subscription's published tables. Neither DSN may carry
+// a password: use passfile=/path (a PGPASSFILE-format file) in the DSN.
+// LocalDSN is needed only when the published tables are not in the database
+// serve already uses (for example the Kratos database).
+type serveReplicationPeer struct {
+	PeerDSN  string `json:"peerDsn"`
+	LocalDSN string `json:"localDsn,omitempty"`
 }
 
 type servePG struct {

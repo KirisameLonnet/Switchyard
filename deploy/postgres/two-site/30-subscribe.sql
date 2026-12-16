@@ -7,12 +7,14 @@
 --
 -- origin = none：只接收对端本地产生的变更，不转发对端从第三方复制来的变更，
 --   这是双向复制不回环的关键。
--- disable_on_error = true：应用出错（例如两站同时写同一行）时订阅停止，
---   不在后台无限重试；serve 的监控据此产生"账户复制冲突"告警。
+-- disable_on_error = false：应用出错时订阅不停止。对端停机等连接类错误在对端恢复后自动续传；
+--   冲突由 PostgreSQL 18 的 pg_stat_subscription_stats.confl_* 计数记录，serve 的监控据此告警。
+--   不能用 disable_on_error = true：它会在对端短暂停机时也停用订阅，恢复后不再续传。
+--   需要 PostgreSQL 18 与 track_commit_timestamp = on（检测 update_origin_differs 冲突）。
 -- 订阅名在整个集群内必须唯一（监控按名字查询）：本方案固定为
 --   sub_kratos_from_peer、sub_switchyard_from_peer。
 CREATE SUBSCRIPTION :"sub_name"
   CONNECTION :'peer_conninfo'
   PUBLICATION :"pub_name"
-  WITH (origin = none, copy_data = :copy_data, disable_on_error = true,
+  WITH (origin = none, copy_data = :copy_data, disable_on_error = false,
         streaming = parallel, failover = false, password_required = true);

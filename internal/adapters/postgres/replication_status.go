@@ -11,11 +11,14 @@ import (
 )
 
 // ReplicationStatus reads the state of one local logical replication
-// subscription from the PostgreSQL 17 catalogs. These catalogs are cluster
+// subscription from the PostgreSQL 18 catalogs. These catalogs are cluster
 // wide, so a connection to the product database can watch the subscription of
-// another database such as Kratos; subscription names must be unique in the cluster. It needs no privilege beyond
-// the default read access to pg_subscription (without conninfo), pg_stat_subscription
-// and pg_stat_subscription_stats.
+// another database such as Kratos; subscription names must be unique in the
+// cluster. It needs no privilege beyond the default read access to
+// pg_subscription (without conninfo), pg_stat_subscription and
+// pg_stat_subscription_stats. The confl_* columns exist only from PostgreSQL
+// 18; on an older server the query fails and Sample returns an error rather
+// than reading the conflicts as zero.
 type ReplicationStatus struct {
 	pool *pgxpool.Pool
 	name string
@@ -34,15 +37,19 @@ const replicationStatusQuery = `
 SELECT s.subenabled,
        EXISTS (SELECT 1 FROM pg_stat_subscription w
                WHERE w.subid = s.oid AND w.relid IS NULL AND w.pid IS NOT NULL),
-       COALESCE((SELECT st.apply_error_count + st.sync_error_count
-                 FROM pg_stat_subscription_stats st WHERE st.subid = s.oid), 0)
+       COALESCE((SELECT st.confl_insert_exists + st.confl_update_exists
+                        + st.confl_multiple_unique_conflicts
+                 FROM pg_stat_subscription_stats st WHERE st.subid = s.oid), 0)::bigint,
+       COALESCE((SELECT st.confl_update_origin_differs + st.confl_update_missing
+                        + st.confl_delete_origin_differs + st.confl_delete_missing
+                 FROM pg_stat_subscription_stats st WHERE st.subid = s.oid), 0)::bigint
 FROM pg_subscription s
 WHERE s.subname = $1
 LIMIT 1`
 
 func (r *ReplicationStatus) Sample(ctx context.Context) (accountreplication.Sample, error) {
 	var out accountreplication.Sample
-	err := r.pool.QueryRow(ctx, replicationStatusQuery, r.name).Scan(&out.Enabled, &out.ApplyRunning, &out.ErrorCount)
+	err := r.pool.QueryRow(ctx, replicationStatusQuery, r.name).Scan(&out.Enabled, &out.ApplyRunning, &out.Conflicts, &out.Informational)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return accountreplication.Sample{}, nil
 	}

@@ -158,7 +158,7 @@ groups:
           severity: critical
         annotations:
           summary: '账户复制冲突：{{ $labels.instance }}'
-          description: 订阅因应用错误停止或持续报错，两站账户数据已分叉。按《两站账户复制》的冲突处理步骤比对行后再处理；不要在未核对事务内容时执行 SKIP。
+          description: 订阅记录到阻塞应用的冲突计数（insert_exists、update_exists），或与对端比对发现同一行连续两个周期内容不同。按《两站账户复制》的冲突处理步骤比对两站的行并处理；计数类冲突处理后两站各自重置订阅统计，分叉类冲突两站一致后自动恢复；不要在未核对事务内容时执行 SKIP。
       - alert: SwitchyardAccountReplicationInterrupted
         expr: increase(switchyard_events_total{component="account-replication",event="interrupted"}[5m]) > 0
         for: 0m
@@ -166,7 +166,7 @@ groups:
           severity: warning
         annotations:
           summary: '账户复制中断：{{ $labels.instance }}'
-          description: 订阅不存在、被停用或没有运行的应用 worker。核对站间链路、对端 PostgreSQL 与订阅状态；中断期间两站各自可登录，但新账户和密码修改不会同步。
+          description: 订阅不存在、被停用、应用进程连续缺席，或对端无法读取（例如对端停机）。核对站间链路、对端 PostgreSQL 与订阅状态；中断期间两站各自可登录，但新账户和密码修改不会同步。
   - name: switchyard-certificates
     rules:
       - alert: SwitchyardCertificateExpiring
