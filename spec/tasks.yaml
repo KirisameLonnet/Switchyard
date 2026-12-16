@@ -17770,12 +17770,21 @@ tasks:
       epoch: 3
   - id: icsm-1422
     title: 按现场重建 GNS3 复刻环境
-    status: ready
+    status: done
     priority: high
     intent: verify
     description: 在开发用测试环境按 2026-12-10 现场核查重建：宿舍 ImmortalWrt 24.10.4 六条 TUN（两条后端不可达但 UP）+pppoe、dnsmasq→DNS 门控→mosdns、wg0/wg-portal、既有 mark 0xca13/0x51280/0x1a117 与表、Ailelix eBGP；公司 OPNsense 26.1.11 route-to 到不做地址转换的 Linux 出口节点（五条 TUN）、CT 120 伪装、Unbound 转发宿舍；两站控制面之间 netem。清单逐项对照，差异记录，脱敏。验收按 icsm-1397。
     source:
       - icsm-1397
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T14:34:11.974Z
+      until: 2026-12-17T02:34:38.150Z
+      epoch: 3
   - id: icsm-1423
     title: 影子运行：只计算候选并与现网路由逐设备比对
     status: ready
