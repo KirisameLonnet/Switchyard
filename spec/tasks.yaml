@@ -17773,7 +17773,7 @@ tasks:
     status: ready
     priority: high
     intent: verify
-    description: 在开发用测试环境按 2026-12-10 现场核查重建：宿舍 ImmortalWrt 24.10.4 六条 TUN（两条后端不可达但 UP）+pppoe、dnsmasq→DNS 门控→mosdns、wg0/wg-portal、既有 mark 0xca13/0x51280/0x1a117 与表、Ailelix eBGP；公司 OPNsense 26.1.11 route-to 到不做地址转换的 Linux 出口节点（五条 TUN）、CT 120 伪装、Unbound 转发宿舍；三地控制面 netem。清单逐项对照，差异记录，脱敏。验收按 icsm-1397。
+    description: 在开发用测试环境按 2026-12-10 现场核查重建：宿舍 ImmortalWrt 24.10.4 六条 TUN（两条后端不可达但 UP）+pppoe、dnsmasq→DNS 门控→mosdns、wg0/wg-portal、既有 mark 0xca13/0x51280/0x1a117 与表、Ailelix eBGP；公司 OPNsense 26.1.11 route-to 到不做地址转换的 Linux 出口节点（五条 TUN）、CT 120 伪装、Unbound 转发宿舍；两站控制面之间 netem。清单逐项对照，差异记录，脱敏。验收按 icsm-1397。
     source:
       - icsm-1397
   - id: icsm-1423
@@ -17812,7 +17812,7 @@ tasks:
     status: ready
     priority: high
     intent: verify
-    description: 同一最终构建 SHA 上演练：出口后端失效但 UP、抖动、全部失效、恢复防抖、手动上限；三地控制面单站/链路/仲裁故障及控制面整体停止时转发不中断；PVE 整机关机再开（控制面晚于节点启动）与 wrtdorm 断电重启后规则自动恢复。逐场景记录 SHA、环境、步骤、流量结果、切换时间。验收按 icsm-1398。
+    description: 同一最终构建 SHA 上演练：出口后端失效但 UP、抖动、全部失效、恢复防抖、手动上限；两站控制面单站整体失效、站间分区（存活侧可登录、改意图、切换，恢复后收敛并显示冲突）及控制面整体停止时转发不中断；PVE 整机关机再开（控制面晚于节点启动）与 wrtdorm 断电重启后规则自动恢复。逐场景记录 SHA、环境、步骤、流量结果、切换时间。验收按 icsm-1398。
     source:
       - icsm-1398
     dependsOn:
@@ -17824,6 +17824,12 @@ tasks:
       - icsm-1415
       - icsm-1417
       - icsm-1422
+      - icsm-1536
+      - icsm-1537
+      - icsm-1538
+      - icsm-1539
+      - icsm-1540
+      - icsm-1541
   - id: icsm-1429
     title: wrtdorm 同型硬件全量规则性能测量
     status: ready
@@ -17853,7 +17859,7 @@ tasks:
     status: ready
     priority: high
     intent: commit
-    description: 按已演练的切换手册在现网逐步执行，每一步先取得 Lonnet 授权（icsm-1426）：部署三地控制面（需 icsm-1424 通道）→影子运行比对→试点→接管默认出口并停用 tun_controller→下线旧脚本与 9092 面板。每步记录现网证据与回退点；不得用复刻环境结果替代现网证据。
+    description: 按已演练的切换手册在现网逐步执行，每一步先取得 Lonnet 授权（icsm-1426）：部署两站对等控制面并确认站间复制→影子运行比对→试点→接管默认出口并停用 tun_controller→下线旧脚本与 9092 面板。每步记录现网证据与回退点；不得用复刻环境结果替代现网证据。
     source:
       - icsm-1396
     dependsOn:
@@ -17865,6 +17871,12 @@ tasks:
       - icsm-1420
       - icsm-1349
       - icsm-1351
+      - icsm-1536
+      - icsm-1537
+      - icsm-1538
+      - icsm-1539
+      - icsm-1540
+      - icsm-1541
     requires:
       - icsm-1424
       - icsm-1426
@@ -19017,7 +19029,7 @@ tasks:
   - id: icsm-1536
     title: 站点意图复制器：版本向量、墓碑、重连对账与冲突区
     status: ready
-    lifecycle: open
+    lifecycle: active
     readiness: ready
     priority: high
     intent: build
@@ -19025,6 +19037,14 @@ tasks:
     source:
       - icsm-1531
       - icsm-1389
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T09:14:49.170Z
+      until: 2026-12-16T21:14:49.170Z
+      epoch: 1
   - id: icsm-1537
     title: 意图冲突裁定接口与控制台冲突页
     status: ready
@@ -19040,33 +19060,57 @@ tasks:
   - id: icsm-1538
     title: 站点限定标识与追加型记录复制合并
     status: ready
-    lifecycle: open
+    lifecycle: active
     readiness: ready
     priority: medium
     intent: build
     description: 审计、切换历史、告警、回执以站点加站内序号为键复制并合并显示；新建对象标识带站点前缀。
     source:
       - icsm-1534
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T09:15:11.834Z
+      until: 2026-12-16T21:15:11.834Z
+      epoch: 1
   - id: icsm-1539
     title: 节点双控制面连接与节点侧版本序列化
     status: ready
-    lifecycle: open
+    lifecycle: active
     readiness: ready
     priority: high
     intent: build
     description: 节点配置两站地址，优先本站，不可达切对端并切回；同一时刻只从一个控制面领取；信任两站授权密钥；只接受高于已接受版本的指令与计划。
     source:
       - icsm-1533
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T09:15:32.860Z
+      until: 2026-12-16T21:15:32.860Z
+      epoch: 1
   - id: icsm-1540
     title: PostgreSQL 双向逻辑复制、会话本地化与复制冲突监控
     status: ready
-    lifecycle: open
+    lifecycle: active
     readiness: ready
     priority: high
     intent: build
     description: 两站 PostgreSQL 17 以 origin=none 双向复制 Kratos 身份与凭据及 serve 全局表；会话与登录流程本地；订阅停止时告警账户复制冲突；运维手册写入配置与处理步骤。
     source:
       - icsm-1532
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T09:15:55.634Z
+      until: 2026-12-16T21:15:55.634Z
+      epoch: 1
   - id: icsm-1541
     title: 两站原生部署样例、站点互备快照与文档更新
     status: ready
