@@ -9,6 +9,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -428,14 +430,31 @@ func TestEgressSwitchStateIsAuthoritativeAfterAFailedApply(t *testing.T) {
 	if err != nil || states[group].Position != 0 {
 		t.Fatalf("the failed group was marked applied: %+v %v", states[group], err)
 	}
-	if len(pending) != 1 || !pending[0].Observation {
-		t.Fatalf("the rollback was not recorded: %+v", pending)
+	if len(pending) != 1 {
+		t.Fatalf("expected only the rollback record, got %d", len(pending))
+	}
+	requireSwitchRollback(t, engine, pending[0], 0, "primary")
+	var signed domain.SignedEgressSwitchObservation
+	if err := json.Unmarshal(pending[0].Raw, &signed); err != nil ||
+		signed.Observation.Evidence.ToPhase != domain.EgressHealthDown ||
+		signed.Observation.Evidence.ToFailure != domain.EgressProbeTimedOut {
+		t.Fatalf("rollback changed the previously selected candidate's probe evidence: %+v, %v", signed.Observation.Evidence, err)
 	}
 	// Resume aligns nft to the persisted state, which is the initial position.
 	dataplane.fail = nil
 	replayed, err := engine.Resume(t.Context(), switchPlan, program)
 	if err != nil || replayed != 1 || len(dataplane.selected) != 1 || dataplane.selected[0] != 0 {
 		t.Fatalf("Resume did not align the state: %d %+v %v", replayed, dataplane.selected, err)
+	}
+}
+
+func requireSwitchRollback(t *testing.T, engine EgressSwitchEngine, item EgressSwitchQueued, position domain.SelectorPosition, egress string) {
+	t.Helper()
+	signer := domain.NodeRecoverySigner{Scope: engine.Scope(), PublicKey: base64.RawURLEncoding.EncodeToString(engine.Key.Public().(ed25519.PublicKey))}
+	var signed domain.SignedEgressSwitchObservation
+	if !item.Observation || json.Unmarshal(item.Raw, &signed) != nil || signed.Verify(signer) != nil ||
+		signed.Observation.Reason != "apply-failed" || signed.Observation.ToPosition != position || signed.Observation.ToEgressID != egress {
+		t.Fatalf("expected a signed rollback to %d/%s, got %+v", position, egress, signed.Observation)
 	}
 }
 
@@ -502,6 +521,7 @@ func TestEgressSwitchKeepsAlreadyAppliedGroups(t *testing.T) {
 			applied++
 		}
 		if item.GroupID == second.ID {
+			requireSwitchRollback(t, engine, item, 0, "primary")
 			rolledBack++
 		}
 	}
@@ -745,11 +765,19 @@ func TestEgressSwitchKeepsSwitchingWhileOfflineFor300Rounds(t *testing.T) {
 	// A coalesced snapshot carries the gap marker, so the control plane sees
 	// that older records were dropped: continuity is never inferred.
 	gap := false
+	signer := domain.NodeRecoverySigner{Scope: engine.Scope(), PublicKey: base64.RawURLEncoding.EncodeToString(engine.Key.Public().(ed25519.PublicKey))}
 	for _, item := range pending {
-		var observation domain.SignedEgressSwitchObservation
-		if json.Unmarshal(item.Raw, &observation) == nil && observation.Observation.Gap {
-			gap = true
-			break
+		if item.Observation {
+			var signed domain.SignedEgressSwitchObservation
+			if err := json.Unmarshal(item.Raw, &signed); err != nil || signed.Verify(signer) != nil {
+				t.Fatalf("observation %d does not verify", item.Sequence)
+			}
+			gap = gap || signed.Observation.Gap
+		} else {
+			var signed domain.SignedEgressSwitchAlert
+			if err := json.Unmarshal(item.Raw, &signed); err != nil || signed.Verify(signer) != nil {
+				t.Fatalf("alert %d does not verify", item.Sequence)
+			}
 		}
 	}
 	if !gap {
@@ -782,9 +810,11 @@ func TestEgressSwitchOneFailedGroupDoesNotDelayAnother(t *testing.T) {
 	if states[second.ID].Position != 1 || queued != 1 {
 		t.Fatalf("the healthy group did not switch: %+v queued=%d", states[second.ID], queued)
 	}
-	if _, pending, err := engine.Load(switchPlan); err != nil || len(pending) != 2 {
+	_, pending, err := engine.Load(switchPlan)
+	if err != nil || len(pending) != 2 {
 		t.Fatalf("the round's records were lost: %+v %v", pending, err)
 	}
+	requireSwitchRollback(t, engine, pending[0], 0, "primary")
 }
 
 // N6: a restart against a new plan must not crash or replay stale state. The
@@ -812,5 +842,303 @@ func TestEgressSwitchResumeAfterAPlanChange(t *testing.T) {
 		switchHealth(domain.EgressHealthHealthy, domain.EgressHealthHealthy, at), at)
 	if err != nil || states[group].Position != 1 {
 		t.Fatalf("the new plan did not start at its initial: %+v %v", states[group], err)
+	}
+}
+
+func TestEgressSwitchRollbackQueueRemainsBounded(t *testing.T) {
+	engine := newSwitchEngine(t, &fakeDataplane{fail: errFakeDataplane})
+	program := switchProgram()
+	at := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	for i := range MaxEgressSwitchQueue + 1 {
+		now := at.Add(time.Duration(i) * time.Second)
+		_, _, err := engine.Reconcile(t.Context(), switchPlan, program, nil, nil,
+			switchHealth(domain.EgressHealthDown, domain.EgressHealthHealthy, now), now)
+		if err != nil {
+			t.Fatalf("round %d: %v", i, err)
+		}
+	}
+	_, queue, err := engine.Load(switchPlan)
+	if err != nil || len(queue) == 0 || len(queue) > MaxEgressSwitchQueue {
+		t.Fatalf("rollback queue length %d: %v", len(queue), err)
+	}
+	requireSwitchRollback(t, engine, queue[len(queue)-1], 0, "primary")
+}
+
+func TestEgressSwitchQuietRoundsLeaveJournalUntouched(t *testing.T) {
+	engine := newSwitchEngine(t, &fakeDataplane{})
+	program := switchProgram()
+	at := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	health := switchHealth(domain.EgressHealthHealthy, domain.EgressHealthHealthy, at)
+	if _, _, err := engine.Reconcile(t.Context(), switchPlan, program, nil, nil, health, at); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(engine.JournalDirectory, egressSwitchJournalFile)
+	if err := os.Chtimes(path, at, at); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 8 {
+		_, n, err := engine.Reconcile(t.Context(), switchPlan, program, nil, nil, health, at.Add(time.Duration(i+1)*time.Second))
+		if err != nil || n != 0 {
+			t.Fatalf("quiet round %d: queued=%d, error=%v", i, n, err)
+		}
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !info.ModTime().Equal(at) {
+		t.Fatalf("quiet rounds rewrote the journal: mtime=%s", info.ModTime())
+	}
+}
+
+func TestEgressSwitchRollbackWriteFailurePreservesSnapshotAndSequence(t *testing.T) {
+	dataplane := &fakeDataplane{}
+	engine := newSwitchEngine(t, dataplane)
+	program := switchProgram()
+	group := program.Selectors[0].ID
+	at := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	down := switchHealth(domain.EgressHealthDown, domain.EgressHealthHealthy, at)
+	if _, _, err := engine.Reconcile(t.Context(), switchPlan, program, nil, nil, down, at); err != nil {
+		t.Fatal(err)
+	}
+	var seen uint64
+	if _, err := engine.Deliver(t.Context(), switchPlan, func(_ context.Context, item EgressSwitchQueued) error {
+		seen = item.Sequence
+		return nil
+	}); err != nil || seen == 0 {
+		t.Fatalf("deliver initial observation: sequence=%d error=%v", seen, err)
+	}
+	writeFailed := errors.New("injected rollback write failure")
+	failedSequence := uint64(0)
+	engine.writeJournal = func(j *nodeJournal, record egressSwitchJournal) error {
+		if len(record.Queue) != 0 {
+			last := record.Queue[len(record.Queue)-1]
+			var signed domain.SignedEgressSwitchObservation
+			if json.Unmarshal(last.Raw, &signed) == nil && signed.Observation.Reason == "apply-failed" {
+				failedSequence = last.Sequence
+				return writeFailed
+			}
+		}
+		return j.writeRecord(egressSwitchJournalFile, maxEgressSwitchJournalBytes, record)
+	}
+	dataplane.fail = errFakeDataplane
+	now := at.Add(3 * time.Minute)
+	up := switchHealth(domain.EgressHealthHealthy, domain.EgressHealthDown, now)
+	if _, _, err := engine.Reconcile(t.Context(), switchPlan, program, nil, nil, up, now); !errors.Is(err, writeFailed) {
+		t.Fatalf("rollback write fault was hidden: %v", err)
+	}
+	states, pending, err := engine.Load(switchPlan)
+	if err != nil || states[group].Position != 1 || len(pending) != 0 || failedSequence <= seen {
+		t.Fatalf("rollback lost the prior snapshot: state=%+v pending=%d failed=%d seen=%d err=%v",
+			states[group], len(pending), failedSequence, seen, err)
+	}
+	engine.writeJournal = nil
+	dataplane.fail = nil
+	if _, _, err := engine.Reconcile(t.Context(), switchPlan, program, nil, nil, up, now.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	_, pending, err = engine.Load(switchPlan)
+	if err != nil || len(pending) != 1 || pending[0].Sequence < failedSequence || pending[0].Sequence <= seen {
+		t.Fatalf("sequence did not advance after failed rollback write: seen=%d failed=%d queue=%+v err=%v", seen, failedSequence, pending, err)
+	}
+}
+
+func TestEgressSwitchRepairsOnlyCorruptGroup(t *testing.T) {
+	dataplane := &fakeDataplane{}
+	engine := newSwitchEngine(t, dataplane)
+	program := switchProgram()
+	first := program.Selectors[0]
+	second := first
+	second.ID = "fedcba9876543210"
+	program.Selectors = append(program.Selectors, second)
+	at := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	raw, err := json.Marshal(egressSwitchJournal{
+		SchemaVersion: egressSwitchJournalSchema, PlanHash: switchPlan,
+		States: []egressSwitchStateRecord{{EgressSwitchState: domain.EgressSwitchState{
+			GroupID: first.ID, PlanHash: switchPlan, Position: 99, Since: at, Sequence: 13,
+		}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw = bytes.Replace(raw, []byte(`"position":99`), []byte(`"position":"corrupt"`), 1)
+	if err := os.WriteFile(filepath.Join(engine.JournalDirectory, egressSwitchJournalFile), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := engine.Resume(t.Context(), switchPlan, program); err != nil {
+		t.Fatal(err)
+	}
+	var resets []string
+	engine.GroupResult = func(group string, _ time.Time, err error) {
+		if errors.Is(err, ErrEgressSwitchStateReset) {
+			resets = append(resets, group)
+		} else if err != nil {
+			t.Errorf("group %s did not recover: %v", group, err)
+		}
+	}
+	for i := range 2 {
+		now := at.Add(time.Duration(i) * time.Second)
+		states, _, err := engine.Reconcile(t.Context(), switchPlan, program, nil, nil,
+			switchHealth(domain.EgressHealthDown, domain.EgressHealthHealthy, now), now)
+		if err != nil || states[first.ID].Position != domain.SelectorPosition(i) || states[second.ID].Position != 1 {
+			t.Fatalf("round %d: states=%+v, err=%v", i, states, err)
+		}
+	}
+	if len(resets) != 1 || resets[0] != first.ID {
+		t.Fatalf("wanted one reset alert for the corrupt group, got %v", resets)
+	}
+	_, queue, err := engine.Load(switchPlan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer := domain.NodeRecoverySigner{Scope: engine.Scope(), PublicKey: base64.RawURLEncoding.EncodeToString(engine.Key.Public().(ed25519.PublicKey))}
+	signedResets := 0
+	for _, item := range queue {
+		if item.Observation {
+			continue
+		}
+		var signed domain.SignedEgressSwitchAlert
+		if err := json.Unmarshal(item.Raw, &signed); err != nil || signed.Verify(signer) != nil ||
+			signed.Alert.Kind != domain.EgressSwitchStateReset || signed.Alert.GroupID != first.ID ||
+			signed.Alert.Position != first.Initial || item.Sequence <= 13 {
+			t.Fatalf("invalid signed reset alert: %+v %v", signed.Alert, err)
+		}
+		signedResets++
+	}
+	if signedResets != 1 {
+		t.Fatalf("expected one durable, signed reset alert; got %d", signedResets)
+	}
+}
+
+func TestEgressSwitchRejectsSignedDirectiveForAnotherScope(t *testing.T) {
+	engine := newSwitchEngine(t, &fakeDataplane{})
+	group := switchProgram().Selectors[0].ID
+	now := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	signer := domain.NodeRecoverySigner{Scope: engine.Scope(), PublicKey: base64.RawURLEncoding.EncodeToString(engine.Key.Public().(ed25519.PublicKey))}
+	for _, scope := range []domain.NodeRecoveryScope{
+		{TenantID: "other-tenant", NodeID: engine.NodeID, NamespaceID: engine.NamespaceID},
+		{TenantID: engine.TenantID, NodeID: "other-node", NamespaceID: engine.NamespaceID},
+		{TenantID: engine.TenantID, NodeID: engine.NodeID, NamespaceID: "other-namespace"},
+	} {
+		signed, err := domain.SignEgressSwitchGroupDirective(domain.EgressSwitchGroupDirective{
+			SchemaVersion: domain.EgressSwitchDirectiveVersion, TenantID: scope.TenantID, NodeID: scope.NodeID, NamespaceID: scope.NamespaceID,
+			GroupID: group, PlanHash: switchPlan, Version: 1, OperationID: "pin", Directive: domain.DefaultEgressSwitchDirective(),
+			IssuedAt: now.Format(time.RFC3339Nano), ExpiresAt: now.Add(time.Hour).Format(time.RFC3339Nano)}, engine.Key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := engine.ApplyEgressSwitchDirective(t.Context(), switchPlan, signed, signer, now, map[string]bool{group: true}); !errors.Is(err, ErrEgressSwitchDirective) {
+			t.Fatalf("directive for %+v was not rejected: %v", scope, err)
+		}
+	}
+	loaded, err := engine.LoadEgressSwitchDirectives(switchPlan)
+	if err != nil || len(loaded) != 0 {
+		t.Fatalf("foreign directive was persisted: %+v, %v", loaded, err)
+	}
+}
+
+type readableSwitchDataplane struct {
+	position domain.SelectorPosition
+	present  bool
+	fail     error
+}
+
+func (d *readableSwitchDataplane) Read(context.Context, string) (domain.SelectorPosition, bool, error) {
+	return d.position, d.present, nil
+}
+
+func (d *readableSwitchDataplane) Select(_ context.Context, _ string, position domain.SelectorPosition) error {
+	if !d.present {
+		return errors.New("replace requires an element")
+	}
+	d.position = position
+	return nil
+}
+
+func (d *readableSwitchDataplane) Restore(_ context.Context, _ string, position domain.SelectorPosition) error {
+	if d.fail != nil {
+		return d.fail
+	}
+	d.position, d.present = position, true
+	return nil
+}
+
+func (d *readableSwitchDataplane) Block(context.Context, string) error {
+	d.present = false
+	return nil
+}
+
+func TestEgressSwitchRestoresEmptySelectorOnResumeAndReconcile(t *testing.T) {
+	dataplane := &readableSwitchDataplane{present: true}
+	engine := newSwitchEngine(t, dataplane)
+	program := switchProgram()
+	at := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	health := switchHealth(domain.EgressHealthDown, domain.EgressHealthHealthy, at)
+	if _, _, err := engine.Reconcile(t.Context(), switchPlan, program, nil, nil, health, at); err != nil || dataplane.position != 1 {
+		t.Fatalf("set up journal position 1: native=%d, err=%v", dataplane.position, err)
+	}
+	var conflicts []domain.SignedEgressSwitchConflict
+	engine.Conflict = func(c domain.SignedEgressSwitchConflict) { conflicts = append(conflicts, c) }
+	dataplane.present = false
+	if n, err := engine.Resume(t.Context(), switchPlan, program); err != nil || n != 1 || !dataplane.present || dataplane.position != 1 {
+		t.Fatalf("resume did not restore position 1: n=%d present=%v position=%d err=%v", n, dataplane.present, dataplane.position, err)
+	}
+	dataplane.present, dataplane.position = true, 0
+	if _, _, err := engine.Reconcile(t.Context(), switchPlan, program, nil, nil, health, at.Add(time.Second)); err != nil || dataplane.position != 1 {
+		t.Fatalf("reconcile did not repair foreign position: native=%d, err=%v", dataplane.position, err)
+	}
+	dataplane.present, dataplane.fail = false, errors.New("injected restore failure")
+	if _, _, err := engine.Reconcile(t.Context(), switchPlan, program, nil, nil, health, at.Add(2*time.Second)); !errors.Is(err, dataplane.fail) {
+		t.Fatalf("reconcile silently lost the restore failure: %v", err)
+	}
+	signer := domain.NodeRecoverySigner{Scope: engine.Scope(), PublicKey: base64.RawURLEncoding.EncodeToString(engine.Key.Public().(ed25519.PublicKey))}
+	if len(conflicts) != 3 || !conflicts[0].Conflict.ObservedBlocked || conflicts[1].Conflict.ObservedBlocked || conflicts[1].Conflict.ObservedPosition != 0 {
+		t.Fatalf("native mismatches were not reported: %+v", conflicts)
+	}
+	for _, c := range conflicts {
+		if c.Conflict.ExpectedPosition != 1 || c.Verify(signer) != nil {
+			t.Fatalf("invalid signed report for native mismatch: %+v", c.Conflict)
+		}
+	}
+}
+
+func TestEgressSwitchOtherGroupsAlertsCannotEvictLatestObservation(t *testing.T) {
+	engine := newSwitchEngine(t, &fakeDataplane{})
+	program := switchProgram()
+	at := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	if _, _, err := engine.Reconcile(t.Context(), switchPlan, program, nil, nil,
+		switchHealth(domain.EgressHealthDown, domain.EgressHealthHealthy, at), at); err != nil {
+		t.Fatal(err)
+	}
+	_, pending, err := engine.Load(switchPlan)
+	if err != nil || len(pending) != 1 {
+		t.Fatalf("set up one observation: %d, %v", len(pending), err)
+	}
+	want := pending[0]
+	record := egressSwitchJournal{Queue: pending}
+	alert := domain.EgressSwitchAlert{SchemaVersion: domain.EgressSwitchAlertVersion,
+		TenantID: engine.TenantID, NodeID: engine.NodeID, NamespaceID: engine.NamespaceID,
+		GroupID: "fedcba9876543210", PlanHash: switchPlan,
+		Kind: domain.EgressSwitchFixedFault, Reason: "fault", EgressID: "other", ObservedAt: at.Format(time.RFC3339Nano),
+		Evidence: domain.EgressSwitchEvidence{FromPhase: domain.EgressHealthDown, ToPhase: domain.EgressHealthDown,
+			FromObservedAt: at, ToObservedAt: at},
+	}
+	for i := range MaxEgressSwitchQueue + 5 {
+		alert.Sequence = uint64(i + 1)
+		signed, err := domain.SignEgressSwitchAlert(alert, engine.Key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(signed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := engine.enqueue(&record, []EgressSwitchQueued{{GroupID: alert.GroupID, PlanHash: switchPlan,
+			Sequence: alert.Sequence, Raw: raw}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(record.Queue) != MaxEgressSwitchQueue || !sameEgressSwitchQueued(record.Queue[0], want) {
+		t.Fatalf("other groups' alerts displaced the most recent observation for %s", want.GroupID)
 	}
 }

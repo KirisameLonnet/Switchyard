@@ -9,7 +9,9 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"strings"
 	"testing"
@@ -17,17 +19,25 @@ import (
 
 	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	v1 "switchyard/api/switchyard/v1"
+	"switchyard/internal/compiler"
 
 	"switchyard/internal/domain"
+	"switchyard/internal/service/inventory"
+	"switchyard/internal/service/work"
 )
 
 // egressSwitchStoreFixture opens a fenced store whose head lists the node
 // signer, so signatures are checked by the production path: BootstrapWriterHead,
 // NewWriterFence and NewFencedCommitStore are the real constructors, and both
 // etcd members live in private socket directories.
-func egressSwitchStoreFixture(t *testing.T) (*Store, ed25519.PrivateKey, domain.NodeRecoveryScope) {
+func egressSwitchStoreFixture(t *testing.T, interceptors ...grpc.UnaryClientInterceptor) (*Store, ed25519.PrivateKey, domain.NodeRecoveryScope) {
 	t.Helper()
-	authority, primary := sandboxEtcd(t), sandboxEtcd(t)
+	authority, primary := sandboxEtcd(t), sandboxEtcd(t, interceptors...)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	t.Cleanup(cancel)
 	cluster := func(client *clientv3.Client) uint64 {
@@ -412,11 +422,9 @@ func TestEgressSwitchForgedPositionOrEgressIsRefused(t *testing.T) {
 	}
 }
 
-// A conflict whose native position later matches the authorized observation is
-// resolved: it is no longer listed as unresolved drift. A conflict that still
-// disagrees stays unresolved, and one that is older than the latest authorized
-// switch also stays: the newer switch is not evidence about the older drift.
-func TestEgressSwitchConflictResolvesWhenLaterEvidenceAgrees(t *testing.T) {
+// Resolution depends on the latest authorized position, even when its clock
+// timestamp predates the conflicting native reading.
+func TestEgressSwitchConflictResolvesWhenAuthorizedPositionMatches(t *testing.T) {
 	store, key, scope := egressSwitchStoreFixture(t)
 	at := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
 	signObservation := func(sequence uint64, at time.Time, position domain.SelectorPosition, egress string) domain.SignedEgressSwitchObservation {
@@ -459,25 +467,296 @@ func TestEgressSwitchConflictResolvesWhenLaterEvidenceAgrees(t *testing.T) {
 	if err != nil || len(status.UnresolvedDrift) != 1 {
 		t.Fatalf("a live drift was not left unresolved: %+v %v", status, err)
 	}
-	// The node later reports the same native position the drift observed: the
-	// conflict is resolved rather than accumulating forever.
-	if err := store.RecordEgressSwitchConflict(t.Context(), func() domain.SignedEgressSwitchConflict {
-		signed, err := domain.SignEgressSwitchConflict(domain.EgressSwitchConflict{
-			SchemaVersion: domain.EgressSwitchConflictVersion, TenantID: "tenant", NodeID: "node", NamespaceID: "root",
-			PlanHash: egressSwitchFixturePlan, GroupID: "0123456789abcdef", ObservedAt: at.Add(4 * time.Second).Format(time.RFC3339Nano),
-			ExpectedPosition: 1, ObservedPosition: 0, NativeDigest: hex64()}, key)
-		if err != nil {
-			t.Fatalf("sign conflict: %v", err)
-		}
-		return signed
-	}()); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.RecordEgressSwitchObservation(t.Context(), signObservation(3, at.Add(5*time.Second), 0, "primary")); err != nil {
+	// The latest authorized sequence agrees with the native position even
+	// though its timestamp is before the conflicting reading.
+	if err := store.RecordEgressSwitchObservation(t.Context(), signObservation(3, at.Add(2500*time.Millisecond), 0, "primary")); err != nil {
 		t.Fatal(err)
 	}
 	status, err = store.EgressSwitchGroupStatus(t.Context(), scope, egressSwitchFixturePlan, "0123456789abcdef")
 	if err != nil || len(status.Conflicts) != 1 || len(status.UnresolvedDrift) != 0 {
 		t.Fatalf("later agreeing evidence did not resolve the drift: %+v %v", status, err)
 	}
+}
+
+type egressSwitchNodeAuthenticator struct{}
+
+func (egressSwitchNodeAuthenticator) Authenticate(context.Context) (inventory.Principal, error) {
+	return inventory.Principal{ID: "mtls:v1:" + hex64()}, nil
+}
+
+func newEgressSwitchReceiptService(t *testing.T, store *Store, scope domain.NodeRecoveryScope) *work.RoutedReceiptService {
+	t.Helper()
+	service, err := work.NewRoutedReceiptService(egressSwitchNodeAuthenticator{}, store,
+		[]work.RoutedReceiptPrincipal{{Scope: scope, CertificateSHA256: hex64()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return service
+}
+
+func TestEgressSwitchEtcdReadWriteAndCASFailuresAreUnavailable(t *testing.T) {
+	for _, name := range []string{"read failure", "write failure", "concurrent write"} {
+		t.Run(name, func(t *testing.T) {
+			var enabled bool
+			var transactions int
+			var conflict func(context.Context) error
+			intercept := func(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn,
+				invoke grpc.UnaryInvoker, opts ...grpc.CallOption,
+			) error {
+				if enabled && method == "/etcdserverpb.KV/Txn" {
+					transactions++
+					switch {
+					case name == "read failure" && transactions == 1,
+						name == "write failure" && transactions == 2:
+						return status.Error(codes.Internal, "injected etcd transport failure")
+					case name == "concurrent write" && transactions == 2:
+						if err := conflict(ctx); err != nil {
+							return err
+						}
+					}
+				}
+				return invoke(ctx, method, req, reply, cc, opts...)
+			}
+			store, signer, scope := egressSwitchStoreFixture(t, intercept)
+			service := newEgressSwitchReceiptService(t, store, scope)
+			observation := inFlightObservation(t, signer, egressSwitchFixturePlan)
+			competitor := observation.Observation
+			competitor.Sequence++
+			competing, err := domain.SignEgressSwitchObservation(competitor, signer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			competingRaw, err := json.Marshal(competing)
+			if err != nil {
+				t.Fatal(err)
+			}
+			key := egressSwitchObservationKey(store.root, scope, observation.Observation.PlanHash, observation.Observation.GroupID)
+			conflict = func(ctx context.Context) error {
+				_, err := store.client.Put(ctx, key, string(competingRaw))
+				return err
+			}
+			raw, err := json.Marshal(observation)
+			if err != nil {
+				t.Fatal(err)
+			}
+			enabled = true
+			_, err = service.RecordEgressSwitch(t.Context(), &v1.RecordEgressSwitchRequest{SignedObservation: raw})
+			enabled = false
+			if status.Code(err) != codes.Unavailable {
+				t.Fatalf("got %v after %d transactions, want Unavailable", err, transactions)
+			}
+			rows, err := store.client.Get(t.Context(), key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if name == "concurrent write" {
+				if transactions != 2 || len(rows.Kvs) != 1 || !bytes.Equal(rows.Kvs[0].Value, competingRaw) {
+					t.Fatal("the losing write replaced the competing observation")
+				}
+			} else if len(rows.Kvs) != 0 {
+				t.Fatal("the failed write unexpectedly persisted an observation")
+			}
+		})
+	}
+}
+
+func egressAlertAt(t *testing.T, key ed25519.PrivateKey, scope domain.NodeRecoveryScope, group string,
+	seq uint64, position domain.SelectorPosition,
+) domain.SignedEgressSwitchAlert {
+	t.Helper()
+	now := time.Now().UTC()
+	alert, err := domain.SignEgressSwitchAlert(domain.EgressSwitchAlert{
+		SchemaVersion: domain.EgressSwitchAlertVersion, TenantID: scope.TenantID, NodeID: scope.NodeID,
+		NamespaceID: scope.NamespaceID, PlanHash: egressSwitchFixturePlan, GroupID: group,
+		Sequence: seq, Position: position, EgressID: "backup", ObservedAt: now.Format(time.RFC3339Nano),
+		Kind: domain.EgressSwitchFixedFault, Reason: "candidate-down",
+		Evidence: domain.EgressSwitchEvidence{FromPhase: domain.EgressHealthDown, FromObservedAt: now,
+			ToPhase: domain.EgressHealthHealthy, ToObservedAt: now},
+	}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return alert
+}
+
+func TestEgressSwitchAlertPositionOutsideGroupIsInvalidArgument(t *testing.T) {
+	store, key, scope := egressSwitchStoreFixture(t)
+	service := newEgressSwitchReceiptService(t, store, scope)
+	alert := egressAlertAt(t, key, scope, "0123456789abcdef", 1, 999)
+	raw, err := json.Marshal(alert)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = service.RecordEgressSwitchAlert(t.Context(), &v1.RecordEgressSwitchAlertRequest{SignedAlert: raw})
+	if status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("got %v, want InvalidArgument", err)
+	}
+}
+
+func TestEgressSwitchAlertsRetainLatest256PerGroup(t *testing.T) {
+	store, key, scope := egressSwitchStoreFixture(t)
+	const group, otherGroup = "0123456789abcdef", "fedcba9876543210"
+	program := egressSwitchFixtureProgram()
+	other := program.Selectors[0]
+	other.ID = otherGroup
+	program.Selectors = append(program.Selectors, other)
+	store.egressPlan = func(context.Context, domain.NodeRecoveryScope) (string, domain.LinuxRoutedProgram, error) {
+		return egressSwitchFixturePlan, program, nil
+	}
+	add := func(group string, sequence uint64) {
+		t.Helper()
+		if err := store.RecordEgressSwitchAlert(t.Context(), egressAlertAt(t, key, scope, group, sequence, 1)); err != nil {
+			t.Fatalf("record alert %d: %v", sequence, err)
+		}
+	}
+	add(otherGroup, 1)
+	add(group, 3)
+	for seq := uint64(5); seq <= 260; seq++ {
+		add(group, seq)
+	}
+	add(group, 4) // A late arrival below the retained window stays pruned.
+	add(group, 261)
+	rows, err := store.client.Get(t.Context(), egressSwitchAlertKey(store.root, scope, egressSwitchFixturePlan, group)+"/", clientv3.WithPrefix())
+	if err != nil || len(rows.Kvs) != 256 {
+		t.Fatalf("stored alerts are not bounded to 256: %v", err)
+	}
+	for pos, row := range rows.Kvs {
+		want := egressSwitchAlertSequenceKey(store.root, scope, egressSwitchFixturePlan, group, uint64(pos+6))
+		if string(row.Key) != want {
+			t.Fatalf("stored alerts missed a later sequence at index %d", pos)
+		}
+	}
+	otherKey := egressSwitchAlertSequenceKey(store.root, scope, egressSwitchFixturePlan, otherGroup, 1)
+	otherRows, err := store.client.Get(t.Context(), otherKey)
+	if err != nil || len(otherRows.Kvs) != 1 {
+		t.Fatalf("pruning affected another group: %v", err)
+	}
+}
+
+func TestEgressSwitchConflictRequiresPublishedPlanAndGroup(t *testing.T) {
+	store, key, scope := egressSwitchStoreFixture(t)
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	for _, tc := range []struct{ plan, group string }{
+		{strings.Repeat("b", 64), "0123456789abcdef"},
+		{egressSwitchFixturePlan, "fedcba9876543210"},
+	} {
+		signed, err := domain.SignEgressSwitchConflict(domain.EgressSwitchConflict{
+			SchemaVersion: domain.EgressSwitchConflictVersion, TenantID: scope.TenantID, NodeID: scope.NodeID,
+			NamespaceID: scope.NamespaceID, PlanHash: tc.plan, GroupID: tc.group, ObservedAt: now,
+			ExpectedPosition: 0, ObservedPosition: 1, NativeDigest: hex64(),
+		}, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.RecordEgressSwitchConflict(t.Context(), signed); err != domain.ErrEgressSwitch {
+			t.Fatalf("accepted conflict for an unknown plan or group: %v", err)
+		}
+	}
+}
+
+func TestEgressSwitchPublicationWindowIsPerNodeAndNewestFive(t *testing.T) {
+	store, signer, scope := egressSwitchStoreFixture(t)
+	store.egressPlan = nil
+	ctx := t.Context()
+	_, authorityKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	issuer, err := NewEgressSwitchDirectiveIssuer(store, authorityKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	issuer.WithAuthorization(func(context.Context, string, string) error { return nil })
+	const group = "0123456789abcdef"
+	var nodePlans []string
+	var current *routedRecord
+	for n := 1; n <= 6; n++ {
+		permit := egressWindowFixturePermit(scope, fmt.Sprintf("ours-%d", 7-n), n)
+		permit.ScopedOperation = n%2 == 0
+		nodePlans = append(nodePlans, permit.PlanHash)
+		record := egressWindowFixtureRecord(permit)
+		key, op := routedAssignmentKeys(store.root, permit)
+		indexKey := egressSwitchPlanIndexKey(key)
+		read, err := store.client.Get(ctx, indexKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var index *mvccpb.KeyValue
+		if len(read.Kvs) != 0 {
+			index = read.Kvs[0]
+		}
+		indexWrites, err := routedEgressPlanIndexWrites(store.root, key, index, current, permit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(record)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ops := append(indexWrites, clientv3.OpPut(key, string(raw)), clientv3.OpPut(op, string(raw)))
+		_, err = store.client.Txn(ctx).Then(ops...).Commit()
+		if err != nil {
+			t.Fatal(err)
+		}
+		current = &record
+		signed, err := issuer.Issue(ctx, EgressSwitchDirectiveRequest{
+			TenantID: scope.TenantID, NodeID: scope.NodeID, NamespaceID: scope.NamespaceID, ActorID: "operator",
+			OperationID: permit.OperationID, PlanHash: permit.PlanHash, GroupID: group,
+			Directive: domain.DefaultEgressSwitchDirective(), Clear: true,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := issuer.RecordEgressSwitchDirective(ctx, scope, signed, signedDirectiveReceipt(t, signed.Directive, signer)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	receipts, err := store.client.Get(ctx, egressSwitchDirectivePrefix(store.root, scope)+"receipt/", clientv3.WithPrefix())
+	if err != nil || len(receipts.Kvs) != 5 {
+		t.Fatalf("receipt keys did not follow the publication window: %v", err)
+	}
+	if _, found := findKey(receipts.Kvs, egressSwitchDirectiveReceiptKey(store.root, scope, nodePlans[0], group)); found {
+		t.Fatal("receipt for the fifth old plan was retained")
+	}
+	// Other nodes' operation keys dominate a tenant-level sorted range.
+	// There is also no dependence on lexicographic order of our operation IDs.
+	for n := 0; n < 30; n++ {
+		foreign := scope
+		foreign.NodeID = fmt.Sprintf("foreign-%02d", n)
+		permit := egressWindowFixturePermit(foreign, fmt.Sprintf("zzz-%02d", n), n+20)
+		_, key := routedAssignmentKeys(store.root, permit)
+		raw, err := json.Marshal(egressWindowFixtureRecord(permit))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.client.Put(ctx, key, string(raw)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, plan := range nodePlans[1:] {
+		if err := store.RecordEgressSwitchObservation(ctx, inFlightObservation(t, signer, plan)); err != nil {
+			t.Fatalf("current/recent plan %s was refused: %v", plan, err)
+		}
+	}
+	if err := store.RecordEgressSwitchObservation(ctx, inFlightObservation(t, signer, nodePlans[0])); err != domain.ErrEgressSwitch {
+		t.Fatalf("accepted the fifth old plan: %v", err)
+	}
+}
+
+func egressWindowFixturePermit(scope domain.NodeRecoveryScope, operation string, n int) domain.RoutedPlanPermit {
+	return domain.RoutedPlanPermit{
+		TenantID: scope.TenantID, NodeID: scope.NodeID, NamespaceID: scope.NamespaceID,
+		PlanHash: fmt.Sprintf("%064x", n), ArtifactDigest: hex64(), InputGeneration: 1,
+		NodeFence: uint64(n), AuthorityGeneration: 1, AuthorityEpoch: "epoch-1", OperationID: operation,
+		ReleaseResourceID: "policy", ReleaseWorkID: "work-" + hex64(), TargetRevision: uint64(n),
+		ExpiresAt: time.Now().UTC().Add(time.Minute).Format(time.RFC3339),
+		Leases:    domain.RoutedPlanLeases{Prerouting: "classified", Forwarding: "forward"},
+	}
+}
+
+func egressWindowFixtureRecord(permit domain.RoutedPlanPermit) routedRecord {
+	record := routedRecord{RoutedAssignment: RoutedAssignment{Permit: permit, Artifact: compiler.LinuxHostNodeArtifact{}},
+		ReleaseRevision: 1, InputFence: "1:" + hex64()}
+	record.Artifact.Plan.Program = egressSwitchFixtureProgram()
+	return record
 }

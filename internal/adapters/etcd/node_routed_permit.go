@@ -260,15 +260,17 @@ func (s *Store) issueRoutedPlan(ctx context.Context, permit domain.RoutedPlanPer
 		return ErrRoutedPermit
 	}
 	key, operation := routedAssignmentKeys(s.root, permit)
-	reply, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(operation)).Commit()
+	indexKey := egressSwitchPlanIndexKey(key)
+	reply, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(operation), clientv3.OpGet(indexKey)).Commit()
 	if err != nil {
 		return ErrRoutedPermit
 	}
-	records, err := transactionReads(reply.Responses, 2)
+	records, err := transactionReads(reply.Responses, 3)
 	if err != nil {
 		return ErrRoutedPermit
 	}
-	current, known := records[0], records[1]
+	current, known, index := records[0], records[1], records[2]
+	var currentPlan *routedRecord
 	conditions := checks.conditions
 	if known != nil {
 		if !sameDurableAssignment(current, known) || !bytes.Equal(data, known.Value) {
@@ -285,6 +287,7 @@ func (s *Store) issueRoutedPlan(ctx context.Context, permit domain.RoutedPlanPer
 			compiler.VerifyLinuxHostNodeArtifact(previous.Artifact, permit.TenantID, permit.NodeID, permit.NamespaceID, previous.Permit.PlanHash) != nil {
 			return ErrRoutedPermit
 		}
+		currentPlan = &previous
 		_, priorOperation := routedAssignmentKeys(s.root, previous.Permit)
 		proof, err := s.txn(ctx).If(recordCondition(key, current)).Then(clientv3.OpGet(priorOperation)).Commit()
 		if err != nil || !proof.Succeeded {
@@ -305,12 +308,18 @@ func (s *Store) issueRoutedPlan(ctx context.Context, permit domain.RoutedPlanPer
 	conditions = append(conditions, recordCondition(key, current), recordCondition(operation, known))
 	conditions = append(conditions, clientv3.Compare(clientv3.Version(routeStageAssignmentKey(s.root, permit.RecoveryScope())), "=", 0))
 	conditions = append(conditions, schedulerConditions...)
-	txn := s.txn(ctx).If(conditions...)
+	var txn clientv3.Txn
 	if known == nil {
-		txn = txn.Then(clientv3.OpPut(key, string(data)), clientv3.OpPut(operation, string(data)),
+		indexWrites, err := routedEgressPlanIndexWrites(s.root, key, index, currentPlan, permit)
+		if err != nil {
+			return errors.Join(ErrRoutedPermit, err)
+		}
+		conditions = append(conditions, recordCondition(indexKey, index))
+		ops := append(indexWrites, clientv3.OpPut(key, string(data)), clientv3.OpPut(operation, string(data)),
 			clientv3.OpDelete(routedReadyKey(s.root, permit.TenantID, permit.NodeID, permit.NamespaceID)))
+		txn = s.txn(ctx).If(conditions...).Then(ops...)
 	} else {
-		txn = txn.Then(clientv3.OpGet(key))
+		txn = s.txn(ctx).If(conditions...).Then(clientv3.OpGet(key))
 	}
 	written, err := txn.Commit()
 	if err != nil || !written.Succeeded {

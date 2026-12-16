@@ -2090,7 +2090,7 @@ type ReportEgressSwitchDirectiveRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The exact signed directive that was persisted.
 	Directive []byte `protobuf:"bytes,1,opt,name=directive,proto3" json:"directive,omitempty"`
-	// The node's signature over the applied directive.
+	// Canonical switchyard.egress-switch-directive-receipt.v1 JSON signed by the node.
 	Receipt       []byte `protobuf:"bytes,2,opt,name=receipt,proto3" json:"receipt,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

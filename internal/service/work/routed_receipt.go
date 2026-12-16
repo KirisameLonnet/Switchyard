@@ -348,19 +348,15 @@ func expiredEgressSwitchRecord(err error) bool {
 	return errors.As(err, &expired) && expired.ExpiredEgressSwitchRecord()
 }
 
-// RetryableEgressSwitchRecord reports a storage or publication read failure.
-// It is checked before the invalid sentinel because the authority joins both.
-type RetryableEgressSwitchRecord interface{ EgressSwitchRetryable() bool }
-
-// egressSwitchError classifies a record failure: a signature, scope, plan or
-// candidate mismatch is the node's fault and is not retried; a storage or
-// publication read failure is retryable and keeps the record queued.
+// Domain validation errors are definitive. Storage and concurrency failures
+// keep the evidence queued for retry.
 func egressSwitchError(err error) error {
-	var retryable RetryableEgressSwitchRecord
-	if errors.As(err, &retryable) && retryable.EgressSwitchRetryable() {
+	switch err {
+	case domain.ErrEgressSwitch, domain.ErrEgressSwitchDirective:
+		return status.Error(codes.InvalidArgument, "node egress switch record verification failed")
+	default:
 		return status.Error(codes.Unavailable, "egress switch authority is unavailable")
 	}
-	return status.Error(codes.FailedPrecondition, "node egress switch record verification failed")
 }
 
 // EgressSwitchDirectiveAuthority issues and accepts the signed operator
@@ -401,7 +397,7 @@ func (s *RoutedReceiptService) ClaimEgressSwitchDirective(ctx context.Context, r
 	}
 	directive, found, err := s.switchDirectives.ClaimEgressSwitchDirective(ctx, scope, request.GetPlanHash())
 	if err != nil {
-		return nil, status.Error(codes.Unavailable, "egress switch directive authority is unavailable")
+		return nil, egressSwitchError(err)
 	}
 	if !found {
 		return &v1.ClaimEgressSwitchDirectiveResponse{}, nil
@@ -426,11 +422,12 @@ func (s *RoutedReceiptService) ReportEgressSwitchDirective(ctx context.Context, 
 		directive.Directive.RecoveryScope() != scope {
 		return nil, status.Error(codes.InvalidArgument, "invalid egress switch directive receipt")
 	}
-	if len(request.GetReceipt()) == 0 || len(request.GetReceipt()) > routedReceiptMessageLimit {
+	var receipt domain.SignedEgressSwitchDirectiveReceipt
+	if !decodeRoutedObservation(request.GetReceipt(), &receipt) {
 		return nil, status.Error(codes.InvalidArgument, "an applied directive receipt is required")
 	}
 	if err := s.switchDirectives.RecordEgressSwitchDirective(ctx, scope, directive, request.GetReceipt()); err != nil {
-		return nil, status.Error(codes.FailedPrecondition, "the directive was not applied")
+		return nil, egressSwitchError(err)
 	}
 	return &v1.ReportEgressSwitchDirectiveResponse{}, nil
 }

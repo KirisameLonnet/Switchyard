@@ -2,6 +2,7 @@ package etcd
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -34,11 +35,9 @@ func (expiredEgressSwitchRecordError) ExpiredEgressSwitchRecord() bool { return 
 
 var ErrEgressSwitchExpired error = expiredEgressSwitchRecordError{}
 
-// egressSwitchPlanWindow is how many recently published plans a record may
-// still name. A node reports a switch it decided just before a new plan was
-// published, so accepting only the current plan would dead-letter a valid
-// observation (the "just replaced plan" defect).
-const egressSwitchPlanWindow = 4
+const egressSwitchAlertLimit = 256
+
+var errEgressSwitchUnavailable = errors.New("egress switch authority unavailable")
 
 func egressSwitchObservationKey(root string, scope domain.NodeRecoveryScope, planHash, group string) string {
 	return root + "/tenants/" + component(scope.TenantID) + "/nodes/" + component(scope.NodeID) +
@@ -102,7 +101,7 @@ func (s *Store) RecordEgressSwitchObservation(ctx context.Context, signed domain
 		return err
 	}
 	if !committed.Succeeded {
-		return domain.ErrEgressSwitch
+		return errEgressSwitchUnavailable
 	}
 	return nil
 }
@@ -118,7 +117,7 @@ func (s *Store) verifyEgressSwitchAgainstPlan(ctx context.Context, scope domain.
 	if err != nil {
 		// A failed plan read is an authority failure, not an invalid record:
 		// the node must retry rather than dead-letter.
-		return errors.Join(domain.ErrEgressSwitch, errEgressSwitchUnavailable)
+		return err
 	}
 	program, found := plans[o.PlanHash]
 	if !found {
@@ -133,25 +132,11 @@ func (s *Store) verifyEgressSwitchAgainstPlan(ctx context.Context, scope domain.
 	if o.Blocked {
 		return nil
 	}
-	if _, ok := group.CandidateOf(o.ToPosition); !ok || group.Candidates[o.ToPosition].EgressID != o.ToEgressID {
+	if candidate, ok := group.CandidateOf(o.ToPosition); !ok || candidate.EgressID != o.ToEgressID {
 		return domain.ErrEgressSwitch
 	}
 	return nil
 }
-
-// egressSwitchUnavailableError marks a storage or publication read failure so
-// the receipt service can answer Unavailable instead of invalid. It is a typed
-// error, not a bare sentinel, because it is joined with the invalid sentinel
-// and the service must still recognize it as retryable.
-type egressSwitchUnavailableError struct{}
-
-func (egressSwitchUnavailableError) Error() string { return "egress switch authority unavailable" }
-
-// EgressSwitchRetryable reports a failure the node must retry rather than
-// dead-letter: a storage or publication read failure.
-func (egressSwitchUnavailableError) EgressSwitchRetryable() bool { return true }
-
-var errEgressSwitchUnavailable error = egressSwitchUnavailableError{}
 
 // egressSwitchPlans returns the node's current plan and the most recent
 // published ones, keyed by plan hash. A test substitutes the resolver.
@@ -166,40 +151,7 @@ func (s *Store) egressSwitchPlans(ctx context.Context, scope domain.NodeRecovery
 		}
 		return map[string]domain.LinuxRoutedProgram{planHash: program}, nil
 	}
-	plans := make(map[string]domain.LinuxRoutedProgram, egressSwitchPlanWindow)
-	currentKey, _ := routedKeys(s.root, scope.TenantID, scope.NodeID, scope.NamespaceID, "")
-	reply, err := s.txn(ctx).Then(clientv3.OpGet(currentKey)).Commit()
-	if err != nil {
-		return nil, err
-	}
-	rows, err := transactionReads(reply.Responses, 1)
-	if err != nil || rows[0] == nil {
-		return nil, domain.ErrEgressSwitch
-	}
-	current, valid := decodeRoutedRecord(rows[0], scope.TenantID, scope.NodeID, scope.NamespaceID)
-	if !valid {
-		return nil, domain.ErrEgressSwitch
-	}
-	plans[current.Permit.PlanHash] = current.Artifact.Plan.Program
-	// Older publications stay readable under the tenant's routed-operations
-	// prefix; only the most recent window is consulted.
-	prefix := s.root + "/tenants/" + component(scope.TenantID) + "/routed-operations/"
-	history, err := s.txn(ctx).Then(clientv3.OpGet(prefix, clientv3.WithPrefix(),
-		clientv3.WithLimit(int64(egressSwitchPlanWindow)*4), clientv3.WithSort(clientv3.SortByKey, clientv3.SortDescend))).Commit()
-	if err != nil {
-		return nil, err
-	}
-	for _, row := range history.Responses[0].GetResponseRange().Kvs {
-		previous, ok := decodeRoutedRecord(row, scope.TenantID, scope.NodeID, scope.NamespaceID)
-		if !ok || previous.Permit.PlanHash == current.Permit.PlanHash {
-			continue
-		}
-		plans[previous.Permit.PlanHash] = previous.Artifact.Plan.Program
-		if len(plans) >= egressSwitchPlanWindow {
-			break
-		}
-	}
-	return plans, nil
+	return s.readEgressSwitchPlanWindow(ctx, scope)
 }
 
 // RecordEgressSwitchAlert appends one alert. Alerts are keyed by a padded
@@ -224,25 +176,49 @@ func (s *Store) RecordEgressSwitchAlert(ctx context.Context, signed domain.Signe
 		return err
 	}
 	key := egressSwitchAlertSequenceKey(s.root, signer.Scope, a.PlanHash, a.GroupID, a.Sequence)
-	var previous domain.SignedEgressSwitchAlert
-	record, found, err := s.readEgressSwitchRecord(ctx, key, &previous)
+	guard := egressSwitchAlertKey(s.root, signer.Scope, a.PlanHash, a.GroupID)
+	prefix := guard + "/"
+	reply, err := s.txn(ctx).Then(clientv3.OpGet(guard), clientv3.OpGet(key), latestEgressSwitchAlerts(prefix)).Commit()
 	if err != nil {
 		return err
 	}
-	if found && bytes.Equal(record.Value, raw) {
-		return nil
+	rows, err := transactionReads(reply.Responses[:2], 2)
+	if err != nil {
+		return err
 	}
-	if found {
+	previous := rows[1]
+	if previous != nil && !bytes.Equal(previous.Value, raw) {
 		return domain.ErrEgressSwitch
 	}
-	committed, err := s.txn(ctx).If(recordCondition(key, record)).Then(clientv3.OpPut(key, string(raw))).Commit()
+	latest := reply.Responses[2].GetResponseRange().Kvs
+	// The guard serializes insertion and pruning for this plan and group.
+	// Range deletion also removes older alerts written before retention was
+	// enforced. The retained range and insertion key never overlap.
+	ops := []clientv3.Op{clientv3.OpPut(guard, "1")}
+	keepFrom := prefix
+	if len(latest) == egressSwitchAlertLimit {
+		keepFrom = string(latest[egressSwitchAlertLimit-1].Key)
+		if previous == nil && key > keepFrom {
+			keepFrom = min(key, string(latest[egressSwitchAlertLimit-2].Key))
+		}
+		ops = append(ops, clientv3.OpDelete(prefix, clientv3.WithRange(keepFrom)))
+	}
+	if previous == nil && key >= keepFrom {
+		ops = append(ops, clientv3.OpPut(key, string(raw)))
+	}
+	committed, err := s.txn(ctx).If(recordCondition(guard, rows[0])).Then(ops...).Commit()
 	if err != nil {
 		return err
 	}
 	if !committed.Succeeded {
-		return domain.ErrEgressSwitch
+		return errEgressSwitchUnavailable
 	}
 	return nil
+}
+
+func latestEgressSwitchAlerts(prefix string) clientv3.Op {
+	return clientv3.OpGet(prefix, clientv3.WithPrefix(), clientv3.WithLimit(egressSwitchAlertLimit),
+		clientv3.WithSort(clientv3.SortByKey, clientv3.SortDescend))
 }
 
 // verifyEgressSwitchAlertAgainstPlan checks an alert against the plan window
@@ -252,14 +228,17 @@ func (s *Store) verifyEgressSwitchAlertAgainstPlan(ctx context.Context, scope do
 ) error {
 	plans, err := s.egressSwitchPlans(ctx, scope)
 	if err != nil {
-		return errors.Join(domain.ErrEgressSwitch, errEgressSwitchUnavailable)
+		return err
 	}
 	program, found := plans[a.PlanHash]
 	if !found {
 		return domain.ErrEgressSwitch
 	}
 	group, ok := compiler.LinuxSelectorGroupOf(program, a.GroupID)
-	if !ok || group.Candidates[a.Position].EgressID != a.EgressID {
+	if !ok {
+		return domain.ErrEgressSwitch
+	}
+	if candidate, ok := group.CandidateOf(a.Position); !ok || candidate.EgressID != a.EgressID {
 		return domain.ErrEgressSwitch
 	}
 	return nil
@@ -282,21 +261,21 @@ func (s *Store) readEgressSwitchRecord(ctx context.Context, key string, out any)
 	}
 	rows, err := transactionReads(reply.Responses, 1)
 	if err != nil {
-		return nil, false, domain.ErrEgressSwitch
+		return nil, false, errEgressSwitchUnavailable
 	}
 	row := rows[0]
 	if row == nil {
 		return nil, false, nil
 	}
 	if !durableAuthRecord(row, maxRoutedReceipt) {
-		return nil, false, domain.ErrEgressSwitch
+		return nil, false, errEgressSwitchUnavailable
 	}
 	// Switch evidence carries probe timestamps as RFC 3339 strings inside
 	// time.Time fields, so the strict shape decoder used for intent records
 	// would reject it. Require a canonical round-trip instead: no unknown,
 	// duplicate or non-canonical field survives it.
 	if !canonicalEgressSwitchRecord(row.Value, out) {
-		return nil, false, domain.ErrEgressSwitch
+		return nil, false, errEgressSwitchUnavailable
 	}
 	return row, true, nil
 }
@@ -315,8 +294,7 @@ func (s *Store) EgressSwitchRecords(ctx context.Context, scope domain.NodeRecove
 	key := egressSwitchObservationKey(s.root, scope, planHash, group)
 	// Sequences are zero padded, so a descending lexicographic read returns
 	// the numerically newest alerts instead of an arbitrary prefix.
-	reply, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(egressSwitchAlertKey(s.root, scope, planHash, group)+"/",
-		clientv3.WithPrefix(), clientv3.WithLimit(256), clientv3.WithSort(clientv3.SortByKey, clientv3.SortDescend))).Commit()
+	reply, err := s.txn(ctx).Then(clientv3.OpGet(key), latestEgressSwitchAlerts(egressSwitchAlertKey(s.root, scope, planHash, group)+"/")).Commit()
 	if err != nil {
 		return observation, nil, err
 	}
@@ -339,7 +317,7 @@ func (s *Store) EgressSwitchRecords(ctx context.Context, scope domain.NodeRecove
 		alerts = append(alerts, alert)
 	}
 	slices.SortFunc(alerts, func(a, b domain.SignedEgressSwitchAlert) int {
-		return int(a.Alert.Sequence) - int(b.Alert.Sequence)
+		return cmp.Compare(a.Alert.Sequence, b.Alert.Sequence)
 	})
 	return observation, alerts, nil
 }
@@ -355,6 +333,17 @@ func (s *Store) RecordEgressSwitchConflict(ctx context.Context, signed domain.Si
 	scope := domain.NodeRecoveryScope{TenantID: conflict.TenantID, NodeID: conflict.NodeID, NamespaceID: conflict.NamespaceID}
 	signer, found := s.writer.head.routedSigner(scope)
 	if !found || signed.Verify(signer) != nil {
+		return domain.ErrEgressSwitch
+	}
+	plans, err := s.egressSwitchPlans(ctx, scope)
+	if err != nil {
+		return err
+	}
+	program, found := plans[conflict.PlanHash]
+	if !found {
+		return domain.ErrEgressSwitch
+	}
+	if _, ok := compiler.LinuxSelectorGroupOf(program, conflict.GroupID); !ok {
 		return domain.ErrEgressSwitch
 	}
 	raw, err := json.Marshal(signed)
@@ -383,7 +372,7 @@ func (s *Store) RecordEgressSwitchConflict(ctx context.Context, signed domain.Si
 		return err
 	}
 	if !committed.Succeeded {
-		return domain.ErrEgressSwitch
+		return errEgressSwitchUnavailable
 	}
 	return nil
 }
@@ -429,14 +418,13 @@ func (s *Store) EgressSwitchConflicts(ctx context.Context, scope domain.NodeReco
 
 // EgressSwitchStatus is the control plane's view of one policy group: the
 // latest authorized local switch (or none yet), every external conflict, and
-// whether a conflict is already resolved by later evidence.
+// whether a conflict matches the latest authorized evidence.
 type EgressSwitchStatus struct {
 	Authorized  bool                                 `json:"authorized"`
 	Observation domain.SignedEgressSwitchObservation `json:"observation,omitempty"`
 	Alerts      []domain.SignedEgressSwitchAlert     `json:"alerts,omitempty"`
 	Conflicts   []domain.SignedEgressSwitchConflict  `json:"conflicts,omitempty"`
-	// UnresolvedDrift lists the conflicts that later authorized evidence has
-	// not yet matched, so a stale drift does not pile up forever.
+	// UnresolvedDrift lists the conflicts that disagree with the latest authorized evidence.
 	UnresolvedDrift []domain.SignedEgressSwitchConflict `json:"unresolvedDrift,omitempty"`
 	// AuthorizedSwitch reports that the latest record is an approved local
 	// choice rather than external drift.
@@ -445,8 +433,8 @@ type EgressSwitchStatus struct {
 
 // EgressSwitchGroupStatus combines the authorized records with the conflicts,
 // so a caller can display one group as an authorized local switch or as
-// external drift without comparing records itself. A conflict whose native
-// position later matches the authorized observation is resolved.
+// external drift. A conflict whose native position matches the latest
+// authorized observation is resolved.
 func (s *Store) EgressSwitchGroupStatus(ctx context.Context, scope domain.NodeRecoveryScope,
 	planHash, group string,
 ) (EgressSwitchStatus, error) {
@@ -461,12 +449,8 @@ func (s *Store) EgressSwitchGroupStatus(ctx context.Context, scope domain.NodeRe
 	status := EgressSwitchStatus{Authorized: observation.Observation.Sequence != 0, Observation: observation,
 		Alerts: alerts, Conflicts: conflicts, AuthorizedSwitch: observation.Observation.Sequence != 0}
 	for _, conflict := range conflicts {
-		// The conflict is resolved when the authorized record now agrees with
-		// it: the observed native state is the approved choice. It is
-		// authorization only if the observation is at least as new.
 		if status.Authorized && conflict.Conflict.ObservedPosition == observation.Observation.ToPosition &&
-			conflict.Conflict.ObservedBlocked == observation.Observation.Blocked &&
-			!observation.Observation.Time().Before(conflict.Conflict.Time()) {
+			conflict.Conflict.ObservedBlocked == observation.Observation.Blocked {
 			continue
 		}
 		status.UnresolvedDrift = append(status.UnresolvedDrift, conflict)

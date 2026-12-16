@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"reflect"
 	"slices"
@@ -352,18 +353,66 @@ func RecordOPNsenseSelection(positions map[string]domain.SelectorPosition) error
 	}
 	defer journal.close()
 	old, err := readOPNsensePolicy(journal)
-	if err != nil || old.Phase != "verified" || len(old.Preparation.Program.Rules) == 0 {
-		return ErrOPNsenseNode
+	if err != nil {
+		return err
 	}
 	selection := make(map[string]domain.SelectorPosition, len(old.Selection)+len(positions))
-	for group, position := range old.Selection {
-		selection[group] = position
+	maps.Copy(selection, old.Selection)
+	maps.Copy(selection, positions)
+	return recordOPNsenseSelection(journal, old, selection)
+}
+
+func recordOPNsenseSelection(journal *nodeJournal, old opnsensePolicyRecord, positions map[string]domain.SelectorPosition) error {
+	if old.Phase != "verified" || len(old.Preparation.Program.Rules) == 0 {
+		return ErrOPNsenseNode
 	}
-	for group, position := range positions {
-		selection[group] = position
-	}
-	old.Selection = selection
+	old.Selection = positions
 	return old.save(journal)
+}
+
+// SwitchOPNsenseSelection changes one candidate of the current verified
+// policy and records the authorization under the same lock used by replay.
+func SwitchOPNsenseSelection(ctx context.Context, planHash, group string, position domain.SelectorPosition) error {
+	if ctx == nil || os.Geteuid() != 0 {
+		return ErrOPNsenseNode
+	}
+	journal, err := openNodeJournal(opnsense.GatewayJournalDirectory)
+	if err != nil {
+		return err
+	}
+	defer journal.close()
+	return switchOPNsenseSelection(ctx, journal, planHash, group, position, opnsense.SetPolicySelector)
+}
+
+func switchOPNsenseSelection(ctx context.Context, journal *nodeJournal, planHash, group string, position domain.SelectorPosition,
+	selectNative func(context.Context, *os.File, domain.OPNsensePolicyPreparation, map[string]domain.SelectorPosition, string, domain.SelectorPosition) (domain.OPNsensePolicyProgram, error),
+) error {
+	old, err := readOPNsensePolicy(journal)
+	if err != nil || old.Phase != "verified" || old.Stage != nil || !validJournalDigest(planHash) || old.Permit.PlanHash != planHash {
+		return errors.Join(ErrOPNsenseNode, err)
+	}
+	selector, ok := compiler.SelectorGroupOfOPNsense(old.Preparation.Program, group)
+	if !ok || len(selector.Candidates) < 2 {
+		return ErrOPNsenseNode
+	}
+	if _, ok := selector.CandidateOf(position); !ok {
+		return ErrOPNsenseNode
+	}
+	prior, selected := old.Selection[group]
+	if !selected {
+		prior = selector.Initial
+	}
+	if _, err := selectNative(ctx, journal.lock, old.Preparation, old.Selection, group, position); err != nil {
+		return err
+	}
+	selection := make(map[string]domain.SelectorPosition, len(old.Selection)+1)
+	maps.Copy(selection, old.Selection)
+	selection[group] = position
+	if err := recordOPNsenseSelection(journal, old, selection); err != nil {
+		_, revertErr := selectNative(ctx, journal.lock, old.Preparation, selection, group, prior)
+		return errors.Join(err, revertErr)
+	}
+	return nil
 }
 
 func sameOPNsensePolicyTarget(previous, next domain.OPNsensePlanPermit) bool {

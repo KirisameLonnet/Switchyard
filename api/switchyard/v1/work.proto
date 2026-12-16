@@ -273,7 +273,7 @@ message ClaimEgressSwitchDirectiveResponse {
 message ReportEgressSwitchDirectiveRequest {
   // The exact signed directive that was persisted.
   bytes directive = 1;
-  // The node's signature over the applied directive.
+  // Canonical switchyard.egress-switch-directive-receipt.v1 JSON signed by the node.
   bytes receipt = 2;
 }
 

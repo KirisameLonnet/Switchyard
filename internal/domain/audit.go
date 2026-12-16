@@ -111,10 +111,18 @@ func (event AuditEvent) Valid() bool {
 	}
 	switch event.Mutation {
 	case AuditEgressDirective:
-		if event.Result != AuditCommitted || event.ID != AuditOperationID(event) || event.NodeID != event.ResourceID ||
-			event.OccurredAt == "" || event.PolicyResourceID != "" || event.Revision != 0 || event.WorkID != "" ||
-			event.BaselineRevision != nil || event.PlanHash != "" || event.ArtifactDigest != "" || event.Fault != nil ||
-			event.Authorization != nil && !event.Authorization.Allowed {
+		if event.NodeID != event.ResourceID || event.OccurredAt == "" || event.PolicyResourceID != "" ||
+			event.Revision != 0 || event.WorkID != "" || event.BaselineRevision != nil ||
+			event.PlanHash != "" || event.ArtifactDigest != "" || !inventoryID(event.NodeID) {
+			return false
+		}
+		if event.Result == AuditCommitted {
+			if event.ID != AuditOperationID(event) || event.Fault != nil ||
+				event.Authorization != nil && !event.Authorization.Allowed {
+				return false
+			}
+		} else if event.Result != AuditRejected || event.ID != AuditAttemptID(event) ||
+			event.Fault == nil || !auditID(event.Fault.Code) || event.Fault.Field != "" || event.Fault.NodeID != "" {
 			return false
 		}
 	case AuditIntent, AuditRoleBinding, AuditObjectLibrary, AuditEgressTarget, AuditClientRegistration:
@@ -144,6 +152,9 @@ func (event AuditEvent) Valid() bool {
 		return event.Result == AuditCommitted && event.ID == AuditOperationID(event) && event.NodeID == event.ResourceID && event.SubjectID != "" &&
 			event.OccurredAt != "" && event.PolicyResourceID == "" && event.Revision == 0 && event.WorkID == "" && event.BaselineRevision == nil &&
 			event.PlanHash == "" && event.ArtifactDigest == "" && event.Fault == nil && (event.Authorization == nil || event.Authorization.Allowed)
+	}
+	if event.Mutation == AuditEgressDirective {
+		return true
 	}
 	switch event.Result {
 	case AuditCommitted:

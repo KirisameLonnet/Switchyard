@@ -196,6 +196,18 @@ add rule inet `+switchFixtureTable+` pre meta mark & 0xff000000 == 0x02000000 co
 		t.Fatal("a new connection did not use the switched candidate")
 	}
 
+	// A restart must recover the journaled candidate even when the native
+	// map was emptied, where a normal delete-and-add would fail.
+	if err := linuxnft.ClearSelector(t.Context(), "/usr/bin/nft", "tenant", leases, program, groupID); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := engine.Resume(t.Context(), planDigest(), program); err != nil || n != 1 {
+		t.Fatalf("resume from empty map: applied=%d error=%v", n, err)
+	}
+	if err := linuxnft.ObserveSelector(t.Context(), "/usr/bin/nft", program, groupID, 1); err != nil {
+		t.Fatalf("resume did not reinstall the journaled position: %v", err)
+	}
+
 	// A recovers; before the cooldown the group stays on B.
 	_, _, err = engine.Reconcile(t.Context(), planDigest(), program, nil, nil,
 		isolatedHealth(at.Add(30*time.Second), domain.EgressHealthHealthy, domain.EgressHealthHealthy), at.Add(30*time.Second))

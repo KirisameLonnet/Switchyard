@@ -22,6 +22,7 @@ package egressswitch
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	"switchyard/internal/domain"
@@ -133,6 +134,10 @@ func Decide(in Input) (Decision, error) {
 		!state.Blocked && !state.Position.ValidFor(len(in.Candidates)) || state.Blocked && state.Position != 0 {
 		return Decision{}, ErrEgressSwitch
 	}
+	// Decisions own the slices they mutate. The caller can still restore the
+	// previous state if a journal write or native apply fails.
+	state.AlertKinds = slices.Clone(state.AlertKinds)
+	state.SwitchTimes = slices.Clone(state.SwitchTimes)
 	now := in.Now.UTC()
 	current := int(state.Position)
 	decision := Decision{Action: ActionNone, Position: state.Position}
@@ -158,6 +163,10 @@ func Decide(in Input) (Decision, error) {
 		state.Pin = &pin
 	} else if !in.PinRejected {
 		state.Pin = nil
+	}
+
+	if state.Pin == nil {
+		clearAlert(&state, domain.EgressSwitchPinnedFault)
 	}
 
 	// A manual pin is an explicit operator choice and is never overridden

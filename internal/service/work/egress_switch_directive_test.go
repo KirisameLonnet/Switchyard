@@ -4,8 +4,8 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -118,12 +118,22 @@ func TestEgressSwitchDirectiveReportRequiresScopeAndReceipt(t *testing.T) {
 		Directive: otherRaw, Receipt: []byte("receipt")}); status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("another node's directive was accepted: %v", err)
 	}
+	proof, err := domain.SignEgressSwitchDirectiveReceipt(domain.EgressSwitchDirectiveReceipt{
+		OperationID: signed.Directive.OperationID, GroupID: signed.Directive.GroupID, Version: signed.Directive.Version,
+		PlanHash: signed.Directive.PlanHash, Result: domain.EgressSwitchDirectiveApplied, ReceivedAt: time.Now().UTC(),
+	}, ed25519KeyForTest(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt, err := json.Marshal(proof)
+	if err != nil {
+		t.Fatal(err)
+	}
 	reply, err := service.ReportEgressSwitchDirective(t.Context(), &v1.ReportEgressSwitchDirectiveRequest{
-		Directive: raw, Receipt: []byte("applied")})
+		Directive: raw, Receipt: receipt})
 	if err != nil || reply == nil || !reported {
 		t.Fatalf("a valid receipt was refused: %+v %v", reply, err)
 	}
-	_ = base64.RawURLEncoding
 }
 
 // The receipt service must answer an expired record with success: the node is
@@ -169,29 +179,35 @@ func TestEgressSwitchRecordFailureClassification(t *testing.T) {
 		&v1.RecordEgressSwitchRequest{SignedObservation: raw}); err != nil {
 		t.Fatalf("an expired record was reported as a failure: %v", err)
 	}
-	// A storage failure is retryable, so the node keeps the record queued.
-	failing := &RoutedReceiptService{auth: staticAuthenticator{},
-		writer:     failingObservationWriter{},
-		principals: map[string]domain.NodeRecoveryScope{"mtls:v1:" + staticCertificate: scope}}
-	if _, err := failing.RecordEgressSwitch(t.Context(),
-		&v1.RecordEgressSwitchRequest{SignedObservation: raw}); status.Code(err) != codes.Unavailable {
-		t.Fatalf("a storage failure was not retryable: %v", err)
+	for _, tc := range []struct {
+		name string
+		err  error
+		code codes.Code
+	}{
+		{"storage failure", errors.New("etcd unavailable"), codes.Unavailable},
+		{"combined validation and storage failure", errors.Join(domain.ErrEgressSwitch, errors.New("etcd unavailable")), codes.Unavailable},
+		{"domain validation", domain.ErrEgressSwitch, codes.InvalidArgument},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			failing := &RoutedReceiptService{auth: staticAuthenticator{},
+				writer:     failingObservationWriter{err: tc.err},
+				principals: map[string]domain.NodeRecoveryScope{"mtls:v1:" + staticCertificate: scope}}
+			if _, err := failing.RecordEgressSwitch(t.Context(),
+				&v1.RecordEgressSwitchRequest{SignedObservation: raw}); status.Code(err) != tc.code {
+				t.Fatalf("got %v, want %s", err, tc.code)
+			}
+		})
 	}
 }
 
 type failingObservationWriter struct {
 	RoutedReceiptWriter
+	err error
 }
 
-func (failingObservationWriter) RecordEgressSwitchObservation(context.Context, domain.SignedEgressSwitchObservation) error {
-	return retryableStubError{}
+func (w failingObservationWriter) RecordEgressSwitchObservation(context.Context, domain.SignedEgressSwitchObservation) error {
+	return w.err
 }
-
-// retryableStubError mirrors the authority's typed retryable failure.
-type retryableStubError struct{}
-
-func (retryableStubError) Error() string               { return "etcd unavailable" }
-func (retryableStubError) EgressSwitchRetryable() bool { return true }
 
 const staticCertificate = "b185e71ff67f3f35661fea57967bca11225b3e6268288fccae0cf5d23aecf8c8"
 

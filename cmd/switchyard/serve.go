@@ -522,6 +522,7 @@ func runServe(args []string) error {
 			return err
 		} else if signingKey != nil {
 			issuer, err := etcd.NewEgressSwitchDirectiveIssuer(store, signingKey)
+			clear(signingKey)
 			if err != nil {
 				return fmt.Errorf("egress directive authority: %w", err)
 			}
@@ -529,11 +530,7 @@ func runServe(args []string) error {
 				_, err := authz.AuthorizeCommit(ctx, actor, tenant, tenant)
 				return err
 			})
-			issuer.WithAudit(func(event domain.AuditEvent) error {
-				return store.RecordAuditAttempt(context.Background(), event)
-			})
 			receipts.WithEgressSwitchDirectives(issuer)
-			clear(signingKey)
 		}
 		workGRPC, err = work.NewGRPCServerWithReceipts(workService, receipts, serverCreds, observability.GRPC)
 	}

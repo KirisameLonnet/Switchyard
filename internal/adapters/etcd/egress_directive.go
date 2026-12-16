@@ -1,15 +1,21 @@
 package etcd
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
@@ -37,7 +43,6 @@ type EgressSwitchDirectiveIssuer struct {
 	window    time.Duration
 	authorize func(context.Context, string, string) error
 	now       func() time.Time
-	audit     func(domain.AuditEvent) error
 }
 
 // NewEgressSwitchDirectiveIssuer builds the authority. The key must be the
@@ -46,19 +51,13 @@ func NewEgressSwitchDirectiveIssuer(store *Store, key ed25519.PrivateKey) (*Egre
 	if store == nil || store.writer == nil || len(key) != ed25519.PrivateKeySize {
 		return nil, domain.ErrEgressSwitchDirective
 	}
-	return &EgressSwitchDirectiveIssuer{store: store, key: key, window: time.Hour, now: time.Now}, nil
+	return &EgressSwitchDirectiveIssuer{store: store, key: slices.Clone(key), window: time.Hour, now: time.Now}, nil
 }
 
 // WithAuthorization registers the operator authorization callback. The callback
 // proves the actor may change the group; without it every issue is refused.
 func (i *EgressSwitchDirectiveIssuer) WithAuthorization(authorize func(context.Context, string, string) error) {
 	i.authorize = authorize
-}
-
-// WithAudit registers the audit writer. Without it the directive is stored but
-// no audit trail is written, so production always attaches the store recorder.
-func (i *EgressSwitchDirectiveIssuer) WithAudit(write func(domain.AuditEvent) error) {
-	i.audit = write
 }
 
 // EgressSwitchDirectiveRequest is one operator command for one group. The actor
@@ -80,38 +79,62 @@ type EgressSwitchDirectiveRequest struct {
 }
 
 func egressSwitchDirectiveKey(root string, scope domain.NodeRecoveryScope, planHash, group string) string {
-	base := root + "/tenants/" + component(scope.TenantID) + "/nodes/" + component(scope.NodeID) +
-		"/namespaces/" + component(scope.NamespaceID) + "/egress/directives/" + component(planHash) + "/" + component(group)
+	base := egressSwitchDirectivePrefix(root, scope) + component(planHash) + "/" + component(group)
 	return base + "/version"
 }
 
-func egressSwitchDirectiveClaimKey(root string, scope domain.NodeRecoveryScope, planHash, group string) string {
-	return egressSwitchDirectiveKey(root, scope, planHash, group) + "/pending"
+func egressSwitchDirectivePrefix(root string, scope domain.NodeRecoveryScope) string {
+	return root + "/tenants/" + component(scope.TenantID) + "/nodes/" + component(scope.NodeID) +
+		"/namespaces/" + component(scope.NamespaceID) + "/egress/directives/"
 }
 
-func egressSwitchDirectiveReceiptKey(root string, scope domain.NodeRecoveryScope, planHash, group, operation string) string {
-	return egressSwitchDirectiveKey(root, scope, planHash, group) + "/receipt/" + component(operation)
+func egressSwitchDirectivePendingPrefix(root string, scope domain.NodeRecoveryScope, planHash string) string {
+	return egressSwitchDirectivePrefix(root, scope) + "pending/" + component(planHash) + "/"
+}
+
+func egressSwitchDirectiveClaimKey(root string, scope domain.NodeRecoveryScope, planHash, group string) string {
+	return egressSwitchDirectivePendingPrefix(root, scope, planHash) + component(group)
+}
+
+func egressSwitchDirectiveReceiptPrefix(root string, scope domain.NodeRecoveryScope, planHash string) string {
+	return egressSwitchDirectivePrefix(root, scope) + "receipt/" + component(planHash) + "/"
+}
+
+func egressSwitchDirectiveReceiptKey(root string, scope domain.NodeRecoveryScope, planHash, group string) string {
+	return egressSwitchDirectiveReceiptPrefix(root, scope, planHash) + component(group)
 }
 
 // Issue signs one directive, assigns a monotonically increasing version, and
 // stores it for the node to claim. The version compare-and-swap makes two
 // concurrent operators serialize: the loser sees a conflict instead of
 // overwriting a newer choice.
-func (i *EgressSwitchDirectiveIssuer) Issue(ctx context.Context, request EgressSwitchDirectiveRequest) (domain.SignedEgressSwitchGroupDirective, error) {
+func (i *EgressSwitchDirectiveIssuer) Issue(ctx context.Context, request EgressSwitchDirectiveRequest) (result domain.SignedEgressSwitchGroupDirective, issueErr error) {
 	var empty domain.SignedEgressSwitchGroupDirective
 	if i == nil || i.store == nil || ctx == nil {
 		return empty, domain.ErrEgressSwitchDirective
 	}
 	scope := domain.NodeRecoveryScope{TenantID: request.TenantID, NodeID: request.NodeID, NamespaceID: request.NamespaceID}
-	if !validRoutedReceiptScope(domain.NodeRecoveryScope{TenantID: request.TenantID, NodeID: request.NodeID, NamespaceID: request.NamespaceID}) ||
-		len(request.PlanHash) != 64 || !validEgressGroup(request.GroupID) ||
-		!request.Directive.Valid() || request.OperationID == "" {
+	now := i.now().UTC()
+	rejection := "invalid-directive"
+	defer func() {
+		if issueErr != domain.ErrEgressSwitchDirective && issueErr != ErrEgressSwitchDirectiveConflict {
+			return
+		}
+		event := egressSwitchDirectiveAudit(request, now, domain.AuditRejected, rejection)
+		if err := i.store.RecordAuditAttempt(ctx, event); err != nil {
+			issueErr = errors.Join(issueErr, err)
+		}
+	}()
+	if !validRoutedReceiptScope(scope) || !validEgressDirectiveID(request.ActorID) ||
+		!validDigest(request.PlanHash) || !validEgressGroup(request.GroupID) ||
+		!request.Directive.Valid() || !validEgressDirectiveID(request.OperationID) {
 		return empty, domain.ErrEgressSwitchDirective
 	}
 	if request.Clear == (request.Pin != nil) {
 		return empty, domain.ErrEgressSwitchDirective
 	}
 	if i.authorize == nil || i.authorize(ctx, request.ActorID, request.TenantID) != nil {
+		rejection = "permission-denied"
 		return empty, domain.ErrEgressSwitchDirective
 	}
 	// Only a node the authority has enrolled can receive a directive: another
@@ -121,21 +144,22 @@ func (i *EgressSwitchDirectiveIssuer) Issue(ctx context.Context, request EgressS
 	}
 	// The plan must be published to this node, and the group must exist with
 	// the named candidate, so a directive can never address another plan.
-	if err := i.store.checkEgressSwitchDirectiveTarget(ctx, scope, request); err != nil {
+	conditions, err := i.store.checkEgressSwitchDirectiveTarget(ctx, scope, request)
+	if err != nil {
 		return empty, err
 	}
-	now := i.now().UTC()
 	versionKey := egressSwitchDirectiveKey(i.store.root, scope, request.PlanHash, request.GroupID)
 	claimed, err := i.store.txn(ctx).Then(clientv3.OpGet(versionKey)).Commit()
 	if err != nil {
-		return empty, domain.ErrEgressSwitchDirective
+		return empty, err
 	}
 	rows, err := transactionReads(claimed.Responses, 1)
 	if err != nil {
-		return empty, domain.ErrEgressSwitchDirective
+		return empty, err
 	}
 	version, err := nextEgressSwitchDirectiveVersion(rows[0], request.Version)
 	if err != nil {
+		rejection = "version-conflict"
 		return empty, err
 	}
 	directive := domain.EgressSwitchGroupDirective{
@@ -154,20 +178,32 @@ func (i *EgressSwitchDirectiveIssuer) Issue(ctx context.Context, request EgressS
 	}
 	claimKey := egressSwitchDirectiveClaimKey(i.store.root, scope, request.PlanHash, request.GroupID)
 	versionValue := strconv.FormatUint(version, 10)
-	// The compare-and-swap names the exact stored record, so a stale operator
-	// cannot overwrite a newer directive even when it read an older version.
-	committed, err := i.store.txn(ctx).If(recordCondition(versionKey, rows[0])).Then(
-		clientv3.OpPut(versionKey, versionValue),
-		clientv3.OpPut(claimKey, string(raw)),
-	).Commit()
-	if err != nil {
+	event := egressSwitchDirectiveAudit(request, now, domain.AuditCommitted, "")
+	if !event.Valid() {
 		return empty, domain.ErrEgressSwitchDirective
 	}
-	if !committed.Succeeded {
-		return empty, ErrEgressSwitchDirectiveConflict
-	}
-	if err := i.writeAudit(ctx, scope, request, directive); err != nil {
+	auditJSON, err := json.Marshal(event)
+	if err != nil {
 		return empty, err
+	}
+	auditKey := auditResourcePrefix(i.store.root, scope.TenantID, scope.NodeID) + event.ID
+	projectionKey := auditProjectionKey(i.store.root, scope.TenantID, event.ID)
+	conditions = append(conditions, recordCondition(versionKey, rows[0]),
+		clientv3.Compare(clientv3.Version(auditKey), "=", 0),
+		clientv3.Compare(clientv3.Version(projectionKey), "=", 0),
+	)
+	committed, err := i.store.txn(ctx).If(conditions...).Then(
+		clientv3.OpPut(versionKey, versionValue),
+		clientv3.OpPut(claimKey, string(raw)),
+		clientv3.OpPut(auditKey, string(auditJSON)),
+		clientv3.OpPut(projectionKey, string(auditJSON)),
+	).Commit()
+	if err != nil {
+		return empty, err
+	}
+	if !committed.Succeeded {
+		rejection = "issue-conflict"
+		return empty, ErrEgressSwitchDirectiveConflict
 	}
 	return signed, nil
 }
@@ -180,14 +216,14 @@ func nextEgressSwitchDirectiveVersion(record *mvccpb.KeyValue, requested uint64)
 	if record != nil {
 		parsed, err := strconv.ParseUint(string(record.Value), 10, 64)
 		if err != nil {
-			return 0, domain.ErrEgressSwitchDirective
+			return 0, err
 		}
 		current = parsed
 	}
 	// A supplied version is a reservation that must still advance; a stale or
 	// repeated value is a conflict rather than a silent bump, so an operator
 	// never believes a replaced directive took effect.
-	if requested != 0 && requested <= current {
+	if current == math.MaxUint64 || requested != 0 && requested <= current {
 		return 0, ErrEgressSwitchDirectiveConflict
 	}
 	next := current + 1
@@ -197,95 +233,112 @@ func nextEgressSwitchDirectiveVersion(record *mvccpb.KeyValue, requested uint64)
 	return next, nil
 }
 
-// writeAudit records the issued directive. The event is keyed by its operation
-// so a retried issue does not duplicate the audit trail.
-func (i *EgressSwitchDirectiveIssuer) writeAudit(ctx context.Context, scope domain.NodeRecoveryScope,
-	request EgressSwitchDirectiveRequest, directive domain.EgressSwitchGroupDirective,
-) error {
-	if i.audit == nil {
-		return nil
+// Invalid identifiers still get an auditable rejection. A digest represents
+// an unusable identifier without storing the rejected text in an audit path.
+func directiveAuditID(value string) string {
+	if validEgressDirectiveID(value) {
+		return value
 	}
-	requestJSON, err := json.Marshal(directive)
-	if err != nil {
-		return domain.ErrEgressSwitchDirective
-	}
-	digest := sha256Hex(requestJSON)
-	// The event is a local choice, not a Work: it names the node and its
-	// operation, and it carries no revision or work identifier.
-	event := domain.AuditEvent{
-		TenantID: scope.TenantID, ResourceID: scope.NodeID, ActorID: request.ActorID,
-		RequestID: request.OperationID, RequestDigest: digest, CandidateDigest: digest,
-		NodeID: scope.NodeID, Mutation: domain.AuditEgressDirective, Result: domain.AuditCommitted,
-		OccurredAt: i.now().UTC().Format(time.RFC3339Nano),
-	}
-	event.ID = domain.AuditOperationID(event)
-	if err := i.audit(event); err != nil {
-		return domain.ErrEgressSwitchDirective
-	}
-	return nil
+	return "invalid-" + sha256Hex([]byte(value))
 }
 
-// ClaimEgressSwitchDirective returns a pending directive for a plan the node
-// reports. A claim for another plan returns nothing: the node keeps its last
-// persisted directive.
+func egressSwitchDirectiveAudit(request EgressSwitchDirectiveRequest, now time.Time,
+	result domain.AuditResult, fault string,
+) domain.AuditEvent {
+	requestJSON, _ := json.Marshal(request)
+	digest := sha256Hex(requestJSON)
+	node := directiveAuditID(request.NodeID)
+	event := domain.AuditEvent{
+		TenantID: directiveAuditID(request.TenantID), ResourceID: node, NodeID: node,
+		ActorID: directiveAuditID(request.ActorID), RequestID: directiveAuditID(request.OperationID),
+		RequestDigest: digest, CandidateDigest: digest, Mutation: domain.AuditEgressDirective,
+		Result: result, OccurredAt: now.Format(time.RFC3339Nano),
+	}
+	if result == domain.AuditRejected {
+		event.Fault = &domain.AuditFault{Code: fault}
+		event.ID = domain.AuditAttemptID(event)
+	} else {
+		event.ID = domain.AuditOperationID(event)
+	}
+	return event
+}
+
+func (i *EgressSwitchDirectiveIssuer) authoritySigner(scope domain.NodeRecoveryScope) domain.NodeRecoverySigner {
+	return domain.NodeRecoverySigner{Scope: scope,
+		PublicKey: base64.RawURLEncoding.EncodeToString(i.key.Public().(ed25519.PublicKey))}
+}
+
+// ClaimEgressSwitchDirective returns the lowest-version pending directive
+// for the node's installed plan. A receipt removes its directive from this
+// prefix in the same transaction that records the receipt.
 func (i *EgressSwitchDirectiveIssuer) ClaimEgressSwitchDirective(ctx context.Context,
 	scope domain.NodeRecoveryScope, planHash string,
 ) (domain.SignedEgressSwitchGroupDirective, bool, error) {
-	if i == nil || i.store == nil || ctx == nil || len(planHash) != 64 {
-		return domain.SignedEgressSwitchGroupDirective{}, false, domain.ErrEgressSwitchDirective
+	var first domain.SignedEgressSwitchGroupDirective
+	if i == nil || i.store == nil || ctx == nil || !validRoutedReceiptScope(scope) || !validDigest(planHash) {
+		return first, false, domain.ErrEgressSwitchDirective
 	}
-	prefix := i.store.root + "/tenants/" + component(scope.TenantID) + "/nodes/" + component(scope.NodeID) +
-		"/namespaces/" + component(scope.NamespaceID) + "/egress/directives/" + component(planHash) + "/"
-	reply, err := i.store.txn(ctx).Then(clientv3.OpGet(prefix+"",
-		clientv3.WithPrefix(), clientv3.WithLimit(2048))).Commit()
+	prefix := egressSwitchDirectivePendingPrefix(i.store.root, scope, planHash)
+	reply, err := i.store.txn(ctx).Then(clientv3.OpGet(prefix, clientv3.WithPrefix())).Commit()
 	if err != nil {
-		return domain.SignedEgressSwitchGroupDirective{}, false, err
+		return first, false, err
 	}
+	now := i.now()
+	authority := i.authoritySigner(scope)
 	for _, row := range reply.Responses[0].GetResponseRange().Kvs {
-		key := string(row.Key)
-		if !strings.HasSuffix(key, "/pending") {
-			continue
-		}
 		var signed domain.SignedEgressSwitchGroupDirective
 		if !canonicalEgressSwitchRecord(row.Value, &signed) || signed.Directive.PlanHash != planHash ||
-			signed.Directive.RecoveryScope() != scope {
-			continue
+			signed.Directive.RecoveryScope() != scope || string(row.Key) != prefix+component(signed.Directive.GroupID) ||
+			signed.Verify(authority) != nil {
+			return domain.SignedEgressSwitchGroupDirective{}, false, errors.New("invalid pending egress switch directive")
 		}
-		return signed, true, nil
+		if signed.Directive.ValidAt(now) && (first.Directive.Version == 0 || signed.Directive.Version < first.Directive.Version) {
+			first = signed
+		}
 	}
-	return domain.SignedEgressSwitchGroupDirective{}, false, nil
+	return first, first.Directive.Version != 0, nil
 }
 
-// RecordEgressSwitchDirective stores the node's receipt. The receipt must name
-// a directive the authority issued, and a replayed receipt is idempotent.
+// RecordEgressSwitchDirective verifies both signers and atomically replaces
+// the group's previous receipt and consumes this exact pending directive.
 func (i *EgressSwitchDirectiveIssuer) RecordEgressSwitchDirective(ctx context.Context,
 	scope domain.NodeRecoveryScope, signed domain.SignedEgressSwitchGroupDirective, receipt []byte,
 ) error {
-	if i == nil || i.store == nil || ctx == nil || len(receipt) == 0 || len(receipt) > maxRoutedReceipt {
-		return domain.ErrEgressSwitchDirective
+	if i == nil || i.store == nil || ctx == nil {
+		return ErrWriterClosed
 	}
 	d := signed.Directive
-	if d.RecoveryScope() != scope || !d.Valid() {
+	nodeSigner, enrolled := i.store.writer.head.routedSigner(scope)
+	var proof domain.SignedEgressSwitchDirectiveReceipt
+	if !enrolled || d.RecoveryScope() != scope || signed.Verify(i.authoritySigner(scope)) != nil ||
+		!canonicalEgressSwitchRecord(receipt, &proof) || proof.Verify(d, nodeSigner) != nil {
 		return domain.ErrEgressSwitchDirective
 	}
-	key := egressSwitchDirectiveReceiptKey(i.store.root, scope, d.PlanHash, d.GroupID, d.OperationID)
-	raw, err := json.Marshal(map[string]any{"directive": signed, "receipt": receipt})
-	if err != nil || len(raw) > maxRoutedReceipt {
-		return domain.ErrEgressSwitchDirective
-	}
-	committed, err := i.store.txn(ctx).If(clientv3.Compare(clientv3.Version(key), "=", 0)).
-		Then(clientv3.OpPut(key, string(raw))).Else(clientv3.OpGet(key)).Commit()
+	pending := egressSwitchDirectiveClaimKey(i.store.root, scope, d.PlanHash, d.GroupID)
+	key := egressSwitchDirectiveReceiptKey(i.store.root, scope, d.PlanHash, d.GroupID)
+	directiveJSON, err := json.Marshal(signed)
 	if err != nil {
 		return err
 	}
-	if committed.Succeeded {
-		return nil
+	reply, err := i.store.txn(ctx).Then(clientv3.OpGet(pending)).Commit()
+	if err != nil {
+		return err
 	}
-	// A replayed receipt must match the stored one, or it is a different
-	// result for the same operation, which is refused.
-	rows := committed.Responses
-	if len(rows) != 1 || string(rows[0].GetResponseRange().Kvs[0].Value) != string(raw) {
+	rows, err := transactionReads(reply.Responses, 1)
+	if err != nil {
+		return err
+	}
+	if rows[0] == nil || !bytes.Equal(rows[0].Value, directiveJSON) {
 		return domain.ErrEgressSwitchDirective
+	}
+	committed, err := i.store.txn(ctx).If(recordCondition(pending, rows[0])).Then(
+		clientv3.OpPut(key, string(receipt)), clientv3.OpDelete(pending),
+	).Commit()
+	if err != nil {
+		return err
+	}
+	if !committed.Succeeded {
+		return errEgressSwitchUnavailable
 	}
 	return nil
 }
@@ -293,12 +346,13 @@ func (i *EgressSwitchDirectiveIssuer) RecordEgressSwitchDirective(ctx context.Co
 // validRoutedReceiptScope and validEgressGroup mirror the domain rules so a
 // hostile request cannot address another node or a malformed group.
 func validRoutedReceiptScope(scope domain.NodeRecoveryScope) bool {
-	for _, value := range []string{scope.TenantID, scope.NodeID, scope.NamespaceID} {
-		if value == "" || len(value) > 256 || strings.TrimSpace(value) != value {
-			return false
-		}
-	}
-	return true
+	return validEgressDirectiveID(scope.TenantID) && validEgressDirectiveID(scope.NodeID) &&
+		validEgressDirectiveID(scope.NamespaceID)
+}
+
+func validEgressDirectiveID(value string) bool {
+	return value != "" && len(value) <= 256 && strings.TrimSpace(value) == value &&
+		utf8.ValidString(value) && !strings.ContainsFunc(value, unicode.IsControl)
 }
 
 func validEgressGroup(group string) bool {
@@ -313,30 +367,47 @@ func validEgressGroup(group string) bool {
 	return true
 }
 
-// checkEgressSwitchDirectiveTarget proves the plan is published to the node and
-// the group holds the named candidate or a clear.
+// checkEgressSwitchDirectiveTarget pins the current publication for signing.
 func (s *Store) checkEgressSwitchDirectiveTarget(ctx context.Context, scope domain.NodeRecoveryScope,
 	request EgressSwitchDirectiveRequest,
-) error {
-	plans, err := s.egressSwitchPlans(ctx, scope)
-	if err != nil {
-		return errors.Join(domain.ErrEgressSwitchDirective, err)
+) ([]clientv3.Cmp, error) {
+	var planHash string
+	var program domain.LinuxRoutedProgram
+	var conditions []clientv3.Cmp
+	if s.egressPlan != nil {
+		var err error
+		planHash, program, err = s.egressPlan(ctx, scope)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		key, _ := routedKeys(s.root, scope.TenantID, scope.NodeID, scope.NamespaceID, "")
+		reply, err := s.txn(ctx).Then(clientv3.OpGet(key)).Commit()
+		if err != nil {
+			return nil, err
+		}
+		rows, err := transactionReads(reply.Responses, 1)
+		if err != nil {
+			return nil, err
+		}
+		if rows[0] == nil {
+			return nil, domain.ErrEgressSwitchDirective
+		}
+		current, ok := decodeRoutedRecord(rows[0], scope.TenantID, scope.NodeID, scope.NamespaceID)
+		if !ok {
+			return nil, errEgressSwitchUnavailable
+		}
+		planHash, program = current.Permit.PlanHash, current.Artifact.Plan.Program
+		conditions = append(conditions, recordCondition(key, rows[0]))
 	}
-	program, found := plans[request.PlanHash]
-	if !found {
-		return domain.ErrEgressSwitchDirective
+	if request.PlanHash != planHash {
+		return nil, domain.ErrEgressSwitchDirective
 	}
 	group, ok := compiler.LinuxSelectorGroupOf(program, request.GroupID)
-	if !ok {
-		return domain.ErrEgressSwitchDirective
+	if !ok || !request.Clear && (request.Pin == nil || !request.Pin.ValidFor(request.GroupID, request.PlanHash, len(group.Candidates))) {
+		return nil, domain.ErrEgressSwitchDirective
 	}
-	if request.Clear {
-		return nil
-	}
-	if request.Pin == nil || !request.Pin.ValidFor(request.GroupID, request.PlanHash, len(group.Candidates)) {
-		return domain.ErrEgressSwitchDirective
-	}
-	return nil
+	return conditions, nil
 }
 
 func sha256Hex(raw []byte) string {

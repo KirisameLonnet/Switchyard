@@ -718,3 +718,28 @@ func TestDecideBlockKeepsPinAndResumesOnIt(t *testing.T) {
 		t.Fatalf("the pin did not resume the blocked group: %+v", decision)
 	}
 }
+
+func TestDecidePinnedFaultAlertsAgainAfterRelease(t *testing.T) {
+	in := baseInput(fixedDirective(), testEpoch,
+		candidate(0, "primary", domain.EgressHealthHealthy, testEpoch),
+		candidate(1, "backup", domain.EgressHealthDown, testEpoch))
+	pin := &domain.EgressSwitchPin{GroupID: testGroupID, PlanHash: testPlan, Position: 1, IssuedAt: testEpoch}
+	in.Pin = pin
+	first, err := Decide(in)
+	if err != nil || len(first.Alerts) != 1 || first.Alerts[0].Kind != domain.EgressSwitchPinnedFault {
+		t.Fatalf("first pin fault did not alert: %+v %v", first.Alerts, err)
+	}
+	in.Pin, in.State, in.Now = nil, first.NewState, testEpoch.Add(time.Second)
+	released, err := Decide(in)
+	if err != nil || released.NewState.Pin != nil || released.NewState.InAlert(domain.EgressSwitchPinnedFault) {
+		t.Fatalf("release did not clear the fault: %+v %v", released.NewState, err)
+	}
+	if !in.State.InAlert(domain.EgressSwitchPinnedFault) {
+		t.Fatal("release mutated the previous state's alert set")
+	}
+	in.Pin, in.State, in.Now = pin, released.NewState, testEpoch.Add(2*time.Second)
+	again, err := Decide(in)
+	if err != nil || len(again.Alerts) != 1 || again.Alerts[0].Kind != domain.EgressSwitchPinnedFault {
+		t.Fatalf("repinned fault did not alert again: %+v %v", again.Alerts, err)
+	}
+}

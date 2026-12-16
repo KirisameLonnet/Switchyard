@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"os"
+	"reflect"
 	"slices"
 
 	"switchyard/internal/compiler"
@@ -23,37 +24,35 @@ var ErrPolicySelector = errors.New("OPNsense policy selector switch was not appl
 // and no egress outside the approved set. It returns the program the appliance
 // now holds, which the caller records as an authorized local selection.
 func SetPolicySelector(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPreparation,
-	selectorID string, position domain.SelectorPosition,
+	authorized map[string]domain.SelectorPosition, selectorID string, position domain.SelectorPosition,
 ) (domain.OPNsensePolicyProgram, error) {
 	var empty domain.OPNsensePolicyProgram
 	if ctx == nil || lock == nil || !compiler.ValidOPNsensePolicyPreparation(p) {
 		return empty, ErrPolicySelector
 	}
-	if _, ok := compiler.SelectorGroupOfOPNsense(p.Program, selectorID); !ok {
-		return empty, ErrPolicySelector
-	}
-	switched, err := compiler.SelectOPNsensePolicyPosition(p.Program, selectorID, position)
-	if err != nil {
-		return empty, errors.Join(ErrPolicySelector, err)
-	}
-	// The candidate rows are identical; only enablement changed. The vendor
-	// model write is the atomic step, so a refused write leaves the previous
-	// selection carrying traffic.
 	if err := verifyPolicyUnmanaged(ctx, p); err != nil {
 		return empty, err
 	}
-	recovery := func() error { return ctx.Err() }
 	before, err := policyModel(ctx, lock, policyModelRequest{Operation: "read", Program: p.Program})
+	if err != nil || before.ExternalDigest != p.ExternalModelDigest {
+		return empty, errors.Join(ErrPolicySelector, err)
+	}
+	current, expected, ok := compiler.MergeOPNsenseAuthorizedSelection(p.Program, before.Rows, authorized)
+	if !ok || !reflect.DeepEqual(current, expected) {
+		return empty, ErrPolicySelector
+	}
+	switched, err := compiler.SelectOPNsensePolicyPosition(current, selectorID, position)
 	if err != nil {
 		return empty, errors.Join(ErrPolicySelector, err)
+	}
+	if reflect.DeepEqual(current, switched) {
+		_, err := policyActiveRules(ctx, current)
+		return current, err
 	}
 	written, err := policyModel(ctx, lock, policyModelRequest{Operation: "write", Program: switched,
-		Rows: compiler.OPNsensePolicyRows(switched), ExternalDigest: p.ExternalModelDigest, Allowed: allowedPolicyGroups(p)})
-	if err != nil {
+		Rows: compiler.OPNsensePolicyRows(switched), ExternalDigest: before.ExternalDigest, Allowed: []string{before.GroupDigest}})
+	if err != nil || written.ExternalDigest != before.ExternalDigest {
 		return empty, errors.Join(ErrPolicySelector, err)
-	}
-	if written.ExternalDigest != before.ExternalDigest {
-		return empty, ErrPolicySelector
 	}
 	if err := syncNativeConfig(); err != nil {
 		return empty, errors.Join(ErrPolicySelector, err)
@@ -62,17 +61,17 @@ func SetPolicySelector(ctx context.Context, lock *os.File, p domain.OPNsensePoli
 		return empty, errors.Join(ErrPolicySelector, err)
 	}
 	if _, err := policyActiveRules(ctx, switched); err != nil {
-		// Reload happened, so restore the previous enablement: an unproven
-		// switch must never stay silently installed.
-		_, restoreErr := policyModel(ctx, lock, policyModelRequest{Operation: "write", Program: p.Program,
-			Rows: compiler.OPNsensePolicyRows(p.Program), ExternalDigest: before.ExternalDigest, Allowed: allowedPolicyGroups(p)})
+		// Restore the exact prior enablement, including earlier switches in
+		// other groups. Compare the just-written digest to reject a race.
+		_, restoreErr := policyModel(ctx, lock, policyModelRequest{Operation: "write", Program: current,
+			Rows: compiler.OPNsensePolicyRows(current), ExternalDigest: before.ExternalDigest, Allowed: []string{written.GroupDigest}})
 		if restoreErr == nil {
 			restoreErr = syncNativeConfig()
 			if restoreErr == nil {
 				restoreErr = ReloadGatewayPF(ctx, lock)
 			}
 		}
-		return empty, errors.Join(ErrPolicySelector, err, restoreErr, recovery())
+		return empty, errors.Join(ErrPolicySelector, err, restoreErr)
 	}
 	return switched, nil
 }

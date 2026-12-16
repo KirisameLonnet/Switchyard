@@ -105,12 +105,14 @@ const (
 	// honour: another plan, another group, or a position outside the approved
 	// candidates. It is refused, never clamped, and the group keeps running.
 	EgressSwitchPinRejected EgressSwitchAlertKind = "pin-rejected"
+	// EgressSwitchStateReset reports recovery of a damaged group snapshot.
+	EgressSwitchStateReset EgressSwitchAlertKind = "state-reset"
 )
 
 func (k EgressSwitchAlertKind) Valid() bool {
 	switch k {
 	case EgressSwitchSuspectStalled, EgressSwitchFixedFault, EgressSwitchPinnedFault, EgressSwitchRateLimited,
-		EgressSwitchAllFaulted, EgressSwitchPinRejected:
+		EgressSwitchAllFaulted, EgressSwitchPinRejected, EgressSwitchStateReset:
 		return true
 	}
 	return false
