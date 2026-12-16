@@ -106,6 +106,9 @@ func openRuntimeStore(ctx context.Context, c serveConfig) (*etcd.Store, func(), 
 	if err != nil {
 		return nil, nil, err
 	}
+	if site := c.siteID(); site != "" {
+		store = store.WithSiteID(site)
+	}
 	objects, err := openReleaseObjects(c.ReleaseObjects)
 	if err != nil {
 		closeStore()

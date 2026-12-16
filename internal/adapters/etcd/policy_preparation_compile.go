@@ -96,7 +96,7 @@ func (s *Store) usePolicyPreparation(ctx context.Context, keys commitKeys, r con
 			pins = append(pins, basisPins...)
 			pins = append(pins, recordCondition(jobKey, jobRow), recordCondition(resultKey, resultRow),
 				recordCondition(inputKey, baseRow), recordCondition(fenceKey, fenceRow))
-			usePins, writes, err := s.prepareDevicePolicyPublication(ctx, r, job, r.ExpectedRevision+1, makeWorkID(r.TenantID, r.IdempotencyKey))
+			usePins, writes, err := s.prepareDevicePolicyPublication(ctx, r, job, r.ExpectedRevision+1, s.workID(r.TenantID, r.IdempotencyKey))
 			if err != nil {
 				return fail(err)
 			}
@@ -128,7 +128,7 @@ func (s *Store) usePolicyPreparation(ctx context.Context, keys commitKeys, r con
 		}
 		return prepared, append(pins, guard...), writes, nil, nil
 	}
-	usePins, useWrites, err := s.prepareDevicePolicyPublication(ctx, r, job, r.ExpectedRevision+1, makeWorkID(r.TenantID, r.IdempotencyKey))
+	usePins, useWrites, err := s.prepareDevicePolicyPublication(ctx, r, job, r.ExpectedRevision+1, s.workID(r.TenantID, r.IdempotencyKey))
 	if err != nil {
 		return fail(err)
 	}

@@ -49,6 +49,11 @@ type Store struct {
 	compiler       compileworker.Executor
 	enrollment     *enrolledPolicyExecutionFence
 	timeouts       Timeouts
+	// site is the identifier of this control-plane site. It is empty in a
+	// single-site deployment, which keeps every key and identifier exactly as
+	// before. When set, records that two sites may both write are keyed or
+	// hashed with it, so the sites never produce the same identifier.
+	site string
 	// egressPlan resolves the plan published to a node for switch evidence;
 	// egressPlans resolves the accepted plan window (current plus the most
 	// recent ones). Both are nil in production, where the routed assignment is
@@ -184,7 +189,7 @@ func (s *Store) LookupReplay(ctx context.Context, request controller.AtomicCommi
 	if digestRequest(request) != request.Digest {
 		return controller.CommitResult{}, false, controller.ErrInvalidRequest
 	}
-	keys := keysFor(s.root, request, 0, makeWorkID(request.TenantID, request.IdempotencyKey))
+	keys := keysFor(s.root, request, 0, s.workID(request.TenantID, request.IdempotencyKey))
 	response, err := s.txn(ctx).If(s.authConditions(keys, request.AuthorizationFence)...).Then(
 		clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch), clientv3.OpGet(keys.idem),
 	).Commit()
@@ -263,7 +268,7 @@ func (s *Store) commitIntent(ctx context.Context, request controller.AtomicCommi
 	if digestRequest(request) != request.Digest {
 		return controller.CommitResult{}, controller.ErrInvalidRequest
 	}
-	workID := makeWorkID(request.TenantID, request.IdempotencyKey)
+	workID := s.workID(request.TenantID, request.IdempotencyKey)
 	keys := keysFor(s.root, request, 0, workID)
 	state, err := s.readAuthoritySnapshot(ctx, request, keys, nil)
 	if err != nil {
@@ -426,7 +431,7 @@ func (s *Store) readAuthorityScope(ctx context.Context, request controller.Atomi
 	for attempt := 0; attempt < 4; attempt++ {
 		scopedRequest := request
 		scopedRequest.ResourceID = resource
-		keys = keysFor(s.root, scopedRequest, 0, makeWorkID(request.TenantID, request.IdempotencyKey))
+		keys = keysFor(s.root, scopedRequest, 0, s.workID(request.TenantID, request.IdempotencyKey))
 		conditions := s.authConditions(keys, request.AuthorizationFence)
 		if pinnedIdem != nil {
 			conditions = append(conditions,
@@ -467,7 +472,7 @@ func (s *Store) readAuthorityScope(ctx context.Context, request controller.Atomi
 		}
 		var replayRecord *idempotencyRecord
 		if reads[2] != nil {
-			record, err := parseReplay(reads[2], makeWorkID(request.TenantID, request.IdempotencyKey))
+			record, err := parseReplay(reads[2], s.workID(request.TenantID, request.IdempotencyKey))
 			if err != nil {
 				return authoritySnapshot{}, err
 			}
@@ -975,9 +980,20 @@ func digestRequest(r controller.AtomicCommit) [sha256.Size]byte {
 	return r.RequestDigest()
 }
 
-func makeWorkID(tenant, key string) string {
+func makeWorkID(tenant, key string) string { return makeSiteWorkID("", tenant, key) }
+
+// workID derives the work identifier of one request. With a site configured the
+// site is part of the digest, so the same idempotency key used at both sites
+// yields two distinct work records instead of one that conflicts on replication.
+func (s *Store) workID(tenant, key string) string { return makeSiteWorkID(s.site, tenant, key) }
+
+func makeSiteWorkID(site, tenant, key string) string {
 	h := sha256.New()
-	for _, value := range []string{"switchyard.work.v1", tenant, key} {
+	fields := []string{"switchyard.work.v1", tenant, key}
+	if site != "" {
+		fields = []string{"switchyard.work.v2", site, tenant, key}
+	}
+	for _, value := range fields {
 		hashField(h, []byte(value))
 	}
 	return "work-" + hex.EncodeToString(h.Sum(nil))

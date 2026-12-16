@@ -84,6 +84,9 @@ type serveConfig struct {
 	BindingCoordinator     []etcd.RoutedResourceScope  `json:"bindingCoordinator,omitempty"`
 	ReleaseObjects         *releaseObjectsConfig       `json:"releaseObjects,omitempty"`
 	AccountReplication     *serveAccountReplication    `json:"accountReplication,omitempty"`
+	// SiteReplication enables the two-site intent replicator; omit it for a
+	// single-site deployment.
+	SiteReplication *serveSiteReplication `json:"siteReplication,omitempty"`
 }
 
 // serveGRPC lists the per-service strict gRPC listeners. Each service keeps
@@ -196,6 +199,13 @@ func runServe(args []string) error {
 		return err
 	}
 	defer closeStore()
+	replicationCtx, stopReplication := context.WithCancel(process)
+	waitReplication, err := startSiteReplication(replicationCtx, c, store)
+	if err != nil {
+		stopReplication()
+		return err
+	}
+	defer func() { stopReplication(); waitReplication() }()
 	var checkCompiler func(context.Context) error
 	if c.Compiler != nil {
 		remote, err := c.Compiler.client()
@@ -839,6 +849,9 @@ func readServeComponentConfig(path string, component serveComponent) (serveConfi
 			c.Ory.Whoami == "" || c.Ory.CookieName == "" || c.Ory.PrincipalBinding == "" || c.Ory.CAPEM == "" ||
 			c.Postgres.DSN == "" || c.Postgres.Key == "") {
 		return serveConfig{}, errors.New("serve config incomplete")
+	}
+	if err := validateSiteReplication(c.SiteReplication); err != nil {
+		return serveConfig{}, err
 	}
 	if _, err := c.etcdTimeouts(); err != nil {
 		return serveConfig{}, err

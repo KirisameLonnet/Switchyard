@@ -1,0 +1,102 @@
+syntax = "proto3";
+
+package switchyard.sitereplication.v1;
+
+option go_package = "switchyard/api/switchyard/sitereplication/v1;sitereplicationv1";
+
+// SiteReplication is the server-to-server protocol between the two peer sites
+// of the control plane. It is carried over mutually authenticated TLS and is
+// not part of the console API: it has no HTTP mapping.
+//
+// protocol_version is bumped on every incompatible change. A site refuses a
+// peer whose version differs and reports it; it never guesses.
+service SiteReplication {
+  // Hello exchanges site identity and protocol version.
+  rpc Hello(HelloRequest) returns (HelloResponse);
+  // Push delivers entries the sender changed; one result per entry, in order.
+  rpc Push(PushRequest) returns (PushResponse);
+  // Summary lists the version of every replicated key the receiver holds,
+  // including tombstones, for full reconciliation after a reconnect.
+  rpc Summary(SummaryRequest) returns (SummaryResponse);
+  // Fetch returns the receiver's current entries for the named keys.
+  rpc Fetch(FetchRequest) returns (FetchResponse);
+}
+
+// VersionVector maps site id to the number of writes that site made.
+message VersionVector {
+  map<string, uint64> counters = 1;
+}
+
+message HelloRequest {
+  string site_id = 1;
+  uint32 protocol_version = 2;
+}
+
+message HelloResponse {
+  string site_id = 1;
+  uint32 protocol_version = 2;
+}
+
+// Entry is one version of one key. A tombstone has no value.
+message Entry {
+  string key = 1;
+  bytes value = 2;
+  VersionVector version = 3;
+  string origin_site_id = 4;
+  bool tombstone = 5;
+}
+
+message PushRequest {
+  string site_id = 1;
+  uint32 protocol_version = 2;
+  repeated Entry entries = 3;
+}
+
+enum Outcome {
+  OUTCOME_UNSPECIFIED = 0;
+  // The entry dominated the receiver's version and was written.
+  OUTCOME_APPLIED = 1;
+  // The receiver already holds exactly this version.
+  OUTCOME_DUPLICATE = 2;
+  // The receiver holds a version that dominates the entry.
+  OUTCOME_DISCARDED = 3;
+  // Concurrent: both versions were kept in the receiver's conflict area.
+  OUTCOME_CONFLICTED = 4;
+  // The entry was invalid for the receiver (not a replicated key, empty vector, too large).
+  OUTCOME_REJECTED = 5;
+}
+
+message Result {
+  string key = 1;
+  Outcome outcome = 2;
+}
+
+message PushResponse {
+  repeated Result results = 1;
+}
+
+message SummaryRequest {
+  string site_id = 1;
+  uint32 protocol_version = 2;
+}
+
+message SummaryEntry {
+  string key = 1;
+  VersionVector version = 2;
+  bool tombstone = 3;
+  string origin_site_id = 4;
+}
+
+message SummaryResponse {
+  repeated SummaryEntry entries = 1;
+}
+
+message FetchRequest {
+  string site_id = 1;
+  uint32 protocol_version = 2;
+  repeated string keys = 3;
+}
+
+message FetchResponse {
+  repeated Entry entries = 1;
+}

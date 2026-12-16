@@ -94,7 +94,7 @@ func (s *Store) makePFContinuationPublication(ctx context.Context, request contr
 	a.Fence, a.ExpectedRevision = a.Fence+1, a.Release.Revision
 	a.PFContinuation = domain.PFRouteContinuation{InputGeneration: generation, PlanHash: scopedHash,
 		RetainedMeshDigest: retained, LocalRelease: domain.RouteStageRelease{ResourceID: request.ResourceID, Revision: release.Revision,
-			WorkID: makeWorkID(request.TenantID, request.IdempotencyKey), InputGeneration: release.InputGeneration,
+			WorkID: s.workID(request.TenantID, request.IdempotencyKey), InputGeneration: release.InputGeneration,
 			PlanHash: hash, ArtifactDigest: digestBytes(artifact)}}
 	verified, err := compiler.CompilePFContinuation(basis.publication.raw, projected, a, basis.evidence, time.Now())
 	if err != nil {

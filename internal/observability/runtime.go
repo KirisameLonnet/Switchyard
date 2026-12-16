@@ -153,3 +153,26 @@ func first(values []string) string {
 	}
 	return ""
 }
+
+var (
+	siteReplicationConnected = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "switchyard_site_replication_peer_connected",
+		Help: "1 while the peer site answers the replication handshake.",
+	})
+	siteReplicationConflicts = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "switchyard_site_replication_open_conflicts",
+		Help: "Intent conflicts recorded at this site and not yet resolved.",
+	})
+)
+
+func init() { registry.MustRegister(siteReplicationConnected, siteReplicationConflicts) }
+
+// SiteReplication records the replicator's health for scraping and alert rules.
+func SiteReplication(connected bool, openConflicts int) {
+	value := 0.0
+	if connected {
+		value = 1
+	}
+	siteReplicationConnected.Set(value)
+	siteReplicationConflicts.Set(float64(openConflicts))
+}

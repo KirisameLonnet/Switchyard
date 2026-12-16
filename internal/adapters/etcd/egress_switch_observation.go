@@ -55,13 +55,32 @@ func egressSwitchAlertKey(root string, scope domain.NodeRecoveryScope, planHash,
 // numerically ordered: without it the newest alert would sort before older ones
 // and a bounded read would return the wrong records.
 func egressSwitchAlertSequenceKey(root string, scope domain.NodeRecoveryScope, planHash, group string, sequence uint64) string {
-	return egressSwitchAlertKey(root, scope, planHash, group) + "/" + fmt.Sprintf("%020d", sequence)
+	return egressSwitchAlertSequenceKeyAt(root, "", scope, planHash, group, sequence)
+}
+
+// egressSwitchAlertSequenceKeyAt qualifies the key with the writing site. The
+// sequence stays first so the merged records of both sites still sort
+// numerically; the site breaks ties and keeps the two sites from writing the
+// same key. An empty site yields the single-site key, which stays readable.
+func egressSwitchAlertSequenceKeyAt(root, site string, scope domain.NodeRecoveryScope, planHash, group string, sequence uint64) string {
+	return egressSwitchAlertKey(root, scope, planHash, group) + "/" + siteSequence(sequence, site)
+}
+
+func siteSequence(sequence uint64, site string) string {
+	if site == "" {
+		return fmt.Sprintf("%020d", sequence)
+	}
+	return fmt.Sprintf("%020d-%s", sequence, component(site))
 }
 
 // egressSwitchHistoryKey pads the sequence for the same reason as alerts: a
 // lexicographic listing is then numerically ordered.
 func egressSwitchHistoryKey(root string, scope domain.NodeRecoveryScope, planHash, group string, sequence uint64) string {
-	return egressSwitchObservationKey(root, scope, planHash, group) + "/history/" + fmt.Sprintf("%020d", sequence)
+	return egressSwitchHistoryKeyAt(root, "", scope, planHash, group, sequence)
+}
+
+func egressSwitchHistoryKeyAt(root, site string, scope domain.NodeRecoveryScope, planHash, group string, sequence uint64) string {
+	return egressSwitchObservationKey(root, scope, planHash, group) + "/history/" + siteSequence(sequence, site)
 }
 
 func egressSwitchConflictKey(root string, scope domain.NodeRecoveryScope, planHash, group string) string {
@@ -111,7 +130,7 @@ func (s *Store) RecordEgressSwitchObservation(ctx context.Context, signed domain
 	}
 	// Every accepted observation also becomes a history entry.
 	ops := []clientv3.Op{clientv3.OpPut(key, string(raw)),
-		clientv3.OpPut(egressSwitchHistoryKey(s.root, signer.Scope, o.PlanHash, o.GroupID, o.Sequence), string(raw))}
+		clientv3.OpPut(egressSwitchHistoryKeyAt(s.root, s.site, signer.Scope, o.PlanHash, o.GroupID, o.Sequence), string(raw))}
 	if kvs := history; len(kvs) >= egressSwitchHistoryLimit {
 		// The new entry is the newest, so keep the newest limit-1 existing ones.
 		ops = append(ops, clientv3.OpDelete(prefix, clientv3.WithRange(string(kvs[egressSwitchHistoryLimit-2].Key))))
@@ -146,10 +165,16 @@ func (s *Store) EgressSwitchHistory(ctx context.Context, scope domain.NodeRecove
 		return nil, err
 	}
 	var history []domain.EgressSwitchObservation
+	seen := map[string]struct{}{}
 	for _, row := range reply.Responses[0].GetResponseRange().Kvs {
 		var signed domain.SignedEgressSwitchObservation
 		if !canonicalEgressSwitchRecord(row.Value, &signed) || signed.Verify(signer) != nil {
 			return nil, domain.ErrEgressSwitch
+		}
+		// Both sites may hold the same signed record when the node reported it to
+		// each; the merged history shows it once.
+		if !firstSwitchRecord(seen, signed.Observation.Sequence, row.Value) {
+			continue
 		}
 		history = append(history, signed.Observation)
 	}
@@ -225,7 +250,7 @@ func (s *Store) RecordEgressSwitchAlert(ctx context.Context, signed domain.Signe
 	if err := s.verifyEgressSwitchAlertAgainstPlan(ctx, signer.Scope, a); err != nil {
 		return err
 	}
-	key := egressSwitchAlertSequenceKey(s.root, signer.Scope, a.PlanHash, a.GroupID, a.Sequence)
+	key := egressSwitchAlertSequenceKeyAt(s.root, s.site, signer.Scope, a.PlanHash, a.GroupID, a.Sequence)
 	guard := egressSwitchAlertKey(s.root, signer.Scope, a.PlanHash, a.GroupID)
 	prefix := guard + "/"
 	reply, err := s.txn(ctx).Then(clientv3.OpGet(guard), clientv3.OpGet(key), latestEgressSwitchAlerts(prefix)).Commit()
@@ -355,7 +380,14 @@ func (s *Store) EgressSwitchRecords(ctx context.Context, scope domain.NodeRecove
 	key := egressSwitchObservationKey(s.root, scope, planHash, group)
 	// Sequences are zero padded, so a descending lexicographic read returns
 	// the numerically newest alerts instead of an arbitrary prefix.
-	reply, err := s.txn(ctx).Then(clientv3.OpGet(key), latestEgressSwitchAlerts(egressSwitchAlertKey(s.root, scope, planHash, group)+"/")).Commit()
+	// The newest history entry is read too: this site holds the latest record
+	// only for nodes that reported to it, while the history merges both sites.
+	// A single-site deployment keeps the exact previous reads.
+	ops := []clientv3.Op{clientv3.OpGet(key), latestEgressSwitchAlerts(egressSwitchAlertKey(s.root, scope, planHash, group) + "/")}
+	if s.site != "" {
+		ops = append(ops, clientv3.OpGet(key+"/history/", clientv3.WithPrefix(), clientv3.WithLimit(1), clientv3.WithSort(clientv3.SortByKey, clientv3.SortDescend)))
+	}
+	reply, err := s.txn(ctx).Then(ops...).Commit()
 	if err != nil {
 		return observation, nil, err
 	}
@@ -363,17 +395,33 @@ func (s *Store) EgressSwitchRecords(ctx context.Context, scope domain.NodeRecove
 	if err != nil {
 		return observation, nil, domain.ErrEgressSwitch
 	}
-	if rows[0] == nil {
-		return observation, nil, nil
-	}
 	signer, _ := s.writer.head.routedSigner(scope)
-	if !canonicalEgressSwitchRecord(rows[0].Value, &observation) || observation.Verify(signer) != nil {
+	found := rows[0] != nil
+	if found && (!canonicalEgressSwitchRecord(rows[0].Value, &observation) || observation.Verify(signer) != nil) {
 		return domain.SignedEgressSwitchObservation{}, nil, domain.ErrEgressSwitch
 	}
+	for _, row := range reply.Responses[2:] {
+		for _, row := range row.GetResponseRange().Kvs {
+			var merged domain.SignedEgressSwitchObservation
+			if !canonicalEgressSwitchRecord(row.Value, &merged) || merged.Verify(signer) != nil {
+				return domain.SignedEgressSwitchObservation{}, nil, domain.ErrEgressSwitch
+			}
+			if !found || merged.Observation.Sequence > observation.Observation.Sequence {
+				observation, found = merged, true
+			}
+		}
+	}
+	if !found {
+		return observation, nil, nil
+	}
+	seenAlerts := map[string]struct{}{}
 	for _, row := range reply.Responses[1].GetResponseRange().Kvs {
 		var alert domain.SignedEgressSwitchAlert
 		if !canonicalEgressSwitchRecord(row.Value, &alert) || alert.Verify(signer) != nil {
 			return domain.SignedEgressSwitchObservation{}, nil, domain.ErrEgressSwitch
+		}
+		if !firstSwitchRecord(seenAlerts, alert.Alert.Sequence, row.Value) {
+			continue
 		}
 		alerts = append(alerts, alert)
 	}
@@ -517,4 +565,16 @@ func (s *Store) EgressSwitchGroupStatus(ctx context.Context, scope domain.NodeRe
 		status.UnresolvedDrift = append(status.UnresolvedDrift, conflict)
 	}
 	return status, nil
+}
+
+// firstSwitchRecord reports whether the record (identified by its sequence and
+// exact bytes) has not been seen yet. Records of one node carry the node's own
+// sequence, so a record both sites stored is the same record.
+func firstSwitchRecord(seen map[string]struct{}, sequence uint64, raw []byte) bool {
+	id := fmt.Sprintf("%d/%s", sequence, digestBytes(raw))
+	if _, dup := seen[id]; dup {
+		return false
+	}
+	seen[id] = struct{}{}
+	return true
 }
