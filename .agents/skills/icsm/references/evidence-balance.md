@@ -31,6 +31,16 @@ Narrow: missing COU axes only; the task records `narrowedTo`.
 Downgrade: evidence budget exhausted; task goes to planning as `suppressed (evidence-budget)`.
 Budget: evidence share is capped at 35% of the materialization limit; suppressed evidence does not block downstream work (no deadlock).
 
+## Test execution budget
+
+Registered test slots are the only test executor (`icsm test run`), and their product is evidence, so test work enters the same admission and materialization budget as any other verification. Three bounds apply before a command runs:
+
+1. **Freshness** — a slot whose content fingerprint is unchanged since its last `pass` is skipped unless `--force` is explicit; a changed command, path, input, coverage declaration or file byte makes it `stale`.
+2. **Per-slot daily budget** — `budget.maxRunsPerDay` caps retries of the same unchanged failing slot; `--force` is the explicit override, not the default path. A `stale` slot means the input or its fix changed, so it is not a retry and is not capped by the daily budget.
+3. **Per-invocation budget** — `tests.budget.maxRuns` bounds one `test run`; excess selected slots are reported as `deferred`, not silently dropped. At reconcile time, the `test-slots` method is materialized through `admit()`: when the evidence budget is exhausted the task is deferred to planning as `suppressed (evidence-budget)`, so tests cannot bypass the 35% share.
+
+Each slot updates one Evidence record in place, so repeated runs do not inflate the evidence pile. A run whose result is `refutes` or `inconclusive` is debt and follow-up work: rerunning the same unchanged command is not new evidence. Registration errors (`ICSM420`–`ICSM424`) block execution entirely; fixing the slot, not forcing a partial run, is the repair. Discovery parses candidates with tree-sitter, so inline or unconventionally named tests still need an owner; the next `icsm`/`status`/`next` repeats that debt as a stderr warning, but only `test check`/`test run` treat it as blocking.
+
 ## Evidence debt
 
 Debt is a fact on a Decision: a commitment lacks applicable evidence and was not explicitly accepted as risk. Required fields:

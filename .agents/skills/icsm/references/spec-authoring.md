@@ -7,8 +7,9 @@ The Spec is current YAML; Git is history. Do not create a second source of truth
 - Stable ID format: `icsm-<growth>`, where growth is a project-wide monotonic counter (`icsm-92`, `icsm-93`). No semantic slug, content hash, or SHA.
 - Never invent an ID if a CLI can generate it:
   - `icsm id new [kind] --json`
-  - `icsm id new [kind] --count 10 --json` — reserve a batch (`ids` array) when writing several objects before the next command runs. Allocation is derived from the files on disk; write the objects before another process allocates, or it will hand out the same range.
+  - `icsm id new [kind] --count 10 --json` — allocate a batch (`ids` array) when writing several objects. The ID is reserved in the worktree-local `.icsm/id-reservations.yaml` under the write lock, and every allocator (`add`, `task add`, `gate add`, …) stays above reserved IDs, so a concurrent session cannot receive the same range.
   - `icsm add <kind> --name "<name>" --description "..."`
+- A reservation is not an object: the Spec stays the only authority for identities that exist. The ledger entry drops automatically once the ID appears in the Spec or archive.
 - IDs do not change on rename/move/content edits. `rename` maintains `formerIds`.
 - A task is created through `task add`/`task split`, not by appending comments.
 
@@ -60,6 +61,34 @@ functionalChains:
     functions: [icsm-123]
     capability: icsm-120
 ```
+
+## Test slots
+
+A `tst` slot is the registered owner and executor of test files. Tests do not run outside a slot, and every discovered test file must have exactly one active/paused owner.
+
+```yaml
+testSlots:
+  - id: icsm-585
+    title: Unit suite
+    command: npm run test:unit
+    paths: [test/unit/**/*.test.ts]
+    inputs: [src/**/*.ts, package.json, tsconfig.json]
+    covers: [icsm-70]
+    strength: moderate
+    activity: verification
+    evidence: icsm-587
+    budget:
+      maxRunsPerDay: 4
+    status: active
+```
+
+- `paths` are the test files the slot owns; `inputs` are additional freshness sources (source, manifests, config). At least one of the two is required.
+- `covers` must name at least one stable subject ID. The slot's run updates one Evidence record in place, so the slot is also the evidence owner.
+- `strength` and the optional COU fields (`configuration`, `scenario`, `version`) are copied into the generated Evidence; `activity` is `verification` or `validation`.
+- `budget.maxRunsPerDay` bounds retries; `status: paused` keeps ownership but stops scheduling, `retired` gives up ownership and must be explicit.
+- Create with `icsm add tst --name "<title>" --command "<cmd>" --paths <glob> [--inputs <glob>] [--covers <ids>] [--strength weak|moderate|strong] [--activity verification|validation] [--max-runs-per-day N]`.
+- Project discovery and caps live in `.icsm/config.yaml` under `tests.discovery`, `tests.scan`, `tests.budget.maxSlots`, `tests.budget.maxRuns`, `tests.timeoutMs` and `tests.evidenceFile`. `tests.discovery` and `tests.scan` only nominate candidate files; the tree-sitter AST decides whether a file contains a test, so an inline test module or a test under a production-looking name is still discovered. There is no regex or keyword prefilter.
+- Never add a test file without registering it: `icsm test check` reports `ICSM420` (unregistered), `ICSM421` (duplicate owner), `ICSM422` (slot owns no discovered file), `ICSM423` (scale budget) and `ICSM424` (content scan failed or unreadable). The next `icsm`, `icsm --dry-run`, `status` or `next` repeats registration debt as a `warning[...]` on stderr (and `testWarnings` in JSON) without failing unrelated work. Execution is `icsm test run <slot-id>` or `icsm test run --stale`.
 
 ## Build intent and reuse records
 
@@ -233,6 +262,8 @@ Both default to the built-in 4/3. Lower them to keep the candidate frontier smal
 ## Legacy files
 
 If a YAML file lacks `apiVersion`, run `icsm migrate --check`; apply only with `--apply`.
+
+A project that declares `resultContracts` owns that catalog. When a new built-in contract is added to ICSM, an older declared catalog does not gain it automatically: `icsm doctor` reports the missing keys and `icsm migrate --apply` appends them with fresh stable IDs. Existing records are never rewritten, including explicit `active: false`. A project with no `resultContracts` collection uses the built-in set and needs no migration. Missing contracts stay visible gaps — reconcile does not silently activate them. If any YAML file cannot be parsed, catalog status is unknown: `icsm doctor` reports an error and `icsm migrate` refuses to write until the file parses.
 
 ## Common failures
 

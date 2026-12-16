@@ -1,6 +1,6 @@
 # ICSM MCP tool reference
 
-Server: `node dist/mcp.js` (project-local `.mcp.json`). Writes are disabled unless `ICSM_MCP_ALLOW_WRITE=1`.
+Server: `node dist/mcp.js` (project-local `.mcp.json`). The session attaches to the project daemon by default (one resident process; each session keeps its own env and MCP server). Writes are disabled unless `ICSM_MCP_ALLOW_WRITE=1` for that session; `ICSM_MCP_TRANSPORT=stdio` or `ICSM_NO_DAEMON=1` selects a per-session process. Each proxied request has a 120s deadline (`ICSM_MCP_REQUEST_TIMEOUT_MS` overrides with a positive integer); an unanswered request returns JSON-RPC error `-32001` instead of hanging.
 
 ## Read tools
 
@@ -84,9 +84,37 @@ No arguments. Reports requirement/function/component coverage, COU applicability
 
 No arguments. Reports claim assurance: evidence coverage, open defeaters and assessment readiness.
 
+### `icsm_test`
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `action` | enum `list`/`check` | `list` (default) shows registered slots with freshness; `check` enforces registration and returns `ICSM420`–`ICSM424` diagnostics, including tests found by the tree-sitter scan outside conventional paths |
+| `id` | string? | show one slot with its command, paths, inputs, covers, strength, fingerprint and last run |
+
+Read-only. Use `icsm_test_run` to execute; registration errors block execution.
+
+### `icsm_gate`
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `action` | enum `list`/`show` | `list` (default) shows every gate; `show` needs `id` |
+| `id` | string? | gate stable ID; passing `id` alone implies `show` |
+| `open` | boolean? | list only gates whose stored status is still open |
+| `task` | string? | list the `requires`/`acceptance`/policy gates of one task |
+
+Read-only. `show` reports stored status, evaluated state, result-contract gaps, blocking tasks and next action. Manual gate actions stay CLI-only.
+
+### `icsm_decision`
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `id` | string | decision stable ID |
+
+Read-only. Reports question, status, chosen option, alternatives, rationale, assumptions, scenarios, drop conditions and commitment. Decision lifecycle actions stay CLI-only.
+
 ### `icsm_id_new`
 
-No arguments. Returns the next project-wide ID such as `{ "id": "icsm-136" }`. It does not create the object; write it through `add` or YAML.
+No arguments. Allocates the next project-wide ID such as `{ "id": "icsm-136", "reserved": true }` and records it in `.icsm/id-reservations.yaml`. It does not create the object; write it through `add` or YAML. Other allocators stay above reserved IDs, so parallel sessions cannot receive the same ID.
 
 ### `icsm_spec_query`
 
@@ -103,15 +131,45 @@ No arguments. Returns the next project-wide ID such as `{ "id": "icsm-136" }`. I
 
 Returns object summaries with `id`, `kind`, `file`, `yamlPath`, `summary`. Use it before editing or choosing work.
 
+### `icsm_binding`
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `action` | enum? | `list` (default), `show`, `progress`, `revision`, `key` |
+| `id` | string? | binding ID for `show`; optional for `progress`/`revision` (aggregate when absent) |
+| `decision` | string? | `progress`/`revision`: restrict the aggregate to bindings owned by one decision |
+| `specId`, `scope`, `formula`, `formulaVersion` | — | deterministic key inputs for `key` |
+
+Without `id` and without `action`, lists bindings. `show` requires an id and returns the decision commitment, owned risks, work and sync state; `progress`/`revision` without an id aggregate every binding (optionally filtered by `decision`); `key` returns the deterministic idempotency key.
+
+### `icsm_design`
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `action` | enum? | `list` (default) or `show` |
+| `id` | string? | decision ID for `show` |
+
+`show` returns one decision with its commitment, bindings and risks.
+
+### `icsm_commitment`
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `action` | enum? | `list` (default) or `show` |
+| `id` | string? | decision ID for `show` |
+| `all` | boolean? | include closed commitments in `show` |
+
+Lists commitment state, review points, evidence and bindings; does not accept or reopen a decision. `show` requires an id; without one it returns `ICSM_COMMITMENT_ID_REQUIRED` instead of falling back to the list.
+
 ## Write tools
 
-Gate maintenance (`gate add|list|resolve|waive|fail|reopen`) and decision acceptance (`decision accept|reconsider`) are CLI-only commands: `icsm gate ...` / `icsm decision ...`. MCP exposes only `icsm_gate_check` for due timer gates. Do not simulate those actions by editing gate/decision YAML.
+Gate maintenance (`gate add|resolve|waive|fail|reopen`) and decision lifecycle (`decision accept|reject|reconsider`) are CLI-only commands: `icsm gate ...` / `icsm decision ...`. MCP exposes read-only `icsm_gate` (`list`/`show`) and `icsm_decision` (`show`), plus `icsm_gate_check` for due timer gates. Do not simulate the manual actions by editing gate/decision YAML.
 
 ### `icsm_todo_action`
 
 | Argument | Type | Meaning |
 |---|---|---|
-| `action` | enum | `start`, `renew`, `block`, `unblock`, `submit`, `accept`, `done`, `reject`, `reopen`, `drop` |
+| `action` | enum | `start`, `renew`, `submit`, `accept`, `done`, `reject`, `reopen`, `drop`, `withdraw` |
 | `id` | string | task stable ID |
 | `reason` | string? | required for reject/drop in normal CLI flows |
 | `commit` | boolean? | Git snapshot after the action |
@@ -123,6 +181,10 @@ Gate maintenance (`gate add|list|resolve|waive|fail|reopen`) and decision accept
 ```
 
 Requires `ICSM_MCP_ALLOW_WRITE=1`. `reject`/`drop` also require `confirm:true`; missing confirmation returns `ICSM_CONFIRM_REQUIRED`. Refuses submitted tasks, expired locks and external claims unless `start` explicitly uses `force:true` with a reason. Completion (`submit`/`done`) still passes Gates and acceptance evidence.
+
+### `icsm_gate_check`
+
+No arguments. Satisfies open unconditional timer gates whose `dueAt` has passed and reports the waiting deadlines. Requires `ICSM_MCP_ALLOW_WRITE=1`; it never resolves `condition`, `human-judge` or other manual gates.
 
 ### `icsm_task_add`
 
@@ -136,6 +198,11 @@ Requires `ICSM_MCP_ALLOW_WRITE=1`. `reject`/`drop` also require `confirm:true`; 
 | `dependsOn` | string[]? | direct dependencies |
 | `requires` | string[]? | gate/acceptance references |
 | `priority` | enum? | high/medium/low |
+| `intent` | enum? | explore/decide/verify/reflect/commit/build |
+| `status` | enum? | ready/blocked/indeterminate (initial readiness) |
+| `notes` | string? | short current-state note |
+| `slug` | string? | stable human-readable slug |
+| `deferUntil` | string? | ISO timestamp before which the task is not ready |
 | `refs` | array? | `{target, required?, hint?}` |
 
 Requires `ICSM_MCP_ALLOW_WRITE=1`. Manual tasks are current YAML objects; there is no comment/append log.
@@ -172,6 +239,22 @@ Requires `ICSM_MCP_ALLOW_WRITE=1`. Children inherit the parent `inputs`; the par
 ```
 
 Start with `apply:false`. Apply only after the user asks for writes. Requires `ICSM_MCP_ALLOW_WRITE=1` when `apply:true`.
+
+### `icsm_test_run`
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `id` | string? | run one slot |
+| `all` | boolean? | select every active slot |
+| `stale` | boolean? | select stale/never/failed slots (default selection is the same set) |
+| `force` | boolean? | rerun fresh slots and explicitly override the per-slot daily budget |
+| `dryRun` | boolean? | plan only; exit code 4 when a slot would run |
+
+```json
+{"name":"icsm_test_run","arguments":{"stale":true}}
+```
+
+Fresh passing slots are skipped unless `force:true`; execution stays inside `budget.maxRunsPerDay` (retries of the same unchanged failing slot) and `tests.budget.maxRuns`. A dry run is read-only; an actual run requires `ICSM_MCP_ALLOW_WRITE=1` and updates one Evidence record per slot plus `.icsm/test-runs.yaml`.
 
 ## Resources
 

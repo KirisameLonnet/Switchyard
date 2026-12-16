@@ -414,7 +414,7 @@ tasks:
     readiness: ready
   - id: icsm-220
     title: Break dependency cycle through icsm-100, icsm-88, icsm-94
-    status: blocked
+    status: done
     source:
       - icsm-100
       - icsm-88
@@ -435,21 +435,19 @@ tasks:
       kind: dependency-analysis
     resultSubject: icsm-100
     originKey: dsm:DSM_CYCLE:icsm-100:assess
-    lifecycle: active
-    readiness: blocked
+    lifecycle: accepted
     claim:
-      by: switchyard-delivery-a@swy-delivery-a-ledger#finicky-vampirebat
+      by: claude-director@scared-rat#scared-rat
       host: gpu-desktop
-      worktree: finicky-vampirebat
-      branch: swy-delivery-a-ledger
+      worktree: scared-rat
+      branch: scared-rat
       since: 2026-12-05T08:29:18.889Z
-      until: 2026-12-05T20:41:22.660Z
-      epoch: 6
-    manualBlock: true
+      until: 2026-12-16T20:27:23.065Z
+      epoch: 8
     notes: Go 包依赖已解耦，ICSM dependency-analysis 不接受决策 264（bug-20261122T124152-18c0）。按总监裁定保留为工具例外，不阻塞交付。
   - id: icsm-222
     title: Decide whether to decouple icsm-100, icsm-88, icsm-94
-    status: blocked
+    status: done
     source:
       - icsm-100
       - icsm-88
@@ -472,17 +470,15 @@ tasks:
     originKey: dsm:DSM_CYCLE:icsm-100:decide
     dependsOn:
       - icsm-220
-    lifecycle: open
-    readiness: blocked
+    lifecycle: accepted
     claim:
-      by: switchyard-delivery-a@swy-delivery-b-acceptance#finicky-vampirebat
+      by: claude-director@scared-rat#scared-rat
       host: gpu-desktop
-      worktree: finicky-vampirebat
-      branch: swy-delivery-b-acceptance
+      worktree: scared-rat
+      branch: scared-rat
       since: 2026-12-05T08:36:22.195Z
-      until: 2026-12-05T20:36:22.195Z
-      epoch: 1
-    manualBlock: true
+      until: 2026-12-16T20:28:59.696Z
+      epoch: 3
     notes: Go 包依赖已解耦，ICSM dependency-analysis 不接受决策 264（bug-20261122T124152-18c0）。按总监裁定保留为工具例外，不阻塞交付。
   - id: icsm-223
     title: Expose interface icsm-137 from a component
@@ -651,7 +647,6 @@ tasks:
       - icsm-227
     lifecycle: withdrawn
     readiness: ready
-    manualBlock: true
     notes: no longer triggered
   - id: icsm-229
     title: Define verification method for requirement icsm-109
@@ -739,7 +734,6 @@ tasks:
       - icsm-230
     lifecycle: withdrawn
     readiness: ready
-    manualBlock: true
     notes: no longer triggered
   - id: icsm-232
     title: Define verification method for requirement icsm-110
@@ -827,7 +821,6 @@ tasks:
       - icsm-233
     lifecycle: withdrawn
     readiness: ready
-    manualBlock: true
     notes: no longer triggered
   - id: icsm-235
     title: Define verification method for requirement icsm-76
@@ -915,7 +908,6 @@ tasks:
       - icsm-236
     lifecycle: withdrawn
     readiness: ready
-    manualBlock: true
     notes: no longer triggered
   - id: icsm-238
     title: Characterize uncertainty in evidence icsm-176
@@ -1332,7 +1324,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-256
     title: Break dependency cycle through icsm-87, icsm-93, icsm-99
-    status: blocked
+    status: done
     source:
       - icsm-87
       - icsm-93
@@ -1353,21 +1345,19 @@ tasks:
       kind: dependency-analysis
     resultSubject: icsm-87
     originKey: dsm:DSM_CYCLE:icsm-87:assess
-    lifecycle: active
-    readiness: blocked
+    lifecycle: accepted
     claim:
-      by: switchyard-delivery-a@swy-delivery-a-ledger#finicky-vampirebat
+      by: claude-director@scared-rat#scared-rat
       host: gpu-desktop
-      worktree: finicky-vampirebat
-      branch: swy-delivery-a-ledger
+      worktree: scared-rat
+      branch: scared-rat
       since: 2026-11-22T12:42:17.621Z
-      until: 2026-12-05T20:41:41.568Z
-      epoch: 5
-    manualBlock: true
+      until: 2026-12-16T20:28:07.482Z
+      epoch: 7
     notes: Go 包依赖已解耦，ICSM dependency-analysis 不接受决策 264（bug-20261122T124152-18c0）。按总监裁定保留为工具例外，不阻塞交付。
   - id: icsm-258
     title: Decide whether to decouple icsm-87, icsm-93, icsm-99
-    status: blocked
+    status: done
     source:
       - icsm-87
       - icsm-93
@@ -1390,17 +1380,15 @@ tasks:
     originKey: dsm:DSM_CYCLE:icsm-87:decide
     dependsOn:
       - icsm-256
-    lifecycle: open
-    readiness: blocked
+    lifecycle: accepted
     claim:
-      by: switchyard-delivery-a@swy-delivery-b-acceptance#finicky-vampirebat
+      by: claude-director@scared-rat#scared-rat
       host: gpu-desktop
-      worktree: finicky-vampirebat
-      branch: swy-delivery-b-acceptance
+      worktree: scared-rat
+      branch: scared-rat
       since: 2026-12-05T08:36:40.405Z
-      until: 2026-12-05T20:36:40.405Z
-      epoch: 1
-    manualBlock: true
+      until: 2026-12-16T20:29:42.600Z
+      epoch: 3
     notes: Go 包依赖已解耦，ICSM dependency-analysis 不接受决策 264（bug-20261122T124152-18c0）。按总监裁定保留为工具例外，不阻塞交付。
   - id: icsm-268
     title: Identify architectural drivers for icsm-87
@@ -2402,7 +2390,6 @@ tasks:
       since: 2026-11-23T14:06:38.054Z
       until: 2026-11-25T14:13:16.401Z
       epoch: 11
-    manualBlock: false
     notes: 覆盖证据仅为受限隔离测试且 inconclusive：生产授权、恢复权威与资源级记录索引未接入，按既定处置保持显式缺口，待生产接线后按 icsm-623 复测
   - id: icsm-328
     title: Close coverage gap for icsm-109
@@ -2441,7 +2428,6 @@ tasks:
       since: 2026-11-23T14:06:43.544Z
       until: 2026-12-01T17:26:42.134Z
       epoch: 10
-    manualBlock: false
     notes: 正式 HTTPS 与 mTLS 的精确查询、分页枚举、制品下载、撤权和旧恢复代次已有隔离证据（icsm-910 及其关联验收）。本项仍需按 icsm-109 汇总并运行跨平台节点执行、后台工作和缓存的租户隔离矩阵。
     dependsOn:
       - icsm-935
@@ -3759,7 +3745,6 @@ tasks:
       since: 2026-11-25T09:15:40.230Z
       until: 2026-12-01T17:10:25.322Z
       epoch: 4
-    manualBlock: false
   - id: icsm-403
     title: 将结构化授权栅栏绑定到意图提交
     status: done
@@ -4500,7 +4485,6 @@ tasks:
       since: 2026-11-24T07:28:10.197Z
       until: 2026-11-25T10:35:08.246Z
       epoch: 4
-    manualBlock: false
   - id: icsm-463
     title: 验证发布计划的租户授权边界
     status: done
@@ -4524,7 +4508,6 @@ tasks:
       since: 2026-11-24T22:48:08.984Z
       until: 2026-11-25T11:52:54.556Z
       epoch: 3
-    manualBlock: false
   - id: icsm-464
     title: Elicit six-part quality scenario for icsm-445
     status: withdrawn
@@ -4941,7 +4924,6 @@ tasks:
       since: 2026-11-25T02:12:04.097Z
       until: 2026-11-25T14:12:06.893Z
       epoch: 8
-    manualBlock: false
     notes: 覆盖证据仅为受限隔离测试且 inconclusive：生产授权、恢复权威与资源级记录索引未接入，按既定处置保持显式缺口，待生产接线后按 icsm-623 复测
   - id: icsm-488
     title: Close coverage gap for icsm-446
@@ -5378,7 +5360,6 @@ tasks:
       since: 2026-11-25T09:15:43.237Z
       until: 2026-12-01T17:56:24.013Z
       epoch: 3
-    manualBlock: false
     notes: 1150已在同一GNS3项目和活动双副本控制面下完成Linux/OPNsense/OpenWrt三台KVM原生安装、实际双栈放行/阻断、串行断连恢复、OpenWrt管理断连回滚与同Work重装、netifd和既有连接验证。前端联合验收保留1126，规模由1149独立实测；不把编译作用域计作节点。
   - id: icsm-513
     title: Reflect on evidence icsm-480 returned inconclusive
@@ -5688,7 +5669,6 @@ tasks:
       since: 2026-11-23T14:06:49.113Z
       until: 2026-11-25T21:15:55.325Z
       epoch: 8
-    manualBlock: false
     notes: 覆盖证据仅为受限隔离测试且 inconclusive：生产授权、恢复权威与资源级记录索引未接入，按既定处置保持显式缺口，待生产接线后按 icsm-623 复测
   - id: icsm-532
     title: Decide whether to repeat or replace inconclusive evidence icsm-530
@@ -5805,7 +5785,6 @@ tasks:
       since: 2026-11-25T02:44:39.663Z
       until: 2026-11-25T14:44:42.486Z
       epoch: 2
-    manualBlock: false
   - id: icsm-537
     title: 实现提交操作的离线精确授权策略并验证栅栏绑定
     status: done
@@ -7599,7 +7578,6 @@ tasks:
       since: 2026-11-23T12:34:54.418Z
       until: 2026-11-24T01:06:57.031Z
       epoch: 4
-    manualBlock: false
     notes: 生产授权与资源级记录索引未接入；待生产接线后重测提交与重放
   - id: icsm-618
     title: Reflect on evidence icsm-614 returned inconclusive
@@ -8057,7 +8035,6 @@ tasks:
     originKey: reflection:icsm-568:record~6
     lifecycle: withdrawn
     readiness: ready
-    manualBlock: true
     notes: no longer triggered
   - id: icsm-640
     title: Reflect on evidence icsm-584 returned inconclusive
@@ -8089,7 +8066,6 @@ tasks:
     originKey: reflection:icsm-584:record~5
     lifecycle: withdrawn
     readiness: ready
-    manualBlock: true
     notes: no longer triggered
   - id: icsm-641
     title: Reflect on evidence icsm-585 returned inconclusive
@@ -8121,7 +8097,6 @@ tasks:
     originKey: reflection:icsm-585:record~5
     lifecycle: withdrawn
     readiness: ready
-    manualBlock: true
     notes: no longer triggered
   - id: icsm-642
     title: Reflect on evidence icsm-602 returned inconclusive
@@ -8153,7 +8128,6 @@ tasks:
     originKey: reflection:icsm-602:record~4
     lifecycle: withdrawn
     readiness: ready
-    manualBlock: true
     notes: no longer triggered
   - id: icsm-643
     title: Reflect on evidence icsm-480 returned inconclusive
@@ -8768,7 +8742,6 @@ tasks:
       since: 2026-12-01T04:50:08.342Z
       until: 2026-12-01T16:50:14.582Z
       epoch: 11
-    manualBlock: false
     notes: 既有正式本地凭据、双副本会话、断线恢复和节流证据已满足原结果合同；本轮公开result返回ready:true且gaps为空后通过生命周期关闭，未把文档更新记作新增密码测试。
   - id: icsm-666
     title: Reflect on evidence icsm-614 returned inconclusive
@@ -14339,7 +14312,6 @@ tasks:
         required: true
     lifecycle: accepted
     readiness: ready
-    manualBlock: false
     notes: 用户要求先精准修正 A 配置步下半区并重新截图复核，暂不推进 B/C；C 草稿已另存 Git stash。
   - id: icsm-1156
     title: 完成晴轨策略编辑与语义预览完整流程
@@ -15368,7 +15340,6 @@ tasks:
       since: 2026-12-03T11:05:04.671Z
       until: 2026-12-04T17:57:37.378Z
       epoch: 3
-    manualBlock: false
     notes: 本轮冻结 DNS 接入能力改动，等待 Lonnet 解冻。
   - id: icsm-1219
     title: 为自动接入 OpenWrt 声明跨站 IPv6 终端租约
@@ -15389,7 +15360,6 @@ tasks:
       since: 2026-12-03T11:05:21.607Z
       until: 2026-12-04T17:57:44.439Z
       epoch: 3
-    manualBlock: false
     notes: 本轮冻结 DNS 接入能力改动，等待 Lonnet 解冻。
   - id: icsm-1221
     title: Survey mature/COTS alternatives before building 定位空白环境 OPNsense 设备策略入口 503
@@ -17140,7 +17110,6 @@ tasks:
       since: 2026-12-06T21:43:57.296Z
       until: 2026-12-07T09:44:05.729Z
       epoch: 5
-    manualBlock: false
   - id: icsm-1346
     title: 控制台 T5 终审轻微 UX 改进（死代码清理、单命名空间列折叠、次级 ACK 正文与低频边界态截图）
     status: done
@@ -17161,7 +17130,6 @@ tasks:
       since: 2026-12-06T21:44:23.234Z
       until: 2026-12-07T09:44:31.952Z
       epoch: 5
-    manualBlock: false
   - id: icsm-1348
     title: 在仓库内版本化全量验收夹具以支持干净 checkout 复现
     status: done
@@ -17182,7 +17150,7 @@ tasks:
       epoch: 2
   - id: icsm-1349
     title: 验收 OPNsense PF 保护窗口内的整机硬断电与持久存储故障恢复
-    status: blocked
+    status: ready
     priority: medium
     intent: verify
     description: 在隔离 GNS3/QEMU（OPNsense 26.1 / FreeBSD 14.3 / UFS VirtIO writethrough）中，分别于 PF protect-ingress 保护窗口与上游 dependency-held 保护态注入整机硬断电及持久日志目录写满/只读故障；冷启动后验证 switchyard_gateway 仅恢复本批受管对象或显式报告 conflict，不伪造确认水位，并产出脱敏 verification 记录。
@@ -17190,7 +17158,7 @@ tasks:
       - icsm-98
       - icsm-84
     lifecycle: active
-    readiness: blocked
+    readiness: ready
     claim:
       by: switchyard-delivery-coordinator@swy-n4-n5-n8-docs#swy-n4-n5-n8-docs
       host: gpu-desktop
@@ -17199,18 +17167,19 @@ tasks:
       since: 2026-12-06T19:16:51.339Z
       until: 2026-12-07T07:17:06.858Z
       epoch: 2
-    manualBlock: true
     notes: 按 Lonnet 授权总监裁定延后至交付后迭代，不追加当前交付门槛
+    dependsOn:
+      - icsm-1422
   - id: icsm-1350
     title: 补充跨代次整库恢复保留 PF 退役标记的独立验证记录
-    status: blocked
+    status: ready
     priority: medium
     intent: explore
     description: icsm-1316 已在隔离单测覆盖 route_takeover 保留 PF 退役标记与缺签名关闭逻辑，但尚无独立 GNS3 跨代次整库恢复验证记录（见 n5-coverage-audit.md §二）。需补充独立验证记录并回填 ICSM 证据。
     source:
       - icsm-1322
     lifecycle: active
-    readiness: blocked
+    readiness: ready
     claim:
       by: switchyard-delivery-coordinator@swy-n4-n5-n8-docs#swy-n4-n5-n8-docs
       host: gpu-desktop
@@ -17219,11 +17188,12 @@ tasks:
       since: 2026-12-06T19:17:22.016Z
       until: 2026-12-07T07:18:07.381Z
       epoch: 3
-    manualBlock: true
     notes: 按 Lonnet 授权总监裁定延后至交付后迭代，不追加当前交付门槛
+    dependsOn:
+      - icsm-1422
   - id: icsm-1351
     title: 定量测量并评估高负载下 OpenWrt 阶段回报与 27s/30s 许可余量
-    status: blocked
+    status: ready
     priority: medium
     intent: explore
     description: 引用 n5-coverage-audit.md §三：在 bd433a6/242b136 合入 OpenWrt 三阶段并发签报后，正常负载下 30s 就绪寿命相对 27s 撤下执行下限余量仅约 2s，12-06 GNS3 实测在宿主 load1 达 12–48 时 ImmortalWrt guest 仍出现 prepare-egress/protect-ingress 超窗。需在受控负载梯度（load1 ≈ 4/10/15/20）下采集 Measure、并发 finalize 与 3 次顺序 record RPC 分段耗时，评估是否需进一步优化上报链路或调整许可窗口。
@@ -17231,7 +17201,7 @@ tasks:
       - icsm-92
       - icsm-84
     lifecycle: active
-    readiness: blocked
+    readiness: ready
     claim:
       by: switchyard-delivery-coordinator@swy-n4-n5-n8-docs#swy-n4-n5-n8-docs
       host: gpu-desktop
@@ -17240,8 +17210,9 @@ tasks:
       since: 2026-12-06T19:18:21.815Z
       until: 2026-12-07T07:18:35.773Z
       epoch: 3
-    manualBlock: true
     notes: 按 Lonnet 授权总监裁定延后至交付后迭代，不追加当前交付门槛
+    dependsOn:
+      - icsm-1422
   - id: icsm-1361
     title: Survey mature/COTS alternatives before building 在仓库内版本化全量验收夹具以支持干净 checkout 复现
     status: done
@@ -17336,7 +17307,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-1370
     title: Close coverage gap for icsm-84
-    status: blocked
+    status: ready
     source:
       - icsm-84
     inputs:
@@ -17368,7 +17339,7 @@ tasks:
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-84; narrowed to coverage
     originKey: vv:icsm-84:gap
     lifecycle: active
-    readiness: blocked
+    readiness: ready
     claim:
       by: switchyard-delivery-coordinator@main#main
       host: gpu-desktop
@@ -17377,8 +17348,9 @@ tasks:
       since: 2026-12-06T21:47:23.490Z
       until: 2026-12-07T09:47:29.126Z
       epoch: 2
-    manualBlock: true
     notes: icsm-84 剩余覆盖缺口对应 PF 保护窗口整机/磁盘故障（icsm-1349），按 Lonnet 授权总监裁定延后至交付后迭代，不追加当前交付门槛
+    dependsOn:
+      - icsm-1349
   - id: icsm-1371
     title: 修复 OpenWrt 原生出口与解析器适配并以 Go DNS 门控替代 Python
     status: done

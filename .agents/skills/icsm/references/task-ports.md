@@ -36,7 +36,7 @@ Rules:
 - `outputs` is a port, not a completion claim. Consumers decide what they mount.
 - A task can be a composite (parent with children) or a leaf; nesting is recursive.
 - `task split` (CLI or `icsm_task_split`) automatically copies the parent's `inputs` to each child and appends `child.outputs` to the parent's `outputs`.
-- Multiple methods can emit independent tasks; ports are local handles, so parallel/set-based methods do not share hidden state.
+- Independent tasks may target the same ports; ports are local handles, so parallel tasks do not share hidden state.
 - Cycles are reported as `port cycle`; missing targets as `missing port target`.
 
 ## Refs

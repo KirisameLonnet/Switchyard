@@ -1,12 +1,31 @@
-# Method completion predicates
+# Completion predicates
 
-`icsm todo show <id>` prints the gaps for a generated method task. This reference names the exact predicate behind each gap so the gap can be closed from YAML. Completion is a current-state fact; task status never satisfies it.
+`icsm todo show <id>` prints the gaps for a generated task, and the task's `expects` field names the artifacts its result must contain. This reference states the current-state predicates behind each gap shape so the gap can be closed from YAML. Completion is a current-state fact; task status never satisfies it.
 
-If a gap still reads as a count without an ID, run `icsm --dry-run --json` and read `methods[].reason` and `methods[].planned` (key, title, source per planned step). Do not read the implementation.
+**A generated task must be closed honestly, on its real predicate.** Dismissing it as "an empty task the tool generated" and skipping it, or marking it `done`/`accept` while the predicate below is still open, is forbidden. If a generated task looks vacuous, read `icsm todo show <id>` and the fields named here — the obligation is real and the gap is visible; it is never permission to bypass the work. Filling a record with placeholder values to make a contract report ready is fabrication, not completion. Only satisfying the predicate and then completing the task counts.
 
-## C-K concept space (`ck`)
+Planner identity is internal. `icsm --dry-run --json` lists planned steps with an opaque correlation key, the step title, the object it works on and the reason the step was proposed. Do not read the implementation to learn a predicate; read the task's `expects`, `result`, and `icsm todo show`.
 
-A concept space (`kind: ck`) is closed when all of these hold:
+## Actual observation (`actual`)
+
+An `actual` task exists because a Desired item has no current Actual observation, or its observation is partial or expired. Close it by recording the real observation, never by editing the Desired item:
+
+- `icsm actual gaps` names the target, its kind and whether it is `missing`, `partial`, `absent` or `stale`.
+- Record it with `icsm add act <slug> --name <title> --targets <target-id> --observed-at <iso> --value <value>` (add `--valid-for-days <n>` when the observation expires, `--produced-by <name>` for provenance). When the item is explicitly absent, record `--status not-observed`; silence is not an observation.
+- After an `observed` record, `icsm actual gaps` reports the target `covered`; after a `not-observed` record it reports `absent`. Both are observations and both satisfy the task's `actual-observation` contract: the task shows `result actual-observation · <target> · ready` and `next icsm todo submit <id>`. Submit and accept it; do not mark it done while the target is still `missing`, `partial` or `stale`.
+- An `absent` target is not covered. The `realization` method generates a separate `Realize/Implement/Demonstrate` task; do not record the same absence again and do not edit the Desired item to fake coverage. Either make the item exist and record a fresh `observed` Actual, or revise/remove the Desired item so the gap disappears. The absent item stays visible in `icsm actual gaps` and `status` until then.
+
+## Absent desired realization (`realization`)
+
+A `realization` task exists because a previous Actual explicitly recorded the desired item as `not-observed`. This is implementation work, not another observation:
+
+- Read `icsm todo show <id>`: the result contract is `actual-realization`, and it is not satisfied by another `not-observed` record.
+- Make the desired item exist in the actual system, then record a fresh `observed` Actual with `icsm add act` as above. The target moves to `covered` and the task's contract becomes ready.
+- If the item should not exist, revise or remove the Desired item instead; the gap row disappears and the generated realization task is retracted. Do not mark it done while the target is still `absent`, `missing`, `partial` or `stale`.
+
+## Concept space (`ck`)
+
+A concept space is closed when all of these hold:
 
 - `concepts` and `knowledge` are both non-empty;
 - every concept is the `from` of at least one expansion;
@@ -36,16 +55,16 @@ An accepted reflection task whose contract is ready discharges its subject: the 
 
 Write `reflection.*` on the open reflection task in YAML, then complete it normally (`icsm todo submit`, then `accept` after review). A withdrawn reflection task is terminal: when the trigger still fires, reconcile materializes the next generation (`originKey` gains `~2`, `~3`, …). Do not reopen a withdrawn task and do not fabricate a completed record.
 
-## V&V follow-up (`vv-followup`)
+## Evidence follow-up (`evidence-followup`)
 
-`vv-followup` generates `investigate` and `close` steps for every evidence item whose `result` is `refutes` or `inconclusive`. The method reason clears, and the evidence's `evidence-followup` result contract reports ready, when either:
+`evidence-followup` generates `investigate` and `close` steps for every evidence item whose `result` is `refutes` or `inconclusive`. The planner reason clears, and the evidence's `evidence-followup` result contract reports ready, when either:
 
 - **Replacement evidence:** another evidence item covers one of the original `covers` IDs with `result: supports`, `coverage` absent or `applicable`, a matching COU context and at least the covered object's required strength. When the covered ID is not a registered object, only the result and coverage predicate is decidable.
 - **Accepted disposition:** a completed reflection task names the evidence (`resultSubject: <ev-id>`, or `source: [<ev-id>]` as fallback), carries a `reflection-record` contract or `intent: reflect`, and its contract is ready (all fields recorded, target changed). This is the supported way to accept a truthful refutation and its consequences.
 
-Do not edit the original evidence's `result` to clear the trigger. An accepted decision alone, a new task for the same subject, or a status change does not resolve the follow-up. To record the disposition, use the existing `reflection:<ev-id>:record` task if it is open; if it was withdrawn, reconcile regenerates it. The trigger and the result contract read the same predicate, so the pressure clears exactly when the artifact is ready.
+Do not edit the original evidence's `result` to clear the trigger. An accepted decision alone, a new task for the same subject, or a status change does not resolve the follow-up. To record the disposition, use the existing reflection task for the evidence if it is open; if it was withdrawn, reconcile regenerates it. The trigger and the result contract read the same predicate, so the pressure clears exactly when the artifact is ready.
 
-The close step's acceptance gate is an `outcome` gate bound to the same `evidence-followup` contract (`scope: [<ev-id>]`). It is ready exactly when the contract is ready; do not resolve it by hand, and `gate resolve` refuses while the contract still has gaps. A manually resolved `evidence`-kind gate from an older project remains a historical manual gate; new materializations create the outcome form.
+The close step's acceptance gate is an `outcome` gate bound to the same `evidence-followup` contract (`scope: [<ev-id>]`). It is ready exactly when the contract is ready; do not resolve it by hand, and `gate resolve` refuses while the contract still has gaps.
 
 ## Reuse and COTS survey (`reuse`)
 
@@ -57,15 +76,13 @@ The policy trigger and the result contract share one predicate (`reuseSurveyGaps
 - **Closure:** `icsm option add "<product>" --kind cots --related <decision-or-task> --description "..." --catalog "..."` (or `--cost`/`--expected`/`--evidence`), then reconcile. The survey task is retained while ready; the build task's policy row reports `result.ready: true`. A record related to an implementing build task also satisfies that task's decision survey (one hop through `source`/`scope`/`subject`/`parent`/`refs`), and a decision-level record satisfies the task; one survey serves both.
 - **Catalog tactics are different:** a chosen option with `kind` `tactic`, `pattern` or `reference-architecture` is architecture reuse, not a build commitment, and does not need the survey.
 
-## Architecture tactics (`tactics`)
+## Catalog coverage (`tactics`)
 
 - **Uncovered scenario:** an `scn` with `priority.importance: high` that no non-rejected catalog option lists in `appliesTo`. Catalog options are `opt` entries with `kind` equal to `tactic`, `pattern` or `reference-architecture`; an option with `status: rejected` does not cover anything. Add the scenario ID to an existing entry's `appliesTo` or record a new catalog entry.
 - **Undeclared catalog entry:** an active catalog option with empty `appliesTo` or empty `constraints`. Declare both.
 - **Unlinked catalog entry:** an active catalog option with no `decision` when its status is `selected`, or when its ID is the `chosenOption` of an accepted decision. Add `decision: <dec-id>` or accept the adopting decision.
 
-`icsm --dry-run --json` lists the offending IDs in `methods[].reason` and the planned step keys, titles and sources in `methods[].planned`.
-
-## RDM robustness (`rdm`)
+## Robustness (`robustness`)
 
 - **Drop condition without a signpost:** a `proposed`, `accepted` or `reconsider` decision with non-empty `dropConditions` must be named by at least one signpost's `decisions`. Add the decision ID to `sgn.decisions`; matching condition text alone does not link them.
 - **Robustness needed:** the decision has at least two alternatives or at least two scenarios, and at least one of: `door: one-way` (or `irreversibility: high`), two or more active load-bearing assumptions, or two or more scenarios.
@@ -86,18 +103,10 @@ The item must have `result: supports`, `coverage` absent or `applicable`, match 
 
 **Era (`era`) — per-cell evidence.** Every `era.epochs[]` entry must resolve to an `epc` object, and every `optionValues` cell needs a numeric or ordinal `value` plus an `evidence` reference. The reference must resolve to an `ev` with `result: supports` and `coverage` absent or `applicable`; a dangling reference is `unknown-evidence`, a refuting/inconclusive one is `inapplicable-evidence`, and a missing value or reference is `missing-value`/`missing-evidence`. `optionValues[].note` does not substitute for evidence. The era is complete when at least one epoch and one option exist and no gaps remain.
 
-## STPA
+## Control and failure coverage
 
-Add `mitigates: [<hzd-or-uca-id>]` to a requirement, option or decision. Hazards may scope components or functions; a scoped hazard also needs at least one UCA. Otherwise the STPA trigger remains.
+A hazard or unsafe control action is covered by adding `mitigates: [<hzd-or-uca-id>]` to a requirement, option or decision. Hazards may scope components or functions; a scoped hazard also needs at least one unsafe control action. A component needs a failure mode with `item` and `severity`; severity I or II also needs `mitigation`. Assurance closes by linking an `argument` through `arg.claim` plus supporting evidence; an open defeater or refuting evidence keeps the claim challenged.
 
-## FMEA
+## Feasible configurations (`gma`)
 
-Record a failure mode with `item` and `severity`; severity I or II also needs `mitigation`. Otherwise the FMEA trigger remains.
-
-## Assurance
-
-Link an `argument` through `arg.claim` and supporting evidence. An open defeater or refuting evidence keeps the claim challenged.
-
-## Morphology (`gma`)
-
-A morphology is complete when it has at least two dimensions, no unassessed pairs, no uncertain compatibility, no constraint errors, no unsatisfiable configuration, a determined feasibility status (not `unknown`), and `shared.decision` naming the configuration decision.
+A configuration space is complete when it has at least two dimensions, no unassessed pairs, no uncertain compatibility, no constraint errors, no unsatisfiable configuration, a determined feasibility status (not `unknown`), and `shared.decision` naming the configuration decision.

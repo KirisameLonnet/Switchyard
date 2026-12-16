@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/linull24/icsm",
-  "revision": "f790000e97e8403abc29fc02b6bae68bcc40c0c5",
+  "revision": "f4f47a50814e72d4a5f9b0f1473b9bedd743d4d5",
   "version": "0.2.0",
   "checkout": "tools/icsm",
   "skillSource": "skills/icsm",
