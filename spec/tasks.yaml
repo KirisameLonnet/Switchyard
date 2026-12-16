@@ -17516,24 +17516,44 @@ tasks:
     notes: no longer triggered
   - id: icsm-1406
     title: 节点出口健康探测器与健康状态机
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 在节点内用 Go 实现每出口主动探测（绑定出口设备与专用 mark、固定 IP 的 HTTP 204 或 TCP、不经 DNS）与 healthy/suspect/down/recovering 状态机，阈值随出口登记，默认等同现网 tun_controller（10s/3 次/120s 内 6 次/驻留 120s）。纯计算部分可单测，平台探测分离。验收按 icsm-1376。
     source:
       - icsm-1376
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T17:14:53.390Z
+      until: 2026-12-11T05:16:11.628Z
+      epoch: 3
   - id: icsm-1407
     title: 多候选出口预装与本地原子选择位数据面
-    status: ready
+    status: done
     priority: high
     intent: build
     description: OpenWrt fw4 与 Linux nft：发布时预装策略候选列表全部出口的专用表、mark 与回程证明，nft 中以 verdict map 或 set 元素作为按策略组的本地选择位，切换只原子更新选择位，已建连接经 conntrack mark 保持原出口；越界值拒绝；全部候选不可用时受管阻断，直连仅在显式候选时可用。验收按 icsm-1377、icsm-1378 的数据面部分。
     source:
       - icsm-1377
       - icsm-1378
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T17:17:10.132Z
+      until: 2026-12-11T05:18:55.462Z
+      epoch: 3
   - id: icsm-1408
     title: 本地切换编排、切换模式与签名观察上报
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 把探测结果接到本地选择位：每策略自动切换或固定加告警（宿舍默认自动、公司默认固定）、上限与手动固定（经正式授权的节点指令，节点本地持久、随版本失效）、滞回冷却；每次切换与健康变化以签名观察上报并在控制面离线时持久补报；控制面把授权本地切换识别为非漂移且不写回 etcd 意图。验收按 icsm-1377、icsm-1380。
@@ -17543,6 +17563,16 @@ tasks:
     dependsOn:
       - icsm-1406
       - icsm-1407
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-16T08:10:50.632Z
+      until: 2026-12-16T20:11:53.936Z
+      epoch: 3
   - id: icsm-1409
     title: 控制台出口健康页与接口
     status: ready
@@ -17555,7 +17585,7 @@ tasks:
       - icsm-1408
   - id: icsm-1410
     title: 路由器本机流量出口租约与健康切换
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 为路由器自身发起的业务流量（境外解析上游、NTP 等）提供独立本机出口租约（OUTPUT 链分类与专用表），复用同一探测结果和候选顺序；代理客户端 underlay 静态路由保持原生不纳入切换；与转发规则互不覆盖。验收按 icsm-1379。
@@ -17564,17 +17594,37 @@ tasks:
     dependsOn:
       - icsm-1406
       - icsm-1407
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T17:19:29.755Z
+      until: 2026-12-11T05:20:45.896Z
+      epoch: 3
   - id: icsm-1411
     title: Linux 节点控制面离线时重启自恢复
-    status: ready
+    status: done
     priority: high
     intent: build
     description: Linux 节点开机时，若控制面不可达，按本地持久保存且已签名确认的最后制品重新安装分类与路由规则，恢复前不放行未分类流量；签名或版本不符拒绝并报告；控制面恢复后正常对账。systemd 单元顺序与依赖一并调整。验收按 icsm-1382。
     source:
       - icsm-1382
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T17:07:30.566Z
+      until: 2026-12-11T05:10:12.311Z
+      epoch: 3
   - id: icsm-1412
     title: 域名策略有序候选出口与规则容量放宽
-    status: ready
+    status: done
     priority: high
     intent: build
     description: OpenWrt 与 OPNsense 域名策略支持有序候选出口并跟随本地选择位，DNS 门控仍先入生效集合后应答；默认动作可为显式出口或阻断；OpenWrt 域名规则上限提高到不少于 64 条、域名组不少于 32 个并以实测容量写入能力声明。验收按 icsm-1383、icsm-1387。
@@ -17583,14 +17633,34 @@ tasks:
       - icsm-1387
     dependsOn:
       - icsm-1407
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T17:22:07.603Z
+      until: 2026-12-11T05:27:17.033Z
+      epoch: 3
   - id: icsm-1413
     title: IP 规则源 HTTPS 定时刷新与异常保留
-    status: ready
+    status: done
     priority: high
     intent: build
     description: IP 规则源支持 HTTPS 远程获取与定时刷新，生成不可变来源版本（来源、摘要、前缀数、时间）；空下载、格式错误或前缀骤降超阈值时保留旧版本并告警；获取范围受 icsm-104 限制；新版本可预览差异，按配置自动或手动发布。验收按 icsm-1385。
     source:
       - icsm-1385
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T17:28:26.141Z
+      until: 2026-12-11T05:30:50.577Z
+      epoch: 3
   - id: icsm-1414
     title: 大型前缀列表编译为 nft interval set 与 PF table
     status: ready
@@ -17601,31 +17671,61 @@ tasks:
       - icsm-1386
   - id: icsm-1415
     title: 三地 etcd 成员支持、可配置超时与 leader 迁回
-    status: ready
+    status: done
     priority: high
     intent: build
     description: etcd 心跳、选举、写入栅栏（现 writer_fence.go 2s）与连接（serve.go 3s）超时改为配置项；部署模板支持意图与恢复权威 etcd 各三成员分布于公司、宿舍、仲裁三地，默认心跳 250ms、选举 3s；leader 位于仲裁时迁回国内成员，失败只告警。用 netem 8ms/160ms 验证单站、链路、仲裁故障。验收按 icsm-1389。
     source:
       - icsm-1389
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T17:32:14.459Z
+      until: 2026-12-11T05:38:34.369Z
+      epoch: 3
   - id: icsm-1416
     title: 节点连接回环、私网或主机名控制面地址
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 放宽 cmd/switchyard/node_enrolled_management_unix.go 对 inventory endpoint 仅接受全局单播 IP:port 的限制，接受回环、私网地址与主机名并保持 mTLS 证书名校验；管理路径独立性检查对本机回环按本机处理。验收按 icsm-1391。
     source:
       - icsm-1391
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T16:46:27.698Z
+      until: 2026-12-11T04:50:27.154Z
+      epoch: 3
   - id: icsm-1417
     title: 控制面 procd 与 systemd 原生部署及开机自启
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 提供 wrtdorm（procd，/etc/config/switchyard，独立数据目录并加入 sysupgrade 保留，运行态写 /var）与 Debian（systemd）的控制面部署：etcd 两套、PostgreSQL 17 与 Kratos（仅公司）、serve（宿舍 serve 连公司 PG/Kratos）、nosla-fra 仅 etcd；按依赖顺序开机自启，依赖未就绪重试不退出。验收按 icsm-1390。
     source:
       - icsm-1390
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T16:52:06.838Z
+      until: 2026-12-11T04:55:48.179Z
+      epoch: 3
   - id: icsm-1418
     title: 发布 ipk、deb 与静态二进制并维护版本兼容表
-    status: ready
+    status: done
     priority: medium
     intent: build
     description: 可复现构建 ImmortalWrt ipk、Debian 系 deb 与静态二进制并附摘要；维护节点、控制面与平台版本兼容表；安装与升级步骤在复刻环境执行通过。验收按 icsm-1392。
@@ -17633,14 +17733,34 @@ tasks:
       - icsm-1392
     dependsOn:
       - icsm-1417
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T16:58:20.062Z
+      until: 2026-12-11T05:01:16.046Z
+      epoch: 3
   - id: icsm-1419
     title: 路由器固件升级验证流程文档
-    status: ready
+    status: done
     priority: medium
     intent: commit
     description: 在运维文档写明路由器固件升级前在复刻环境验证并加入支持列表、sysupgrade 保留、回退的流程；节点对未支持版本的拒绝信息明确。验收按 icsm-1393。
     source:
       - icsm-1393
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T17:03:33.371Z
+      until: 2026-12-11T05:06:19.003Z
+      epoch: 3
   - id: icsm-1420
     title: 告警推送到外部渠道
     status: ready
@@ -17651,12 +17771,22 @@ tasks:
       - icsm-1394
   - id: icsm-1421
     title: wg-portal 设备名只读导入
-    status: ready
+    status: done
     priority: low
     intent: build
     description: 节点可配置 wg-portal 只读数据源，读取 peer 显示名作为 WG 候选的建议别名；登记时可采用或修改；数据源不可达不影响发现；不读取或输出密钥，不修改 WireGuard。验收按 icsm-1401。
     source:
       - icsm-1401
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T17:11:48.700Z
+      until: 2026-12-11T05:14:18.184Z
+      epoch: 3
   - id: icsm-1422
     title: 按现场重建 GNS3 复刻环境
     status: ready
@@ -17677,7 +17807,7 @@ tasks:
       - icsm-1408
   - id: icsm-1427
     title: etcd 定期快照异地复制与恢复演练
-    status: ready
+    status: done
     priority: medium
     intent: verify
     description: 两套 etcd 定时快照并复制到另一站点；在复刻环境从快照恢复，核对意图、恢复权威与节点签名链一致；失败触发告警。验收按 icsm-1395。
@@ -17686,6 +17816,16 @@ tasks:
     dependsOn:
       - icsm-1415
       - icsm-1417
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-10T17:39:19.618Z
+      until: 2026-12-11T05:40:28.536Z
+      epoch: 3
   - id: icsm-1428
     title: 复刻环境故障与重启全量演练
     status: ready
