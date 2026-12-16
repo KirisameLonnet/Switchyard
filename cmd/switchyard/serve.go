@@ -83,6 +83,7 @@ type serveConfig struct {
 	RoutedCoordinator      []etcd.RoutedResourceScope  `json:"routedCoordinator,omitempty"`
 	BindingCoordinator     []etcd.RoutedResourceScope  `json:"bindingCoordinator,omitempty"`
 	ReleaseObjects         *releaseObjectsConfig       `json:"releaseObjects,omitempty"`
+	AccountReplication     *serveAccountReplication    `json:"accountReplication,omitempty"`
 }
 
 // serveGRPC lists the per-service strict gRPC listeners. Each service keeps
@@ -120,6 +121,13 @@ type serveOry struct {
 	CAPEM                   string `json:"caPem"`
 	AccountAdminSocket      string `json:"accountAdminSocket,omitempty"`
 	AccountOperationKeyFile string `json:"accountOperationKeyFile,omitempty"`
+}
+
+// serveAccountReplication names the local PostgreSQL logical replication
+// subscriptions to watch (one per replicated database, unique cluster-wide). Interval is a Go duration such as "15s"; empty means 15s.
+type serveAccountReplication struct {
+	Subscriptions []string `json:"subscriptions"`
+	Interval      string   `json:"interval,omitempty"`
 }
 
 type servePG struct {
@@ -674,6 +682,10 @@ func runServe(args []string) error {
 			return fmt.Errorf("rule source refresh: %w", err)
 		}
 	}
+	replicationMonitor, err := startAccountReplicationMonitor(ctx, pool, c.AccountReplication)
+	if err != nil {
+		return err
+	}
 	bindingCoordinator := startBindingCoordinator(ctx, store, c.BindingCoordinator)
 	projector := startAuditProjection(ctx, store, auditProjection)
 
@@ -708,6 +720,7 @@ func runServe(args []string) error {
 	if refresher != nil {
 		refresher.Wait()
 	}
+	replicationMonitor.Wait()
 	projector.Wait()
 	return err
 }

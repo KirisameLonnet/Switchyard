@@ -1,0 +1,53 @@
+//go:build switchyard_isolated_test
+
+package postgres
+
+import (
+	"context"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"switchyard/internal/service/accountreplication"
+)
+
+// TestReplicationStatusIntegration is driven by
+// deploy/postgres/two-site/verify-two-site.sh, which prepares two disposable
+// PostgreSQL 17 instances. Without that script's environment it is skipped.
+// SWITCHYARD_TWO_SITE_PHASE is "healthy" (expect Healthy) or "conflict"
+// (expect the subscription to stop with a Conflict verdict).
+func TestReplicationStatusIntegration(t *testing.T) {
+	dsn, name, phase := os.Getenv("SWITCHYARD_TWO_SITE_DSN"), os.Getenv("SWITCHYARD_TWO_SITE_SUBSCRIPTION"), os.Getenv("SWITCHYARD_TWO_SITE_PHASE")
+	if dsn == "" || name == "" || phase == "" {
+		t.Skip("two-site PostgreSQL environment is not configured")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	source, err := NewReplicationStatus(pool, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	monitor := accountreplication.NewMonitor(name, source, time.Second)
+	want := accountreplication.Healthy
+	if phase == "conflict" {
+		want = accountreplication.Conflict
+	}
+	var got accountreplication.Verdict
+	for ctx.Err() == nil {
+		if got, err = monitor.Check(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if got == want {
+			return
+		}
+		time.Sleep(time.Second)
+	}
+	t.Fatalf("verdict %s, want %s", got, want)
+}

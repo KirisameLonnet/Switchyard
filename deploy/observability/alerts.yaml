@@ -149,6 +149,24 @@ groups:
         annotations:
           summary: '检测到受管原生对象的本地外部修改：{{ $labels.instance }}'
           description: 按平台核对冲突对象和最后确认版本；停止外部写入并恢复原生状态后再显式恢复，不使用隐式直连掩盖。
+  - name: switchyard-account-replication
+    rules:
+      - alert: SwitchyardAccountReplicationConflict
+        expr: increase(switchyard_events_total{component="account-replication",event="conflict"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: '账户复制冲突：{{ $labels.instance }}'
+          description: 订阅因应用错误停止或持续报错，两站账户数据已分叉。按《两站账户复制》的冲突处理步骤比对行后再处理；不要在未核对事务内容时执行 SKIP。
+      - alert: SwitchyardAccountReplicationInterrupted
+        expr: increase(switchyard_events_total{component="account-replication",event="interrupted"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: '账户复制中断：{{ $labels.instance }}'
+          description: 订阅不存在、被停用或没有运行的应用 worker。核对站间链路、对端 PostgreSQL 与订阅状态；中断期间两站各自可登录，但新账户和密码修改不会同步。
   - name: switchyard-certificates
     rules:
       - alert: SwitchyardCertificateExpiring
