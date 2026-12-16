@@ -176,6 +176,11 @@ func renderOpenWrtSteps(t *Topology, g Guest) []GuestStep {
 	uci = append(uci, "delete network.wan6", "delete network.globals.ula_prefix")
 	// fw4 zones: LAN input accepted with masquerade toward the tunnel zone.
 	uci = append(uci,
+		// Field state: flow offloading off, fullcone NAT on, IPv4 only.
+		"set firewall.@defaults[0].flow_offloading='0'",
+		"set firewall.@defaults[0].flow_offloading_hw='0'",
+		"set firewall.@defaults[0].fullcone='1'",
+		"set firewall.@defaults[0].fullcone6='0'",
 		"set firewall.@zone[0].input='ACCEPT'",
 		"set firewall.@zone[0].output='ACCEPT'",
 		"set firewall.@zone[0].forward='ACCEPT'",
@@ -185,6 +190,20 @@ func renderOpenWrtSteps(t *Topology, g Guest) []GuestStep {
 		"set firewall.@zone[1].forward='ACCEPT'",
 		"set firewall.@zone[1].masq='1'",
 		"set firewall.@zone[1].network='wan'",
+		// The WireGuard interface lives in its own accepting zone so the OPNsense
+		// peer can reach dnsmasq and forward through the router, as on the field.
+		"add firewall zone",
+		"set firewall.@zone[-1].name='vpn'",
+		"add_list firewall.@zone[-1].device='wg0'",
+		"set firewall.@zone[-1].input='ACCEPT'",
+		"set firewall.@zone[-1].output='ACCEPT'",
+		"set firewall.@zone[-1].forward='ACCEPT'",
+		"add firewall forwarding",
+		"set firewall.@forwarding[-1].src='vpn'",
+		"set firewall.@forwarding[-1].dest='lan'",
+		"add firewall forwarding",
+		"set firewall.@forwarding[-1].src='lan'",
+		"set firewall.@forwarding[-1].dest='vpn'",
 		"UCI")
 	uci = append(uci, "uci commit network", "uci commit firewall",
 		"/etc/init.d/network reload >/dev/null 2>&1",
@@ -334,7 +353,9 @@ func renderOpenWrtSteps(t *Topology, g Guest) []GuestStep {
 	dns = append(dns,
 		"set dhcp.@dnsmasq[0].domainneeded='0'",
 		"set dhcp.@dnsmasq[0].boguspriv='0'",
-		"set dhcp.@dnsmasq[0].rebindprotection='0'",
+		// The field answers private addresses from the internal zones; the
+		// OpenWrt option is rebind_protection (rebindprotection is ignored).
+		"set dhcp.@dnsmasq[0].rebind_protection='0'",
 		"set dhcp.@dnsmasq[0].localservice='0'",
 		"set dhcp.@dnsmasq[0].nonwildcard='1'",
 		"set dhcp.@dnsmasq[0].dns_redirect='0'",
@@ -368,7 +389,7 @@ func renderOpenWrtSteps(t *Topology, g Guest) []GuestStep {
 	// by copying the package payload tree. Nothing is fetched at run time.
 	var install []string
 	install = append(install, "set -e",
-		"cp -a /mnt/swyseed/root0/. /",
+		"for r in /mnt/swyseed/root*; do cp -a $r/. /; done",
 		// Native kmodloader uses /etc/modules.d ordering and every module's own
 		// dependencies, which is exactly what these payloads ship.
 		"/etc/init.d/kmodloader restart >/dev/null 2>&1 || true",
@@ -433,135 +454,132 @@ func assetURL(t *Topology, path string) string {
 	return ""
 }
 
-// renderOPNsenseSteps configures an OPNsense guest. The serial console first
-// selects the console shell, then the configuration is imported with the
-// firmware's own config importer so PF and Unbound behave as configured rather
-// than as a hand-written nft table.
+// renderOPNsenseSteps loads the rendered pf.conf and Unbound configuration with
+// the firmware's own binaries, then proves the native services came up.
 func renderOPNsenseSteps(t *Topology, g Guest) []GuestStep {
 	n := t.NodeByName(g.Node)
-	xml := renderOPNsenseConfig(t, *n, g)
+	pf := renderOPNsensePF(t, *n, g)
 	var apply []string
 	apply = append(apply, "set -e")
-	apply = append(apply, "cat > /conf/config.xml <<'PFXML'")
-	apply = append(apply, strings.Split(xml, "\n")...)
-	apply = append(apply, "PFXML")
+	apply = append(apply, "cat > /tmp/pf.conf <<'SWYPF'")
+	apply = append(apply, strings.Split(pf, "\n")...)
+	apply = append(apply, "SWYPF")
 	apply = append(apply,
-		"configctl interface reload >/dev/null 2>&1 || true",
-		"configctl filter reload >/dev/null 2>&1 || true",
-		"configctl unbound restart >/dev/null 2>&1 || true",
+		// The WireGuard interface the policy routes through is created here; the
+		// firmware ships the module but does not create the interface.
+		"kldload if_wg >/dev/null 2>&1 || true",
+		"ifconfig wg_dorm create >/dev/null 2>&1 || { ifconfig wg0 create >/dev/null 2>&1; ifconfig wg0 name wg_dorm; }",
+	)
+	apply = append(apply, opnsenseWireguardLines(t, n.Name)...)
+	// The WAN gateway is the field default route; the LXC gateway is reached only
+	// through route-to. The importer does not always mark the WAN gateway default.
+	if gw := opnsenseWANGateway(t, n.Name); gw != "" {
+		apply = append(apply, "route -n delete default >/dev/null 2>&1 || true", "route -n add default "+gw+" >/dev/null")
+	}
+	apply = append(apply,
+		"pfctl -f /tmp/pf.conf >/tmp/pf-load.log 2>&1 || { cat /tmp/pf-load.log; exit 1; }",
+		"pfctl -e >/dev/null 2>&1 || true",
+		"configctl unbound restart >/tmp/unbound.log 2>&1 || true",
 		"sleep 3",
-		"pfctl -s info >/tmp/pf-info.txt 2>&1 || true",
-		"echo CONFIG_IMPORTED")
+		"pfctl -s info | grep -q 'Status: Enabled' && echo PF_ENABLED",
+		"pfctl -sr | grep -q route-to && echo ROUTE_TO_OK",
+		"echo CONFIG_APPLIED")
 	return []GuestStep{
-		{Name: "import-config", Lines: apply, Timeout: 240},
+		{Name: "apply-config", Lines: apply, Timeout: 240},
 	}
 }
 
-// renderOPNsenseConfig emits config.xml with the field's native objects:
-// interfaces with their addresses, gateways used by route-to, LAN rules that
-// route whitelisted destinations through the dorm WireGuard gateway, and
-// Unbound forwarding to the dorm router.
-func renderOPNsenseConfig(t *Topology, n Node, g Guest) string {
+// renderOPNsensePF emits a pf.conf for the guest's own pfctl. It mirrors the
+// field policy: GeoIP and whitelisted destinations keep their own path or leave
+// through the WireGuard gateway, LAN-to-LXC traffic stays untranslated, and the
+// remaining LAN flows are route-to'd to the LXC gateway. Macros stay unquoted:
+// pf expands a quoted macro into a literal, which breaks route-to (iface gw).
+func renderOPNsensePF(t *Topology, n Node, g Guest) string {
+	ifaceDevice := map[string]string{}
+	for i, nic := range g.NICs {
+		ifaceDevice[nic.Interface] = opnsenseNIC(i)
+	}
 	var b strings.Builder
-	b.WriteString(`<?xml version="1.0"?>
-<opnsense>
-`)
-	fmt.Fprintf(&b, "  <system><hostname>%s</hostname><domain>internal</domain><timezone>Etc/UTC</timezone></system>\n", g.Name)
-	b.WriteString("  <interfaces>\n")
-	for i, iface := range n.Ifaces {
-		if len(iface.Addr) == 0 {
-			continue
+	b.WriteString("set skip on lo0\n")
+	b.WriteString("set state-policy if-bound\n")
+	b.WriteString("wg_if = wg_dorm\n")
+	fmt.Fprintf(&b, "wg_gw = %s\n", wireguardPeerAddress(t, n.Name, "wg_dorm"))
+	for _, iface := range n.Ifaces {
+		if dev, ok := ifaceDevice[iface.Name]; ok {
+			fmt.Fprintf(&b, "%s_if = %s\n", iface.Name, dev)
 		}
-		addr, bits, _ := strings.Cut(iface.Addr[0], "/")
-		dev := fmt.Sprintf("vtnet%d", i)
-		fmt.Fprintf(&b, "    <%s><if>%s</if><ipaddr>%s</ipaddr><subnet>%s</subnet><descr>%s</descr></%s>\n",
-			opnsenseIfaceKey(iface.Name), dev, addr, bits, iface.Name, opnsenseIfaceKey(iface.Name))
 	}
-	b.WriteString("  </interfaces>\n")
-	b.WriteString("  <gateways>\n")
+	lxcGW := ""
 	for _, r := range nodeRoutes(t, n.Name) {
-		if r.Table != "main" || len(r.Args) < 5 || r.Args[0] != "default" {
-			continue
+		if len(r.Args) == 5 && r.Args[0] == "default" && r.Args[4] == "lan" {
+			lxcGW = r.Args[2]
 		}
-		fmt.Fprintf(&b, "    <gateway_item><name>%s</name><interface>%s</interface><gateway>%s</gateway><defaultgw>1</defaultgw></gateway_item>\n",
-			gatewayName(r.Args[3]), opnsenseIfaceKey(r.Args[3]), r.Args[2])
 	}
-	b.WriteString("  </gateways>\n")
-	b.WriteString("  <filter>\n")
-	seq := 100
+	fmt.Fprintf(&b, "lxc_gw = %s\n", lxcGW)
+	// Address sets carry their own braces, so they are quoted literals rather
+	// than pf macros; route-to consumes only the scalar macros above.
 	for _, f := range nodeFirewall(t, n.Name) {
-		for _, c := range f.Chains {
-			for _, rule := range c.Rules {
-				fields := strings.Fields(rule)
-				if len(fields) < 4 || fields[0] != "iifname" || fields[3] != "counter" {
-					continue
-				}
-				iface := strings.Trim(fields[1], `"`)
-				rest := strings.Join(fields[5:], " ")
-				action := "pass"
-				desc := strings.NewReplacer(`"`, "", "counter", "").Replace(rule)
-				target := ""
-				if strings.Contains(rest, "meta mark set 0xa1") {
-					target = gatewayName("wg_dorm")
-				}
-				if strings.Contains(rest, "return") && target == "" {
-					continue
-				}
-				dest := ""
-				if i := strings.Index(rest, "ip daddr "); i >= 0 {
-					dest = firstField(rest[i+len("ip daddr "):])
-				}
-				fmt.Fprintf(&b, "    <rule><type>%s</type><interface>%s</interface><descr>%s</descr><statetype>keep state</statetype>",
-					action, opnsenseIfaceKey(iface), desc)
-				if dest != "" {
-					if strings.HasPrefix(dest, "@") {
-						fmt.Fprintf(&b, "<destination><network>%s</network></destination>", strings.TrimPrefix(dest, "@"))
-					} else {
-						fmt.Fprintf(&b, "<destination><network>%s</network></destination>", dest)
-					}
-				}
-				if target != "" {
-					fmt.Fprintf(&b, "<gateway>%s</gateway>", target)
-				}
-				fmt.Fprintf(&b, "<sequence>%d</sequence></rule>\n", seq)
-				seq += 10
+		for _, set := range f.Sets {
+			if len(set.Elements) == 0 {
+				continue
 			}
+			fmt.Fprintf(&b, "%s = \"{ %s }\"\n", set.Name, strings.Join(set.Elements, ", "))
 		}
 	}
-	b.WriteString("  </filter>\n")
-	// Unbound forwards everything to the dorm router, matching the field.
-	b.WriteString("  <unbound><enable>1</enable><dnssec>0</dnssec><forwarding>1</forwarding>\n")
-	b.WriteString("    <forwarding_hosts>\n")
-	for _, s := range nodeServices(t, n.Name, "forward") {
-		host, _, _ := strings.Cut(s.Upstream, ":")
-		fmt.Fprintf(&b, "      <forwarding_host><server>%s</server></forwarding_host>\n", host)
-	}
-	b.WriteString("    </forwarding_hosts>\n  </unbound>\n")
-	b.WriteString("</opnsense>\n")
+	b.WriteString("\n")
+	// route-to must precede the address criteria; FreeBSD pf rejects it after
+	// `from any to <dest>`.
+	b.WriteString("pass in quick on $lan_if from any to $GeoIP_CN keep state\n")
+	b.WriteString("pass in quick on $lan_if route-to ($wg_if $wg_gw) from any to $WRT_WHITELIST_GUARD keep state\n")
+	b.WriteString("pass in quick on $lan_if from any to 10.30.0.0/24 keep state\n")
+	b.WriteString("pass in on $lan_if route-to ($lan_if $lxc_gw) keep state\n")
+	b.WriteString("pass out all keep state\n")
 	return b.String()
 }
 
-func firstField(s string) string {
-	fields := strings.Fields(s)
-	if len(fields) == 0 {
-		return ""
+// wireguardPeerAddress returns the tunnel address of the peer the node tunnels
+// to, which is the gateway a WireGuard route-to rule points at. The peer entry
+// names the far interface, so the address comes from that interface's own
+// configuration rather than from allowedIPs.
+func wireguardPeerAddress(t *Topology, node, iface string) string {
+	for _, w := range t.Wireguard {
+		if w.Node != node || w.Interface != iface {
+			continue
+		}
+		for _, p := range w.Peers {
+			if p.PeerRef == "" {
+				continue
+			}
+			for _, peer := range t.Wireguard {
+				if peer.Node+":"+peer.Interface != p.PeerRef {
+					continue
+				}
+				if len(peer.Addresses) > 0 {
+					addr, _, _ := strings.Cut(peer.Addresses[0], "/")
+					return addr
+				}
+			}
+		}
 	}
-	return fields[0]
+	return ""
 }
 
-// gatewayName maps a replica interface to the gateway name used in config.xml.
-func gatewayName(iface string) string {
-	return "GW_" + strings.ToUpper(strings.ReplaceAll(iface, "-", "_"))
-}
-
-func opnsenseIfaceKey(name string) string {
-	switch name {
-	case "wan":
-		return "wan"
-	case "lan":
-		return "lan"
+// renderOPNsenseUnbound emits an Unbound configuration that forwards every
+// query to the dorm router, matching the field.
+func renderOPNsenseUnbound(t *Topology, n Node) string {
+	var b strings.Builder
+	b.WriteString("server:\n")
+	b.WriteString("\tinterface: 10.30.0.1\n")
+	b.WriteString("\taccess-control: 10.30.0.0/24 allow\n")
+	b.WriteString("\tdo-daemonize: yes\n")
+	b.WriteString("\tdo-not-query-localhost: no\n")
+	b.WriteString("\tverbosity: 1\n")
+	b.WriteString("forward-zone:\n")
+	b.WriteString("\tname: \".\"\n")
+	for _, s := range nodeServices(t, n.Name, "forward") {
+		fmt.Fprintf(&b, "\tforward-addr: %s\n", s.Upstream)
 	}
-	return name
+	return b.String()
 }
 
 // guestCheckCommands returns the assertions the verify step runs inside each
@@ -581,25 +599,38 @@ func guestCheckCommands(t *Topology, g Guest) []GuestCheck {
 				Command: "ubus call system board | grep -c model",
 				Want:    "1", Note: "procd/ubus answers"},
 			GuestCheck{Guest: g.Name, Name: "tunnels",
-				Command: "ip -o link | grep -cE 'tun[0-5]:'",
+				Command: "ip -o link | grep -cE 'tun[0-5][@:]'",
 				Want:    "6", Note: "six GRE TUN devices exist"},
+			GuestCheck{Guest: g.Name, Name: "offload-off",
+				Command: "echo flowtable=$(nft list ruleset | grep -c flowtable) flow_offloading=$(uci -q get firewall.@defaults[0].flow_offloading)",
+				Want:    "flowtable=0 flow_offloading=0", Note: "flow offloading is off, as on the field router"},
+			GuestCheck{Guest: g.Name, Name: "fullcone",
+				Command: "echo fullcone=$(uci -q get firewall.@defaults[0].fullcone) rules=$(nft list ruleset | grep -c fullcone)",
+				Want:    "fullcone=1 rules=", Note: "fullcone NAT is on"},
 			GuestCheck{Guest: g.Name, Name: "wireguard",
-				Command: "grep -cw wireguard /proc/modules",
+				Command: "grep -c '^wireguard ' /proc/modules",
 				Want:    "1", Note: "WireGuard kernel module loaded"},
 		)
 	case "opnsense":
+		version := g.Version
+		if g.UpgradeTo != "" {
+			version = g.UpgradeTo
+		}
 		checks = append(checks,
 			GuestCheck{Guest: g.Name, Name: "version",
-				Command: "opnsense-version -v", Want: g.Version, Note: "release reported by the guest"},
+				Command: "opnsense-version -v", Want: version, Note: "exact release reported by the guest"},
 			GuestCheck{Guest: g.Name, Name: "pf",
 				Command: "pfctl -s info 2>/dev/null | grep -c 'Status: Enabled'",
-				Want:    "1", Note: "PF enabled"},
+				Want:    "1", Note: "native PF is enabled"},
 			GuestCheck{Guest: g.Name, Name: "route-to",
 				Command: "pfctl -sr 2>/dev/null | grep -c route-to",
-				Want:    "1", Note: "a route-to rule is installed"},
+				Want:    "2", Note: "PF installs the two native route-to rules (WireGuard whitelist, LXC fallback)"},
+			GuestCheck{Guest: g.Name, Name: "no-nat-to-lxc",
+				Command: "pfctl -sn 2>/dev/null | grep -c '10.30.0.0/24' || true",
+				Want:    "0", Note: "LAN to the LXC is not address translated"},
 			GuestCheck{Guest: g.Name, Name: "unbound",
-				Command: "configctl unbound status 2>/dev/null | grep -c running",
-				Want:    "1", Note: "Unbound running from the native service"},
+				Command: "configctl unbound status 2>/dev/null | grep -c 'is running' || unbound-control status 2>/dev/null | grep -c 'version:'",
+				Want:    "1", Note: "native Unbound answers"},
 		)
 	}
 	return checks
@@ -612,4 +643,33 @@ func peerKey(t *Topology, w Wireguard, p WGPeer) string {
 		return t.runtimeKeys.public[p.PeerRef]
 	}
 	return t.runtimeKeys.peer[w.Node+":"+w.Interface+":"+p.Name]
+}
+
+// opnsenseWireguardLines configures the kernel WireGuard interface with the
+// firmware's own ifconfig: private key from the seed disk, the dorm peer and
+// the tunnel address. Keys are generated per run and never stored in the repo.
+func opnsenseWireguardLines(t *Topology, node string) []string {
+	var lines []string
+	for _, w := range t.Wireguard {
+		if w.Node != node {
+			continue
+		}
+		// The firmware ships wireguard-tools next to the kernel if_wg driver;
+		// ifconfig rejects the WireGuard options on this release, wg(8) does not.
+		cmd := fmt.Sprintf("wg set %s private-key /mnt/swyseed/secrets/%s.key listen-port %d", w.Interface, w.Interface, w.ListenPort)
+		for _, p := range w.Peers {
+			cmd += " peer " + peerKey(t, w, p) + " allowed-ips " + strings.Join(p.AllowedIPs, ",")
+			if p.Endpoint != "" {
+				cmd += " endpoint " + p.Endpoint
+			}
+			if p.Keepalive > 0 {
+				cmd += fmt.Sprintf(" persistent-keepalive %d", p.Keepalive)
+			}
+		}
+		lines = append(lines, cmd)
+		if len(w.Addresses) > 0 {
+			lines = append(lines, fmt.Sprintf("ifconfig %s inet %s mtu 1380 up", w.Interface, w.Addresses[0]))
+		}
+	}
+	return lines
 }

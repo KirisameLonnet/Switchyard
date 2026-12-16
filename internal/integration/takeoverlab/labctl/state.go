@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,16 +34,17 @@ type State struct {
 
 // GuestState records one running virtual machine.
 type GuestState struct {
-	Name     string   `json:"name"`
-	Node     string   `json:"node"`
-	PID      int      `json:"pid"`
-	Socket   string   `json:"socket"`
-	QMP      string   `json:"qmp"`
-	Disk     string   `json:"disk"`
-	Seed     string   `json:"seed,omitempty"`
-	Taps     []string `json:"taps"`
-	BootedAt string   `json:"bootedAt"`
-	Version  string   `json:"version,omitempty"`
+	Name     string    `json:"name"`
+	Node     string    `json:"node"`
+	PID      int       `json:"pid"`
+	Socket   string    `json:"socket"`
+	QMP      string    `json:"qmp"`
+	Disk     string    `json:"disk"`
+	Seed     string    `json:"seed,omitempty"`
+	Taps     []string  `json:"taps"`
+	BootedAt string    `json:"bootedAt"`
+	Version  string    `json:"version,omitempty"`
+	Log      io.Writer `json:"-"`
 }
 
 type ServiceRef struct {

@@ -69,13 +69,24 @@ func up(t *Topology) error {
 	t.runtimeKeys = keys
 	s.WireguardPrivate = keys.private
 	s.WireguardPublic = keys.public
-	if len(t.Guests) > 0 {
-		steps := renderGuestSteps(t, t.Guests[0])
-		seed, err := buildSeedDisk(t, t.Guests[0], stepFiles(t, t.Guests[0], steps), resolvePayloads(t.Guests[0]))
+	// Each guest gets its own seed disk: OPNsense imports the rendered
+	// config.xml from it at boot, and ImmortalWrt runs its first-boot scripts.
+	t.runtimeSeeds = map[string]*seedDisk{}
+	for _, g := range t.Guests {
+		steps := renderGuestSteps(t, g)
+		payloads := resolvePayloads(g)
+		if g.Product == "immortalwrt" {
+			helper, err := stageHelper(t)
+			if err != nil {
+				return err
+			}
+			payloads = append(payloads, helper)
+		}
+		seed, err := buildSeedDisk(t, g, stepFiles(t, g, steps), payloads)
 		if err != nil {
 			return err
 		}
-		t.runtimeSeed = seed
+		t.runtimeSeeds[g.Name] = seed
 	}
 	if err := startGuests(t, s); err != nil {
 		return err
@@ -100,6 +111,14 @@ func up(t *Topology) error {
 	}
 	if err := startBird(t, s); err != nil {
 		return err
+	}
+	for _, e := range t.Exits {
+		if e.InitiallyDown {
+			if err := setExitDown(t, e, true); err != nil {
+				return err
+			}
+			recordEvent(t, fmt.Sprintf("EXIT_DOWN %s backend=%s interface stays UP (initial state)", e.Name, e.Backend))
+		}
 	}
 	saveState(s)
 	return nil
@@ -246,6 +265,11 @@ func startGuests(t *Topology, s *State) error {
 	}
 	defer log.Close()
 	for _, g := range t.Guests {
+		if g.UpgradeTo != "" {
+			if err := ensureUpgradedBase(t, g, log); err != nil {
+				return err
+			}
+		}
 		st, err := startGuest(t, g, s)
 		if err != nil {
 			return err

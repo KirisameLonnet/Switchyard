@@ -17,10 +17,12 @@ WRT_SHA=25d4aa49b287e7533c151e9ed728ddbdbf26d7f10c10528e13c6f0bf28bc3d80
 WRT_URL=https://downloads.immortalwrt.org/releases/24.10.4/targets/x86/64/immortalwrt-24.10.4-x86-64-generic-ext4-combined-efi.qcow2.gz
 WRT_IMAGE_SHA=b93a1a4746e4e8ca3cc15e5aac8403899f614e6317a65e970bdf965b06124b29
 
-PF_IMAGE=OPNsense-26.1.6-serial-amd64.img
-PF_SHA=60e698b7f935b647b72a424c78acaa1772a050bb4bd593ca001ea9a1634d5643
-PF_URL=https://pkg.opnsense.org/releases/26.1/OPNsense-26.1.6-serial-amd64.img.bz2
-PF_IMAGE_SHA=5971bddbc1ca2a1ce09df5a5675fa782b34963e8c7a2adc5fe11b8523a0f1c60
+# The nano image is a normal installed system, not live media: only it keeps an
+# in-guest upgrade, so the replica boots it and updates to the field release.
+PF_IMAGE=OPNsense-26.1.6-nano-amd64.img
+PF_SHA=3c16267c791abfc3e41d5249fcb0c245c03cb91e2f1aa4d53017f0f3454d03a1
+PF_URL=https://pkg.opnsense.org/releases/26.1/OPNsense-26.1.6-nano-amd64.img.bz2
+PF_IMAGE_SHA=0ca821a4d785be4180b7509a231a118225234fe437e8ccb60a560b7997b5bbb4
 
 force=no
 case "${1:-}" in --force) force=yes ;; esac

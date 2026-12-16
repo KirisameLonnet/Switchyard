@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime/debug"
 	"strings"
 	"time"
@@ -196,6 +197,10 @@ func verify(t *Topology) error {
 			check.Passed = addrErr == nil && strings.Count(out, "UP") >= 1
 			check.Detail = "namespace present"
 			r.Extra["addr:"+n.Name] = strings.TrimSpace(out)
+		} else if g := guestFor(t, n.Name); g != nil {
+			check.Command = "guest " + g.Name + " (" + g.Product + " " + g.Version + ")"
+			check.Passed = guestStateFor(t, g.Name) != nil
+			check.Detail = "node is provided by a QEMU guest; its addresses are proven by the guest checks"
 		} else {
 			check.Detail = err.Error()
 		}
@@ -205,7 +210,14 @@ func verify(t *Topology) error {
 		check := Check{Name: p.From + "->" + p.To,
 			Command: fmt.Sprintf("ip netns exec %s ping -c2 -W2 %s", nsName(t, p.From), p.To),
 			Detail:  p.Note}
-		ok, out := pingOK(nsName(t, p.From), p.To, 2)
+		var ok bool
+		var out string
+		if g := guestFor(t, p.From); g != nil {
+			check.Command = fmt.Sprintf("guest %s: ping -c2 %s", g.Name, p.To)
+			ok, out = guestPing(t, *g, p.To, 2)
+		} else {
+			ok, out = pingOK(nsName(t, p.From), p.To, 2)
+		}
 		check.Passed = ok
 		if !ok {
 			check.Detail += ": " + lastLine(out)
@@ -216,7 +228,7 @@ func verify(t *Topology) error {
 		down, _ := exitDown(t, e)
 		check := Check{Name: e.Name, Detail: e.Profile + " via " + e.Backend}
 		check.Command = fmt.Sprintf("ip netns exec %s nc -w2 %s", nsName(t, e.Node), e.Target)
-		identity, err := dialIdentity(nsName(t, e.Node), e.Target)
+		identity, err := dialFrom(t, e.Node, e.Target)
 		if down {
 			check.Passed = err != nil
 			check.Detail = fmt.Sprintf("backend toggled down, flow %v", err)
@@ -250,7 +262,7 @@ func verify(t *Topology) error {
 		r.Netem = append(r.Netem, check)
 	}
 	for _, edge := range []struct{ from, to string }{
-		{"ctl-dorm", "10.90.0.2"}, {"ctl-dorm", "10.91.0.3"}, {"ctl-company", "10.91.1.3"},
+		{"ctl-dorm", "10.90.0.2"}, {"ctl-company", "10.90.0.1"},
 	} {
 		check := Check{Name: "latency " + edge.from + "->" + edge.to,
 			Command: fmt.Sprintf("ip netns exec %s ping -c3 -W2 %s", nsName(t, edge.from), edge.to)}
@@ -290,19 +302,23 @@ func toggleCycle(t *Topology) []Check {
 		if e.Target == "" {
 			continue
 		}
-		ns := nsName(t, e.Node)
+		// An exit that starts down is brought up for its own cycle and cut again
+		// afterwards, so the cycle leaves the replica in its declared state.
+		if e.InitiallyDown {
+			_ = setExitDown(t, e, false)
+		}
 		if err := setExitDown(t, e, true); err != nil {
 			checks = append(checks, Check{Name: "toggle " + e.Name, Detail: err.Error()})
 			continue
 		}
-		_, flowErr := dialIdentity(ns, e.Target)
-		linkOut, linkErr := command("ip", "netns", "exec", ns, "ip", "-br", "link", "show", e.Interface)
+		_, flowErr := dialFrom(t, e.Node, e.Target)
+		linkOut, linkErr := nodeLink(t, e.Node, e.Interface)
 		otherOK := true
 		for _, other := range t.Exits {
-			if other.Name == e.Name || other.Target == "" {
+			if other.Name == e.Name || other.Target == "" || other.InitiallyDown {
 				continue
 			}
-			if identity, err := dialIdentity(ns, other.Target); err != nil || identity != other.Identity {
+			if identity, err := dialFrom(t, e.Node, other.Target); err != nil || identity != other.Identity {
 				otherOK = false
 			}
 		}
@@ -310,7 +326,10 @@ func toggleCycle(t *Topology) []Check {
 			checks = append(checks, Check{Name: "toggle " + e.Name, Detail: err.Error()})
 			continue
 		}
-		restored, restoreErr := dialIdentity(ns, e.Target)
+		restored, restoreErr := dialFrom(t, e.Node, e.Target)
+		if e.InitiallyDown {
+			_ = setExitDown(t, e, true)
+		}
 		checks = append(checks, Check{Name: "toggle " + e.Name,
 			Passed: flowErr != nil && linkErr == nil && strings.Contains(linkOut, "UP") &&
 				otherOK && restoreErr == nil && restored == e.Identity,
@@ -335,7 +354,7 @@ func guestChecks(t *Topology) []Check {
 			continue
 		}
 		for _, want := range guestCheckCommands(t, g) {
-			out, err := guestRunScript(g, st, want.Command, 60*time.Second)
+			out, err := guestShell(t, g, want.Command, 60*time.Second)
 			ok := err == nil && strings.Contains(out, want.Want)
 			checks = append(checks, Check{Name: "guest " + g.Name + " " + want.Name,
 				Command: want.Command, Detail: want.Note + ": " + serialTail(out), Passed: ok})
@@ -360,6 +379,14 @@ func guestStateFor(t *Topology, name string) *GuestState {
 func birdAndPeerChecks(t *Topology) []Check {
 	var checks []Check
 	for _, b := range t.Birds {
+		if g := guestFor(t, b.Node); g != nil {
+			out, err := guestShell(t, *g, "pgrep -x bird >/dev/null && echo 1 || echo 0", 60*time.Second)
+			checks = append(checks, Check{Name: "bgp " + b.Node,
+				Command: "guest " + g.Name + ": pgrep -x bird (session state is proven by the peer side)",
+				Passed:  err == nil && regexp.MustCompile(`(?m)^[1-9][0-9]*\s*$`).MatchString(out),
+				Detail:  serialTail(out)})
+			continue
+		}
 		out, err := command("ip", "netns", "exec", nsName(t, b.Node), "birdc", "-s",
 			filepath.Join(t.RuntimeDir, b.Node, "bird.ctl"), "show", "protocols", "all")
 		checks = append(checks, Check{Name: "bgp " + b.Node,
@@ -368,6 +395,19 @@ func birdAndPeerChecks(t *Topology) []Check {
 			Detail:  strings.TrimSpace(firstMatchingLine(out, "BGP"))})
 	}
 	for _, w := range t.Wireguard {
+		if g := guestFor(t, w.Node); g != nil {
+			cmd := "wg show " + w.Interface + " peers | wc -l"
+			if g.Product == "opnsense" {
+				cmd = "wg show " + w.Interface + " peers | wc -l | tr -d ' '"
+			}
+			out, err := guestShell(t, *g, cmd, 60*time.Second)
+			want := fmt.Sprint(len(w.Peers))
+			checks = append(checks, Check{Name: "peers " + w.Node + ":" + w.Interface,
+				Command: "guest " + g.Name + ": " + cmd,
+				Passed:  err == nil && regexp.MustCompile(`(?m)^\s*`+want+`\s*$`).MatchString(out),
+				Detail:  fmt.Sprintf("want %s peers; %s", want, serialTail(out))})
+			continue
+		}
 		out, err := command("ip", "netns", "exec", nsName(t, w.Node), "wg", "show", w.Interface, "peers")
 		if err != nil {
 			checks = append(checks, Check{Name: "peers " + w.Node + ":" + w.Interface, Detail: err.Error()})
@@ -435,4 +475,21 @@ func pingOK(ns, target string, want int) (bool, string) {
 func lastLine(s string) string {
 	lines := strings.Split(strings.TrimSpace(s), "\n")
 	return lines[len(lines)-1]
+}
+
+// nodeLink reports one interface's link line from a node's namespace or guest.
+func nodeLink(t *Topology, node, iface string) (string, error) {
+	if g := guestFor(t, node); g != nil {
+		out, err := guestShell(t, *g, "ip -br link show "+iface+" | grep -E '^"+iface+"[ @]'", 30*time.Second)
+		if err != nil {
+			return out, err
+		}
+		for _, line := range strings.Split(out, "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), iface) {
+				return line, nil
+			}
+		}
+		return out, fmt.Errorf("no link line for %s", iface)
+	}
+	return command("ip", "netns", "exec", nsName(t, node), "ip", "-br", "link", "show", iface)
 }

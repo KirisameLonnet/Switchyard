@@ -20,7 +20,12 @@ type guestSession struct {
 	guest  Guest
 	st     *GuestState
 	conn   io.ReadWriteCloser
+	log    io.Writer
 	buffer strings.Builder
+	// importDevice names the disk the OPNsense boot importer reads
+	// conf/config.xml from. It is set only for the first boot; later boots
+	// leave the importer with a blank answer so the imported config is kept.
+	importDevice string
 }
 
 func openGuest(g Guest, st *GuestState) (*guestSession, error) {
@@ -28,7 +33,11 @@ func openGuest(g Guest, st *GuestState) (*guestSession, error) {
 	if err != nil {
 		return nil, fmt.Errorf("guest %s console: %w", g.Name, err)
 	}
-	return &guestSession{guest: g, st: st, conn: conn}, nil
+	var log io.Writer = io.Discard
+	if st.Log != nil {
+		log = st.Log
+	}
+	return &guestSession{guest: g, st: st, conn: conn, log: log}, nil
 }
 
 func (s *guestSession) Close() error { return s.conn.Close() }
@@ -162,9 +171,12 @@ func (s *guestSession) run(script string, timeout time.Duration) (string, error)
 		return "", err
 	}
 	inner := text
-	if i := strings.Index(inner, mark); i >= 0 {
+	// The echoed command line also carries the marker text, so the terminator
+	// is the last occurrence, and echoed marker lines are dropped from the output.
+	if i := strings.LastIndex(inner, mark); i >= 0 {
 		inner = inner[:i]
 	}
+	inner = dropLinesContaining(inner, mark)
 	inner = strings.ReplaceAll(inner, "\r\n", "\n")
 	inner = strings.TrimSpace(stripEcho(inner, script))
 	if code != 0 {
@@ -248,13 +260,28 @@ func configureGuest(t *Topology, g Guest, st *GuestState, log io.Writer) error {
 	// OPNsense boots into its console menu and needs prompts answered; the
 	// OpenWrt images drop straight to a root shell.
 	if g.Product == "opnsense" {
+		sess.importDevice = "vtbd1"
 		if err := sess.bootstrap(300 * time.Second); err != nil {
 			return err
 		}
 	} else if err := sess.waitPrompt(240 * time.Second); err != nil {
 		return err
 	}
-	mount, err := sess.run(seedMountSnippet(), 60*time.Second)
+	// The base image already carries the pinned release; refuse a stale cache.
+	if g.Product == "opnsense" && g.UpgradeTo != "" {
+		version, err := sess.run("opnsense-version -v", 30*time.Second)
+		if err != nil || !strings.HasPrefix(strings.TrimSpace(strings.Split(version, "\n")[0]), g.UpgradeTo) {
+			return fmt.Errorf("guest %s is not at %s: %q (%v)", g.Name, g.UpgradeTo, version, err)
+		}
+		fmt.Fprintf(log, "guest %s: version %s\n", g.Name, strings.TrimSpace(strings.Split(version, "\n")[0]))
+	}
+	snippet := seedMountSnippet()
+	if g.Product == "opnsense" {
+		// The OPNsense console shell is csh, which cannot run the POSIX loop
+		// the other images use.
+		snippet = seedMountSnippetCsh()
+	}
+	mount, err := sess.run(snippet, 60*time.Second)
 	if err != nil {
 		return fmt.Errorf("guest %s seed mount: %w", g.Name, err)
 	}
@@ -282,6 +309,15 @@ func configureGuest(t *Topology, g Guest, st *GuestState, log io.Writer) error {
 	return nil
 }
 
+// seedMountSnippetCsh mounts the seed disk from the FreeBSD csh console, which
+// rejects the POSIX form used for the OpenWrt images.
+func seedMountSnippetCsh() string {
+	return `mkdir -p /mnt/swyseed; ` +
+		`mount -t msdosfs -o ro /dev/vtbd1s1 /mnt/swyseed || mount -t msdosfs -o ro /dev/vtbd1 /mnt/swyseed || mount -t msdosfs -o ro /dev/vtbd2 /mnt/swyseed || ` +
+		`mount -t msdosfs -o ro /dev/ada1 /mnt/swyseed || mount -t msdosfs -o ro /dev/da1 /mnt/swyseed; ` +
+		`echo SEED_MOUNTED`
+}
+
 // seedMountSnippet tries every plausible second-disk device name, since
 // ImmortalWrt and OPNsense enumerate virtio disks differently.
 func seedMountSnippet() string {
@@ -298,6 +334,13 @@ func guestRunScript(g Guest, st *GuestState, script string, timeout time.Duratio
 		return "", err
 	}
 	defer sess.Close()
+	// The OPNsense console returns to its menu after every command, so enter
+	// the shell again before running the check script.
+	if g.Product == "opnsense" {
+		if err := sess.bootstrap(180 * time.Second); err != nil {
+			return "", err
+		}
+	}
 	return sess.run(script, timeout)
 }
 
@@ -309,7 +352,14 @@ func (s *guestSession) bootstrap(timeout time.Duration) error {
 	buf := make([]byte, 8192)
 	var seen strings.Builder
 	answered := map[string]bool{}
+	// A guest that is already sitting at its prompt prints nothing new, so a
+	// periodic empty line makes it redraw the prompt (or menu) being waited for.
+	lastNudge := time.Now().Add(-time.Minute)
 	for time.Now().Before(deadline) {
+		if seen.Len() == 0 && time.Since(lastNudge) > 4*time.Second {
+			lastNudge = time.Now()
+			_ = s.send("")
+		}
 		_ = s.conn.(*net.UnixConn).SetReadDeadline(time.Now().Add(500 * time.Millisecond))
 		n, err := s.conn.Read(buf)
 		if n > 0 {
@@ -323,6 +373,9 @@ func (s *guestSession) bootstrap(timeout time.Duration) error {
 				return err
 			}
 		}
+		if n > 0 {
+			fmt.Fprintf(s.log, "%s", buf[:n])
+		}
 		text := seen.String()
 		if strings.Contains(text, s.guest.Console.Prompt) {
 			// Keep any trailing text for the next command.
@@ -332,19 +385,36 @@ func (s *guestSession) bootstrap(timeout time.Duration) error {
 			}
 			return nil
 		}
+		// Only the newest output decides which prompt is waiting, and the
+		// prompts must be matched against the tail so an answered prompt still
+		// in the buffer is not answered again.
+		tail := text
+		if len(tail) > 400 {
+			tail = tail[len(tail)-400:]
+		}
 		answer, key := "", ""
 		switch {
-		case strings.Count(text, "login:") > strings.Count(text, "Login incorrect"):
-			if !answered["login"] {
-				key, answer = "login", defaultString(s.guest.Console.Login, "root")
+		case strings.Contains(tail, "Select device to import from"):
+			// First boot imports the rendered config.xml from the seed disk;
+			// every later boot exits the importer with a blank answer.
+			if !answered["importdev"] {
+				key, answer = "importdev", s.importDevice
 			}
-		case strings.Contains(text, "Password:"):
+		case strings.Contains(tail, "Press any key to start the configuration importer"):
+			if !answered["importer"] {
+				key, answer = "importer", ""
+			}
+		case strings.Contains(tail, "Enter an option:"):
+			if !answered["menu"] {
+				key, answer = "menu", "8"
+			}
+		case strings.Contains(tail, "Password:"):
 			if !answered["password"] {
 				key, answer = "password", s.guest.Console.Password
 			}
-		case strings.Contains(text, "Enter an option:"):
-			if !answered["menu"] {
-				key, answer = "menu", "8"
+		case strings.Count(text, "login:") > strings.Count(text, "Login incorrect"):
+			if !answered["login"] {
+				key, answer = "login", defaultString(s.guest.Console.Login, "root")
 			}
 		}
 		if key == "" {
@@ -368,3 +438,68 @@ func defaultString(v, fallback string) string {
 }
 
 func opnsenseNIC(index int) string { return fmt.Sprintf("vtnet%d", index) }
+
+// upgradeOPNsense brings the guest to the pinned minor release through the
+// official update path and returns a console attached to the rebooted guest.
+// The management NIC provides the mirror, so no replica traffic is involved.
+func upgradeOPNsense(sess *guestSession, st *GuestState, g Guest, log io.Writer, mgmt string) (*guestSession, error) {
+	// The management NIC gets its address from the user-mode DHCP server; the
+	// firmware leaves it unconfigured, and without an address the mirror is
+	// unreachable. Each step is short so the console never folds the line.
+	steps := []string{
+		"dhclient " + mgmt,
+		// The preparation guest has no replica config; the mirror is reached
+		// through the user-mode gateway only.
+		"route -n delete default; route -n add default 10.0.2.2",
+		"echo nameserver 10.0.2.3 > /etc/resolv.conf",
+		"setenv ASSUME_ALWAYS_YES yes",
+		"opnsense-update -bkp",
+	}
+	for _, step := range steps {
+		fmt.Fprintf(log, "guest %s: %s\n", g.Name, step)
+		if out, err := sess.run(step, 600*time.Second); err != nil {
+			return nil, fmt.Errorf("guest %s %s: %w: %s", g.Name, step, err, serialTail(out))
+		}
+	}
+	// opnsense-update installs the kernel and base and needs a reboot; that
+	// reboot drops the console, which is expected rather than a failure.
+	_ = sess.send("reboot")
+	_ = sess.Close()
+	// The guest comes back into its console menu, so re-enter the shell before
+	// running anything further.
+	for range 150 {
+		time.Sleep(2 * time.Second)
+		next, err := openGuest(g, st)
+		if err != nil {
+			continue
+		}
+		if err := next.bootstrap(180 * time.Second); err == nil {
+			version, err := next.run("opnsense-version -v", 30*time.Second)
+			if err != nil {
+				next.Close()
+				continue
+			}
+			got := strings.TrimSpace(strings.Split(version, "\n")[0])
+			if !strings.HasPrefix(got, g.UpgradeTo) {
+				next.Close()
+				return nil, fmt.Errorf("guest %s reports %q, want %q", g.Name, got, g.UpgradeTo)
+			}
+			fmt.Fprintf(log, "guest %s: version %s\n", g.Name, got)
+			return next, nil
+		}
+		next.Close()
+	}
+	return nil, fmt.Errorf("guest %s did not return after the upgrade reboot", g.Name)
+}
+
+func dropLinesContaining(text, needle string) string {
+	lines := strings.Split(text, "\n")
+	kept := lines[:0]
+	for _, l := range lines {
+		if strings.Contains(l, needle) {
+			continue
+		}
+		kept = append(kept, l)
+	}
+	return strings.Join(kept, "\n")
+}

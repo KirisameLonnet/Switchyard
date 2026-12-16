@@ -88,16 +88,22 @@ func guestMAC(guest string, index int) string {
 // overlayDisk builds a disposable copy-on-write layer; the verified base image
 // is never written.
 func overlayDisk(t *Topology, g Guest) (string, error) {
-	base := filepath.Join(imageCache(), g.Image)
+	base := guestBasePath(g)
+	if g.baseOverride != "" {
+		base = g.baseOverride
+	}
 	dir := filepath.Join(t.RuntimeDir, "guests")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
 	disk := filepath.Join(dir, g.Name+".qcow2")
 	_ = os.Remove(disk)
-	format := g.ImageKind
-	if format == "" {
-		format = "qcow2"
+	format := guestBaseFormat(g)
+	if g.baseOverride != "" {
+		format = g.ImageKind
+		if format == "" {
+			format = "qcow2"
+		}
 	}
 	args := []string{"create", "-q", "-f", "qcow2", "-F", format, "-b", base}
 	if g.DiskSize != "" {
@@ -125,8 +131,8 @@ func startGuest(t *Topology, g Guest, s *State) (*GuestState, error) {
 	_ = os.Remove(qmp)
 	st := &GuestState{Name: g.Name, Node: g.Node, Socket: socket, Disk: disk, QMP: qmp,
 		BootedAt: time.Now().UTC().Format(time.RFC3339)}
-	if t.runtimeSeed != nil {
-		st.Seed = t.runtimeSeed.path
+	if seed := t.runtimeSeeds[g.Name]; seed != nil {
+		st.Seed = seed.path
 	}
 	for i := range g.NICs {
 		st.Taps = append(st.Taps, tapName(g.Name, i))
@@ -156,6 +162,13 @@ func startGuest(t *Topology, g Guest, s *State) (*GuestState, error) {
 	dockerPID := cmd.Process.Pid
 	go func() { _ = cmd.Wait(); _ = log.Close() }()
 	st.PID = dockerPID
+	// The console client traces the real serial stream through the same log so
+	// a stuck boot is readable from the guest log.
+	trace, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	st.Log = trace
 	for range 600 {
 		if _, err := os.Stat(socket); err == nil {
 			// QEMU creates the socket as root inside the container; the console
@@ -188,17 +201,41 @@ func qemuArgs(g Guest, st *GuestState) []string {
 	format := "qcow2"
 	args := []string{"-name", g.Name, "-machine", machine + ",accel=kvm", "-cpu", "host",
 		"-m", strconv.Itoa(memory), "-smp", strconv.Itoa(cpus),
-		"-nodefaults", "-no-reboot", "-display", "none",
+		"-nodefaults", "-display", "none",
 		"-monitor", "none",
 		"-serial", "unix:" + st.Socket + ",server=on,wait=off",
 		"-drive", "file=" + st.Disk + ",if=virtio,format=" + format + ",media=disk"}
-	if st.Seed != "" {
-		args = append(args, "-drive", "file="+st.Seed+",if=virtio,format=raw,media=disk,readonly=on")
-	}
+	// NICs must claim the first virtio slots: the firmware's importer and
+	// interface assignment enumerate NICs first, so a helper disk added ahead of
+	// them would take the NIC slot and leave the guest with no interfaces.
 	for i := range g.NICs {
 		args = append(args,
 			"-netdev", "tap,id=net"+strconv.Itoa(i)+",ifname="+st.Taps[i]+",script=no,downscript=no",
 			"-device", "virtio-net-pci,netdev=net"+strconv.Itoa(i)+",mac="+guestMAC(g.Name, i))
+	}
+	if g.UpgradeTo == "" {
+		// A guest that upgrades must be allowed to reboot in place; otherwise a
+		// crash loop is a bug and exiting makes it visible.
+		args = append(args, "-no-reboot")
+	}
+	if g.ManagementNIC {
+		// A user-mode NIC gives the guest the update mirror without joining any
+		// replica segment; the first-boot upgrade never carries replica traffic.
+		args = append(args,
+			"-netdev", "user,id=mgmt,net=10.0.2.0/24,host=10.0.2.2",
+			"-device", "virtio-net-pci,netdev=mgmt,mac="+guestMAC(g.Name, len(g.NICs)))
+	}
+	// The seed disk is attached after every NIC so the firmware still sees its
+	// interfaces; OPNsense's importer reads /conf/config.xml from this disk on
+	// boot, which imports the rendered configuration without a shell paste.
+	if st.Seed != "" {
+		// The OPNsense importer mounts the volume read-write, so only the
+		// OpenWrt seed is attached read-only. The seed is rebuilt on every run.
+		ro := ",readonly=on"
+		if g.Product == "opnsense" {
+			ro = ""
+		}
+		args = append(args, "-drive", "file="+st.Seed+",if=virtio,format=raw,media=disk"+ro)
 	}
 	return args
 }

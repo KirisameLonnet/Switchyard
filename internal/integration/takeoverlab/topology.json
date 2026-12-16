@@ -547,14 +547,6 @@
           "addr": [
             "10.90.0.1/24"
           ]
-        },
-        {
-          "name": "c3",
-          "type": "veth",
-          "peer": "ctl-arbiter:c1",
-          "addr": [
-            "10.91.0.1/24"
-          ]
         }
       ]
     },
@@ -568,36 +560,6 @@
           "peer": "ctl-dorm:c2",
           "addr": [
             "10.90.0.2/24"
-          ]
-        },
-        {
-          "name": "c3",
-          "type": "veth",
-          "peer": "ctl-arbiter:c2",
-          "addr": [
-            "10.91.1.2/24"
-          ]
-        }
-      ]
-    },
-    {
-      "name": "ctl-arbiter",
-      "kind": "linux",
-      "ifaces": [
-        {
-          "name": "c1",
-          "type": "veth",
-          "peer": "ctl-dorm:c3",
-          "addr": [
-            "10.91.0.3/24"
-          ]
-        },
-        {
-          "name": "c2",
-          "type": "veth",
-          "peer": "ctl-company:c3",
-          "addr": [
-            "10.91.1.3/24"
           ]
         }
       ]
@@ -629,7 +591,8 @@
       "interface": "tun2",
       "backend": "exit2",
       "identity": "tun2-jp",
-      "target": "172.30.2.1:8443"
+      "target": "172.30.2.1:8443",
+      "initiallyDown": true
     },
     {
       "name": "tun3",
@@ -638,7 +601,8 @@
       "interface": "tun3",
       "backend": "exit3",
       "identity": "tun3-lax",
-      "target": "172.30.3.1:8443"
+      "target": "172.30.3.1:8443",
+      "initiallyDown": true
     },
     {
       "name": "tun4",
@@ -992,33 +956,6 @@
         "dev",
         "company"
       ]
-    },
-    {
-      "node": "ctl-dorm",
-      "table": "main",
-      "args": [
-        "10.91.0.0/24",
-        "dev",
-        "c3"
-      ]
-    },
-    {
-      "node": "ctl-company",
-      "table": "main",
-      "args": [
-        "10.91.1.0/24",
-        "dev",
-        "c3"
-      ]
-    },
-    {
-      "node": "ctl-arbiter",
-      "table": "main",
-      "args": [
-        "10.90.0.0/24",
-        "dev",
-        "c1"
-      ]
     }
   ],
   "rules": [
@@ -1339,13 +1276,6 @@
       "node": "ctl-company",
       "listen": "10.90.0.2:2379",
       "identity": "ctl-company"
-    },
-    {
-      "kind": "echo",
-      "name": "ctl-arbiter",
-      "node": "ctl-arbiter",
-      "listen": "10.91.0.3:2379",
-      "identity": "ctl-arbiter"
     }
   ],
   "birds": [
@@ -1403,6 +1333,114 @@
           "allowedIPs": [
             "10.0.0.102/32"
           ]
+        },
+        {
+          "name": "portal-103",
+          "allowedIPs": [
+            "10.0.0.103/32"
+          ]
+        },
+        {
+          "name": "portal-104",
+          "allowedIPs": [
+            "10.0.0.104/32"
+          ]
+        },
+        {
+          "name": "portal-105",
+          "allowedIPs": [
+            "10.0.0.105/32"
+          ]
+        },
+        {
+          "name": "portal-106",
+          "allowedIPs": [
+            "10.0.0.106/32"
+          ]
+        },
+        {
+          "name": "portal-107",
+          "allowedIPs": [
+            "10.0.0.107/32"
+          ]
+        },
+        {
+          "name": "portal-108",
+          "allowedIPs": [
+            "10.0.0.108/32"
+          ]
+        },
+        {
+          "name": "portal-109",
+          "allowedIPs": [
+            "10.0.0.109/32"
+          ]
+        },
+        {
+          "name": "portal-110",
+          "allowedIPs": [
+            "10.0.0.110/32"
+          ]
+        },
+        {
+          "name": "portal-111",
+          "allowedIPs": [
+            "10.0.0.111/32"
+          ]
+        },
+        {
+          "name": "portal-112",
+          "allowedIPs": [
+            "10.0.0.112/32"
+          ]
+        },
+        {
+          "name": "portal-113",
+          "allowedIPs": [
+            "10.0.0.113/32"
+          ]
+        },
+        {
+          "name": "portal-114",
+          "allowedIPs": [
+            "10.0.0.114/32"
+          ]
+        },
+        {
+          "name": "portal-115",
+          "allowedIPs": [
+            "10.0.0.115/32"
+          ]
+        },
+        {
+          "name": "portal-116",
+          "allowedIPs": [
+            "10.0.0.116/32"
+          ]
+        },
+        {
+          "name": "portal-117",
+          "allowedIPs": [
+            "10.0.0.117/32"
+          ]
+        },
+        {
+          "name": "portal-118",
+          "allowedIPs": [
+            "10.0.0.118/32"
+          ]
+        },
+        {
+          "name": "portal-119",
+          "allowedIPs": [
+            "10.0.0.119/32"
+          ]
+        },
+        {
+          "name": "portal-120",
+          "allowedIPs": [
+            "10.0.0.120/32"
+          ]
         }
       ]
     },
@@ -1458,26 +1496,6 @@
       "node": "ctl-company",
       "iface": "c1",
       "delayMs": 4
-    },
-    {
-      "node": "ctl-dorm",
-      "iface": "c3",
-      "delayMs": 80
-    },
-    {
-      "node": "ctl-arbiter",
-      "iface": "c1",
-      "delayMs": 80
-    },
-    {
-      "node": "ctl-company",
-      "iface": "c3",
-      "delayMs": 80
-    },
-    {
-      "node": "ctl-arbiter",
-      "iface": "c2",
-      "delayMs": 80
     }
   ],
   "pings": [
@@ -1519,12 +1537,7 @@
     {
       "from": "ctl-dorm",
       "to": "10.90.0.2",
-      "note": "control plane dorm to company"
-    },
-    {
-      "from": "ctl-dorm",
-      "to": "10.91.0.3",
-      "note": "control plane dorm to arbiter"
+      "note": "control plane dorm to company, two peer sites over netem"
     }
   ],
   "dnsProbes": [
@@ -1553,7 +1566,7 @@
       "note": "DNS gate denies the suffix"
     },
     {
-      "node": "opnsense",
+      "node": "company-client",
       "server": "10.30.0.1",
       "name": "dorm.internal",
       "want": "10.20.0.1",
@@ -1606,10 +1619,10 @@
       "node": "opnsense",
       "product": "opnsense",
       "version": "26.1.11",
-      "image": "OPNsense-26.1.6-serial-amd64.img",
-      "imageSHA256": "5971bddbc1ca2a1ce09df5a5675fa782b34963e8c7a2adc5fe11b8523a0f1c60",
-      "archiveSHA256": "60e698b7f935b647b72a424c78acaa1772a050bb4bd593ca001ea9a1634d5643",
-      "downloadURL": "https://pkg.opnsense.org/releases/26.1/OPNsense-26.1.6-serial-amd64.img.bz2",
+      "image": "OPNsense-26.1.6-nano-amd64.img",
+      "imageSHA256": "0ca821a4d785be4180b7509a231a118225234fe437e8ccb60a560b7997b5bbb4",
+      "archiveSHA256": "3c16267c791abfc3e41d5249fcb0c245c03cb91e2f1aa4d53017f0f3454d03a1",
+      "downloadURL": "https://pkg.opnsense.org/releases/26.1/OPNsense-26.1.6-nano-amd64.img.bz2",
       "imageKind": "raw",
       "memoryMB": 1536,
       "cpus": 2,
@@ -1626,12 +1639,13 @@
       ],
       "console": {
         "login": "root",
-        "password": "",
+        "password": "opnsense",
         "prompt": "root@OPNsense:~ #"
       },
       "config": {
         "scripts": []
-      }
+      },
+      "upgradeTo": "26.1.11"
     }
   ]
 }

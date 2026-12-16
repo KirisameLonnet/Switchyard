@@ -32,9 +32,9 @@ type Topology struct {
 	Guests          []Guest     `json:"guests"`
 	// runtimeKeys is populated before guests are configured and is never
 	// serialised as part of the declarative document.
-	runtimeKeys *wireguardKeys
-	runtimeSeed *seedDisk
-	GuestChecks []GuestCheck `json:"guestChecks"`
+	runtimeKeys  *wireguardKeys
+	runtimeSeeds map[string]*seedDisk
+	GuestChecks  []GuestCheck `json:"guestChecks"`
 }
 
 // GuestCheck asserts something only the guest firmware can answer.
@@ -79,6 +79,9 @@ type Exit struct {
 	Backend   string `json:"backend"`
 	Identity  string `json:"identity"`
 	Target    string `json:"target"`
+	// InitiallyDown leaves the backend unreachable after up while the TUN link
+	// stays UP, which is the steady state of two exits on the field router.
+	InitiallyDown bool `json:"initiallyDown"`
 }
 
 type Route struct {
@@ -475,6 +478,9 @@ func (t *Topology) Validate() error {
 		if g.MemoryMB < 128 || g.MemoryMB > 4096 {
 			return fmt.Errorf("guest %s memory out of range", g.Name)
 		}
+		if g.ManagementNIC && len(g.NICs) == 0 {
+			return fmt.Errorf("guest %s wants a management NIC but has no replica NICs", g.Name)
+		}
 		if len(g.NICs) == 0 {
 			return fmt.Errorf("guest %s has no NICs", g.Name)
 		}
@@ -540,13 +546,23 @@ type Guest struct {
 	ImageKind     string `json:"imageKind"`
 	DiskSize      string `json:"diskSize"`
 	// Payloads are directories of extracted package trees copied to the guest.
-	Payloads []string     `json:"payloads"`
-	MemoryMB int          `json:"memoryMB"`
-	CPUs     int          `json:"cpus"`
-	Machine  string       `json:"machine"`
-	NICs     []GuestNIC   `json:"nics"`
-	Console  GuestConsole `json:"console"`
-	Config   GuestConfig  `json:"config"`
+	Payloads []string `json:"payloads"`
+	// ManagementNIC attaches a user-mode (slirp) NIC so the guest reaches
+	// the official update mirrors. Only the one-time preparation guest that builds
+	// the upgraded OPNsense image uses it; replica guests never carry it.
+	ManagementNIC bool `json:"managementNIC"`
+	// baseOverride replaces the image the overlay is layered on; only the
+	// one-time upgrade preparation sets it.
+	baseOverride string
+	// UpgradeTo is the exact release the guest must reach on first boot. Empty
+	// keeps the image version.
+	UpgradeTo string       `json:"upgradeTo"`
+	MemoryMB  int          `json:"memoryMB"`
+	CPUs      int          `json:"cpus"`
+	Machine   string       `json:"machine"`
+	NICs      []GuestNIC   `json:"nics"`
+	Console   GuestConsole `json:"console"`
+	Config    GuestConfig  `json:"config"`
 }
 
 type GuestNIC struct {

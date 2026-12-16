@@ -73,20 +73,22 @@ go test ./...
 验收结果以 JSON 记录在 [`verification/`](../../verification)，写明环境、版本、命令及适用范围。文档或规范校验通过不能记为路由、隔离、故障恢复或吞吐测试通过。
 ### 现网接管复刻环境
 
-按 2026-12-10 现场核查重建的接管演练环境位于 [`internal/integration/takeoverlab`](../../internal/integration/takeoverlab)。宿舍路由器与公司防火墙以 QEMU 来宾机运行与现场同版本的固件，其余对象（TUN 后端、隧道、对端、三地控制面）以 Linux 网络命名空间物化真实内核对象：六条 TUN 出口、dnsmasq→门控→mosdns 解析链、既有 fwmark 与路由表、宿舍与 Ailelix 的 eBGP、公司 OPNsense 的 route-to 到不做地址转换的 LXC 110、CT 120 伪装、Unbound 转发，以及三地控制面 netem 延迟。全部地址为文档地址，不连接任何生产设备。
+按 2026-12-10 现场核查重建的接管演练环境位于 [`internal/integration/takeoverlab`](../../internal/integration/takeoverlab)。宿舍路由器与公司防火墙以 QEMU 来宾机运行与现场同版本的固件（ImmortalWrt 24.10.4、OPNsense 26.1.11_10），其余对象（TUN 后端、隧道、对端、两站控制面）以 Linux 网络命名空间物化真实内核对象：六条 TUN 出口（tun2、tun3 后端初始不可达而网卡 UP）、dnsmasq→门控→mosdns 解析链、既有 fwmark 与路由表、宿舍与 Ailelix 的 eBGP、wg0 的 21 个 peer、公司 OPNsense 的 route-to 到不做地址转换的 LXC 110、CT 120 伪装、Unbound 转发，以及两站控制面之间的 netem 延迟（控制面是两个对等站点，没有第三地仲裁）。全部地址为文档地址，不连接任何生产设备。
 
 固件只从官方源下载并按官方 sha256 校验，缓存在 `~/.cache/switchyard/images`；仓库只放下载与校验脚本，不放镜像。QEMU 放在固定容器镜像中运行（挂 `/dev/kvm` 与 `/dev/net/tun`），不需要在宿主安装系统包。
 
 ```sh
-sh internal/integration/takeoverlab/fetch-images.sh  # 下载并校验固件与离线包
-docker build -t switchyard-qemu:local internal/integration/takeoverlab/qemu
-sh internal/integration/takeoverlab/lab.sh up      # 建好全部命名空间与来宾机（需要 root）
+sh internal/integration/takeoverlab/fetch-images.sh  # 下载并校验固件与离线包（一次性）
+docker build -t switchyard-qemu:local internal/integration/takeoverlab/qemu   # 一次性
+sh internal/integration/takeoverlab/lab.sh up      # 一条命令拉起全部命名空间与来宾机（内部用 sudo -n）
 sh internal/integration/takeoverlab/lab.sh verify  # 连通性、来宾固件、TUN 通断、DNS 链与延迟
-sh internal/integration/takeoverlab/lab.sh toggle tun2 down   # 后端不可达、链路仍 UP
-sh internal/integration/takeoverlab/lab.sh reset   # 删除全部命名空间、来宾机与 TAP
+sh internal/integration/takeoverlab/lab.sh toggle tun0 down   # 后端不可达、链路仍 UP
+sh internal/integration/takeoverlab/lab.sh reset   # 一条命令销毁全部命名空间、来宾机与 TAP
 ```
 
-运行时目录默认为 `/var/tmp/swy-takeover-lab`，`verify` 的机器可读结果写在该目录下的 `verify.json`。当前状态：ImmortalWrt 24.10.4 来宾机已完成首启配置（网络、六条 TUN、WireGuard、fwmark 与路由表、eBGP、dnsmasq 链）并通过验证；OPNsense 26.1 来宾机可启动到控制台，但其 PF/route-to 与 Unbound 配置尚未能无人值守导入（26.1 系列官方只发布 26.1.6，26.1.11 需在来宾内升级），复刻清单按实际状态记录。逐项对照现场事实的清单见 [`verification/takeover-replica-2026-12-10.json`](../../verification/takeover-replica-2026-12-10.json)。切换演练的场景与记录要求见 `spec/modules/verification/real-network-takeover.yaml`。
+隔离：每个节点在独立网络命名空间（前缀 `swy1422-`）内，来宾机只挂在复刻内部的私有网桥上，不碰宿主防火墙与全局路由。OPNsense 26.1 发布源只提供 26.1.6，而现场是 26.1.11，所以首次 `up` 会先做一次“升级基底”：用一台只带用户态 NIC 的一次性来宾机经官方镜像执行 `opnsense-update -bkp`、重启、核对 `opnsense-version` 为 26.1.11_10，清掉 `config.xml` 后展平为 `~/.cache/switchyard/images/OPNsense-26.1.6-nano-amd64-to-26.1.11.qcow2`。这是整个流程里唯一访问公网的一步，且不属于复刻网络；之后每次 `up` 都从该缓存启动，复刻内的来宾机没有任何外网网卡。首次 `up` 约 8 分钟，之后约 1.5 分钟。删除该缓存文件即可重新生成。
+
+运行时目录默认为 `/var/tmp/swy-takeover-lab`，`verify` 的机器可读结果写在该目录下的 `verify.json`。内存：ImmortalWrt 来宾 384 MiB，OPNsense 来宾 1536 MiB（升级基底阶段同时存在）。逐项对照现场事实的清单与每一项的“已复刻/差异/原因”见 [`verification/takeover-replica-2026-12-10.json`](../../verification/takeover-replica-2026-12-10.json)。切换演练的场景与记录要求见 `spec/modules/verification/real-network-takeover.yaml`。
 
 ### 本机控制台调试环境
 

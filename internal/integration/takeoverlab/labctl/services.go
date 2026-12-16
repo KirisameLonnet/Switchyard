@@ -139,6 +139,8 @@ func serve(kind string, args []string) error {
 		return serveDNS(opts["listen"], opts["upstream"], opts["identity"], nil)
 	case "gate":
 		return serveDNS(opts["listen"], opts["upstream"], opts["identity"], splitList(opts["deny"]))
+	case "dial":
+		return dialOnce(opts["target"])
 	}
 	return fmt.Errorf("unknown serve kind %q", kind)
 }
@@ -396,4 +398,21 @@ func exitDown(t *Topology, e Exit) (bool, error) {
 		return false, nil
 	}
 	return strings.Contains(out, "drop"), nil
+}
+
+// dialOnce is the guest-side client for the echo service: BusyBox nc has no
+// connect timeout, so the guest uses this helper to read one identity line.
+func dialOnce(target string) error {
+	conn, err := net.DialTimeout("tcp", target, 2*time.Second)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	line, err := bufio.NewReader(conn).ReadString('\n')
+	if err != nil && line == "" {
+		return err
+	}
+	fmt.Println(strings.TrimSpace(line))
+	return nil
 }
