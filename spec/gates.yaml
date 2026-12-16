@@ -364,9 +364,10 @@ gates:
   - id: icsm-1424
     title: Lonnet 建立公司到 nosla-fra、不经宿舍的直连通道并确认可用
     kind: human-judge
-    status: open
+    status: waived
     scope:
       - icsm-1388
+    waiver: 2026-12-16 Lonnet 否决只为凑票的公司到 nosla-fra 通道；icsm-1388 改为两站对等控制面，不再需要第三地仲裁与该通道。
   - id: icsm-1425
     title: Lonnet 授权在 wrtdorm 真机上执行性能测量
     kind: human-judge
@@ -491,3 +492,31 @@ gates:
     scope:
       - icsm-1423
     contract: reuse-survey
+  - id: icsm-1547
+    title: Quality measure for icsm-1389 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1389
+    contract: quality-measure
+  - id: icsm-1551
+    title: Quality measure for icsm-1394 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1394
+    contract: quality-measure
+  - id: icsm-1555
+    title: Quality measure for icsm-1395 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1395
+    contract: quality-measure
+  - id: icsm-1559
+    title: Quality measure for icsm-1397 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1397
+    contract: quality-measure

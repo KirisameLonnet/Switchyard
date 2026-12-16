@@ -1,38 +1,76 @@
 apiVersion: icsm/v1
 designDescriptions:
   - id: icsm-1388
-    title: 公司、宿舍与仲裁三地控制面及非 Kubernetes 部署
+    title: 公司与宿舍两站对等控制面及非 Kubernetes 部署
     architecture: icsm-60
-    scope: Lonnet 个人网络的控制面高可用与运维形态；不新增主机，仲裁不放在 PVE。
+    scope: Lonnet 个人网络的控制面高可用与运维形态；只用公司与宿舍两个站点，不新增主机，不设第三地仲裁。
     designEntities:
       - icsm-123
       - icsm-87
     views:
       - name: resource
         description: |
-          仍只有一个逻辑控制面与一份 etcd 意图权威（icsm-151 不变）。意图 etcd 与独立恢复权威 etcd 各三个投票成员，分别位于公司 PVE 的 Switchyard 专用 LXC、宿舍 wrtdorm 与德国 nosla-fra。2026-12-10 实测宿舍与公司往返约 8 ms，国内到 nosla-fra 约 159 ms 且无丢包；心跳与选举超时可配置，默认按 250 ms 与 3 s 设定，写入与连接超时同样改为配置项。leader 落在 nosla-fra 时控制面主动迁回国内成员，迁移失败只告警。
+          目标：任一站点（或两站之间的链路）失效时，另一站保有全部状态并完整可用，包括登录、管理意图、节点切换与查看历史。没有固定主站。按 icsm-151，每个站点各运行一套完整控制面：意图 etcd 与恢复权威 etcd（各为本站单成员或本站多成员，站内仍是事务/CAS 权威）、PostgreSQL 17、Kratos 与 switchyard serve。公司站点在 PVE 的 Switchyard 专用 LXC，宿舍站点在 wrtdorm。nosla-fra 不属于控制面。
 
-          公司成员运行 etcd 两套、PostgreSQL 17、Kratos 与 switchyard serve；宿舍成员运行 etcd 两套、Kratos 与 serve：serve 的 ory.whoami 仍指向本机 HTTPS Kratos 监听器，宿舍 Kratos 与 serve 的数据库均连接公司 PostgreSQL，不引入自制代理；nosla-fra 只运行 etcd 两套。公司不可用时宿舍与仲裁仍保持多数派，节点本地切换照常，只是登录与管理暂停；宿舍不可用时公司照常管理。PostgreSQL 暂不做主备，不引入 Patroni。
+          意图复制：每个意图对象带版本向量与来源站点。本站写入时只递增本站分量；复制器经两站之间已有、已验证可达的链路（2026-12-10 实测往返约 8 ms）用 mTLS 把本站变更推给对端，并在重连后按版本向量做全量对账。对端收到的版本若支配本地版本则写入，被本地支配则丢弃，二者并发则两份都保留在冲突区，本站继续使用本站版本，控制台在两站都显示冲突并由 Lonnet 选定或改写，裁定结果作为新版本复制。复制写入不改变版本向量，不会回流。删除以墓碑复制，墓碑在两站都确认后才回收。产品不创建站间隧道，链路不可达只告警。
 
-          公司在地址转换之后，公司与 nosla-fra 之间需要一条由公司主动建立、不经过宿舍的通道；该通道属于网络基础设施，由 Lonnet 建立，产品不创建隧道。
+          站点限定记录：审计、切换历史、告警、回执等追加型记录以“站点 + 站内序号”为键，各站只写自己的记录并复制到对端，控制台合并显示，不会冲突。需要全局唯一的标识由站点前缀生成，不依赖跨站协调。
 
-          部署除 Helm 外提供原生形态：wrtdorm 使用 procd 服务与 /etc/config/switchyard，二进制与 etcd 数据放在独立目录并加入 sysupgrade 保留列表，运行态写 /var；公司 LXC 与 nosla-fra 使用 systemd。各成员开机按 etcd、PostgreSQL、Kratos、serve 顺序自启，依赖未就绪时重试而非退出。
+          节点：节点配置两站控制面地址（回环、私网地址或主机名），优先本站，本站不可达时切到对端，恢复后切回；同一时刻只从一个控制面领取。指令、计划等节点范围产物以节点为序列化点：两站的控制面授权密钥都受信任，节点只接受版本高于已接受版本的产物并在回执中报告当前版本，落后的一方据此重新出版本。控制面全部停止时节点按已安装规则继续转发并本地切换。
 
-          节点控制面地址支持回环、私网地址与主机名，wrtdorm 节点连接本机控制面。管理路径独立性检查对本机回环按本机处理。
+          账户：PostgreSQL 17 原生双向逻辑复制（origin = none）复制 Kratos 身份与凭据表及 serve 需要全局可见的表；会话、登录流程与站点本地数据不复制，各站 serve 的 ory.whoami 指向本站 Kratos。复制冲突会使对应订阅停止应用，监控把它报告为“账户复制冲突”，处理步骤写入运维手册，不自动跳过。
 
-          发布提供 ImmortalWrt ipk、Debian 系 deb 与静态二进制，并维护节点与控制面的版本兼容表。节点平台以精确发行版本识别；升级路由器固件前须先在复刻环境验证新版本并加入支持列表，未验证版本继续拒绝安装。
+          部署除 Helm 外提供原生形态：wrtdorm 使用 procd 服务与 /etc/config/switchyard，二进制与 etcd 数据放在独立目录并加入 sysupgrade 保留列表，运行态写 /var；公司 LXC 使用 systemd。各站开机按 etcd、PostgreSQL、Kratos、serve、复制器顺序自启，依赖或对端未就绪时重试而非退出。管理路径独立性检查对本机回环按本机处理。
 
-          告警规则接到外部推送渠道，覆盖出口故障、切换、外部修改冲突、证书临近过期、etcd 失去成员与备份失败。etcd 两套定期快照并复制到另一站点，恢复流程须演练。
+          发布提供 ImmortalWrt ipk、Debian 系 deb 与静态二进制，并维护节点与控制面的版本兼容表；两站版本不一致时复制器拒绝不兼容的协议版本并告警。节点平台以精确发行版本识别；升级路由器固件前须先在复刻环境验证新版本并加入支持列表，未验证版本继续拒绝安装。
+
+          告警规则接到外部推送渠道，覆盖出口故障、切换、外部修改冲突、证书临近过期、对端站点失联、复制中断、意图复制冲突、账户复制冲突与备份失败。每站定期快照本站两套 etcd 与 PostgreSQL 并复制到另一站，恢复流程须演练。
     requiredViews:
       - resource
 requirements:
   - id: icsm-1389
-    title: 三地 etcd 成员与可配置超时
-    statement: 控制面应支持意图与恢复权威 etcd 成员分布于公司、宿舍和远端仲裁三地，etcd 心跳、选举、写入与连接超时可配置，并在 leader 位于仲裁时迁回国内成员。
+    title: 两站对等控制面
+    statement: 控制面应支持公司与宿舍两站各运行一套完整控制面，任一站点或站间链路失效时，存活站点保有全部意图与账户并可登录、修改意图、驱动节点切换。
     priority: high
     characteristic: reliability
     verificationMethod: test
-    acceptance: 用 netem 模拟 8 ms 与 160 ms 往返，分别停掉公司、宿舍、仲裁及切断站间链路，验证多数派侧可写、少数派侧只读、恢复后一致；leader 迁回生效；无写一半的提交。
+    acceptance: 在复刻环境分别停掉整个公司站点、整个宿舍站点、切断站间链路；每种情况下存活一侧可登录、修改意图并使本侧节点完成切换；恢复后无冲突的修改在 60 秒内两站一致；不存在只读一侧。
+    source:
+      - icsm-1388
+  - id: icsm-1531
+    title: 意图跨站复制与并发修改冲突报告
+    statement: 复制器应以版本向量在两站间双向传播意图与墓碑，复制写入不回流；同一对象的并发修改应保留双方版本并在两站控制台显式报告，裁定结果作为新版本复制。
+    priority: high
+    characteristic: reliability
+    verificationMethod: test
+    acceptance: 单元与 etcd 集成测试覆盖支配、被支配、并发、删除与修改并发、重连全量对账；分区期间两站修改同一对象后两站都出现冲突且各自继续使用本站版本；裁定后两站收敛到同一版本；无静默覆盖，无复制回环。
+    source:
+      - icsm-1388
+  - id: icsm-1532
+    title: 账户与身份数据双站复制
+    statement: 两站 PostgreSQL 应以原生双向逻辑复制同步 Kratos 身份与凭据及 serve 的全局表，会话与登录流程留在本站；复制冲突应报告而不自动跳过。
+    priority: high
+    characteristic: reliability
+    verificationMethod: test
+    acceptance: 在一站创建账户或改密码后，另一站可用新凭据登录；任一站停止时另一站可登录；人为制造同一行冲突时订阅停止并产生“账户复制冲突”告警；复制配置与恢复步骤写入运维手册。
+    source:
+      - icsm-1388
+  - id: icsm-1533
+    title: 节点双控制面连接与节点侧序列化
+    statement: 节点应配置两站控制面地址并优先本站、不可达时切到对端；节点只接受版本高于已接受版本的指令与计划，并在回执中报告当前版本。
+    priority: high
+    characteristic: reliability
+    verificationMethod: test
+    acceptance: 停掉本站控制面后节点在可配置时限内改从对端领取并完成一次切换，本站恢复后切回；两站并发出版本相同的指令时节点只接受一份，落后一方据回执重新出版本；两站密钥均受信，未知密钥拒绝。
+    source:
+      - icsm-1388
+  - id: icsm-1534
+    title: 站点限定标识与追加型记录合并
+    statement: 审计、切换历史、告警与回执应以站点加站内序号为键在两站间复制并合并显示，全局唯一标识应带站点前缀生成，不依赖跨站协调。
+    priority: medium
+    characteristic: functional-suitability
+    verificationMethod: test
+    acceptance: 两站分区期间各自产生记录，恢复后两站控制台看到相同的合并结果且无重复、无覆盖；两站同时创建对象不产生标识冲突。
     source:
       - icsm-1388
   - id: icsm-1390
@@ -73,7 +111,7 @@ requirements:
       - icsm-1388
   - id: icsm-1394
     title: 告警推送
-    statement: 系统应把出口故障、切换、外部修改冲突、证书临近过期、etcd 成员丢失与备份失败推送到可配置的外部渠道。
+    statement: 系统应把出口故障、切换、外部修改冲突、证书临近过期、对端站点失联、复制中断、意图与账户复制冲突及备份失败推送到可配置的外部渠道。
     priority: medium
     characteristic: maintainability
     verificationMethod: test
@@ -81,11 +119,11 @@ requirements:
     source:
       - icsm-1388
   - id: icsm-1395
-    title: etcd 异地备份与恢复演练
-    statement: 运维应定期快照两套 etcd 并复制到另一站点，恢复流程须在复刻环境演练通过。
+    title: 站点快照互备与恢复演练
+    statement: 每站应定期快照本站两套 etcd 与 PostgreSQL 并复制到另一站，恢复流程须在复刻环境演练通过。
     priority: medium
     characteristic: reliability
     verificationMethod: test
-    acceptance: 定时快照与异地复制运行；从快照恢复后意图、恢复权威与节点签名链一致。
+    acceptance: 定时快照与互备复制运行；一站从快照恢复后重新加入复制，意图、恢复权威、节点签名链与账户和对端一致。
     source:
       - icsm-1388

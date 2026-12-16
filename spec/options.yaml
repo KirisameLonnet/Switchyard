@@ -1062,7 +1062,7 @@ options:
   - id: icsm-1477
     title: etcd move-leader 与可调 heartbeat/election
     status: selected
-    description: etcd 自带 MoveLeader API 与 --heartbeat-interval/--election-timeout，直接用于三地部署与 leader 迁回。采用。 结论：采用，采用。
+    description: etcd 自带 MoveLeader API 与 --heartbeat-interval/--election-timeout，原用于三地部署与 leader 迁回；2026-12-16 改为两站对等后不再需要跨站 leader 迁回，保留可调超时供站内多成员部署使用。
     kind: cots
     catalog: https://etcd.io/docs/v3.6/tuning/
     expected: 仅新增配置与迁回守护逻辑
@@ -1143,3 +1143,54 @@ options:
       - icsm-1529
     related:
       - icsm-1423
+  - id: icsm-1542
+    title: etcd Watch 与 Txn 作为复制原语，make-mirror 不采用
+    status: selected
+    description: 复制器用 etcd Watch 获取本站变更流、用 Txn 比较修订号写入对端；etcdctl make-mirror 只做单向覆盖、没有版本向量和冲突检测，不满足两站可写。结论：改造采用 Watch/Txn，拒绝 make-mirror。
+    kind: cots
+    catalog: https://etcd.io/docs/v3.6/dev-guide/api_reference_v3/
+    expected: 复制器只实现版本向量、冲突区与对账，存储与变更流复用 etcd
+    cost: 已有依赖
+    related:
+      - icsm-1536
+      - icsm-1538
+  - id: icsm-1543
+    title: 现有控制台组件与 Protobuf/OpenAPI 生成链
+    status: selected
+    description: 冲突页复用控制台已有表格、差异预览组件与 Protobuf 生成的客户端。结论：采用，无新组件。
+    kind: cots
+    catalog: https://buf.build/docs/
+    expected: 只新增接口定义与页面
+    cost: 已有依赖
+    related:
+      - icsm-1537
+  - id: icsm-1544
+    title: PostgreSQL 17 原生双向逻辑复制
+    status: selected
+    description: PostgreSQL 16 起支持 origin = none 的订阅，可在两站之间双向复制而不回流；冲突时订阅停止并记录错误，不自动跳过。pglogical、BDR 等扩展需额外组件或商业许可，不采用。结论：采用原生能力。
+    kind: cots
+    catalog: https://www.postgresql.org/docs/17/logical-replication.html
+    expected: 只需发布、订阅配置与监控
+    cost: 已有依赖
+    related:
+      - icsm-1540
+  - id: icsm-1545
+    title: Go 标准库 crypto/tls 与 Ed25519 多密钥信任
+    status: selected
+    description: 节点双地址连接与两站授权密钥校验用标准库实现。结论：采用，无新组件。
+    kind: cots
+    catalog: https://pkg.go.dev/crypto/ed25519
+    expected: 只新增地址列表与信任集合
+    cost: 已有依赖
+    related:
+      - icsm-1539
+  - id: icsm-1546
+    title: etcdctl snapshot 与 pg_dump 互备
+    status: selected
+    description: 站点快照用 etcdctl snapshot save 与 pg_dump，复制到对端用已有 SSH/rsync；不引入备份平台。结论：采用。
+    kind: cots
+    catalog: https://etcd.io/docs/v3.6/op-guide/recovery/
+    expected: 只新增定时与复制脚本
+    cost: 已有依赖
+    related:
+      - icsm-1541

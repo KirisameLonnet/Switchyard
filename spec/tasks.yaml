@@ -18964,7 +18964,7 @@ tasks:
       epoch: 3
   - id: icsm-1506
     title: Rank quality scenario for icsm-85 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-85
     priority: low
@@ -18979,6 +18979,8 @@ tasks:
     originKey: qaw:icsm-85:priority~2
     dependsOn:
       - icsm-1505
+    lifecycle: withdrawn
+    closeReason: no longer triggered
   - id: icsm-1507
     title: Close coverage gap for icsm-85
     status: ready
@@ -19012,3 +19014,379 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-85; narrowed to coverage
     originKey: vv:icsm-85:gap~2
+  - id: icsm-1536
+    title: 站点意图复制器：版本向量、墓碑、重连对账与冲突区
+    status: ready
+    lifecycle: open
+    readiness: ready
+    priority: high
+    intent: build
+    description: serve 内的复制器经 mTLS 双向传播意图与墓碑；复制写入不回流；并发修改进入冲突区，本站继续用本站版本；复制协议版本不兼容时拒绝并告警。
+    source:
+      - icsm-1531
+      - icsm-1389
+  - id: icsm-1537
+    title: 意图冲突裁定接口与控制台冲突页
+    status: ready
+    lifecycle: open
+    readiness: ready
+    priority: high
+    intent: build
+    description: Protobuf 定义冲突列表与裁定接口；控制台展示双方版本并允许选定或改写，裁定结果作为新版本复制。
+    source:
+      - icsm-1531
+    dependsOn:
+      - icsm-1536
+  - id: icsm-1538
+    title: 站点限定标识与追加型记录复制合并
+    status: ready
+    lifecycle: open
+    readiness: ready
+    priority: medium
+    intent: build
+    description: 审计、切换历史、告警、回执以站点加站内序号为键复制并合并显示；新建对象标识带站点前缀。
+    source:
+      - icsm-1534
+  - id: icsm-1539
+    title: 节点双控制面连接与节点侧版本序列化
+    status: ready
+    lifecycle: open
+    readiness: ready
+    priority: high
+    intent: build
+    description: 节点配置两站地址，优先本站，不可达切对端并切回；同一时刻只从一个控制面领取；信任两站授权密钥；只接受高于已接受版本的指令与计划。
+    source:
+      - icsm-1533
+  - id: icsm-1540
+    title: PostgreSQL 双向逻辑复制、会话本地化与复制冲突监控
+    status: ready
+    lifecycle: open
+    readiness: ready
+    priority: high
+    intent: build
+    description: 两站 PostgreSQL 17 以 origin=none 双向复制 Kratos 身份与凭据及 serve 全局表；会话与登录流程本地；订阅停止时告警账户复制冲突；运维手册写入配置与处理步骤。
+    source:
+      - icsm-1532
+  - id: icsm-1541
+    title: 两站原生部署样例、站点互备快照与文档更新
+    status: ready
+    lifecycle: open
+    readiness: ready
+    priority: medium
+    intent: build
+    description: 替换三地 etcd 样例与文档为两站对等；procd 与 systemd 增加复制器启动顺序；每站快照 etcd 与 PostgreSQL 并复制到对端，恢复后重新加入复制。
+    source:
+      - icsm-1388
+      - icsm-1390
+      - icsm-1395
+    dependsOn:
+      - icsm-1536
+      - icsm-1540
+  - id: icsm-1548
+    title: Define verification method for requirement icsm-1389
+    status: ready
+    lifecycle: open
+    readiness: ready
+    source:
+      - icsm-1389
+    requires:
+      - icsm-1547
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-1389
+        required: true
+        gate: icsm-1547
+    question: Define verification method for requirement icsm-1389
+    subject: icsm-1389
+    scope:
+      - icsm-1389
+    expects:
+      - req.verificationMethod naming test, analysis, inspection, formal or demonstration
+      - the evidence kind, activity and limitations that method will require later
+    necessity: required
+    resultContract:
+      kind: verification-method
+    resultSubject: icsm-1389
+    originKey: auto-fc47d240:icsm-1389:method
+  - id: icsm-1549
+    title: Execute verification for requirement icsm-1389
+    status: ready
+    lifecycle: open
+    readiness: ready
+    source:
+      - icsm-1389
+    question: Execute verification for requirement icsm-1389
+    subject: icsm-1389
+    scope:
+      - icsm-1389
+    expects:
+      - "ev: coverage, context, strength, provenance and uncertainty"
+    necessity: recommended
+    originKey: auto-fc47d240:icsm-1389:execute
+    dependsOn:
+      - icsm-1548
+  - id: icsm-1550
+    title: Record verification evidence for requirement icsm-1389
+    status: ready
+    lifecycle: open
+    readiness: ready
+    source:
+      - icsm-1389
+    priority: low
+    question: Record verification evidence for requirement icsm-1389
+    subject: icsm-1389
+    scope:
+      - icsm-1389
+    expects:
+      - ev.result supports, refutes or inconclusive
+    necessity: recommended
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-1389
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-1389
+    originKey: auto-fc47d240:icsm-1389:evidence
+    dependsOn:
+      - icsm-1549
+  - id: icsm-1552
+    title: Define verification method for requirement icsm-1394
+    status: ready
+    lifecycle: open
+    readiness: ready
+    source:
+      - icsm-1394
+    requires:
+      - icsm-1551
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-1394
+        required: true
+        gate: icsm-1551
+    question: Define verification method for requirement icsm-1394
+    subject: icsm-1394
+    scope:
+      - icsm-1394
+    expects:
+      - req.verificationMethod naming test, analysis, inspection, formal or demonstration
+      - the evidence kind, activity and limitations that method will require later
+    necessity: required
+    resultContract:
+      kind: verification-method
+    resultSubject: icsm-1394
+    originKey: auto-fc47d240:icsm-1394:method
+  - id: icsm-1553
+    title: Execute verification for requirement icsm-1394
+    status: ready
+    lifecycle: open
+    readiness: ready
+    source:
+      - icsm-1394
+    question: Execute verification for requirement icsm-1394
+    subject: icsm-1394
+    scope:
+      - icsm-1394
+    expects:
+      - "ev: coverage, context, strength, provenance and uncertainty"
+    necessity: recommended
+    originKey: auto-fc47d240:icsm-1394:execute
+    dependsOn:
+      - icsm-1552
+  - id: icsm-1554
+    title: Record verification evidence for requirement icsm-1394
+    status: ready
+    lifecycle: open
+    readiness: ready
+    source:
+      - icsm-1394
+    priority: low
+    question: Record verification evidence for requirement icsm-1394
+    subject: icsm-1394
+    scope:
+      - icsm-1394
+    expects:
+      - ev.result supports, refutes or inconclusive
+    necessity: recommended
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-1394
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-1394
+    originKey: auto-fc47d240:icsm-1394:evidence
+    dependsOn:
+      - icsm-1553
+  - id: icsm-1556
+    title: Define verification method for requirement icsm-1395
+    status: ready
+    lifecycle: open
+    readiness: ready
+    source:
+      - icsm-1395
+    requires:
+      - icsm-1555
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-1395
+        required: true
+        gate: icsm-1555
+    question: Define verification method for requirement icsm-1395
+    subject: icsm-1395
+    scope:
+      - icsm-1395
+    expects:
+      - req.verificationMethod naming test, analysis, inspection, formal or demonstration
+      - the evidence kind, activity and limitations that method will require later
+    necessity: required
+    resultContract:
+      kind: verification-method
+    resultSubject: icsm-1395
+    originKey: auto-fc47d240:icsm-1395:method
+  - id: icsm-1557
+    title: Execute verification for requirement icsm-1395
+    status: ready
+    lifecycle: open
+    readiness: ready
+    source:
+      - icsm-1395
+    question: Execute verification for requirement icsm-1395
+    subject: icsm-1395
+    scope:
+      - icsm-1395
+    expects:
+      - "ev: coverage, context, strength, provenance and uncertainty"
+    necessity: recommended
+    originKey: auto-fc47d240:icsm-1395:execute
+    dependsOn:
+      - icsm-1556
+  - id: icsm-1558
+    title: Record verification evidence for requirement icsm-1395
+    status: ready
+    lifecycle: open
+    readiness: ready
+    source:
+      - icsm-1395
+    priority: low
+    question: Record verification evidence for requirement icsm-1395
+    subject: icsm-1395
+    scope:
+      - icsm-1395
+    expects:
+      - ev.result supports, refutes or inconclusive
+    necessity: recommended
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-1395
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-1395
+    originKey: auto-fc47d240:icsm-1395:evidence
+    dependsOn:
+      - icsm-1557
+  - id: icsm-1560
+    title: Define verification method for requirement icsm-1397
+    status: ready
+    lifecycle: open
+    readiness: ready
+    source:
+      - icsm-1397
+    requires:
+      - icsm-1559
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-1397
+        required: true
+        gate: icsm-1559
+    question: Define verification method for requirement icsm-1397
+    subject: icsm-1397
+    scope:
+      - icsm-1397
+    expects:
+      - req.verificationMethod naming test, analysis, inspection, formal or demonstration
+      - the evidence kind, activity and limitations that method will require later
+    necessity: required
+    resultContract:
+      kind: verification-method
+    resultSubject: icsm-1397
+    originKey: auto-fc47d240:icsm-1397:method
+  - id: icsm-1561
+    title: Execute verification for requirement icsm-1397
+    status: ready
+    lifecycle: open
+    readiness: ready
+    source:
+      - icsm-1397
+    question: Execute verification for requirement icsm-1397
+    subject: icsm-1397
+    scope:
+      - icsm-1397
+    expects:
+      - "ev: coverage, context, strength, provenance and uncertainty"
+    necessity: recommended
+    originKey: auto-fc47d240:icsm-1397:execute
+    dependsOn:
+      - icsm-1560
+  - id: icsm-1562
+    title: Record verification evidence for requirement icsm-1397
+    status: ready
+    lifecycle: open
+    readiness: ready
+    source:
+      - icsm-1397
+    priority: low
+    question: Record verification evidence for requirement icsm-1397
+    subject: icsm-1397
+    scope:
+      - icsm-1397
+    expects:
+      - ev.result supports, refutes or inconclusive
+    necessity: recommended
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-1397
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-1397
+    originKey: auto-fc47d240:icsm-1397:evidence
+    dependsOn:
+      - icsm-1561
+  - id: icsm-1563
+    title: Characterize uncertainty and record producer provenance for evidence icsm-880
+    status: ready
+    lifecycle: open
+    readiness: ready
+    source:
+      - icsm-880
+    priority: high
+    question: Characterize uncertainty and record producer provenance for evidence icsm-880
+    subject: icsm-880
+    scope:
+      - icsm-880
+    expects:
+      - uncertainty type (aleatory, epistemic or both), sources, quantification and bounds
+      - which result claims remain unsupported by the current uncertainty record
+    necessity: required
+    resultContract:
+      kind: uncertainty-record
+    resultSubject: icsm-880
+    originKey: auto-4fcb2860:icsm-880:uncertainty
