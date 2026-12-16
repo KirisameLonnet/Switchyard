@@ -17831,6 +17831,7 @@ tasks:
       - icsm-1540
       - icsm-1541
       - icsm-1564
+      - icsm-1565
   - id: icsm-1429
     title: wrtdorm 同型硬件全量规则性能测量
     status: ready
@@ -17879,6 +17880,7 @@ tasks:
       - icsm-1540
       - icsm-1541
       - icsm-1564
+      - icsm-1565
     requires:
       - icsm-1424
       - icsm-1426
@@ -19119,9 +19121,8 @@ tasks:
       epoch: 3
   - id: icsm-1541
     title: 两站原生部署样例、站点互备快照与文档更新
-    status: ready
-    lifecycle: active
-    readiness: ready
+    status: done
+    lifecycle: accepted
     priority: medium
     intent: build
     description: 替换三地 etcd 样例与文档为两站对等；procd 与 systemd 增加复制器启动顺序；每站快照 etcd 与 PostgreSQL 并复制到对端，恢复后重新加入复制。
@@ -19138,8 +19139,8 @@ tasks:
       worktree: scared-rat
       branch: scared-rat
       since: 2026-12-16T12:21:14.822Z
-      until: 2026-12-17T00:21:14.823Z
-      epoch: 1
+      until: 2026-12-17T00:34:02.028Z
+      epoch: 3
   - id: icsm-1548
     title: Define verification method for requirement icsm-1389
     status: ready
@@ -19470,3 +19471,14 @@ tasks:
       since: 2026-12-16T12:21:28.518Z
       until: 2026-12-17T00:21:28.518Z
       epoch: 1
+  - id: icsm-1565
+    title: wrtdorm 上 PostgreSQL 18 构建并在 ImmortalWrt 复刻来宾机验证
+    status: ready
+    lifecycle: open
+    readiness: ready
+    priority: high
+    intent: build
+    description: 按 docs/zh-CN/deployment.md 推荐方案（ImmortalWrt 24.10 SDK 交叉编译 18.x，回退 Alpine chroot）产出 x86_64 musl 的 PostgreSQL 18 与 pg_dump/pg_restore；在 ImmortalWrt 24.10.4 QEMU 来宾机安装，跑通开机自启、两站逻辑复制与互备脚本。
+    source:
+      - icsm-1388
+      - icsm-1532

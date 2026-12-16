@@ -1174,6 +1174,7 @@ options:
     cost: 已有依赖
     related:
       - icsm-1540
+      - icsm-1565
   - id: icsm-1545
     title: Go 标准库 crypto/tls 与 Ed25519 多密钥信任
     status: selected
