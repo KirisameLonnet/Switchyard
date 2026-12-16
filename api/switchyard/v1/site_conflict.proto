@@ -1,0 +1,150 @@
+syntax = "proto3";
+
+package switchyard.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+
+option go_package = "switchyard/api/switchyard/v1;v1";
+
+// The console view of intent that was changed concurrently at the two sites.
+// The replicator keeps both versions and the local one stays in force; an
+// operator decides here, and the decision is written as a new version that
+// replicates to the peer, where it clears the peer's copy of the conflict.
+service SiteConflictService {
+  rpc GetSiteReplicationStatus(GetSiteReplicationStatusRequest) returns (SiteReplicationStatus) {
+    option (google.api.http) = { get: "/v1/site-replication/status" };
+  }
+  rpc ListSiteConflicts(ListSiteConflictsRequest) returns (ListSiteConflictsResponse) {
+    option (google.api.http) = { get: "/v1/site-replication/conflicts" };
+  }
+  rpc GetSiteConflict(GetSiteConflictRequest) returns (SiteConflictGroup) {
+    option (google.api.http) = { get: "/v1/site-replication/conflict" };
+  }
+  rpc ResolveSiteConflict(ResolveSiteConflictRequest) returns (ResolveSiteConflictResponse) {
+    option (google.api.http) = { post: "/v1/site-replication/conflict:resolve" body: "*" };
+  }
+}
+
+message GetSiteReplicationStatusRequest {}
+
+message SiteReplicationStatus {
+  // False when site replication is not configured on this deployment; every
+  // other field is then empty.
+  bool enabled = 1;
+  string site_id = 2;
+  string peer_site_id = 3;
+  bool connected = 4;
+  string last_contact_at = 5;
+  string last_error = 6;
+  // The peer speaks another protocol version and replication is refused.
+  bool protocol_refused = 7;
+  uint32 open_conflicts = 8;
+  uint32 queued_keys = 9;
+  // Newest first.
+  repeated SiteReplicationEvent recent_events = 10;
+}
+
+message SiteReplicationEvent {
+  string at = 1;
+  string kind = 2;
+  // Keys are not reported here: the status is visible to every signed-in
+  // operator and key names carry other tenants' resource identifiers.
+  string detail = 3;
+}
+
+message ListSiteConflictsRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  uint32 page_size = 2;
+  string page_token = 3;
+}
+
+message ListSiteConflictsResponse {
+  // False when site replication is not configured; the list is then empty
+  // because there is nothing to replicate, not because nothing conflicts.
+  bool enabled = 1;
+  // One entry per resource (or per standalone key); keys are omitted here.
+  repeated SiteConflictGroup groups = 2;
+  string next_page_token = 3;
+  // Conflicts of this site that the caller may not decide on are not listed;
+  // the total is in the replication status.
+  uint32 hidden_groups = 4;
+}
+
+message GetSiteConflictRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string group_id = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// SiteConflictGroup gathers every conflicted key of one resource, so that a
+// decision covers the whole resource consistently.
+message SiteConflictGroup {
+  string group_id = 1;
+  string tenant_id = 2;
+  // "resource" when the keys belong to one intent resource chain, otherwise
+  // "key" for a standalone replicated key.
+  string kind = 3;
+  string resource_id = 4;
+  uint32 key_count = 5;
+  string remote_site_id = 6;
+  // Earliest detection among the keys.
+  string detected_at = 7;
+  // Names the exact conflicting versions; a decision must echo it.
+  string version = 8;
+  // Present only in the detail view.
+  repeated SiteConflictKey keys = 9;
+}
+
+message SiteConflictKey {
+  // Key relative to the intent root.
+  string key = 1;
+  // current, version, identity, work-index or other.
+  string role = 2;
+  string detected_at = 3;
+  SiteConflictSide local = 4;
+  SiteConflictSide remote = 5;
+  // Key content may be rewritten: a single-key group or a resource's current.
+  bool rewritable = 6;
+}
+
+message SiteConflictSide {
+  string origin_site_id = 1;
+  map<string, uint64> version_vector = 2;
+  bool deleted = 3;
+  string digest = 4;
+  uint64 size_bytes = 5;
+  // Pretty-printed content with credential fields replaced by a marker.
+  string content = 6;
+  // Some fields were replaced; a rewrite of this key is refused.
+  bool redacted = 7;
+  // The content was cut at the display limit; a rewrite is refused.
+  bool truncated = 8;
+}
+
+enum SiteConflictChoice {
+  SITE_CONFLICT_CHOICE_UNSPECIFIED = 0;
+  SITE_CONFLICT_CHOICE_KEEP_LOCAL = 1;
+  SITE_CONFLICT_CHOICE_ADOPT_REMOTE = 2;
+  SITE_CONFLICT_CHOICE_REWRITE = 3;
+}
+
+message ResolveSiteConflictRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string group_id = 2 [(google.api.field_behavior) = REQUIRED];
+  SiteConflictChoice choice = 3 [(google.api.field_behavior) = REQUIRED];
+  // The group version the operator saw.
+  string expected_version = 4 [(google.api.field_behavior) = REQUIRED];
+  // REWRITE only: the single key to rewrite and its new content. The other
+  // keys of the group stay in conflict.
+  string rewrite_key = 5;
+  string rewrite_content = 6;
+  string request_id = 7;
+}
+
+message ResolveSiteConflictResponse {
+  string group_id = 1;
+  uint32 resolved_keys = 2;
+  // Keys of the group that remain in conflict (a rewrite resolves one key).
+  uint32 remaining_keys = 3;
+  string audit_event_id = 4;
+}

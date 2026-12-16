@@ -12,6 +12,7 @@ import (
 
 	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/observability"
+	"switchyard/internal/service/siteconflict"
 	"switchyard/internal/sitereplication"
 	"switchyard/internal/sitereplication/grpctransport"
 )
@@ -76,10 +77,10 @@ func (c serveConfig) siteID() string {
 
 // startSiteReplication runs the listener and the replicator until ctx ends.
 // It returns once they are started; the returned function waits for them.
-func startSiteReplication(ctx context.Context, c serveConfig, store *etcd.Store) (func(), error) {
+func startSiteReplication(ctx context.Context, c serveConfig, store *etcd.Store, events *siteconflict.EventLog) (*sitereplication.Replicator, func(), error) {
 	cfg := c.SiteReplication
 	if cfg == nil {
-		return func() {}, nil
+		return nil, func() {}, nil
 	}
 	certFile, keyFile := cfg.CertFile, cfg.KeyFile
 	if certFile == "" {
@@ -87,36 +88,37 @@ func startSiteReplication(ctx context.Context, c serveConfig, store *etcd.Store)
 	}
 	certificate, err := tls.LoadX509KeyPair(certFile, keyFile)
 	if err != nil {
-		return nil, fmt.Errorf("load site replication key pair: %w", err)
+		return nil, nil, fmt.Errorf("load site replication key pair: %w", err)
 	}
 	peers := x509.NewCertPool()
 	if !peers.AppendCertsFromPEM([]byte(cfg.PeerCAPEM)) {
-		return nil, errors.New("invalid site replication peer CA")
+		return nil, nil, errors.New("invalid site replication peer CA")
 	}
 	observability.CertificateExpiriesFromPEM("site_replication_peer_ca", []byte(cfg.PeerCAPEM))
 	sidecars, err := etcd.NewSiteReplicationStore(store)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	replicator, err := sitereplication.New(sitereplication.Config{
 		Site: cfg.SiteID, Peer: cfg.Peer.SiteID, Root: sidecars.Root(),
 		ReconcileInterval: time.Duration(cfg.ReconcileSeconds) * time.Second,
 		OnEvent: func(e sitereplication.Event) {
 			observability.Event("site_replication", string(e.Kind))
+			events.Record(e)
 		},
 	}, sidecars)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	listener, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
-		return nil, fmt.Errorf("site replication listener: %w", err)
+		return nil, nil, fmt.Errorf("site replication listener: %w", err)
 	}
 	client, err := grpctransport.Dial(cfg.SiteID, cfg.Peer.Address, &tls.Config{MinVersion: tls.VersionTLS12,
 		Certificates: []tls.Certificate{certificate}, RootCAs: peers, ServerName: cfg.Peer.ServerName})
 	if err != nil {
 		_ = listener.Close()
-		return nil, err
+		return nil, nil, err
 	}
 	done := make(chan struct{}, 3)
 	go func() {
@@ -143,7 +145,7 @@ func startSiteReplication(ctx context.Context, c serveConfig, store *etcd.Store)
 			}
 		}
 	}()
-	return func() {
+	return replicator, func() {
 		for range 3 {
 			<-done
 		}

@@ -7,7 +7,7 @@ import { AppShell, InlineStateBanner, SwitchyardProvider } from './clear-track';
 import '../pages/policies.css';
 
 type Props = {
-  page: 'subjects' | 'nodes' | 'policies' | 'installations' | 'objects' | 'egresses' | 'egress-health' | 'audit' | 'settings';
+  page: 'subjects' | 'nodes' | 'policies' | 'installations' | 'objects' | 'egresses' | 'egress-health' | 'audit' | 'site-conflicts' | 'settings';
   context?: string[];
   jumpResourceId?: string;
   busy?: boolean;

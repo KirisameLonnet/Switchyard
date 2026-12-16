@@ -1,0 +1,6 @@
+.sc-diff { width: 100%; border-collapse: collapse; table-layout: fixed; font-family: var(--sy-font-mono, ui-monospace, monospace); font-size: 12px; }
+.sc-diff th { text-align: left; font-weight: 600; padding: 4px 8px; border-bottom: 1px solid var(--ant-color-border, #d9d9d9); }
+.sc-diff td { vertical-align: top; padding: 0 8px; white-space: pre-wrap; word-break: break-all; width: 50%; }
+.sc-diff tr.is-changed td, .sc-diff tr.is-local-only td:first-child, .sc-diff tr.is-remote-only td:last-child { background: rgba(250, 173, 20, 0.16); }
+.sc-diff tr.is-local-only td:last-child, .sc-diff tr.is-remote-only td:first-child { background: rgba(0, 0, 0, 0.04); }
+.sc-meta { display: flex; gap: 16px; flex-wrap: wrap; margin: 4px 0 8px; }

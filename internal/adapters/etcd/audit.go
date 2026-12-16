@@ -37,11 +37,26 @@ func auditProjectionKey(root, tenant, id string) string {
 }
 
 func (s *Store) RecordAuditAttempt(ctx context.Context, event domain.AuditEvent) error {
-	if s == nil || s.client == nil || s.writer == nil {
-		return ErrIndependentEpochRequired
-	}
 	if !event.Valid() || event.Result == domain.AuditCommitted {
 		return controller.ErrInvalidRequest
+	}
+	return s.recordAuditEvent(ctx, event)
+}
+
+// RecordConflictResolution stores the audit record of an operator decision on a
+// replication conflict, committed or rejected. The record is keyed by its
+// event ID, so repeating the same decision is idempotent and a different one
+// under the same request ID is refused.
+func (s *Store) RecordConflictResolution(ctx context.Context, event domain.AuditEvent) error {
+	if event.Mutation != domain.AuditConflictResolution || !event.Valid() {
+		return controller.ErrInvalidRequest
+	}
+	return s.recordAuditEvent(ctx, event)
+}
+
+func (s *Store) recordAuditEvent(ctx context.Context, event domain.AuditEvent) error {
+	if s == nil || s.client == nil || s.writer == nil {
+		return ErrIndependentEpochRequired
 	}
 	if event.OccurredAt == "" {
 		event.OccurredAt = time.Now().UTC().Format(time.RFC3339Nano)

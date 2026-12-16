@@ -50,6 +50,7 @@ import (
 	"switchyard/internal/service/preview"
 	"switchyard/internal/service/release"
 	"switchyard/internal/service/rulesourcerefresh"
+	"switchyard/internal/service/siteconflict"
 	"switchyard/internal/service/work"
 )
 
@@ -212,7 +213,8 @@ func runServe(args []string) error {
 	}
 	defer closeStore()
 	replicationCtx, stopReplication := context.WithCancel(process)
-	waitReplication, err := startSiteReplication(replicationCtx, c, store)
+	conflictEvents := siteconflict.NewEventLog(100)
+	replicator, waitReplication, err := startSiteReplication(replicationCtx, c, store, conflictEvents)
 	if err != nil {
 		stopReplication()
 		return err
@@ -395,6 +397,22 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("egress health service: %w", err)
 	}
+	conflictConfig := siteconflict.Config{Authorizer: authz, Auditor: store, Events: conflictEvents}
+	if replicator != nil {
+		intentRoot, err := etcd.NewSiteReplicationStore(store)
+		if err != nil {
+			return fmt.Errorf("site conflict service: %w", err)
+		}
+		conflictConfig.Replication, conflictConfig.Root = replicator, intentRoot.Root()
+	}
+	conflictManager, err := siteconflict.NewManager(conflictConfig)
+	if err != nil {
+		return fmt.Errorf("site conflict service: %w", err)
+	}
+	conflictService, err := siteconflict.New(controlAuth, conflictManager)
+	if err != nil {
+		return fmt.Errorf("site conflict service: %w", err)
+	}
 	currentIntentService, err := currentintent.New(controlAuth, ciService)
 	if err != nil {
 		return fmt.Errorf("current intent service: %w", err)
@@ -506,6 +524,13 @@ func runServe(args []string) error {
 	}
 	for _, path := range []string{"/v1/egress-health", "/v1/egress-health:pin", "/v1/egress-health:release", "/v1/egress-health:limit"} {
 		httpServer.Handle(path, egressHealthHTTP)
+	}
+	conflictHTTP, err := siteconflict.NewHTTPHandler(c.BrowserOrigin, conflictService)
+	if err != nil {
+		return fmt.Errorf("site conflict HTTP handler: %w", err)
+	}
+	for _, path := range siteconflict.HTTPPaths {
+		httpServer.Handle(path, conflictHTTP)
 	}
 	egressHTTP, err := egressservice.NewHTTPHandler(c.BrowserOrigin, egressTargetService)
 	if err != nil {

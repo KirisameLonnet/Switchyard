@@ -1891,6 +1891,83 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.BatchGetRoleBindingsResponse'
+    /v1/site-replication/conflict:
+        get:
+            tags:
+                - SiteConflictService
+            operationId: SiteConflictService_GetSiteConflict
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: groupId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.SiteConflictGroup'
+    /v1/site-replication/conflict:resolve:
+        post:
+            tags:
+                - SiteConflictService
+            operationId: SiteConflictService_ResolveSiteConflict
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.ResolveSiteConflictRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.ResolveSiteConflictResponse'
+    /v1/site-replication/conflicts:
+        get:
+            tags:
+                - SiteConflictService
+            operationId: SiteConflictService_ListSiteConflicts
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: pageToken
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.ListSiteConflictsResponse'
+    /v1/site-replication/status:
+        get:
+            tags:
+                - SiteConflictService
+            operationId: SiteConflictService_GetSiteReplicationStatus
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.SiteReplicationStatus'
     /v1/tenant-members:
         get:
             tags:
@@ -2107,6 +2184,7 @@ components:
                         - AUDIT_MUTATION_EGRESS_TARGET
                         - AUDIT_MUTATION_CLIENT_REGISTRATION
                         - AUDIT_MUTATION_EGRESS_DIRECTIVE
+                        - AUDIT_MUTATION_CONFLICT_RESOLUTION
                     type: string
                     format: enum
                 result:
@@ -2148,6 +2226,9 @@ components:
                     type: string
                 actorDisplayName:
                     type: string
+                resolution:
+                    type: string
+                    description: keep-local, adopt-remote or rewrite; only on a conflict resolution.
         switchyard.v1.AuditFault:
             type: object
             properties:
@@ -3876,6 +3957,27 @@ components:
                         $ref: '#/components/schemas/switchyard.v1.NativePolicyImportSource'
                 connected:
                     type: boolean
+        switchyard.v1.ListSiteConflictsResponse:
+            type: object
+            properties:
+                enabled:
+                    type: boolean
+                    description: |-
+                        False when site replication is not configured; the list is then empty
+                         because there is nothing to replicate, not because nothing conflicts.
+                groups:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.SiteConflictGroup'
+                    description: One entry per resource (or per standalone key); keys are omitted here.
+                nextPageToken:
+                    type: string
+                hiddenGroups:
+                    type: integer
+                    description: |-
+                        Conflicts of this site that the caller may not decide on are not listed;
+                         the total is in the replication status.
+                    format: uint32
         switchyard.v1.ListTenantMembersResponse:
             type: object
             properties:
@@ -5378,6 +5480,52 @@ components:
                     type: string
                 operationId:
                     type: string
+        switchyard.v1.ResolveSiteConflictRequest:
+            required:
+                - tenantId
+                - groupId
+                - choice
+                - expectedVersion
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                groupId:
+                    type: string
+                choice:
+                    enum:
+                        - SITE_CONFLICT_CHOICE_UNSPECIFIED
+                        - SITE_CONFLICT_CHOICE_KEEP_LOCAL
+                        - SITE_CONFLICT_CHOICE_ADOPT_REMOTE
+                        - SITE_CONFLICT_CHOICE_REWRITE
+                    type: string
+                    format: enum
+                expectedVersion:
+                    type: string
+                    description: The group version the operator saw.
+                rewriteKey:
+                    type: string
+                    description: |-
+                        REWRITE only: the single key to rewrite and its new content. The other
+                         keys of the group stay in conflict.
+                rewriteContent:
+                    type: string
+                requestId:
+                    type: string
+        switchyard.v1.ResolveSiteConflictResponse:
+            type: object
+            properties:
+                groupId:
+                    type: string
+                resolvedKeys:
+                    type: integer
+                    format: uint32
+                remainingKeys:
+                    type: integer
+                    description: Keys of the group that remain in conflict (a rewrite resolves one key).
+                    format: uint32
+                auditEventId:
+                    type: string
         switchyard.v1.RetireNodeRequest:
             required:
                 - tenantId
@@ -5822,6 +5970,125 @@ components:
                     type: string
                 operationId:
                     type: string
+        switchyard.v1.SiteConflictGroup:
+            type: object
+            properties:
+                groupId:
+                    type: string
+                tenantId:
+                    type: string
+                kind:
+                    type: string
+                    description: |-
+                        "resource" when the keys belong to one intent resource chain, otherwise
+                         "key" for a standalone replicated key.
+                resourceId:
+                    type: string
+                keyCount:
+                    type: integer
+                    format: uint32
+                remoteSiteId:
+                    type: string
+                detectedAt:
+                    type: string
+                    description: Earliest detection among the keys.
+                version:
+                    type: string
+                    description: Names the exact conflicting versions; a decision must echo it.
+                keys:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.SiteConflictKey'
+                    description: Present only in the detail view.
+            description: |-
+                SiteConflictGroup gathers every conflicted key of one resource, so that a
+                 decision covers the whole resource consistently.
+        switchyard.v1.SiteConflictKey:
+            type: object
+            properties:
+                key:
+                    type: string
+                    description: Key relative to the intent root.
+                role:
+                    type: string
+                    description: current, version, identity, work-index or other.
+                detectedAt:
+                    type: string
+                local:
+                    $ref: '#/components/schemas/switchyard.v1.SiteConflictSide'
+                remote:
+                    $ref: '#/components/schemas/switchyard.v1.SiteConflictSide'
+                rewritable:
+                    type: boolean
+                    description: 'Key content may be rewritten: a single-key group or a resource''s current.'
+        switchyard.v1.SiteConflictSide:
+            type: object
+            properties:
+                originSiteId:
+                    type: string
+                versionVector:
+                    type: object
+                    additionalProperties:
+                        type: string
+                deleted:
+                    type: boolean
+                digest:
+                    type: string
+                sizeBytes:
+                    type: string
+                content:
+                    type: string
+                    description: Pretty-printed content with credential fields replaced by a marker.
+                redacted:
+                    type: boolean
+                    description: Some fields were replaced; a rewrite of this key is refused.
+                truncated:
+                    type: boolean
+                    description: The content was cut at the display limit; a rewrite is refused.
+        switchyard.v1.SiteReplicationEvent:
+            type: object
+            properties:
+                at:
+                    type: string
+                kind:
+                    type: string
+                detail:
+                    type: string
+                    description: |-
+                        Keys are not reported here: the status is visible to every signed-in
+                         operator and key names carry other tenants' resource identifiers.
+        switchyard.v1.SiteReplicationStatus:
+            type: object
+            properties:
+                enabled:
+                    type: boolean
+                    description: |-
+                        False when site replication is not configured on this deployment; every
+                         other field is then empty.
+                siteId:
+                    type: string
+                peerSiteId:
+                    type: string
+                connected:
+                    type: boolean
+                lastContactAt:
+                    type: string
+                lastError:
+                    type: string
+                protocolRefused:
+                    type: boolean
+                    description: The peer speaks another protocol version and replication is refused.
+                openConflicts:
+                    type: integer
+                    format: uint32
+                queuedKeys:
+                    type: integer
+                    format: uint32
+                recentEvents:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.SiteReplicationEvent'
+                    description: Newest first.
         switchyard.v1.StartDevicePolicyTargetRequest:
             required:
                 - subject
@@ -6367,6 +6634,12 @@ tags:
         RoleBindingService reads and commits ingress-point-local intent. It never
          claims installation, reachability or current native capability validity.
          Resource IDs are derived by the server from the complete subject scope.
+    - name: SiteConflictService
+      description: |-
+        The console view of intent that was changed concurrently at the two sites.
+         The replicator keeps both versions and the local one stays in force; an
+         operator decides here, and the decision is written as a new version that
+         replicates to the peer, where it clears the peer's copy of the conflict.
     - name: TenantMemberService
       description: |-
         TenantMemberService manages the exact grants that form tenant membership.

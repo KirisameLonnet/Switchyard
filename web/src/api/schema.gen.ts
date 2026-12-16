@@ -1279,6 +1279,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/site-replication/conflict": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SiteConflictService_GetSiteConflict"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/site-replication/conflict:resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SiteConflictService_ResolveSiteConflict"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/site-replication/conflicts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SiteConflictService_ListSiteConflicts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/site-replication/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SiteConflictService_GetSiteReplicationStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant-members": {
         parameters: {
             query?: never;
@@ -1425,7 +1489,7 @@ export interface components {
              * Format: enum
              * @enum {string}
              */
-            mutation?: "AUDIT_MUTATION_UNSPECIFIED" | "AUDIT_MUTATION_INTENT" | "AUDIT_MUTATION_ROLE_BINDING" | "AUDIT_MUTATION_OBJECT_LIBRARY" | "AUDIT_MUTATION_EGRESS_TARGET" | "AUDIT_MUTATION_CLIENT_REGISTRATION" | "AUDIT_MUTATION_EGRESS_DIRECTIVE";
+            mutation?: "AUDIT_MUTATION_UNSPECIFIED" | "AUDIT_MUTATION_INTENT" | "AUDIT_MUTATION_ROLE_BINDING" | "AUDIT_MUTATION_OBJECT_LIBRARY" | "AUDIT_MUTATION_EGRESS_TARGET" | "AUDIT_MUTATION_CLIENT_REGISTRATION" | "AUDIT_MUTATION_EGRESS_DIRECTIVE" | "AUDIT_MUTATION_CONFLICT_RESOLUTION";
             /**
              * Format: enum
              * @enum {string}
@@ -1448,6 +1512,8 @@ export interface components {
             subjectId?: string;
             policyResourceId?: string;
             actorDisplayName?: string;
+            /** @description keep-local, adopt-remote or rewrite; only on a conflict resolution. */
+            resolution?: string;
         };
         "switchyard.v1.AuditFault": {
             code?: string;
@@ -2361,6 +2427,22 @@ export interface components {
             sources?: components["schemas"]["switchyard.v1.NativePolicyImportSource"][];
             connected?: boolean;
         };
+        "switchyard.v1.ListSiteConflictsResponse": {
+            /**
+             * @description False when site replication is not configured; the list is then empty
+             *      because there is nothing to replicate, not because nothing conflicts.
+             */
+            enabled?: boolean;
+            /** @description One entry per resource (or per standalone key); keys are omitted here. */
+            groups?: components["schemas"]["switchyard.v1.SiteConflictGroup"][];
+            nextPageToken?: string;
+            /**
+             * Format: uint32
+             * @description Conflicts of this site that the caller may not decide on are not listed;
+             *      the total is in the replication status.
+             */
+            hiddenGroups?: number;
+        };
         "switchyard.v1.ListTenantMembersResponse": {
             tenantId?: string;
             authorizationRevision?: string;
@@ -3063,6 +3145,35 @@ export interface components {
             password: string;
             operationId: string;
         };
+        "switchyard.v1.ResolveSiteConflictRequest": {
+            tenantId: string;
+            groupId: string;
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            choice: "SITE_CONFLICT_CHOICE_UNSPECIFIED" | "SITE_CONFLICT_CHOICE_KEEP_LOCAL" | "SITE_CONFLICT_CHOICE_ADOPT_REMOTE" | "SITE_CONFLICT_CHOICE_REWRITE";
+            /** @description The group version the operator saw. */
+            expectedVersion: string;
+            /**
+             * @description REWRITE only: the single key to rewrite and its new content. The other
+             *      keys of the group stay in conflict.
+             */
+            rewriteKey?: string;
+            rewriteContent?: string;
+            requestId?: string;
+        };
+        "switchyard.v1.ResolveSiteConflictResponse": {
+            groupId?: string;
+            /** Format: uint32 */
+            resolvedKeys?: number;
+            /**
+             * Format: uint32
+             * @description Keys of the group that remain in conflict (a rewrite resolves one key).
+             */
+            remainingKeys?: number;
+            auditEventId?: string;
+        };
         "switchyard.v1.RetireNodeRequest": {
             tenantId: string;
             nodeId: string;
@@ -3271,6 +3382,84 @@ export interface components {
             enabled: boolean;
             expectedCredentialVersion: string;
             operationId: string;
+        };
+        /**
+         * @description SiteConflictGroup gathers every conflicted key of one resource, so that a
+         *      decision covers the whole resource consistently.
+         */
+        "switchyard.v1.SiteConflictGroup": {
+            groupId?: string;
+            tenantId?: string;
+            /**
+             * @description "resource" when the keys belong to one intent resource chain, otherwise
+             *      "key" for a standalone replicated key.
+             */
+            kind?: string;
+            resourceId?: string;
+            /** Format: uint32 */
+            keyCount?: number;
+            remoteSiteId?: string;
+            /** @description Earliest detection among the keys. */
+            detectedAt?: string;
+            /** @description Names the exact conflicting versions; a decision must echo it. */
+            version?: string;
+            /** @description Present only in the detail view. */
+            keys?: components["schemas"]["switchyard.v1.SiteConflictKey"][];
+        };
+        "switchyard.v1.SiteConflictKey": {
+            /** @description Key relative to the intent root. */
+            key?: string;
+            /** @description current, version, identity, work-index or other. */
+            role?: string;
+            detectedAt?: string;
+            local?: components["schemas"]["switchyard.v1.SiteConflictSide"];
+            remote?: components["schemas"]["switchyard.v1.SiteConflictSide"];
+            /** @description Key content may be rewritten: a single-key group or a resource's current. */
+            rewritable?: boolean;
+        };
+        "switchyard.v1.SiteConflictSide": {
+            originSiteId?: string;
+            versionVector?: {
+                [key: string]: string;
+            };
+            deleted?: boolean;
+            digest?: string;
+            sizeBytes?: string;
+            /** @description Pretty-printed content with credential fields replaced by a marker. */
+            content?: string;
+            /** @description Some fields were replaced; a rewrite of this key is refused. */
+            redacted?: boolean;
+            /** @description The content was cut at the display limit; a rewrite is refused. */
+            truncated?: boolean;
+        };
+        "switchyard.v1.SiteReplicationEvent": {
+            at?: string;
+            kind?: string;
+            /**
+             * @description Keys are not reported here: the status is visible to every signed-in
+             *      operator and key names carry other tenants' resource identifiers.
+             */
+            detail?: string;
+        };
+        "switchyard.v1.SiteReplicationStatus": {
+            /**
+             * @description False when site replication is not configured on this deployment; every
+             *      other field is then empty.
+             */
+            enabled?: boolean;
+            siteId?: string;
+            peerSiteId?: string;
+            connected?: boolean;
+            lastContactAt?: string;
+            lastError?: string;
+            /** @description The peer speaks another protocol version and replication is refused. */
+            protocolRefused?: boolean;
+            /** Format: uint32 */
+            openConflicts?: number;
+            /** Format: uint32 */
+            queuedKeys?: number;
+            /** @description Newest first. */
+            recentEvents?: components["schemas"]["switchyard.v1.SiteReplicationEvent"][];
         };
         "switchyard.v1.StartDevicePolicyTargetRequest": {
             subject: components["schemas"]["switchyard.v1.RoleBindingSubject"];
@@ -5371,6 +5560,97 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["switchyard.v1.BatchGetRoleBindingsResponse"];
+                };
+            };
+        };
+    };
+    SiteConflictService_GetSiteConflict: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                groupId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.SiteConflictGroup"];
+                };
+            };
+        };
+    };
+    SiteConflictService_ResolveSiteConflict: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.ResolveSiteConflictRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.ResolveSiteConflictResponse"];
+                };
+            };
+        };
+    };
+    SiteConflictService_ListSiteConflicts: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                pageSize?: number;
+                pageToken?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.ListSiteConflictsResponse"];
+                };
+            };
+        };
+    };
+    SiteConflictService_GetSiteReplicationStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.SiteReplicationStatus"];
                 };
             };
         };

@@ -65,6 +65,8 @@ enum AuditMutation {
   AUDIT_MUTATION_CLIENT_REGISTRATION = 5;
   // A signed directive to a node: a local choice, not intent.
   AUDIT_MUTATION_EGRESS_DIRECTIVE = 6;
+  // An operator decision on a cross-site replication conflict.
+  AUDIT_MUTATION_CONFLICT_RESOLUTION = 7;
 }
 
 message AuditAuthorization {
@@ -111,4 +113,6 @@ message AuditEvent {
   string subject_id = 19;
   string policy_resource_id = 20;
   string actor_display_name = 21;
+  // keep-local, adopt-remote or rewrite; only on a conflict resolution.
+  string resolution = 22;
 }

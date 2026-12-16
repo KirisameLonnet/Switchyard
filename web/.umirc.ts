@@ -11,6 +11,8 @@ export default defineConfig({
     { path: '/egresses', component: 'egresses' },
     { path: '/egress-health', component: 'egress-health' },
     { path: '/audit', component: 'audit' },
+    { path: '/site-conflicts', component: 'site-conflicts' },
+    { path: '/site-conflicts/detail', component: 'site-conflict' },
     { path: '/settings', component: 'settings' },
     { path: '/installations', component: 'installations' },
   ],

@@ -28,7 +28,7 @@ export async function getAudit(scope: Scope, eventId: string, signal: AbortSigna
   if (!data?.event || data.event.tenantId !== scope.tenantId || data.event.resourceId !== scope.resourceId || data.event.eventId !== eventId) throw new Error('Invalid audit detail');
   return data.event;
 }
-export const auditAction = (event: AuditEvent) => ({ AUDIT_MUTATION_INTENT: '修改策略', AUDIT_MUTATION_ROLE_BINDING: '修改策略绑定', AUDIT_MUTATION_OBJECT_LIBRARY: '更新对象库', AUDIT_MUTATION_EGRESS_TARGET: '更新稳定出口', AUDIT_MUTATION_CLIENT_REGISTRATION: '登记设备' } as Record<string, string>)[event.mutation ?? ''] ?? '提交变更';
+export const auditAction = (event: AuditEvent) => ({ AUDIT_MUTATION_INTENT: '修改策略', AUDIT_MUTATION_ROLE_BINDING: '修改策略绑定', AUDIT_MUTATION_OBJECT_LIBRARY: '更新对象库', AUDIT_MUTATION_EGRESS_TARGET: '更新稳定出口', AUDIT_MUTATION_CLIENT_REGISTRATION: '登记设备', AUDIT_MUTATION_CONFLICT_RESOLUTION: '裁定站间冲突' } as Record<string, string>)[event.mutation ?? ''] ?? '提交变更';
 export const auditResult = (event: AuditEvent) => event.result === 'AUDIT_RESULT_COMMITTED' ? '已提交' : event.result === 'AUDIT_RESULT_REJECTED' ? '未通过' : '结果未知';
 export const auditActor = (event: AuditEvent) => {
   if (event.actorDisplayName) return event.actorDisplayName;

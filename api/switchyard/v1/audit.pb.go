@@ -85,6 +85,8 @@ const (
 	AuditMutation_AUDIT_MUTATION_CLIENT_REGISTRATION AuditMutation = 5
 	// A signed directive to a node: a local choice, not intent.
 	AuditMutation_AUDIT_MUTATION_EGRESS_DIRECTIVE AuditMutation = 6
+	// An operator decision on a cross-site replication conflict.
+	AuditMutation_AUDIT_MUTATION_CONFLICT_RESOLUTION AuditMutation = 7
 )
 
 // Enum value maps for AuditMutation.
@@ -97,6 +99,7 @@ var (
 		4: "AUDIT_MUTATION_EGRESS_TARGET",
 		5: "AUDIT_MUTATION_CLIENT_REGISTRATION",
 		6: "AUDIT_MUTATION_EGRESS_DIRECTIVE",
+		7: "AUDIT_MUTATION_CONFLICT_RESOLUTION",
 	}
 	AuditMutation_value = map[string]int32{
 		"AUDIT_MUTATION_UNSPECIFIED":         0,
@@ -106,6 +109,7 @@ var (
 		"AUDIT_MUTATION_EGRESS_TARGET":       4,
 		"AUDIT_MUTATION_CLIENT_REGISTRATION": 5,
 		"AUDIT_MUTATION_EGRESS_DIRECTIVE":    6,
+		"AUDIT_MUTATION_CONFLICT_RESOLUTION": 7,
 	}
 )
 
@@ -601,8 +605,10 @@ type AuditEvent struct {
 	SubjectId        string      `protobuf:"bytes,19,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
 	PolicyResourceId string      `protobuf:"bytes,20,opt,name=policy_resource_id,json=policyResourceId,proto3" json:"policy_resource_id,omitempty"`
 	ActorDisplayName string      `protobuf:"bytes,21,opt,name=actor_display_name,json=actorDisplayName,proto3" json:"actor_display_name,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// keep-local, adopt-remote or rewrite; only on a conflict resolution.
+	Resolution    string `protobuf:"bytes,22,opt,name=resolution,proto3" json:"resolution,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AuditEvent) Reset() {
@@ -782,6 +788,13 @@ func (x *AuditEvent) GetActorDisplayName() string {
 	return ""
 }
 
+func (x *AuditEvent) GetResolution() string {
+	if x != nil {
+		return x.Resolution
+	}
+	return ""
+}
+
 var File_switchyard_v1_audit_proto protoreflect.FileDescriptor
 
 const file_switchyard_v1_audit_proto_rawDesc = "" +
@@ -827,7 +840,7 @@ const file_switchyard_v1_audit_proto_rawDesc = "" +
 	"AuditFault\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x14\n" +
 	"\x05field\x18\x02 \x01(\tR\x05field\x12\x17\n" +
-	"\anode_id\x18\x03 \x01(\tR\x06nodeId\"\xd1\x06\n" +
+	"\anode_id\x18\x03 \x01(\tR\x06nodeId\"\xf1\x06\n" +
 	"\n" +
 	"AuditEvent\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x1b\n" +
@@ -855,13 +868,16 @@ const file_switchyard_v1_audit_proto_rawDesc = "" +
 	"\n" +
 	"subject_id\x18\x13 \x01(\tR\tsubjectId\x12,\n" +
 	"\x12policy_resource_id\x18\x14 \x01(\tR\x10policyResourceId\x12,\n" +
-	"\x12actor_display_name\x18\x15 \x01(\tR\x10actorDisplayNameB\x14\n" +
+	"\x12actor_display_name\x18\x15 \x01(\tR\x10actorDisplayName\x12\x1e\n" +
+	"\n" +
+	"resolution\x18\x16 \x01(\tR\n" +
+	"resolutionB\x14\n" +
 	"\x12_baseline_revision*|\n" +
 	"\vAuditResult\x12\x1c\n" +
 	"\x18AUDIT_RESULT_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16AUDIT_RESULT_COMMITTED\x10\x01\x12\x19\n" +
 	"\x15AUDIT_RESULT_REJECTED\x10\x02\x12\x18\n" +
-	"\x14AUDIT_RESULT_UNKNOWN\x10\x03*\xfd\x01\n" +
+	"\x14AUDIT_RESULT_UNKNOWN\x10\x03*\xa5\x02\n" +
 	"\rAuditMutation\x12\x1e\n" +
 	"\x1aAUDIT_MUTATION_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15AUDIT_MUTATION_INTENT\x10\x01\x12\x1f\n" +
@@ -869,7 +885,8 @@ const file_switchyard_v1_audit_proto_rawDesc = "" +
 	"\x1dAUDIT_MUTATION_OBJECT_LIBRARY\x10\x03\x12 \n" +
 	"\x1cAUDIT_MUTATION_EGRESS_TARGET\x10\x04\x12&\n" +
 	"\"AUDIT_MUTATION_CLIENT_REGISTRATION\x10\x05\x12#\n" +
-	"\x1fAUDIT_MUTATION_EGRESS_DIRECTIVE\x10\x062\xff\x01\n" +
+	"\x1fAUDIT_MUTATION_EGRESS_DIRECTIVE\x10\x06\x12&\n" +
+	"\"AUDIT_MUTATION_CONFLICT_RESOLUTION\x10\a2\xff\x01\n" +
 	"\fAuditService\x12z\n" +
 	"\x0fListAuditEvents\x12%.switchyard.v1.ListAuditEventsRequest\x1a&.switchyard.v1.ListAuditEventsResponse\"\x18\x82\xd3\xe4\x93\x02\x12\x12\x10/v1/audit/events\x12s\n" +
 	"\rGetAuditEvent\x12#.switchyard.v1.GetAuditEventRequest\x1a$.switchyard.v1.GetAuditEventResponse\"\x17\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/audit/eventB!Z\x1fswitchyard/api/switchyard/v1;v1b\x06proto3"

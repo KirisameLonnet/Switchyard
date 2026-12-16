@@ -192,7 +192,7 @@ func encodeEvent(event domain.AuditEvent) *v1.AuditEvent {
 		RequestId: event.RequestID, RequestDigest: event.RequestDigest, BaselineRevision: event.BaselineRevision,
 		Revision: event.Revision, WorkId: event.WorkID, CandidateDigest: event.CandidateDigest,
 		PlanHash: event.PlanHash, ArtifactDigest: event.ArtifactDigest,
-		OccurredAt: event.OccurredAt, NodeId: event.NodeID, SubjectId: event.SubjectID, PolicyResourceId: event.PolicyResourceID,
+		OccurredAt: event.OccurredAt, NodeId: event.NodeID, SubjectId: event.SubjectID, PolicyResourceId: event.PolicyResourceID, Resolution: event.Resolution,
 	}
 	switch event.Result {
 	case domain.AuditCommitted:
@@ -215,6 +215,8 @@ func encodeEvent(event domain.AuditEvent) *v1.AuditEvent {
 		out.Mutation = v1.AuditMutation_AUDIT_MUTATION_CLIENT_REGISTRATION
 	case domain.AuditEgressDirective:
 		out.Mutation = v1.AuditMutation_AUDIT_MUTATION_EGRESS_DIRECTIVE
+	case domain.AuditConflictResolution:
+		out.Mutation = v1.AuditMutation_AUDIT_MUTATION_CONFLICT_RESOLUTION
 	}
 	if a := event.Authorization; a != nil {
 		out.Authorization = &v1.AuditAuthorization{AuthorityEpoch: a.AuthorityEpoch, Generation: a.Generation,

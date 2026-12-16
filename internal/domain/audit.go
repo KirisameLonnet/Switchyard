@@ -35,6 +35,11 @@ const (
 	// it names its node and its operation instead of a revision, and it must be
 	// valid under the same shape the console's directive path publishes.
 	AuditEgressDirective AuditMutation = "egress-directive"
+	// AuditConflictResolution records an operator decision on a cross-site
+	// replication conflict. The resource is the conflicted resource (or key)
+	// group; the decision is in Resolution and the exact conflicting versions are
+	// in CandidateDigest.
+	AuditConflictResolution AuditMutation = "conflict-resolution"
 )
 
 type AuditAuthorization struct {
@@ -74,6 +79,8 @@ type AuditEvent struct {
 	NodeID           string              `json:"node_id,omitempty"`
 	SubjectID        string              `json:"subject_id,omitempty"`
 	PolicyResourceID string              `json:"policy_resource_id,omitempty"`
+	// Resolution is keep-local, adopt-remote or rewrite for a conflict resolution.
+	Resolution string `json:"resolution,omitempty"`
 }
 
 func AuditEventIDValid(id string) bool {
@@ -125,6 +132,20 @@ func (event AuditEvent) Valid() bool {
 			event.Fault == nil || !auditID(event.Fault.Code) || event.Fault.Field != "" || event.Fault.NodeID != "" {
 			return false
 		}
+	case AuditConflictResolution:
+		if event.OccurredAt == "" || event.NodeID != "" || event.SubjectID != "" || event.PolicyResourceID != "" ||
+			event.Revision != 0 || event.WorkID != "" || event.BaselineRevision != nil ||
+			event.PlanHash != "" || event.ArtifactDigest != "" || !conflictResolutionChoice(event.Resolution) {
+			return false
+		}
+		if event.Result == AuditCommitted {
+			if event.ID != AuditOperationID(event) || event.Fault != nil {
+				return false
+			}
+		} else if event.Result != AuditRejected || event.ID != AuditAttemptID(event) ||
+			event.Fault == nil || !auditID(event.Fault.Code) || event.Fault.Field != "" || event.Fault.NodeID != "" {
+			return false
+		}
 	case AuditIntent, AuditRoleBinding, AuditObjectLibrary, AuditEgressTarget, AuditClientRegistration:
 	case "":
 		if event.Result != AuditCommitted || event.Authorization != nil || event.BaselineRevision != nil {
@@ -153,7 +174,7 @@ func (event AuditEvent) Valid() bool {
 			event.OccurredAt != "" && event.PolicyResourceID == "" && event.Revision == 0 && event.WorkID == "" && event.BaselineRevision == nil &&
 			event.PlanHash == "" && event.ArtifactDigest == "" && event.Fault == nil && (event.Authorization == nil || event.Authorization.Allowed)
 	}
-	if event.Mutation == AuditEgressDirective {
+	if event.Mutation == AuditEgressDirective || event.Mutation == AuditConflictResolution {
 		return true
 	}
 	switch event.Result {
@@ -181,4 +202,8 @@ func auditDigest(value string) bool {
 
 func auditID(value string) bool {
 	return len(value) <= 1024 && utf8.ValidString(value) && strings.TrimSpace(value) != ""
+}
+
+func conflictResolutionChoice(value string) bool {
+	return value == "keep-local" || value == "adopt-remote" || value == "rewrite"
 }

@@ -229,6 +229,7 @@ export type NavRouteKey =
   | '/egresses'
   | '/egress-health'
   | '/audit'
+  | '/site-conflicts'
   | '/settings';
 
 export interface NavCapabilityMap {
@@ -261,6 +262,7 @@ const NAV_GROUPS: Array<{
     label: '追踪与管理',
     children: [
       { key: '/audit',    icon: <AuditOutlined />,   label: '审计' },
+      { key: '/site-conflicts', icon: <ClusterOutlined />, label: '站间冲突' },
       { key: '/settings', icon: <SettingOutlined />, label: '租户设置' },
     ],
   },
