@@ -82,7 +82,7 @@ func (s *Store) EnrolledRouteStageStore(ctx context.Context, scope domain.NodeRe
 	if _, static := s.writer.head.routedSigner(scope); static {
 		return nil, domain.ErrNodeEnrollmentDenied
 	}
-	node, guards, err := s.nodeEnrollmentForCertificate(ctx, certificate)
+	node, guards, err := s.servedEnrollmentForCertificate(ctx, certificate)
 	if err != nil {
 		return nil, err
 	}

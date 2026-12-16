@@ -81,7 +81,7 @@ func (s *Store) RecordInventoryObservation(ctx context.Context, from domain.Node
 }
 
 func (s *Store) RecordEnrolledInventoryObservation(ctx context.Context, certificateSHA256 string, proof domain.SignedInventoryObservation) error {
-	record, checks, err := s.nodeEnrollmentForCertificate(ctx, certificateSHA256)
+	record, checks, err := s.servedEnrollmentForCertificate(ctx, certificateSHA256)
 	if err != nil {
 		return err
 	}

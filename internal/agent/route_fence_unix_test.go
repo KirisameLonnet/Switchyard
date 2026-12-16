@@ -157,3 +157,73 @@ func TestRouteAuthorityFenceSurvivesReopenAndRejectsRetiredWriters(t *testing.T)
 		})
 	}
 }
+
+func TestRouteFenceUsesPerAuthorityRegistry(t *testing.T) {
+	key, c, projection, sample := routeFenceFixture(t, "linux", 1)
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	journal, err := openNodeJournalRaw(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(context.Context) (domain.RouteTakeoverChallenge, []byte, error) { return c, projection, nil }
+	if _, err := persistRouteTakeover(context.Background(), journal, c, sample, key, read); err != nil {
+		t.Fatal(err)
+	}
+	journal.close()
+	registry, err := OpenAuthorityRegistry(filepath.Join(t.TempDir(), "registry.json"), []string{"authority", "peer"}, "authority")
+	if err != nil {
+		t.Fatal(err)
+	}
+	SetRouteAuthorityRegistry(registry)
+	t.Cleanup(func() { SetRouteAuthorityRegistry(nil) })
+
+	old := c.Source.Measurement.Challenge.Activation.Receipt.Permit.Assignment
+	next := old
+	next.Epoch, next.AuthorityGeneration = c.NextEpoch, c.NextGeneration
+	open := func(a domain.RouteStageAssignment) error {
+		j, err := openRouteNodeJournal(dir, a, key)
+		if j != nil {
+			j.close()
+		}
+		return err
+	}
+	if err := open(next); err != nil {
+		t.Fatalf("active authority's current generation refused: %v", err)
+	}
+	foreign := next
+	foreign.AuthorityID = "peer"
+	if err := open(foreign); !errors.Is(err, ErrAuthorityNotActive) || !errors.Is(err, ErrRouteAuthorityFenced) {
+		t.Fatalf("inactive peer admitted: %v", err)
+	}
+	// Handover to the peer: its own epoch chain is not covered by the
+	// first authority's takeover fence, which stays in place.
+	if err := registry.SetActive("peer"); err != nil {
+		t.Fatal(err)
+	}
+	foreign.Epoch, foreign.AuthorityGeneration = "peer-epoch", 1
+	if err := open(foreign); err != nil {
+		t.Fatalf("trusted active peer refused: %v", err)
+	}
+	unknown := foreign
+	unknown.AuthorityID = "stranger"
+	if err := open(unknown); !errors.Is(err, ErrAuthorityUnknown) {
+		t.Fatalf("unknown authority admitted: %v", err)
+	}
+	if err := open(next); !errors.Is(err, ErrAuthorityNotActive) {
+		t.Fatalf("handed-over authority still admitted: %v", err)
+	}
+	// Failback: the first authority's retired generation stays refused, the
+	// current one is accepted again.
+	if err := registry.SetActive("authority"); err != nil {
+		t.Fatal(err)
+	}
+	if err := open(old); !errors.Is(err, ErrRouteAuthorityFenced) {
+		t.Fatalf("retired generation accepted after failback: %v", err)
+	}
+	if err := open(next); err != nil {
+		t.Fatalf("current generation refused after failback: %v", err)
+	}
+}

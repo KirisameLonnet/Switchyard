@@ -13,6 +13,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"golang.org/x/sys/unix"
 
@@ -102,10 +103,28 @@ func routeFenceAdmits(fence routeAuthorityFence, scope domain.NodeRecoveryScope,
 	return source.Scope == scope && source.Platform == platform && (authority == "" || c.AuthorityID == authority) && c.NextEpoch == epoch && c.NextGeneration == generation
 }
 
+var routeAuthorityRegistry atomic.Pointer[AuthorityRegistry]
+
+// SetRouteAuthorityRegistry installs the per-authority trust and anti-rollback
+// state of a two-site node. With none installed the node keeps the single
+// authority behaviour of the fence alone.
+func SetRouteAuthorityRegistry(r *AuthorityRegistry) { routeAuthorityRegistry.Store(r) }
+
 func checkRouteAuthorityFence(journal *nodeJournal, a domain.RouteStageAssignment, key ed25519.PrivateKey) error {
+	registry := routeAuthorityRegistry.Load()
+	if registry != nil {
+		if err := registry.Admit(a.AuthorityID, a.Epoch, a.AuthorityGeneration); err != nil {
+			return errors.Join(ErrRouteAuthorityFenced, err)
+		}
+	}
 	fence, found, err := readRouteAuthorityFence(journal, key)
 	if err != nil {
 		return err
+	}
+	// A takeover fence belongs to one authority's epoch chain. Another trusted
+	// authority has its own chain and its own registry mark.
+	if registry != nil && found && fence.Proof.Measurement.Challenge.AuthorityID != a.AuthorityID {
+		found = false
 	}
 	if found && !routeFenceAdmits(fence, a.Scope, a.Platform, a.AuthorityID, a.Epoch, a.AuthorityGeneration) {
 		return ErrRouteAuthorityFenced

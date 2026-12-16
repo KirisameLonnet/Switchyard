@@ -84,7 +84,7 @@ func (s *Store) LookupNodeInventoryCursor(ctx context.Context, scope domain.Inve
 
 func (s *Store) LookupEnrolledNodeInventoryCursor(ctx context.Context, certificateSHA256 string, scope domain.InventoryObservationScope, source domain.InventorySource) (domain.InventoryObservationCursor, error) {
 	var empty domain.InventoryObservationCursor
-	record, checks, err := s.nodeEnrollmentForCertificate(ctx, certificateSHA256)
+	record, checks, err := s.servedEnrollmentForCertificate(ctx, certificateSHA256)
 	if err != nil {
 		return empty, err
 	}

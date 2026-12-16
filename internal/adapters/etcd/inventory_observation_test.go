@@ -219,6 +219,11 @@ func newInventoryAuthorityFixtureForNode(t *testing.T, nodeID string) inventoryA
 
 func newInventoryAuthorityFixtureWithSigners(t *testing.T, nodeID string, timeout time.Duration, additional ...domain.NodeRecoverySigner) inventoryAuthorityFixture {
 	t.Helper()
+	return newInventoryAuthorityFixtureForAuthority(t, "authority", nodeID, timeout, additional...)
+}
+
+func newInventoryAuthorityFixtureForAuthority(t *testing.T, authorityName, nodeID string, timeout time.Duration, additional ...domain.NodeRecoverySigner) inventoryAuthorityFixture {
+	t.Helper()
 	authority, primary := sandboxEtcd(t), sandboxEtcd(t)
 	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	t.Cleanup(cancel)
@@ -239,7 +244,7 @@ func newInventoryAuthorityFixtureWithSigners(t *testing.T, nodeID string, timeou
 	node := domain.NodeRecoveryScope{TenantID: "tenant", NodeID: nodeID, NamespaceID: "root"}
 	scope := domain.InventoryObservationScope{NodeRecoveryScope: node, IngressPointID: "lan"}
 	source := domain.InventorySource{Kind: domain.InventoryLinuxNetlink, NativeKey: "native-domain"}
-	head := WriterHead{AuthorityID: "authority", Epoch: "epoch-1", Generation: 1, State: "active", IntentClusterID: cluster(primary),
+	head := WriterHead{AuthorityID: authorityName, Epoch: "epoch-1", Generation: 1, State: "active", IntentClusterID: cluster(primary),
 		IntentRoot: root, IntentServerKeys: []string{strings.Repeat("a", 64)}, WriterCertificates: []string{digestBytes(writer.Certificate[0])},
 		RoutedSigners: []domain.NodeRecoverySigner{{Scope: node, PublicKey: base64.RawURLEncoding.EncodeToString(key)}}}
 	head.RoutedSigners = append(head.RoutedSigners, additional...)

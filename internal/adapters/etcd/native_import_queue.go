@@ -118,7 +118,7 @@ func (q *NativeImportQueue) nodeChecks(ctx context.Context, scope domain.NodeRec
 		}
 		return nil, nil
 	}
-	record, checks, err := q.store.nodeEnrollmentForCertificate(ctx, digest)
+	record, checks, err := q.store.servedEnrollmentForCertificate(ctx, digest)
 	if errors.Is(err, domain.ErrNodeEnrollmentDenied) || err == nil && (record.Scope != scope || record.CurrentCertificate.SHA256() != digest) {
 		return nil, nativeimport.ErrBrokerNotFound
 	}

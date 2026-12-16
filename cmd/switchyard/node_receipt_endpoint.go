@@ -13,6 +13,7 @@ import (
 	"google.golang.org/grpc/metadata"
 
 	"go.opentelemetry.io/otel/propagation"
+	"switchyard/internal/agent"
 	"switchyard/internal/observability"
 )
 
@@ -35,6 +36,14 @@ type nodeReceiptEndpoint struct {
 	// (15s and 10s).
 	FailoverAfter time.Duration `json:"failoverAfter,omitempty"`
 	ProbeInterval time.Duration `json:"probeInterval,omitempty"`
+	// AuthorityIDs is the trust set of control plane authorities, one per
+	// address in the same order: the writer-head authority id the control plane at
+	// that address serves. With it the node keeps a fence mark per authority and
+	// accepts route artifacts only from the authority of the control plane it is
+	// connected to; any other authority is refused. AuthorityRegistry is the
+	// absolute path of that durable state.
+	AuthorityIDs      []string `json:"authorityIds,omitempty"`
+	AuthorityRegistry string   `json:"authorityRegistry,omitempty"`
 }
 
 // controlAddresses returns the ordered, validated address list.
@@ -92,6 +101,15 @@ func openNodeReceiptConnection(config nodeReceiptEndpoint) (*nodeControlSwitch, 
 		targets = append(targets, grpcControlTarget{connection})
 	}
 	control := newNodeControlSwitch(addresses, targets, config.FailoverAfter, config.ProbeInterval)
+	if len(config.AuthorityIDs) != 0 {
+		registry, err := openNodeAuthorityRegistry(config, len(addresses))
+		if err != nil {
+			control.Close()
+			return nil, err
+		}
+		control.bindAuthorities(config.AuthorityIDs, registry)
+		agent.SetRouteAuthorityRegistry(registry)
+	}
 	control.start()
 	return control, nil
 }
@@ -103,4 +121,11 @@ func injectNodeTrace(ctx context.Context, method string, request, reply any, con
 		ctx = metadata.AppendToOutgoingContext(ctx, key, value)
 	}
 	return invoke(ctx, method, request, reply, connection, options...)
+}
+
+func openNodeAuthorityRegistry(config nodeReceiptEndpoint, addresses int) (*agent.AuthorityRegistry, error) {
+	if len(config.AuthorityIDs) != addresses || config.AuthorityRegistry == "" {
+		return nil, errors.New("invalid control plane authority trust set")
+	}
+	return agent.OpenAuthorityRegistry(config.AuthorityRegistry, config.AuthorityIDs, config.AuthorityIDs[0])
 }

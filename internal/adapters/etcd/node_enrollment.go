@@ -288,6 +288,14 @@ func (s *Store) writeNodeEnrollment(ctx context.Context, record domain.NodeEnrol
 }
 
 func (s *Store) nodeEnrollmentForCertificate(ctx context.Context, certDigest string) (domain.NodeEnrollment, []clientv3.Cmp, error) {
+	return s.enrollmentForCertificate(ctx, certDigest, false)
+}
+
+// enrollmentForCertificate resolves the enrollment behind a certificate. With
+// acceptPeer it also admits an enrollment issued by a peer site whose authority
+// a replicated site trust record names; every operation that signs, seals or
+// rewrites state under the local epoch keeps acceptPeer false.
+func (s *Store) enrollmentForCertificate(ctx context.Context, certDigest string, acceptPeer bool) (domain.NodeEnrollment, []clientv3.Cmp, error) {
 	if s == nil || s.writer == nil || !validDigest(certDigest) {
 		return domain.NodeEnrollment{}, nil, domain.ErrNodeEnrollmentDenied
 	}
@@ -311,8 +319,21 @@ func (s *Store) nodeEnrollmentForCertificate(ctx context.Context, certDigest str
 	if err != nil {
 		return domain.NodeEnrollment{}, nil, err
 	}
-	if record.Authority != s.IdentityAuthority() || record.Disabled || record.State(time.Now()) != "connected" {
+	if record.Disabled || record.State(time.Now()) != "connected" {
 		return domain.NodeEnrollment{}, nil, domain.ErrNodeEnrollmentDenied
+	}
+	if record.Authority != s.IdentityAuthority() {
+		trusted := false
+		if acceptPeer {
+			var trust []clientv3.Cmp
+			if trusted, trust, err = s.TrustedPeerAuthority(ctx, record.Authority.ID); err != nil {
+				return domain.NodeEnrollment{}, nil, err
+			}
+			checks = append(checks, trust...)
+		}
+		if !trusted {
+			return domain.NodeEnrollment{}, nil, domain.ErrNodeEnrollmentDenied
+		}
 	}
 	return record, append(checks, recordCondition(key, rows[0])), nil
 }
@@ -321,7 +342,7 @@ func (s *Store) nodeEnrollmentForCertificate(ctx context.Context, certDigest str
 // requests on an already established mTLS connection after certificate
 // replacement or revocation.
 func (s *Store) LookupEnrolledNodeCertificate(ctx context.Context, certDigest string) (domain.NodeEnrollment, error) {
-	record, checks, err := s.nodeEnrollmentForCertificate(ctx, certDigest)
+	record, checks, err := s.enrollmentForCertificate(ctx, certDigest, true)
 	if err != nil {
 		return domain.NodeEnrollment{}, err
 	}
@@ -387,6 +408,14 @@ func (s *Store) nodeEnrollmentForScope(ctx context.Context, scope domain.NodeRec
 		if err == nil || errors.Is(err, domain.ErrNodeEnrollmentInvalid) {
 			err = domain.ErrNodeEnrollmentDenied
 		}
+		return domain.NodeEnrollment{}, nil, err
+	}
+	// A peer-issued enrollment is seen as bound here only when it is trusted and
+	// sealed; otherwise the record is returned as issued so that callers keep
+	// treating it as foreign.
+	if served, checks, err := s.servedEnrollment(ctx, record, conditions); err == nil {
+		return served, checks, nil
+	} else if !errors.Is(err, domain.ErrNodeEnrollmentDenied) {
 		return domain.NodeEnrollment{}, nil, err
 	}
 	return record, conditions, nil

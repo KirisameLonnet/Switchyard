@@ -54,7 +54,7 @@ func (s *Store) enrolledNativePolicyStore(ctx context.Context, scope domain.Node
 	if certificate == "" {
 		node, guards, err = s.nodeEnrollmentForScope(ctx, scope)
 	} else {
-		node, guards, err = s.nodeEnrollmentForCertificate(ctx, certificate)
+		node, guards, err = s.servedEnrollmentForCertificate(ctx, certificate)
 	}
 	if err != nil {
 		return nil, err

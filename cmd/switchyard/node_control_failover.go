@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"slices"
 	"sync"
 	"time"
 
@@ -11,6 +12,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/connectivity"
 	"google.golang.org/grpc/status"
+
+	"switchyard/internal/agent"
 )
 
 const (
@@ -57,7 +60,9 @@ type nodeControlSwitch struct {
 	probeEvery    time.Duration
 	now           func() time.Time
 	// onSwitch is called (outside the lock) on every change of active address.
-	onSwitch func(from, to, reason string)
+	onSwitch     func(from, to, reason string)
+	authorityIDs []string
+	registry     *agent.AuthorityRegistry
 
 	mu          sync.Mutex
 	active      int
@@ -117,7 +122,25 @@ func (s *nodeControlSwitch) SetOnSwitch(observer func(from, to, reason string)) 
 	s.mu.Unlock()
 }
 
+// bindAuthorities ties each address to the authority its control plane serves,
+// so a switch of address also switches the authority artifacts are accepted from.
+func (s *nodeControlSwitch) bindAuthorities(ids []string, registry *agent.AuthorityRegistry) {
+	s.mu.Lock()
+	s.authorityIDs, s.registry = ids, registry
+	s.mu.Unlock()
+}
+
 func (s *nodeControlSwitch) notify(from, to, reason string) {
+	s.mu.Lock()
+	ids, registry := s.authorityIDs, s.registry
+	s.mu.Unlock()
+	if registry != nil {
+		if index := slices.Index(s.addresses, to); index >= 0 && index < len(ids) {
+			if err := registry.SetActive(ids[index]); err != nil {
+				log.Printf("node authority registry: %v", err)
+			}
+		}
+	}
 	s.mu.Lock()
 	observer := s.onSwitch
 	s.mu.Unlock()

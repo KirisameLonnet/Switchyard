@@ -33,7 +33,7 @@ var IntentRules = []Rule{
 	{Pattern: "tenants/*/resources/*/current-dns-rule-sources*/**", Class: Intent, Reason: "DNS rule sources are operator intent"},
 	{Pattern: "tenants/*/resources/*/current-egress-registration*/**", Class: Intent, Reason: "egress registration metadata is operator intent"},
 	{Pattern: "tenants/*/resources/*/current-compilation-inputs*/**", Class: Local, Reason: "compilation inputs and generation fence are derived per site"},
-	{Pattern: "tenants/*/resources/*/current-device-policy-*/**", Class: Local, Reason: "device policy owner/target seal and registration jobs are bound to the local writer epoch", Undecided: true},
+	{Pattern: "tenants/*/resources/*/current-device-policy-*/**", Class: Local, Reason: "device policy owner/target seal and registration jobs are signed under the local writer epoch; each site derives them itself"},
 	{Pattern: "tenants/*/resources/*/current-policy-preparation*/**", Class: Local, Reason: "policy preparation candidates are admission scratch state"},
 	{Pattern: "tenants/*/resources/*/current-egress-plan-index*/**", Class: Local, Reason: "plan index is derived from the locally published plan"},
 	{Pattern: "tenants/*/resources/**", Class: Local, Reason: "unplaced resource satellite", Undecided: true},
@@ -50,11 +50,20 @@ var IntentRules = []Rule{
 	{Pattern: "tenants/*/inventory/subject-aliases/**", Class: Intent, Reason: "operator-entered aliases"},
 	{Pattern: "tenants/*/inventory/registered-clients/**", Class: Intent, Reason: "registered client identity links"},
 	{Pattern: "tenants/*/inventory/subject-alias-operations/**", Class: Local, Reason: "alias operation records", Undecided: true},
-	{Pattern: "tenants/*/inventory/node-enrollments/**", Class: Local, Reason: "node enrollment state is signed under the local writer epoch; needs the two-site trust model of the node tasks", Undecided: true},
-	{Pattern: "tenants/*/inventory/node-retirements/**", Class: Local, Reason: "retirement bookkeeping is tied to the local epoch", Undecided: true},
+	// Node enrollment is split into replicable facts and local derivatives. The
+	// enrollment record (node identity, scope, receipt public key, certificate
+	// fingerprints, retirement flag) and its certificate index are facts both
+	// sites must agree on, so they replicate as intent; the record keeps the
+	// issuing site's authority id, and the peer recognises it only through a
+	// replicated site-trust record. Nothing in them is a signature under a site's
+	// epoch: the epoch-bound seals and permits derived from an enrollment stay
+	// local and are rebuilt by each site from the record.
+	{Pattern: "tenants/*/inventory/node-enrollments/**", Class: Intent, Reason: "enrollment facts: node identity, receipt key, certificate fingerprints and retirement state are shared by both sites"},
+	{Pattern: "tenants/*/inventory/node-retirements/**", Class: Intent, Reason: "immutable retirement receipt, written in the same transaction as the disabled enrollment it explains"},
+	{Pattern: "tenants/*/inventory/node-rebinds/**", Class: Local, Reason: "this site's own seal over a peer-issued enrollment, bound to its writer epoch; derived from the replicated enrollment facts"},
 	{Pattern: "tenants/*/inventory/wireguard-census/**", Class: Local, Reason: "census is an observation of what this site's nodes reported"},
 	{Pattern: "tenants/*/inventory/pf-scope-retirement-work/**", Class: Local, Reason: "work queue"},
-	{Pattern: "tenants/*/device-policy-targets/**", Class: Local, Reason: "target registration jobs and node seals are bound to the local epoch", Undecided: true},
+	{Pattern: "tenants/*/device-policy-targets/**", Class: Local, Reason: "target registration jobs and node seals are bound to the local epoch; each site derives them itself"},
 	{Pattern: "tenants/*/object-library-archive-head", Class: Local, Reason: "archive head is a per-site pointer", Undecided: true},
 
 	// ---- Node-scoped keys ----
@@ -70,14 +79,17 @@ var IntentRules = []Rule{
 	{Pattern: "tenants/*/nodes/*/namespaces/*/**", Class: Local, Reason: "node-scoped plans, assignments, receipts, observations and installation state"},
 	{Pattern: "tenants/*/nodes/**", Class: Local, Reason: "node fence, target and sandbox state"},
 	{Pattern: "tenants/*/routed-operations/**", Class: Local, Reason: "routed operation records follow the node plan version"},
-	{Pattern: "tenants/*/routed-receipts/**", Class: Local, Reason: "node receipts; whether the peer site must see them is decided with node-side serialization", Undecided: true},
+	{Pattern: "tenants/*/routed-receipts/**", Class: Local, Reason: "receipts are verified against the local authority id and epoch chain; cross-site display of receipt history is a separate append-record decision"},
 	{Pattern: "tenants/*/block-operations/**", Class: Local, Reason: "block operation records follow the node plan version"},
 	{Pattern: "tenants/*/node-operations/**", Class: Local, Reason: "node operation state"},
+
+	// Site trust: the operator's decision to accept the peer site's authority.
+	{Pattern: "site-trust/*", Class: Intent, Reason: "operator-written trust record for a peer site's authority; replicated so both sites accept each other"},
 
 	// ---- Root-level run state ----
 	{Pattern: "mesh-routing-owner/**", Class: Local, Reason: "mesh routing owner marker", Undecided: true},
 	{Pattern: "native-import/**", Class: Local, Reason: "import queue is keyed by the local writer epoch"},
-	{Pattern: "node-enrollment-certificates/*", Class: Local, Reason: "certificate digest index", Undecided: true},
+	{Pattern: "node-enrollment-certificates/*", Class: Intent, Reason: "immutable certificate digest index entry of an enrollment; a digest names one enrollment, so both sites can only agree"},
 	{Pattern: "rule-source-refresh/**", Class: Local, Reason: "refresh lease and per-source scheduling state"},
 	{Pattern: "runtime/**", Class: Local, Reason: "waiters and other process run state"},
 }

@@ -113,6 +113,23 @@ etcd 启动参数以 [deploy/etcd/two-site-member.env](../../deploy/etcd/two-sit
 
 站点标识 `siteId` 是配置值，只在两站之间必须不同；产品不按主机名或地点名分支。两站间的网络通路用现有站间链路，`serve` 不新建隧道；`siteReplication.listen` 和 `peer.address` 只需在该链路上可达。样例由 `cmd/switchyard` 中的测试按真实配置解析器校验。
 
+#### 站点信任记录与节点登记
+
+节点登记在签发站完成，登记事实（节点身份、回执公钥、证书指纹、退役标记）按意图复制到对端；绑定本站 epoch 的封条与许可不复制。对端只有在站点信任记录里列出签发站的 authority id 后，才识别并服务这类节点：
+
+```
+switchyard site-trust --config FILE put --site <对端 siteId> --authority <对端 authorityId> [--key <对端指令签名公钥>]...
+switchyard site-trust --config FILE list
+```
+
+- 记录是意图类对象，在一站写入后复制到另一站；两站各写一条指向对方的记录。`--revoke` 撤销，撤销后对端立即不再服务该站登记的节点。
+- 信任对象是 authority id，不含 epoch。对端轮换 epoch 不需要重写记录。
+- 对端登记的节点到达本站时，本站写入私有的 `node-rebinds` 封条（绑定本站 authority/epoch，不复制），之后清单、路由阶段、策略执行与原生导入按本站身份服务它。本站 epoch 变化后封条自动重建。
+- 证书轮换和节点退役只能在签发站执行；退役产生的禁用标记复制到对端，对端随即拒绝该节点。
+- 节点配置 `receipt.authorityIds` 与 `receipt.addresses` 一一对应，`receipt.authorityRegistry` 指向持久化文件。节点对每个 authority 分别记录已接受的最高 epoch/代数，只接受当前连接的控制面所属 authority 的更新产物；切换控制面不清除已安装规则。未列出的 authority 一律拒绝。目前这一检查只接在路由阶段围栏上；路由、角色绑定、OPNsense、OpenWrt 计划链的跨 authority 续接尚未改造。
+
+安全边界：两站是同一信任域。被攻破的一站本来就能复制任意意图，信任记录不增加这一风险，也不能防御它；站点间链路和证书仍须各自保护。
+
 ## 登录与会话
 
 `browserOrigin` 与 Kratos 的公共 base URL 一致，`ory.whoami` 指向受信的本机 HTTPS Kratos 监听器。应用身份存储须应用[登录节流迁移](../../internal/adapters/postgres/migrations/002_login_rate_limit.sql)，各副本配置相同的 `postgres.key`。浏览器可在同源提交登录，并通过 `POST /self-service/logout` 撤销当前会话。
