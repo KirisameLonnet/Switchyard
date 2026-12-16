@@ -1,0 +1,22 @@
+apiVersion: icsm/v1
+scenarios:
+  - id: icsm-1530
+    title: 多数派丢失时已确认转发持续
+    requirement: icsm-85
+    source: 网络故障或维护操作使三成员 etcd 中两个成员不可达
+    stimulus: 控制面失去 etcd 多数派，期间有人提交全局意图变更，同时主出口发生故障
+    environment: 稳态运行；节点已安装已确认计划并持有本地选择位候选，控制面与节点间链路正常
+    artifact: 控制面协调器、etcd 意图存储与节点本地选择位切换
+    response: 全局写入被拒绝并返回明确错误；节点按已确认计划继续转发，本地切换仅限已确认备选；多数派恢复后不重放过期安装
+    qualityAttribute: reliability
+    likelihood: medium
+    measure: 多数派丢失期间已确认转发的连续性，目标无中断
+    measureSpec:
+      value: "0"
+      unit: seconds-forwarding-interruption
+      kind: numeric
+      direction: lower_is_better
+      decisionRule: 断开两个 etcd 成员后全局写入全部失败，已确认转发中断时间为 0 秒；恢复后重放过期安装次数为 0，任一违反即失败
+    priority:
+      importance: high
+      difficulty: medium

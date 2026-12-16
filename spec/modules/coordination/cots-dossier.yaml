@@ -1,0 +1,502 @@
+apiVersion: icsm/v1
+evidence:
+  - id: icsm-1510
+    title: 选型资料评审 icsm-1464
+    kind: analysis
+    result: supports
+    context: 对应选项 catalog 所列官方文档与社区页面
+    coverage: applicable
+    configuration: 项目锁定的组件版本与既定平台（OpenWrt/ImmortalWrt、Debian、OPNsense）
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 评审日期 2026-12-16 所见公开文档
+    strength: weak
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论依据公开文档，未在本项目环境对候选实测，厂商支持承诺未验证。
+      method: 对照官方文档、许可文本与项目既有实现边界。
+      quantified: false
+    covers:
+      - icsm-1464
+    method: 依据产品官方文档与 catalog 页面做资料评审。厂商与支持状态：OpenWrt 社区维护的 mwan3 软件包，随 OpenWrt feed 发布，社区支持。许可与费用：GPL-2.0；无许可费。集成工作量：不能直接运行：与租约所有权冲突，仅借鉴 reliability、down/up 计数等阈值模型，节点内 Go 探测器自实现。锁定风险：无运行时绑定，仅借鉴参数。结论（adapt）：参数借鉴，运行时拒绝；探测在节点 Go 代码中实现并签名回报。
+    limitations:
+      - 仅为资料评审，未在本项目环境实测；采用项的运行验证由对应实现任务的证据承担。
+    provenance:
+      producedBy: claude-survey
+      at: 2026-12-16
+  - id: icsm-1511
+    title: 选型资料评审 icsm-1465
+    kind: analysis
+    result: supports
+    context: 对应选项 catalog 所列官方文档与社区页面
+    coverage: applicable
+    configuration: 项目锁定的组件版本与既定平台（OpenWrt/ImmortalWrt、Debian、OPNsense）
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 评审日期 2026-12-16 所见公开文档
+    strength: weak
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论依据公开文档，未在本项目环境对候选实测，厂商支持承诺未验证。
+      method: 对照官方文档、许可文本与项目既有实现边界。
+      quantified: false
+    covers:
+      - icsm-1465
+    method: 依据产品官方文档与 catalog 页面做资料评审。厂商与支持状态：OPNsense 项目内置 dpinger（作者 Denny Page），随 OPNsense 发行支持。许可与费用：BSD-2-Clause；无费用。集成工作量：只读参考可零成本，驱动出口健康则需另做 OPNsense 适配且只覆盖 ICMP。锁定风险：绑定 OPNsense 网关模型。结论（reject）：拒绝作为出口探测器；OPNsense 侧出口由下游 Linux 节点探测，网关状态仅作只读参考。
+    limitations:
+      - 仅为资料评审，未在本项目环境实测；采用项的运行验证由对应实现任务的证据承担。
+    provenance:
+      producedBy: claude-survey
+      at: 2026-12-16
+  - id: icsm-1512
+    title: 选型资料评审 icsm-1466
+    kind: analysis
+    result: supports
+    context: 对应选项 catalog 所列官方文档与社区页面
+    coverage: applicable
+    configuration: 项目锁定的组件版本与既定平台（OpenWrt/ImmortalWrt、Debian、OPNsense）
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 评审日期 2026-12-16 所见公开文档
+    strength: weak
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论依据公开文档，未在本项目环境对候选实测，厂商支持承诺未验证。
+      method: 对照官方文档、许可文本与项目既有实现边界。
+      quantified: false
+    covers:
+      - icsm-1466
+    method: 依据产品官方文档与 catalog 页面做资料评审。厂商与支持状态：Linux 内核 netfilter 项目与 nftables 工具，随各发行版及 OpenWrt 提供，长期支持。许可与费用：GPL-2.0 内核与工具；无费用。集成工作量：已是本项目 nft 租约依赖，增加 vmap/set 元素原子更新。锁定风险：仅限 Linux，与既定平台一致，无额外锁定。结论（adopt）：采用：选择位用单元素原子更新，无需重编译。
+    limitations:
+      - 仅为资料评审，未在本项目环境实测；采用项的运行验证由对应实现任务的证据承担。
+    provenance:
+      producedBy: claude-survey
+      at: 2026-12-16
+  - id: icsm-1513
+    title: 选型资料评审 icsm-1467
+    kind: analysis
+    result: supports
+    context: 对应选项 catalog 所列官方文档与社区页面
+    coverage: applicable
+    configuration: 项目锁定的组件版本与既定平台（OpenWrt/ImmortalWrt、Debian、OPNsense）
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 评审日期 2026-12-16 所见公开文档
+    strength: weak
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论依据公开文档，未在本项目环境对候选实测，厂商支持承诺未验证。
+      method: 对照官方文档、许可文本与项目既有实现边界。
+      quantified: false
+    covers:
+      - icsm-1467
+    method: 依据产品官方文档与 catalog 页面做资料评审。厂商与支持状态：同 icsm-1464：OpenWrt 社区 mwan3。许可与费用：GPL-2.0；无许可费。集成工作量：完整接管 nft 规则、mark 与路由表，与 Switchyard 单一所有者冲突，集成需大量隔离。锁定风险：接管规则所有权，退出成本高。结论（reject）：拒绝：违背租约边界。
+    limitations:
+      - 仅为资料评审，未在本项目环境实测；采用项的运行验证由对应实现任务的证据承担。
+    provenance:
+      producedBy: claude-survey
+      at: 2026-12-16
+  - id: icsm-1514
+    title: 选型资料评审 icsm-1468
+    kind: analysis
+    result: supports
+    context: 对应选项 catalog 所列官方文档与社区页面
+    coverage: applicable
+    configuration: 项目锁定的组件版本与既定平台（OpenWrt/ImmortalWrt、Debian、OPNsense）
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 评审日期 2026-12-16 所见公开文档
+    strength: weak
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论依据公开文档，未在本项目环境对候选实测，厂商支持承诺未验证。
+      method: 对照官方文档、许可文本与项目既有实现边界。
+      quantified: false
+    covers:
+      - icsm-1468
+    method: 依据产品官方文档与 catalog 页面做资料评审。厂商与支持状态：同 icsm-1464：OpenWrt 社区 mwan3。许可与费用：GPL-2.0；无许可费。集成工作量：仅借鉴 policy/member 的顺序与权重表达，不引入运行时。锁定风险：无。结论（adapt）：仅借鉴模型；切换需签名观察与授权指令，mwan3 无此能力，运行时拒绝。
+    limitations:
+      - 仅为资料评审，未在本项目环境实测；采用项的运行验证由对应实现任务的证据承担。
+    provenance:
+      producedBy: claude-survey
+      at: 2026-12-16
+  - id: icsm-1515
+    title: 选型资料评审 icsm-1469
+    kind: analysis
+    result: supports
+    context: 对应选项 catalog 所列官方文档与社区页面
+    coverage: applicable
+    configuration: 项目锁定的组件版本与既定平台（OpenWrt/ImmortalWrt、Debian、OPNsense）
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 评审日期 2026-12-16 所见公开文档
+    strength: weak
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论依据公开文档，未在本项目环境对候选实测，厂商支持承诺未验证。
+      method: 对照官方文档、许可文本与项目既有实现边界。
+      quantified: false
+    covers:
+      - icsm-1469
+    method: 依据产品官方文档与 catalog 页面做资料评审。厂商与支持状态：Ant Design 由蚂蚁集团开源并活跃维护，社区支持。许可与费用：MIT；无费用。集成工作量：已在控制台依赖中，出口页直接复用 Table/Form/Statistic/Timeline。锁定风险：前端框架绑定，与控制台一致。结论（adopt）：采用。
+    limitations:
+      - 仅为资料评审，未在本项目环境实测；采用项的运行验证由对应实现任务的证据承担。
+    provenance:
+      producedBy: claude-survey
+      at: 2026-12-16
+  - id: icsm-1516
+    title: 选型资料评审 icsm-1470
+    kind: analysis
+    result: supports
+    context: 对应选项 catalog 所列官方文档与社区页面
+    coverage: applicable
+    configuration: 项目锁定的组件版本与既定平台（OpenWrt/ImmortalWrt、Debian、OPNsense）
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 评审日期 2026-12-16 所见公开文档
+    strength: weak
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论依据公开文档，未在本项目环境对候选实测，厂商支持承诺未验证。
+      method: 对照官方文档、许可文本与项目既有实现边界。
+      quantified: false
+    covers:
+      - icsm-1470
+    method: 依据产品官方文档与 catalog 页面做资料评审。厂商与支持状态：Grafana Labs，OSS 版社区支持，商业版另购。许可与费用：AGPL-3.0；OSS 无许可费，需额外部署与数据源。集成工作量：作为主界面需独立部署并重做授权，且无法承载授权的固定/上限指令。锁定风险：面板与数据源绑定。结论（reject）：拒绝作为主流程；可选的观测补充不纳入交付。
+    limitations:
+      - 仅为资料评审，未在本项目环境实测；采用项的运行验证由对应实现任务的证据承担。
+    provenance:
+      producedBy: claude-survey
+      at: 2026-12-16
+  - id: icsm-1517
+    title: 选型资料评审 icsm-1471
+    kind: analysis
+    result: supports
+    context: 对应选项 catalog 所列官方文档与社区页面
+    coverage: applicable
+    configuration: 项目锁定的组件版本与既定平台（OpenWrt/ImmortalWrt、Debian、OPNsense）
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 评审日期 2026-12-16 所见公开文档
+    strength: weak
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论依据公开文档，未在本项目环境对候选实测，厂商支持承诺未验证。
+      method: 对照官方文档、许可文本与项目既有实现边界。
+      quantified: false
+    covers:
+      - icsm-1471
+    method: 依据产品官方文档与 catalog 页面做资料评审。厂商与支持状态：Linux 内核 netfilter 项目与 nftables 工具，长期支持。许可与费用：GPL-2.0；无费用。集成工作量：在 output 链打标并走专用路由表，与转发分类共用 mark 位段。锁定风险：仅限 Linux，与既定平台一致。结论（adopt）：采用：本机流量与转发规则分链管理。
+    limitations:
+      - 仅为资料评审，未在本项目环境实测；采用项的运行验证由对应实现任务的证据承担。
+    provenance:
+      producedBy: claude-survey
+      at: 2026-12-16
+  - id: icsm-1518
+    title: 选型资料评审 icsm-1472
+    kind: analysis
+    result: supports
+    context: 对应选项 catalog 所列官方文档与社区页面
+    coverage: applicable
+    configuration: 项目锁定的组件版本与既定平台（OpenWrt/ImmortalWrt、Debian、OPNsense）
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 评审日期 2026-12-16 所见公开文档
+    strength: weak
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论依据公开文档，未在本项目环境对候选实测，厂商支持承诺未验证。
+      method: 对照官方文档、许可文本与项目既有实现边界。
+      quantified: false
+    covers:
+      - icsm-1472
+    method: 依据产品官方文档与 catalog 页面做资料评审。厂商与支持状态：同 icsm-1464：OpenWrt 社区 mwan3。许可与费用：GPL-2.0；无许可费。集成工作量：接管路由器自身流量规则所有权，与租约冲突。锁定风险：接管规则所有权。结论（reject）：拒绝：改用 nft output 链（icsm-1471）。
+    limitations:
+      - 仅为资料评审，未在本项目环境实测；采用项的运行验证由对应实现任务的证据承担。
+    provenance:
+      producedBy: claude-survey
+      at: 2026-12-16
+  - id: icsm-1519
+    title: 选型资料评审 icsm-1473
+    kind: analysis
+    result: supports
+    context: 对应选项 catalog 所列官方文档与社区页面
+    coverage: applicable
+    configuration: 项目锁定的组件版本与既定平台（OpenWrt/ImmortalWrt、Debian、OPNsense）
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 评审日期 2026-12-16 所见公开文档
+    strength: weak
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论依据公开文档，未在本项目环境对候选实测，厂商支持承诺未验证。
+      method: 对照官方文档、许可文本与项目既有实现边界。
+      quantified: false
+    covers:
+      - icsm-1473
+    method: 依据产品官方文档与 catalog 页面做资料评审。厂商与支持状态：发行版 nftables.service 及 systemd，随发行版长期支持。许可与费用：GPL-2.0 / LGPL-2.1+；无费用。集成工作量：仅复用 systemd 启动顺序与 nft -f 原子加载；制品由节点签名与版本栅栏核验后加载，而非直接读 /etc/nftables.conf。锁定风险：低，仅复用启动机制。结论（adapt）：部分采用：沿用启动与原子加载，拒绝直接加载持久配置文件。
+    limitations:
+      - 仅为资料评审，未在本项目环境实测；采用项的运行验证由对应实现任务的证据承担。
+    provenance:
+      producedBy: claude-survey
+      at: 2026-12-16
+  - id: icsm-1520
+    title: 选型资料评审 icsm-1474
+    kind: analysis
+    result: supports
+    context: 对应选项 catalog 所列官方文档与社区页面
+    coverage: applicable
+    configuration: 项目锁定的组件版本与既定平台（OpenWrt/ImmortalWrt、Debian、OPNsense）
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 评审日期 2026-12-16 所见公开文档
+    strength: weak
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论依据公开文档，未在本项目环境对候选实测，厂商支持承诺未验证。
+      method: 对照官方文档、许可文本与项目既有实现边界。
+      quantified: false
+    covers:
+      - icsm-1474
+    method: 依据产品官方文档与 catalog 页面做资料评审。厂商与支持状态：dnsmasq（Simon Kelley）与 mosdns 社区，现网已部署。许可与费用：dnsmasq GPL-2.0/3.0，mosdns GPL-3.0；无费用。集成工作量：沿用 nftset 写入能力，无新依赖，域名候选由选择位决定出口。锁定风险：与现网解析器绑定，已是前提。结论（adopt）：采用现有原生能力。
+    limitations:
+      - 仅为资料评审，未在本项目环境实测；采用项的运行验证由对应实现任务的证据承担。
+    provenance:
+      producedBy: claude-survey
+      at: 2026-12-16
+  - id: icsm-1521
+    title: 选型资料评审 icsm-1475
+    kind: analysis
+    result: supports
+    context: 对应选项 catalog 所列官方文档与社区页面
+    coverage: applicable
+    configuration: 项目锁定的组件版本与既定平台（OpenWrt/ImmortalWrt、Debian、OPNsense）
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 评审日期 2026-12-16 所见公开文档
+    strength: weak
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论依据公开文档，未在本项目环境对候选实测，厂商支持承诺未验证。
+      method: 对照官方文档、许可文本与项目既有实现边界。
+      quantified: false
+    covers:
+      - icsm-1475
+    method: 依据产品官方文档与 catalog 页面做资料评审。厂商与支持状态：FireHOL 社区维护 update-ipsets（blocklist-ipsets 项目）。许可与费用：GPL-2.0+；无许可费。集成工作量：bash 运行时需包装，且不产生不可变签名版本，不支持差异预览与骤降保护。锁定风险：工具专有目录与格式。结论（reject）：拒绝：复用项目已有 rulesource HTTPS fetcher。
+    limitations:
+      - 仅为资料评审，未在本项目环境实测；采用项的运行验证由对应实现任务的证据承担。
+    provenance:
+      producedBy: claude-survey
+      at: 2026-12-16
+  - id: icsm-1522
+    title: 选型资料评审 icsm-1476
+    kind: analysis
+    result: supports
+    context: 对应选项 catalog 所列官方文档与社区页面
+    coverage: applicable
+    configuration: 项目锁定的组件版本与既定平台（OpenWrt/ImmortalWrt、Debian、OPNsense）
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 评审日期 2026-12-16 所见公开文档
+    strength: weak
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论依据公开文档，未在本项目环境对候选实测，厂商支持承诺未验证。
+      method: 对照官方文档、许可文本与项目既有实现边界。
+      quantified: false
+    covers:
+      - icsm-1476
+    method: 依据产品官方文档与 catalog 页面做资料评审。厂商与支持状态：Linux netfilter 项目（nftables interval set）与 OPNsense/FreeBSD PF（table）。许可与费用：GPL-2.0 / BSD；无费用。集成工作量：编译器输出单规则引用集合，原子替换，规则数不随前缀线性增长。锁定风险：仅限既定的 Linux 与 PF 平台。结论（adopt）：采用。
+    limitations:
+      - 仅为资料评审，未在本项目环境实测；采用项的运行验证由对应实现任务的证据承担。
+    provenance:
+      producedBy: claude-survey
+      at: 2026-12-16
+  - id: icsm-1523
+    title: 选型资料评审 icsm-1477
+    kind: analysis
+    result: supports
+    context: 对应选项 catalog 所列官方文档与社区页面
+    coverage: applicable
+    configuration: 项目锁定的组件版本与既定平台（OpenWrt/ImmortalWrt、Debian、OPNsense）
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 评审日期 2026-12-16 所见公开文档
+    strength: weak
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论依据公开文档，未在本项目环境对候选实测，厂商支持承诺未验证。
+      method: 对照官方文档、许可文本与项目既有实现边界。
+      quantified: false
+    covers:
+      - icsm-1477
+    method: 依据产品官方文档与 catalog 页面做资料评审。厂商与支持状态：etcd 项目（CNCF，Apache-2.0）社区支持，MoveLeader API 与 heartbeat/election 参数官方文档化。许可与费用：Apache-2.0；无费用。集成工作量：已有依赖，只新增配置与 leader 迁回守护逻辑。锁定风险：etcd 已是产品权威存储，无新增绑定。结论（adopt）：采用。
+    limitations:
+      - 仅为资料评审，未在本项目环境实测；采用项的运行验证由对应实现任务的证据承担。
+    provenance:
+      producedBy: claude-survey
+      at: 2026-12-16
+  - id: icsm-1524
+    title: 选型资料评审 icsm-1478
+    kind: analysis
+    result: supports
+    context: 对应选项 catalog 所列官方文档与社区页面
+    coverage: applicable
+    configuration: 项目锁定的组件版本与既定平台（OpenWrt/ImmortalWrt、Debian、OPNsense）
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 评审日期 2026-12-16 所见公开文档
+    strength: weak
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论依据公开文档，未在本项目环境对候选实测，厂商支持承诺未验证。
+      method: 对照官方文档、许可文本与项目既有实现边界。
+      quantified: false
+    covers:
+      - icsm-1478
+    method: 依据产品官方文档与 catalog 页面做资料评审。厂商与支持状态：Go 项目标准库 net/netip、crypto/tls，随 Go 发行。许可与费用：BSD-3-Clause；无费用。集成工作量：直接使用，放宽地址类别并保持 mTLS 名称校验。锁定风险：无。结论（adopt）：采用，无新组件。
+    limitations:
+      - 仅为资料评审，未在本项目环境实测；采用项的运行验证由对应实现任务的证据承担。
+    provenance:
+      producedBy: claude-survey
+      at: 2026-12-16
+  - id: icsm-1525
+    title: 选型资料评审 icsm-1479
+    kind: analysis
+    result: supports
+    context: 对应选项 catalog 所列官方文档与社区页面
+    coverage: applicable
+    configuration: 项目锁定的组件版本与既定平台（OpenWrt/ImmortalWrt、Debian、OPNsense）
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 评审日期 2026-12-16 所见公开文档
+    strength: weak
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论依据公开文档，未在本项目环境对候选实测，厂商支持承诺未验证。
+      method: 对照官方文档、许可文本与项目既有实现边界。
+      quantified: false
+    covers:
+      - icsm-1479
+    method: 依据产品官方文档与 catalog 页面做资料评审。厂商与支持状态：OpenWrt procd（社区，GPL-2.0）与 systemd（LGPL-2.1+）。许可与费用：无许可费。集成工作量：两平台原生服务管理，只需提供 init 脚本与 unit 文件。锁定风险：仅限既定平台。结论（adopt）：采用；k3s/docker-compose 在路由器上因资源与升级保留问题拒绝。
+    limitations:
+      - 仅为资料评审，未在本项目环境实测；采用项的运行验证由对应实现任务的证据承担。
+    provenance:
+      producedBy: claude-survey
+      at: 2026-12-16
+  - id: icsm-1526
+    title: 选型资料评审 icsm-1480
+    kind: analysis
+    result: supports
+    context: 对应选项 catalog 所列官方文档与社区页面
+    coverage: applicable
+    configuration: 项目锁定的组件版本与既定平台（OpenWrt/ImmortalWrt、Debian、OPNsense）
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 评审日期 2026-12-16 所见公开文档
+    strength: weak
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论依据公开文档，未在本项目环境对候选实测，厂商支持承诺未验证。
+      method: 对照官方文档、许可文本与项目既有实现边界。
+      quantified: false
+    covers:
+      - icsm-1480
+    method: 依据产品官方文档与 catalog 页面做资料评审。厂商与支持状态：nFPM（goreleaser 项目），社区维护。许可与费用：MIT；无费用。集成工作量：单配置产出 deb、ipk 与 apk，构建期依赖。锁定风险：构建期工具，可替换为 fpm 或 dpkg-deb。结论（adopt）：采用。
+    limitations:
+      - 仅为资料评审，未在本项目环境实测；采用项的运行验证由对应实现任务的证据承担。
+    provenance:
+      producedBy: claude-survey
+      at: 2026-12-16
+  - id: icsm-1527
+    title: 选型资料评审 icsm-1481
+    kind: analysis
+    result: supports
+    context: 对应选项 catalog 所列官方文档与社区页面
+    coverage: applicable
+    configuration: 项目锁定的组件版本与既定平台（OpenWrt/ImmortalWrt、Debian、OPNsense）
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 评审日期 2026-12-16 所见公开文档
+    strength: weak
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论依据公开文档，未在本项目环境对候选实测，厂商支持承诺未验证。
+      method: 对照官方文档、许可文本与项目既有实现边界。
+      quantified: false
+    covers:
+      - icsm-1481
+    method: 依据产品官方文档与 catalog 页面做资料评审。厂商与支持状态：Prometheus 项目 Alertmanager，社区支持，Apache-2.0。许可与费用：Apache-2.0；无费用，额外常驻进程。集成工作量：复用 deploy/observability/alerts.yaml 与 deploy/alertmanager 配置，路由 webhook、Telegram、邮件。锁定风险：通知接收端可替换，数据格式为 Prometheus 标准。结论（adopt）：采用，无需自建推送。
+    limitations:
+      - 仅为资料评审，未在本项目环境实测；采用项的运行验证由对应实现任务的证据承担。
+    provenance:
+      producedBy: claude-survey
+      at: 2026-12-16
+  - id: icsm-1528
+    title: 选型资料评审 icsm-1482
+    kind: analysis
+    result: supports
+    context: 对应选项 catalog 所列官方文档与社区页面
+    coverage: applicable
+    configuration: 项目锁定的组件版本与既定平台（OpenWrt/ImmortalWrt、Debian、OPNsense）
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 评审日期 2026-12-16 所见公开文档
+    strength: weak
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论依据公开文档，未在本项目环境对候选实测，厂商支持承诺未验证。
+      method: 对照官方文档、许可文本与项目既有实现边界。
+      quantified: false
+    covers:
+      - icsm-1482
+    method: 依据产品官方文档与 catalog 页面做资料评审。厂商与支持状态：wg-portal（h44z）开源社区维护。许可与费用：MIT；无费用，需只读 API 账号。集成工作量：只读调用 REST API 导入别名建议，不管理 WireGuard，不接管授权。锁定风险：只读导入，可随时停用。结论（adopt）：采用 API 而非直读数据库。
+    limitations:
+      - 仅为资料评审，未在本项目环境实测；采用项的运行验证由对应实现任务的证据承担。
+    provenance:
+      producedBy: claude-survey
+      at: 2026-12-16
+  - id: icsm-1529
+    title: 选型资料评审 icsm-1483
+    kind: analysis
+    result: supports
+    context: 对应选项 catalog 所列官方文档与社区页面
+    coverage: applicable
+    configuration: 项目锁定的组件版本与既定平台（OpenWrt/ImmortalWrt、Debian、OPNsense）
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 评审日期 2026-12-16 所见公开文档
+    strength: weak
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论依据公开文档，未在本项目环境对候选实测，厂商支持承诺未验证。
+      method: 对照官方文档、许可文本与项目既有实现边界。
+      quantified: false
+    covers:
+      - icsm-1483
+    method: 依据产品官方文档与 catalog 页面做资料评审。厂商与支持状态：Batfish，Intentionet 起源的开源项目，社区支持。许可与费用：Apache-2.0；无许可费，需 Java 服务。集成工作量：需完整配置建模，不支持 nft、fw4 与 sing-box TUN 语义，部署重。锁定风险：配置模型专有。结论（reject）：拒绝：影子运行复用 Switchyard 编译器与节点只读检查。
+    limitations:
+      - 仅为资料评审，未在本项目环境实测；采用项的运行验证由对应实现任务的证据承担。
+    provenance:
+      producedBy: claude-survey
+      at: 2026-12-16
