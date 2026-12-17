@@ -371,9 +371,10 @@ gates:
   - id: icsm-1425
     title: Lonnet 授权在 wrtdorm 真机上执行性能测量
     kind: human-judge
-    status: open
+    status: waived
     scope:
       - icsm-1396
+    waiver: Lonnet 2026-12-17 明确决定不在 wrtdorm 真机测量（原话：先不上真机 / 别测真机 / 别测我速，要啥速度我都知道）；icsm-1429 以标定 QEMU 近似收口，见需求 icsm-1399 更新后的验收
   - id: icsm-1426
     title: Lonnet 逐步授权现网接管切换
     kind: human-judge
@@ -520,3 +521,59 @@ gates:
     scope:
       - icsm-1397
     contract: quality-measure
+  - id: icsm-1575
+    title: Quality measure for icsm-1399 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1399
+    contract: quality-measure
+  - id: icsm-1579
+    title: Quality measure for icsm-1568 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1568
+    contract: quality-measure
+  - id: icsm-1583
+    title: Quality measure for icsm-98 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-98
+    contract: quality-measure
+  - id: icsm-1585
+    title: Reuse and COTS survey for icsm-1569 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1569
+    contract: reuse-survey
+  - id: icsm-1587
+    title: Reuse and COTS survey for icsm-1570 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1570
+    contract: reuse-survey
+  - id: icsm-1589
+    title: Reuse and COTS survey for icsm-1571 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1571
+    contract: reuse-survey
+  - id: icsm-1591
+    title: Reuse and COTS survey for icsm-1572 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1572
+    contract: reuse-survey
+  - id: icsm-1593
+    title: Reuse and COTS survey for icsm-1573 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1573
+    contract: reuse-survey

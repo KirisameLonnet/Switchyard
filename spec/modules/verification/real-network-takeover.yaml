@@ -16,6 +16,17 @@ designDescriptions:
 
           迁移分步进行，每步可一键回到旧脚本：先影子运行，节点只计算候选并与现网实际路由比对差异，不安装；再挑一至两台设备试点；再接管默认出口并停用 tun_controller；最后逐个下线 update_chnroutes.py、claude_dns_gate.py、白名单同步与 9092 面板。
 
+          接管前，现网全部既有选路策略都要由 Switchyard 意图表达，不保留产品不认识的原生规则。2026-12-17 真机只读导出核对出以下几项（总监裁定按此表达）：
+          - Claude 业务流量由 DNS 门控按域名装路由后走 tun4，失败即阻断。用域名类加有序候选与阻断表达，uk/anchor 两种模式改为候选顺序。
+          - DNS 门控自身访问上游的流量绑定指定出口、不可用时阻断，取代 mosdns 上游 socket mark 与 pref 94/95。用本机类匹配门控进程与上游地址表达。
+          - WireGuard 公网回程按源端口、Lingti 按进程组，固定走 pppoe 直连并排除私有目的地址。本机类需支持源端口、套接字属组和目的排除集合。
+          - tun_controller 的出口上限（ceiling）：运维指定的最高优先候选，自动切换只在上限及其以下的候选中进行。
+          - UU 加速地址学习：域名类走直连。
+          - 指定 LAN 客户端全隧道：接入角色绑定源地址，不走 chnroutes 直连，全部候选不可用时阻断。
+          - 公司白名单同步：公司节点对同一域名类按本节点原生 PF 表编译，不再跨站同步别名。
+
+          迁移意图由导出包生成，用离线影子比对对四台设备逐类核对；不一致与 unknown 都要逐项解释或消除。
+
           公司 WG 入口经 CT 120 地址伪装的客户端按总监裁定视为一个接入角色，产品不做地址转换。tun4 家宽选择器建议由 Lonnet 拆为独立 TUN 后交给出口切换；公司 Unbound 本地备用上游属网络侧改动。
     requiredViews:
       - interaction
@@ -44,7 +55,7 @@ requirements:
     priority: medium
     characteristic: performance-efficiency
     verificationMethod: test
-    acceptance: 报告线速吞吐、CPU 占用及与无 Switchyard 基线的差值；真机测量取得 Lonnet 授权后执行。
+    acceptance: 报告吞吐、CPU 占用及与无 Switchyard 基线的差值。Lonnet 于 2026-12-17 决定不在真机测量，以按真机标定基准限速的 QEMU 来宾机近似测量为准，并写明标定偏差与范围限制。
     source:
       - icsm-1396
   - id: icsm-1400
@@ -54,5 +65,14 @@ requirements:
     characteristic: reliability
     verificationMethod: test
     acceptance: 影子运行输出与现网实际路由的逐设备差异且不修改原生状态；切换手册在复刻环境完整执行并回退成功。
+    source:
+      - icsm-1396
+  - id: icsm-1568
+    title: 现网既有选路策略完整表达
+    statement: 接管前，现网 wrtdorm、OPNsense、LXC 110 与 CT 120 上的全部既有选路策略应由 Switchyard 意图表达并由节点安装，不依赖产品不认识的原生规则。
+    priority: high
+    characteristic: functional-suitability
+    verificationMethod: test
+    acceptance: 设计正文所列各项在复刻环境中以产品意图安装并通过探测；用真机只读导出生成的迁移意图，对四台设备的离线影子比对中，每个不一致与 unknown 都已消除或给出逐项解释；复刻环境按现网真实机制建模（mark 来源、ip rule 优先级与表名）。
     source:
       - icsm-1396

@@ -1206,3 +1206,53 @@ options:
     cost: 已有依赖
     related:
       - icsm-1566
+  - id: icsm-1595
+    title: 复用 nftables meta 匹配与 Linux 策略路由
+    status: selected
+    description: 本机类的源端口、套接字属组与目的排除集合直接编译为 nftables 原生表达式（th sport、meta skgid、ip daddr != @set）与 ip rule fwmark，沿用现有 linuxnft 适配器，不引入新组件。结论：采用。
+    kind: cots
+    catalog: https://wiki.nftables.org/wiki-nftables/index.php/Matching_packet_metainformation
+    expected: 只扩展编译器与适配器字段
+    cost: 已有依赖
+    related:
+      - icsm-1569
+  - id: icsm-1596
+    title: 复用 SO_MARK 与本机类实现 DNS 门控上游出口绑定
+    status: selected
+    description: DNS 门控上游连接设置 Linux SO_MARK（与现网 mosdns so_mark 同一内核机制），出口选择与阻断复用本机类和有序候选，不引入新解析器或代理。结论：采用。
+    kind: cots
+    catalog: https://man7.org/linux/man-pages/man7/socket.7.html
+    expected: 门控拨号器加 mark，编译器加本机类
+    cost: 已有依赖
+    related:
+      - icsm-1570
+  - id: icsm-1597
+    title: 在现有出口切换编排器内实现上限
+    status: selected
+    description: 上限作为出口切换策略字段，由现有 egressswitch 编排器在候选过滤阶段应用；现网 tun_controller 不作为可复用组件（将被取代）。结论：在现有实现上扩展。
+    kind: cots
+    catalog: internal/egressswitch
+    expected: 策略字段、编排过滤、控制台与 API
+    cost: 少量代码
+    related:
+      - icsm-1571
+  - id: icsm-1598
+    title: 复用 takeoverlab 与 QEMU 来宾机
+    status: selected
+    description: 复刻环境沿用已有 takeoverlab 拓扑、来宾机与 shadow-run 脚本，只按真机导出修正拓扑数据。结论：采用。
+    kind: cots
+    catalog: internal/integration/takeoverlab
+    expected: 修正拓扑与脚本数据
+    cost: 已有依赖
+    related:
+      - icsm-1572
+  - id: icsm-1599
+    title: 复用 swy-bundle 离线影子比对
+    status: selected
+    description: 迁移意图生成复用 takeoverbundle 读取与 egressshadow 离线比对，不引入第三方配置迁移工具（未见能读 tun_controller/mosdns/BIRD 组合现网的成熟工具）。结论：采用已有组件并新增生成器。
+    kind: cots
+    catalog: cmd/swy-bundle
+    expected: 新增意图生成器与统计报告
+    cost: 少量代码
+    related:
+      - icsm-1573

@@ -17898,6 +17898,8 @@ tasks:
       - icsm-1541
       - icsm-1565
       - icsm-1566
+      - icsm-1573
+      - icsm-1574
     requires:
       - icsm-1424
       - icsm-1426
@@ -19521,4 +19523,408 @@ tasks:
       branch: scared-rat
       since: 2026-12-17T03:57:29.725Z
       until: 2026-12-17T17:06:57.689Z
+      epoch: 2
+  - id: icsm-1569
+    title: 本机类支持源端口、套接字属组与目的排除集合
+    status: ready
+    lifecycle: open
+    readiness: ready
+    priority: high
+    intent: build
+    description: 本机流量类增加源端口、套接字属组（skgid）匹配与目的地址排除集合，Linux/OpenWrt 编译为 nft output 链 mark 与 ip rule；用于表达现网 WireGuard 公网回程（源端口、固定直连）与 Lingti（进程组、排除私有目的、固定直连）。单元测试加复刻环境安装与探测。
+    source:
+      - icsm-1568
+  - id: icsm-1570
+    title: DNS 门控上游绑定出口并在不可用时阻断
+    status: ready
+    lifecycle: open
+    readiness: ready
+    priority: high
+    intent: build
+    description: DNS 门控访问上游的流量绑定有序候选出口，全部不可用时阻断，不回落默认路由；取代现网 mosdns 上游 socket mark 与 ip rule pref 94/95。复刻环境验证上游出口失效时查询失败而非走默认出口。
+    source:
+      - icsm-1568
+  - id: icsm-1571
+    title: 出口切换上限（ceiling）
+    status: ready
+    lifecycle: open
+    readiness: ready
+    priority: high
+    intent: build
+    description: 出口切换策略增加运维可设的上限：自动切换只在上限及其以下的候选中进行，语义对应现网 tun_controller 的 ceiling；控制台与 API 可设置并审计，单元测试覆盖上限变更、上限候选失效与恢复。
+    source:
+      - icsm-1568
+  - id: icsm-1572
+    title: 复刻环境按现网真实机制建模
+    status: ready
+    lifecycle: open
+    readiness: ready
+    priority: high
+    intent: build
+    description: takeoverlab 拓扑与 shadow-run 按 2026-12-17 真机导出修正：Claude 业务流量走 pref 96 表 204 按目的地址（无 fwmark），0xca13 仅为 DNS 上游 socket mark（pref 94/95），WireGuard 回程 pref 100 与 Lingti pref 101 的 mark 来源，rt_tables 表名；差异逐项记入 verification。
+    source:
+      - icsm-1568
+  - id: icsm-1573
+    title: 迁移意图生成与四设备离线影子比对
+    status: ready
+    lifecycle: open
+    readiness: ready
+    priority: high
+    intent: build
+    description: 由真机只读导出生成 Switchyard 迁移意图（出口、候选顺序、上限、域名类、本机类、接入角色），对 wrtdorm、OPNsense、LXC 110、CT 120 的导出做离线影子比对，不一致与 unknown 逐项消除或解释；真实数据不入库，仓库只记统计与生成工具。
+    source:
+      - icsm-1568
+    dependsOn:
+      - icsm-1569
+      - icsm-1570
+      - icsm-1571
+  - id: icsm-1574
+    title: 复刻环境验证 Claude 域名类、UU 直连、全隧道客户端与公司域名表
+    status: ready
+    lifecycle: open
+    readiness: ready
+    priority: high
+    intent: verify
+    description: 在按现网机制修正后的复刻环境中，以产品意图安装并探测：Claude 域名类有序候选与阻断（含 uk/anchor 顺序切换）、UU 域名直连、指定 LAN 客户端全隧道且全部候选不可用时阻断、公司 OPNsense 对同一域名类编译原生 PF 表。
+    source:
+      - icsm-1568
+    dependsOn:
+      - icsm-1569
+      - icsm-1570
+      - icsm-1571
+      - icsm-1572
+  - id: icsm-1576
+    title: Define verification method for requirement icsm-1399
+    status: ready
+    lifecycle: open
+    readiness: ready
+    source:
+      - icsm-1399
+    requires:
+      - icsm-1575
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-1399
+        required: true
+        gate: icsm-1575
+    question: Define verification method for requirement icsm-1399
+    subject: icsm-1399
+    scope:
+      - icsm-1399
+    expects:
+      - req.verificationMethod naming test, analysis, inspection, formal or demonstration
+      - the evidence kind, activity and limitations that method will require later
+    necessity: required
+    resultContract:
+      kind: verification-method
+    resultSubject: icsm-1399
+    originKey: auto-fc47d240:icsm-1399:method
+  - id: icsm-1577
+    title: Execute verification for requirement icsm-1399
+    status: ready
+    lifecycle: open
+    readiness: ready
+    source:
+      - icsm-1399
+    question: Execute verification for requirement icsm-1399
+    subject: icsm-1399
+    scope:
+      - icsm-1399
+    expects:
+      - "ev: coverage, context, strength, provenance and uncertainty"
+    necessity: recommended
+    originKey: auto-fc47d240:icsm-1399:execute
+    dependsOn:
+      - icsm-1576
+  - id: icsm-1578
+    title: Record verification evidence for requirement icsm-1399
+    status: ready
+    lifecycle: open
+    readiness: ready
+    source:
+      - icsm-1399
+    priority: low
+    question: Record verification evidence for requirement icsm-1399
+    subject: icsm-1399
+    scope:
+      - icsm-1399
+    expects:
+      - ev.result supports, refutes or inconclusive
+    necessity: recommended
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-1399
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-1399
+    originKey: auto-fc47d240:icsm-1399:evidence
+    dependsOn:
+      - icsm-1577
+  - id: icsm-1580
+    title: Define verification method for requirement icsm-1568
+    status: ready
+    lifecycle: open
+    readiness: ready
+    source:
+      - icsm-1568
+    requires:
+      - icsm-1579
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-1568
+        required: true
+        gate: icsm-1579
+    question: Define verification method for requirement icsm-1568
+    subject: icsm-1568
+    scope:
+      - icsm-1568
+    expects:
+      - req.verificationMethod naming test, analysis, inspection, formal or demonstration
+      - the evidence kind, activity and limitations that method will require later
+    necessity: required
+    resultContract:
+      kind: verification-method
+    resultSubject: icsm-1568
+    originKey: auto-fc47d240:icsm-1568:method
+  - id: icsm-1581
+    title: Execute verification for requirement icsm-1568
+    status: ready
+    lifecycle: open
+    readiness: ready
+    source:
+      - icsm-1568
+    question: Execute verification for requirement icsm-1568
+    subject: icsm-1568
+    scope:
+      - icsm-1568
+    expects:
+      - "ev: coverage, context, strength, provenance and uncertainty"
+    necessity: recommended
+    originKey: auto-fc47d240:icsm-1568:execute
+    dependsOn:
+      - icsm-1580
+  - id: icsm-1582
+    title: Record verification evidence for requirement icsm-1568
+    status: ready
+    lifecycle: open
+    readiness: ready
+    source:
+      - icsm-1568
+    priority: low
+    question: Record verification evidence for requirement icsm-1568
+    subject: icsm-1568
+    scope:
+      - icsm-1568
+    expects:
+      - ev.result supports, refutes or inconclusive
+    necessity: recommended
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-1568
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-1568
+    originKey: auto-fc47d240:icsm-1568:evidence
+    dependsOn:
+      - icsm-1581
+  - id: icsm-1584
+    title: Close coverage gap for icsm-98
+    status: ready
+    lifecycle: open
+    readiness: ready
+    source:
+      - icsm-98
+    requires:
+      - icsm-1583
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-98
+        required: true
+        gate: icsm-1583
+    priority: medium
+    question: Close coverage gap for icsm-98
+    subject: icsm-98
+    scope:
+      - icsm-98
+    narrowedTo:
+      - coverage
+    expects:
+      - evidence covering the requirement at the required strength, or the remaining gap stated explicitly
+    necessity: required
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-98
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: narrow
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-98; narrowed to coverage
+    originKey: auto-fc47d240:icsm-98:gap
+  - id: icsm-1586
+    title: Survey mature/COTS alternatives before building 本机类支持源端口、套接字属组与目的排除集合
+    status: done
+    lifecycle: accepted
+    source:
+      - icsm-1569
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 本机类支持源端口、套接字属组与目的排除集合
+    subject: icsm-1569
+    scope:
+      - icsm-1569
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1585
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1569
+    originKey: auto-d9c0d341:task:icsm-1569:survey
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-17T08:36:16.420Z
+      until: 2026-12-17T20:36:30.446Z
+      epoch: 2
+  - id: icsm-1588
+    title: Survey mature/COTS alternatives before building DNS 门控上游绑定出口并在不可用时阻断
+    status: done
+    lifecycle: accepted
+    source:
+      - icsm-1570
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building DNS 门控上游绑定出口并在不可用时阻断
+    subject: icsm-1570
+    scope:
+      - icsm-1570
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1587
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1570
+    originKey: auto-d9c0d341:task:icsm-1570:survey
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-17T08:36:46.070Z
+      until: 2026-12-17T20:36:59.330Z
+      epoch: 2
+  - id: icsm-1590
+    title: Survey mature/COTS alternatives before building 出口切换上限（ceiling）
+    status: done
+    lifecycle: accepted
+    source:
+      - icsm-1571
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 出口切换上限（ceiling）
+    subject: icsm-1571
+    scope:
+      - icsm-1571
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1589
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1571
+    originKey: auto-d9c0d341:task:icsm-1571:survey
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-17T08:37:12.517Z
+      until: 2026-12-17T20:37:25.604Z
+      epoch: 2
+  - id: icsm-1592
+    title: Survey mature/COTS alternatives before building 复刻环境按现网真实机制建模
+    status: done
+    lifecycle: accepted
+    source:
+      - icsm-1572
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 复刻环境按现网真实机制建模
+    subject: icsm-1572
+    scope:
+      - icsm-1572
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1591
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1572
+    originKey: auto-d9c0d341:task:icsm-1572:survey
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-17T08:37:39.212Z
+      until: 2026-12-17T20:37:52.691Z
+      epoch: 2
+  - id: icsm-1594
+    title: Survey mature/COTS alternatives before building 迁移意图生成与四设备离线影子比对
+    status: done
+    lifecycle: accepted
+    source:
+      - icsm-1573
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 迁移意图生成与四设备离线影子比对
+    subject: icsm-1573
+    scope:
+      - icsm-1573
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1593
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1573
+    originKey: auto-d9c0d341:task:icsm-1573:survey
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-17T08:38:05.981Z
+      until: 2026-12-17T20:38:19.196Z
       epoch: 2
