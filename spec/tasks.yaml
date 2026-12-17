@@ -19575,7 +19575,7 @@ tasks:
     readiness: ready
     priority: high
     intent: build
-    description: takeoverlab 拓扑与 shadow-run 按 2026-12-17 真机导出修正：Claude 业务流量走 pref 96 表 204 按目的地址（无 fwmark），0xca13 仅为 DNS 上游 socket mark（pref 94/95），WireGuard 回程 pref 100 的 mark 来源，rt_tables 表名（Lingti 不建模）；差异逐项记入 verification。
+    description: takeoverlab 按 2026-12-17 真机导出修正到足以演练接管与回退的程度：复刻现网的最终行为（各类流量的实际出口、Claude 白名单按目的地址分流且 DNS 同出口、WG 回包直连），不追求逐条复刻旧 mark/pref/表号；移除与现网事实不符的假设（LAN 流量预先打 Claude mark）；差异逐项记入 verification。
     source:
       - icsm-1568
   - id: icsm-1573
