@@ -17644,12 +17644,21 @@ tasks:
       epoch: 3
   - id: icsm-1414
     title: 大型前缀列表编译为 nft interval set 与 PF table
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 编译器把 IP 规则源编译为 Linux/OpenWrt 的 nft interval set（单条规则引用）与 OPNsense 的 PF table，原子替换；单来源上限不少于 16384 前缀，总量按节点能力预算检查；不再逐前缀展开路由或 PF 规则。验收按 icsm-1386。
     source:
       - icsm-1386
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-17T10:08:22.836Z
+      until: 2026-12-17T22:08:37.435Z
+      epoch: 2
   - id: icsm-1415
     title: 三地 etcd 成员支持、可配置超时与 leader 迁回
     status: done
@@ -17851,7 +17860,7 @@ tasks:
       - icsm-1565
   - id: icsm-1429
     title: wrtdorm 同型硬件全量规则性能测量
-    status: ready
+    status: done
     priority: medium
     intent: verify
     description: 在 Celeron 3205U 级路由器上测量全量 chnroutes 等集合与域名规则下的吞吐、CPU 与无 Switchyard 基线差值；真机执行前须 Lonnet 授权（icsm-1425）。验收按 icsm-1399。
@@ -17862,6 +17871,15 @@ tasks:
       - icsm-1414
     requires:
       - icsm-1425
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-17T10:08:51.105Z
+      until: 2026-12-17T22:08:51.105Z
+      epoch: 1
   - id: icsm-1430
     title: 分步切换手册与一键回退
     status: ready
@@ -19584,7 +19602,7 @@ tasks:
     readiness: ready
     priority: high
     intent: build
-    description: takeoverlab 按 2026-12-17 真机导出修正到足以演练接管与回退的程度：复刻现网的最终行为（各类流量的实际出口、Claude 白名单按目的地址分流且 DNS 同出口、WG 回包直连），不追求逐条复刻旧 mark/pref/表号；移除与现网事实不符的假设（LAN 流量预先打 Claude mark）；差异逐项记入 verification。
+    description: takeoverlab 按 2026-12-17 真机导出修正到足以演练接管与回退的程度：复刻现网的最终行为（各类流量的实际出口、Claude 白名单按目的地址分流且 DNS 同出口、WG 回包直连），不追求逐条复刻旧 mark/pref/表号；移除与现网事实不符的假设（LAN 流量预先打 Claude mark）；现网公司侧 LAN→LXC 110 回程不经 OPNsense，靠 PF sloppy 状态（tag WRT_PROXY_ASYM）容忍不对称，复刻已改为经 OPNsense 对称回送，接管方案需明确采用对称回程（由 Switchyard 在 LXC 110 节点安装）或沿用 sloppy；差异逐项记入 verification。
     source:
       - icsm-1568
   - id: icsm-1573
