@@ -60,7 +60,26 @@ OPNsense 导出包用 `pf/rules.txt`（`pfctl -sr`）、`pf/tables/*.txt`、`net
 
 ## 二、Gate icsm-1425：wrtdorm 真机性能测量
 
-目的：报告全量地址集合与域名规则在 wrtdorm 同型硬件上的吞吐、CPU 占用及与无 Switchyard 基线的差值（icsm-1399）。实际测量由 icsm-1429 执行；本节是授权前要确认的方案。
+**决定（2026-12-17）：Lonnet 决定不做 wrtdorm 真机测量。icsm-1429 以标定后的 QEMU 近似为准，Gate icsm-1425 不执行。** 下文“前置条件”到“需要 Lonnet 确认的点”是原真机方案，仅留作记录，不再执行，其中的授权行不需要填写。
+
+### 近似测量：输入、脚本与结果摘要
+
+- 输入由真实编译器生成：`sh deploy/takeover-prep/bench/gen-inputs.sh OUT_DIR`，在 `OUT_DIR/a`、`OUT_DIR/b` 各写出 `RULES.nft`（`compiler.RenderOpenWrtPolicy` 的输出加钩子链与域名集合元素）、`ROUTES.batch` 与 `INPUTS.json`（条目数与摘要）。前缀是合成数据，长度分布与条目数来自 `profile-wrtdorm.json`（只含统计量）。生成物不入库。
+- 规模：(a) 现网同量级，地址前缀 3998（chnroutes 3849、steam 51、stun 82、ak 12、apple 4），主表路由 4053，域名解析集合 3 组共 1832 个元素，rules 351 行；(b) 上限档，单来源 chnroutes 16384，地址前缀合计 16533，域名集合每组满容量 16384（共 49152），路由 16533。mosdns 规则按文件大小估计约 79 千条域名，留在用户态，不进转发路径。
+- 脚本：`deploy/takeover-prep/bench/swy-bench.sh`（POSIX sh，默认只打印命令，加 `--run` 才执行；`--cleanup --run` 清理残留）。只用 `/tmp/swy-bench` 与三个临时命名空间，前后各取一次宿主状态摘要比对。用法示例：`sh swy-bench.sh --rules RULES.nft --routes ROUTES.batch --iperf3 /tmp/iperf/iperf3 --run --out DIR`，输出 `DIR/result.json` 与原始 iperf3、`/proc/stat` 采样。没有 iperf3 且 `nc` 不能监听时脚本拒绝运行。
+- 偏离原方案之处：veth 两端 MTU 设为 1380 并关闭 GSO（编译出的规则只放行不超过 1380 字节的包）；UDP 载荷 1300 字节，不是 1400；域名规则是第二个租约、第二个受管源地址，每轮两个源地址各跑一半流。
+- 结果（QEMU 来宾机，2 vCPU，CPU 限额标定到真机速度，详见 [`verification/wrtdorm-bench-approx-2026-12-17.json`](../../verification/wrtdorm-bench-approx-2026-12-17.json)）：两项标定基准对真机的相对速度不一致（ash 循环慢 3.2 倍，md5 只差约 1.4 倍），没有一个限额能同时对上，所以结果是区间：按 md5 标定为上界，按循环标定为下界。
+
+  | 规模 | 校准 | TCP A→B（Mbit/s） | UDP 接收 A→B（Mbit/s） |
+  | --- | --- | --- | --- |
+  | (a) | md5 标定（上界） | 3726 → 615 | 1009 → 417 |
+  | (a) | 循环标定（下界） | 1111 → 179 | 298 → 128 |
+  | (b) | md5 标定（上界） | 4021 → 637 | 910 → 423 |
+  | (b) | 循环标定（下界） | 1085 → 178 | 283 → 129 |
+
+  规则集合使 TCP 吞吐降到约 16%、UDP 接收速率降到 41–46%，两个规模与两种标定结果一致；上限档并不比现网量级慢，代价主要来自小列表逐段规则与遍历的链数，不是大集合的大小。范围限制：veth 路径、虚拟化开销、不含物理口与驱动，A 的速率只是 veth 速率；真机是否达到端口速率无法由此判断。
+
+以下为原真机方案（已取消）：目的：报告全量地址集合与域名规则在 wrtdorm 同型硬件上的吞吐、CPU 占用及与无 Switchyard 基线的差值（icsm-1399）。
 
 ### 前置条件
 

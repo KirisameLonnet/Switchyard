@@ -1,0 +1,18 @@
+{
+  "comment": "Statistics only, taken from the 2026-12-17 read-only export of the dorm router. No real prefix or domain is stored here.",
+  "mainTablePrefixRoutes": 4053,
+  "chnroutesRoutes": 3849,
+  "smallLists": {"steam": 51, "stun": 82, "ak": 12, "apple": 4},
+  "prefixLengthHistogram": {"8": 1, "10": 11, "11": 18, "12": 61, "13": 94, "14": 131, "15": 170, "16": 270, "17": 129, "18": 153, "19": 242, "20": 271, "21": 291, "22": 788, "23": 513, "24": 774, "30": 6, "32": 130},
+  "conntrackCount": 1833,
+  "mosdnsRuleFiles": [
+    {"name": "geosite_cn", "bytes": 1506149, "group": "domestic"},
+    {"name": "geosite_geolocation-noncn", "bytes": 392464, "group": "overseas"},
+    {"name": "geosite_ads", "bytes": 3560548, "group": "blocked-in-dns"},
+    {"name": "bulk-direct", "bytes": 2638, "group": "special"},
+    {"name": "claude", "bytes": 967, "group": "special"},
+    {"name": "apple-icloud", "bytes": 99, "group": "special"},
+    {"name": "alx", "bytes": 4, "group": "special"}
+  ],
+  "domainBytesPerEntryAssumed": 24
+}

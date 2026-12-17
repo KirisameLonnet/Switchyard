@@ -95,3 +95,4 @@ release-candidate:
 export-scripts-check:
 	deploy/takeover-prep/export/assemble.sh --check
 	for f in deploy/takeover-prep/export/swy-export-*.sh; do sh -n $$f; done
+	for f in deploy/takeover-prep/bench/*.sh; do sh -n $$f; done

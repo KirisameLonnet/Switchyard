@@ -1,0 +1,1077 @@
+{
+  "task": "icsm-1429",
+  "requirement": "icsm-1399",
+  "baseSha": "bae44f81 (plus the uncommitted work committed with this record)",
+  "date": "2026-12-17",
+  "kind": "calibrated QEMU approximation, not a measurement on the real device",
+  "decision": "Lonnet decided on 2026-12-17 not to measure the real wrtdorm; icsm-1429 is closed against this approximation. Gate icsm-1425 is therefore not executed.",
+  "scripts": {
+    "runner": "deploy/takeover-prep/bench/swy-bench.sh",
+    "inputGenerator": "deploy/takeover-prep/bench/gen-inputs.sh -> internal/integration/takeoverlab/benchgen",
+    "profile": "deploy/takeover-prep/bench/profile-wrtdorm.json (statistics only)"
+  },
+  "inputs": {
+    "a": {
+      "description": "wrtdorm order of magnitude: main-table prefix-length histogram and counts of the 2026-12-17 export; chnroutes 3849 + steam 51 + stun 82 + ak 12 + apple 4 = 3998 prefixes; 3 domain groups; resolved-address sets filled to the observed conntrack count 1833; ROUTES.batch has 4053 main-table routes (the export count)",
+      "summary": {
+        "addressListPrefixes": 3998,
+        "addressRoutesInProgram": 153,
+        "addressSetElements": 3849,
+        "addressSetsInProgram": 1,
+        "dnsSetCapacity": 16384,
+        "dnsSetElements": 1832,
+        "dnsSetElementsPerGroup": {
+          "domestic": 1451,
+          "overseas": 378,
+          "special": 3
+        },
+        "domainGroups": 3,
+        "domainProgramRoutes": 9,
+        "estimatedMosdnsDomainEntries": {
+          "domestic": 62756,
+          "overseas": 16352,
+          "special": 153
+        },
+        "kernelRoutesInBatch": 4053,
+        "nftVersionAssumed": "1.1.1",
+        "routesBatchSha256": "7ff11d368a77e874d7e493e204089aac2c8c32607e3008439a09b63905d3dc36",
+        "rulesNftBytes": 181499,
+        "rulesNftLines": 351,
+        "rulesNftSha256": "1fd49ecf2b1ddf1dc896a28fc58285c470d3d3b8f1c0b7955a257cb5047f8ee7",
+        "scale": "a"
+      }
+    },
+    "b": {
+      "description": "upper bound: one source (chnroutes) of 16384 prefixes plus the same four small lists = 16533; every domain-group set at its capacity 16384",
+      "summary": {
+        "addressListPrefixes": 16533,
+        "addressRoutesInProgram": 153,
+        "addressSetElements": 16384,
+        "addressSetsInProgram": 1,
+        "dnsSetCapacity": 16384,
+        "dnsSetElements": 49152,
+        "dnsSetElementsPerGroup": {
+          "domestic": 16384,
+          "overseas": 16384,
+          "special": 16384
+        },
+        "domainGroups": 3,
+        "domainProgramRoutes": 9,
+        "estimatedMosdnsDomainEntries": {
+          "domestic": 62756,
+          "overseas": 16352,
+          "special": 153
+        },
+        "kernelRoutesInBatch": 16533,
+        "nftVersionAssumed": "1.1.1",
+        "routesBatchSha256": "80faa8dc1fe1280f6596df526ededc26db9375faaa874d48c427582e3fa08ad7",
+        "rulesNftBytes": 1776697,
+        "rulesNftLines": 395,
+        "rulesNftSha256": "02a30dd70d1761238aaf29d326f8c4a51ad21d5b1f8960069c60a401a95360a1",
+        "scale": "b"
+      }
+    },
+    "generation": "nft text is compiler.RenderOpenWrtPolicy output of compiler.CompileOpenWrtPolicyProgram (address program: lease roles, source 10.99.1.2; DNS program: lease dns, source 10.99.1.3, three ordered domain groups) wrapped in table inet swybench with hook chains and add element lines; prefixes are synthetic, non-adjacent, shuffled with a fixed seed; no real prefix or domain is in the repository",
+    "notes": [
+      "The current compiler does not mix address rules and domain rules in one program, so the domain rules are a second lease with a second managed source; a flow from each source runs in every TCP and UDP round (iperf3 -P 2 per source = 4 TCP streams in total)",
+      "The small lists (149 prefixes) are compiled as one rule per range (153 address routes), only chnroutes becomes an interval set; this is the production compiler behaviour and it dominates the cost, see findings",
+      "estimatedMosdnsDomainEntries is file size / 24 bytes from the export hashes: the mosdns lists stay in userland and cost nothing in this forwarding path; DNS resolution itself was not part of the load"
+    ]
+  },
+  "environment": {
+    "guest": "ImmortalWrt 24.10.4 x86-64 combined-efi image (kernel 6.6.110, nft 1.1.1, busybox 1.36.1), 2 vCPU, 1024 MiB, KVM, qemu in container switchyard-qemu:local, user-mode net only",
+    "host": "Intel Xeon E5-2696 v4 @ 2.20GHz, 12 cpus, Linux 6.18.60-2-cachyos-lts; guest threads pinned to 2 host cpus (cpuset), qemu threads at nice -15; other agents and a game were running on the host (load averages in the run blocks)",
+    "tools": {
+      "iperf3": "3.22-r1 (the real device has 3.17.1-r4; the 24.10.4 feed now carries 3.22-r1)",
+      "packages": [
+        {
+          "name": "iperf3_3.22-r1_x86_64.ipk",
+          "url": "https://downloads.immortalwrt.org/releases/24.10.4/packages/x86_64/packages/iperf3_3.22-r1_x86_64.ipk",
+          "sha256": "e41b0baab29cc604ec91e4c3e1effac7b91b1c1cdc45e4833c7ba876a382b2b5"
+        },
+        {
+          "name": "libiperf3_3.22-r1_x86_64.ipk",
+          "url": "https://downloads.immortalwrt.org/releases/24.10.4/packages/x86_64/packages/libiperf3_3.22-r1_x86_64.ipk",
+          "sha256": "7450f6695e772f583e740961a7e164dbbcb98c8072f15978aad0c68746b02d68"
+        },
+        {
+          "name": "libatomic1_13.3.0-r4_x86_64.ipk",
+          "url": "https://downloads.immortalwrt.org/releases/24.10.4/targets/x86/64/packages/libatomic1_13.3.0-r4_x86_64.ipk",
+          "sha256": "95824e4fafcccbf0e3a0c689d30a2c51ed26a465c864d2dc712dcce39daea8c7"
+        },
+        {
+          "name": "kmod-veth_6.6.110-r1_x86_64.ipk",
+          "url": "https://downloads.immortalwrt.org/releases/24.10.4/targets/x86/64/kmods/6.6.110-1-f8c5d7fde74fa4fedf4370775255c515/kmod-veth_6.6.110-r1_x86_64.ipk",
+          "sha256": "e93add04fc5589561fdb1372e59106808c9a5d89ab4a9f0b517ee5cf3656a6f0"
+        },
+        {
+          "name": "ip-full_6.11.0-r1_x86_64.ipk (plus libbpf1, libelf1, libmnl0, libnl-tiny1, zlib)",
+          "url": "https://downloads.immortalwrt.org/releases/24.10.4/packages/x86_64/base/ (from the lab image cache)",
+          "sha256": "e9459410a50d521f641ec385e6d8e80c1ef47eb1cbca2512baa2cfc20ab53f35 (ip-full)"
+        }
+      ],
+      "note": "iperf3 and its libraries were unpacked on the host and copied to /tmp/iperf in the guest; ip-full and kmod-veth were installed in the guest root, as they are on the real device (opkg-installed list of the export)"
+    },
+    "guestSetup": "veth MTU 1380 and gso_max_size 1380 / gso_max_segs 1 on all four ends, because the compiled rules accept only packets up to 1380 bytes (meta length <= 1380); UDP payload 1300 bytes (the earlier checklist text said 1400, which the rules would drop)"
+  },
+  "calibration": {
+    "method": "two copies of each benchmark run in parallel in the guest (one per vCPU), time from /proc/uptime in centiseconds; the CPU limit is a CFS quota on the whole qemu container (period 10 ms) while the two vCPU threads are pinned to two host cpus, so two parallel loops see a per-core speed of quota/2",
+    "real": {
+      "loopMs": [
+        5110,
+        5380
+      ],
+      "md5Ms": [
+        640,
+        620
+      ]
+    },
+    "hostBusybox": {
+      "loopMs": "860-910",
+      "md5Ms": "270-300"
+    },
+    "guestUnthrottled": {
+      "loopMs": "1160-1990 (noisy, host busy)",
+      "md5Ms": "410-450"
+    },
+    "points": [
+      {
+        "name": "md5-matched",
+        "cpuQuota": "1.40 cpu (14000/10000)",
+        "loopMs": "1580-1670 (about 1620)",
+        "md5Ms": "580-670 (about 595)",
+        "deviationVsReal": {
+          "loop": "3.2x too fast",
+          "md5": "within 5% of 620-640"
+        },
+        "samples": "5 pairs before the runs; 2 pairs before and 2 after each run, stable"
+      },
+      {
+        "name": "loop-matched",
+        "cpuQuota": "0.43 cpu (4300/10000)",
+        "loopMs": "4570-5790 (about 5300)",
+        "md5Ms": "1440-3450 (about 2100)",
+        "deviationVsReal": {
+          "loop": "within about 5%",
+          "md5": "about 3.4x too slow"
+        }
+      }
+    ],
+    "conclusion": "The real device is 3.2x slower than the unthrottled guest on the busybox ash loop but only about 1.4x on md5, so no single CPU limit matches both; the two benchmarks disagree by a factor of 3.4 on relative speed. md5 is straight-line integer compute on a small working set; the ash loop is branchy interpreter code. Packet forwarding and nft rule walking are closer to the second kind (branchy, pointer chasing, large tables, cache misses), so the md5-matched run is an optimistic upper bound of what the real device forwards and the loop-matched run a pessimistic lower bound. Absolute rates are reported for both. The B/A ratios are almost identical in the two runs (TCP 16%, UDP 41-46%); that is the finding that does not depend on the choice.",
+    "chosenPrimary": "none: the result is an interval; md5-matched is the upper bound, loop-matched the lower bound."
+  },
+  "runs": {
+    "md5-matched": {
+      "cpuQuota": "1.40 cpu",
+      "roundSecs": 60,
+      "rounds": 3,
+      "scaleA": {
+        "roundSecs": 60,
+        "rounds": 3,
+        "idleSecs": 60,
+        "startEpoch": 1797496885,
+        "A": {
+          "tcp": {
+            "rounds": [
+              {
+                "round": 1,
+                "proto": "tcp",
+                "mbps": 3786.9,
+                "lossPct": 0,
+                "cpuBusyPct": 92.3,
+                "softirqPct": 31.7,
+                "memAvailKb": 905560,
+                "conntrack": 12,
+                "stealPct": 27.3
+              },
+              {
+                "round": 2,
+                "proto": "tcp",
+                "mbps": 3450.3,
+                "lossPct": 0,
+                "cpuBusyPct": 92.0,
+                "softirqPct": 31.8,
+                "memAvailKb": 899800,
+                "conntrack": 1,
+                "stealPct": 27.2
+              },
+              {
+                "round": 3,
+                "proto": "tcp",
+                "mbps": 3941.8,
+                "lossPct": 0,
+                "cpuBusyPct": 93.4,
+                "softirqPct": 32.3,
+                "memAvailKb": 904884,
+                "conntrack": 9,
+                "stealPct": 28.0
+              }
+            ],
+            "meanMbps": 3726.3,
+            "meanCpuBusyPct": 92.6,
+            "meanSoftirqPct": 31.9,
+            "meanStealPct": 27.5
+          },
+          "udp": {
+            "rounds": [
+              {
+                "round": 1,
+                "proto": "udp",
+                "mbps": 1003.4,
+                "lossPct": 54.58,
+                "cpuBusyPct": 92.0,
+                "softirqPct": 17.9,
+                "memAvailKb": 898756,
+                "conntrack": 9,
+                "stealPct": 27.2
+              },
+              {
+                "round": 2,
+                "proto": "udp",
+                "mbps": 1014.4,
+                "lossPct": 52.90,
+                "cpuBusyPct": 93.5,
+                "softirqPct": 17.0,
+                "memAvailKb": 893780,
+                "conntrack": 5,
+                "stealPct": 27.8
+              },
+              {
+                "round": 3,
+                "proto": "udp",
+                "mbps": 1007.7,
+                "lossPct": 54.14,
+                "cpuBusyPct": 91.8,
+                "softirqPct": 17.5,
+                "memAvailKb": 896288,
+                "conntrack": 9,
+                "stealPct": 27.3
+              }
+            ],
+            "meanMbps": 1008.5,
+            "meanLossPct": 53.9,
+            "meanCpuBusyPct": 92.4,
+            "meanSoftirqPct": 17.5,
+            "meanStealPct": 27.4
+          },
+          "idleBefore": {
+            "cpuBusyPct": 2.0,
+            "softirqPct": 0.1
+          },
+          "idleAfter": {
+            "cpuBusyPct": 1.3,
+            "softirqPct": 0.0
+          },
+          "loadSecs": 0,
+          "rulesetLines": 2,
+          "mainRoutes": 2
+        },
+        "B": {
+          "tcp": {
+            "rounds": [
+              {
+                "round": 1,
+                "proto": "tcp",
+                "mbps": 580.7,
+                "lossPct": 0,
+                "cpuBusyPct": 91.0,
+                "softirqPct": 55.2,
+                "memAvailKb": 889160,
+                "conntrack": 9,
+                "stealPct": 28.2
+              },
+              {
+                "round": 2,
+                "proto": "tcp",
+                "mbps": 630.7,
+                "lossPct": 0,
+                "cpuBusyPct": 92.0,
+                "softirqPct": 57.7,
+                "memAvailKb": 889612,
+                "conntrack": 1,
+                "stealPct": 27.2
+              },
+              {
+                "round": 3,
+                "proto": "tcp",
+                "mbps": 632.3,
+                "lossPct": 0,
+                "cpuBusyPct": 92.2,
+                "softirqPct": 57.7,
+                "memAvailKb": 892480,
+                "conntrack": 10,
+                "stealPct": 27.3
+              }
+            ],
+            "meanMbps": 614.6,
+            "meanCpuBusyPct": 91.7,
+            "meanSoftirqPct": 56.9,
+            "meanStealPct": 27.6
+          },
+          "udp": {
+            "rounds": [
+              {
+                "round": 1,
+                "proto": "udp",
+                "mbps": 405.7,
+                "lossPct": 10.43,
+                "cpuBusyPct": 93.3,
+                "softirqPct": 49.8,
+                "memAvailKb": 893904,
+                "conntrack": 9,
+                "stealPct": 27.5
+              },
+              {
+                "round": 2,
+                "proto": "udp",
+                "mbps": 416.7,
+                "lossPct": 10.78,
+                "cpuBusyPct": 92.3,
+                "softirqPct": 48.7,
+                "memAvailKb": 896684,
+                "conntrack": 10,
+                "stealPct": 27.2
+              },
+              {
+                "round": 3,
+                "proto": "udp",
+                "mbps": 428.5,
+                "lossPct": 10.26,
+                "cpuBusyPct": 93.5,
+                "softirqPct": 49.0,
+                "memAvailKb": 895612,
+                "conntrack": 9,
+                "stealPct": 27.6
+              }
+            ],
+            "meanMbps": 417,
+            "meanLossPct": 10.5,
+            "meanCpuBusyPct": 93,
+            "meanSoftirqPct": 49.2,
+            "meanStealPct": 27.4
+          },
+          "idleBefore": {
+            "cpuBusyPct": 2.5,
+            "softirqPct": 0.0
+          },
+          "idleAfter": {
+            "cpuBusyPct": 1.7,
+            "softirqPct": 0.0
+          },
+          "loadSecs": 1,
+          "rulesetLines": 3240,
+          "mainRoutes": 4055
+        },
+        "bMinusA": {
+          "tcpMbps": -3111.7,
+          "tcpRetainedPct": 16.5,
+          "udpMbps": -591.5,
+          "udpRetainedPct": 41.3,
+          "tcpSoftirqPoints": 25,
+          "udpSoftirqPoints": 31.7,
+          "tcpCpuBusyPoints": -0.9,
+          "udpCpuBusyPoints": 0.6
+        }
+      },
+      "scaleB": {
+        "roundSecs": 60,
+        "rounds": 3,
+        "idleSecs": 60,
+        "startEpoch": 1797498111,
+        "A": {
+          "tcp": {
+            "rounds": [
+              {
+                "round": 1,
+                "proto": "tcp",
+                "mbps": 4137.4,
+                "lossPct": 0,
+                "cpuBusyPct": 92.0,
+                "softirqPct": 33.7,
+                "memAvailKb": 891632,
+                "conntrack": 13,
+                "stealPct": 27.2
+              },
+              {
+                "round": 2,
+                "proto": "tcp",
+                "mbps": 3795.5,
+                "lossPct": 0,
+                "cpuBusyPct": 93.1,
+                "softirqPct": 33.2,
+                "memAvailKb": 889480,
+                "conntrack": 9,
+                "stealPct": 27.4
+              },
+              {
+                "round": 3,
+                "proto": "tcp",
+                "mbps": 4128.8,
+                "lossPct": 0,
+                "cpuBusyPct": 92.3,
+                "softirqPct": 33.9,
+                "memAvailKb": 901712,
+                "conntrack": 5,
+                "stealPct": 27.2
+              }
+            ],
+            "meanMbps": 4020.6,
+            "meanCpuBusyPct": 92.5,
+            "meanSoftirqPct": 33.6,
+            "meanStealPct": 27.3
+          },
+          "udp": {
+            "rounds": [
+              {
+                "round": 1,
+                "proto": "udp",
+                "mbps": 744.1,
+                "lossPct": 59.33,
+                "cpuBusyPct": 92.6,
+                "softirqPct": 20.6,
+                "memAvailKb": 895244,
+                "conntrack": 1,
+                "stealPct": 26.7
+              },
+              {
+                "round": 2,
+                "proto": "udp",
+                "mbps": 1077.6,
+                "lossPct": 52.54,
+                "cpuBusyPct": 93.3,
+                "softirqPct": 17.5,
+                "memAvailKb": 895668,
+                "conntrack": 9,
+                "stealPct": 27.6
+              },
+              {
+                "round": 3,
+                "proto": "udp",
+                "mbps": 907.8,
+                "lossPct": 55.81,
+                "cpuBusyPct": 92.9,
+                "softirqPct": 18.6,
+                "memAvailKb": 894800,
+                "conntrack": 9,
+                "stealPct": 27.0
+              }
+            ],
+            "meanMbps": 909.8,
+            "meanLossPct": 55.9,
+            "meanCpuBusyPct": 92.9,
+            "meanSoftirqPct": 18.9,
+            "meanStealPct": 27.1
+          },
+          "idleBefore": {
+            "cpuBusyPct": 1.9,
+            "softirqPct": 0.1
+          },
+          "idleAfter": {
+            "cpuBusyPct": 1.3,
+            "softirqPct": 0.0
+          },
+          "loadSecs": 0,
+          "rulesetLines": 2,
+          "mainRoutes": 2
+        },
+        "B": {
+          "tcp": {
+            "rounds": [
+              {
+                "round": 1,
+                "proto": "tcp",
+                "mbps": 634.4,
+                "lossPct": 0,
+                "cpuBusyPct": 92.1,
+                "softirqPct": 58.0,
+                "memAvailKb": 880560,
+                "conntrack": 1,
+                "stealPct": 27.2
+              },
+              {
+                "round": 2,
+                "proto": "tcp",
+                "mbps": 634.7,
+                "lossPct": 0,
+                "cpuBusyPct": 91.9,
+                "softirqPct": 57.4,
+                "memAvailKb": 882560,
+                "conntrack": 9,
+                "stealPct": 27.2
+              },
+              {
+                "round": 3,
+                "proto": "tcp",
+                "mbps": 640.5,
+                "lossPct": 0,
+                "cpuBusyPct": 92.5,
+                "softirqPct": 57.4,
+                "memAvailKb": 880648,
+                "conntrack": 9,
+                "stealPct": 27.3
+              }
+            ],
+            "meanMbps": 636.5,
+            "meanCpuBusyPct": 92.2,
+            "meanSoftirqPct": 57.6,
+            "meanStealPct": 27.2
+          },
+          "udp": {
+            "rounds": [
+              {
+                "round": 1,
+                "proto": "udp",
+                "mbps": 420.0,
+                "lossPct": 11.11,
+                "cpuBusyPct": 92.5,
+                "softirqPct": 49.0,
+                "memAvailKb": 886044,
+                "conntrack": 9,
+                "stealPct": 27.2
+              },
+              {
+                "round": 2,
+                "proto": "udp",
+                "mbps": 416.9,
+                "lossPct": 11.23,
+                "cpuBusyPct": 93.2,
+                "softirqPct": 49.2,
+                "memAvailKb": 880040,
+                "conntrack": 3,
+                "stealPct": 27.4
+              },
+              {
+                "round": 3,
+                "proto": "udp",
+                "mbps": 432.5,
+                "lossPct": 10.79,
+                "cpuBusyPct": 93.7,
+                "softirqPct": 49.8,
+                "memAvailKb": 878872,
+                "conntrack": 9,
+                "stealPct": 27.5
+              }
+            ],
+            "meanMbps": 423.1,
+            "meanLossPct": 11,
+            "meanCpuBusyPct": 93.1,
+            "meanSoftirqPct": 49.3,
+            "meanStealPct": 27.4
+          },
+          "idleBefore": {
+            "cpuBusyPct": 1.3,
+            "softirqPct": 0.1
+          },
+          "idleAfter": {
+            "cpuBusyPct": 0.8,
+            "softirqPct": 0.0
+          },
+          "loadSecs": 1,
+          "rulesetLines": 33166,
+          "mainRoutes": 16535
+        },
+        "bMinusA": {
+          "tcpMbps": -3384.1,
+          "tcpRetainedPct": 15.8,
+          "udpMbps": -486.7,
+          "udpRetainedPct": 46.5,
+          "tcpSoftirqPoints": 24,
+          "udpSoftirqPoints": 30.4,
+          "tcpCpuBusyPoints": -0.3,
+          "udpCpuBusyPoints": 0.2
+        }
+      },
+      "hostLoadavg": "1.96 (start of A) to 5-10 during scale b; 12 cpus"
+    },
+    "loop-matched": {
+      "cpuQuota": "0.43 cpu",
+      "roundSecs": 20,
+      "rounds": 3,
+      "scaleA": {
+        "roundSecs": 20,
+        "rounds": 3,
+        "idleSecs": 60,
+        "startEpoch": 1797499351,
+        "A": {
+          "tcp": {
+            "rounds": [
+              {
+                "round": 1,
+                "proto": "tcp",
+                "mbps": 1107.6,
+                "lossPct": 0,
+                "cpuBusyPct": 80.2,
+                "softirqPct": 9.6,
+                "memAvailKb": 887748,
+                "conntrack": 11,
+                "stealPct": 60.2
+              },
+              {
+                "round": 2,
+                "proto": "tcp",
+                "mbps": 1113.1,
+                "lossPct": 0,
+                "cpuBusyPct": 81.4,
+                "softirqPct": 10.3,
+                "memAvailKb": 895636,
+                "conntrack": 9,
+                "stealPct": 59.6
+              },
+              {
+                "round": 3,
+                "proto": "tcp",
+                "mbps": 1111.0,
+                "lossPct": 0,
+                "cpuBusyPct": 80.5,
+                "softirqPct": 9.7,
+                "memAvailKb": 888232,
+                "conntrack": 9,
+                "stealPct": 59.5
+              }
+            ],
+            "meanMbps": 1110.6,
+            "meanCpuBusyPct": 80.7,
+            "meanSoftirqPct": 9.9,
+            "meanStealPct": 59.8
+          },
+          "udp": {
+            "rounds": [
+              {
+                "round": 1,
+                "proto": "udp",
+                "mbps": 245.8,
+                "lossPct": 61.68,
+                "cpuBusyPct": 80.4,
+                "softirqPct": 6.3,
+                "memAvailKb": 898948,
+                "conntrack": 13,
+                "stealPct": 56.3
+              },
+              {
+                "round": 2,
+                "proto": "udp",
+                "mbps": 331.6,
+                "lossPct": 57.17,
+                "cpuBusyPct": 80.0,
+                "softirqPct": 4.6,
+                "memAvailKb": 892332,
+                "conntrack": 9,
+                "stealPct": 60.6
+              },
+              {
+                "round": 3,
+                "proto": "udp",
+                "mbps": 317.2,
+                "lossPct": 54.50,
+                "cpuBusyPct": 83.5,
+                "softirqPct": 5.0,
+                "memAvailKb": 893700,
+                "conntrack": 1,
+                "stealPct": 61.6
+              }
+            ],
+            "meanMbps": 298.2,
+            "meanLossPct": 57.8,
+            "meanCpuBusyPct": 81.3,
+            "meanSoftirqPct": 5.3,
+            "meanStealPct": 59.5
+          },
+          "idleBefore": {
+            "cpuBusyPct": 1.8,
+            "softirqPct": 0.0
+          },
+          "idleAfter": {
+            "cpuBusyPct": 1.0,
+            "softirqPct": 0.0
+          },
+          "loadSecs": 0,
+          "rulesetLines": 2,
+          "mainRoutes": 2
+        },
+        "B": {
+          "tcp": {
+            "rounds": [
+              {
+                "round": 1,
+                "proto": "tcp",
+                "mbps": 172.7,
+                "lossPct": 0,
+                "cpuBusyPct": 80.4,
+                "softirqPct": 16.3,
+                "memAvailKb": 886780,
+                "conntrack": 9,
+                "stealPct": 61.5
+              },
+              {
+                "round": 2,
+                "proto": "tcp",
+                "mbps": 181.7,
+                "lossPct": 0,
+                "cpuBusyPct": 81.6,
+                "softirqPct": 16.4,
+                "memAvailKb": 888708,
+                "conntrack": 9,
+                "stealPct": 62.5
+              },
+              {
+                "round": 3,
+                "proto": "tcp",
+                "mbps": 182.2,
+                "lossPct": 0,
+                "cpuBusyPct": 78.5,
+                "softirqPct": 16.9,
+                "memAvailKb": 892884,
+                "conntrack": 1,
+                "stealPct": 58.9
+              }
+            ],
+            "meanMbps": 178.9,
+            "meanCpuBusyPct": 80.2,
+            "meanSoftirqPct": 16.5,
+            "meanStealPct": 61
+          },
+          "udp": {
+            "rounds": [
+              {
+                "round": 1,
+                "proto": "udp",
+                "mbps": 125.9,
+                "lossPct": 8.18,
+                "cpuBusyPct": 82.7,
+                "softirqPct": 15.0,
+                "memAvailKb": 891996,
+                "conntrack": 9,
+                "stealPct": 62.7
+              },
+              {
+                "round": 2,
+                "proto": "udp",
+                "mbps": 128.5,
+                "lossPct": 9.05,
+                "cpuBusyPct": 79.6,
+                "softirqPct": 14.5,
+                "memAvailKb": 897308,
+                "conntrack": 9,
+                "stealPct": 59.8
+              },
+              {
+                "round": 3,
+                "proto": "udp",
+                "mbps": 128.7,
+                "lossPct": 7.81,
+                "cpuBusyPct": 83.7,
+                "softirqPct": 15.1,
+                "memAvailKb": 890168,
+                "conntrack": 9,
+                "stealPct": 62.7
+              }
+            ],
+            "meanMbps": 127.7,
+            "meanLossPct": 8.3,
+            "meanCpuBusyPct": 82,
+            "meanSoftirqPct": 14.9,
+            "meanStealPct": 61.7
+          },
+          "idleBefore": {
+            "cpuBusyPct": 1.8,
+            "softirqPct": 0.1
+          },
+          "idleAfter": {
+            "cpuBusyPct": 1.3,
+            "softirqPct": 0.0
+          },
+          "loadSecs": 1,
+          "rulesetLines": 3240,
+          "mainRoutes": 4055
+        },
+        "bMinusA": {
+          "tcpMbps": -931.7,
+          "tcpRetainedPct": 16.1,
+          "udpMbps": -170.5,
+          "udpRetainedPct": 42.8,
+          "tcpSoftirqPoints": 6.6,
+          "udpSoftirqPoints": 9.6,
+          "tcpCpuBusyPoints": -0.5,
+          "udpCpuBusyPoints": 0.7
+        }
+      },
+      "scaleB": {
+        "roundSecs": 20,
+        "rounds": 3,
+        "idleSecs": 60,
+        "startEpoch": 1797500121,
+        "A": {
+          "tcp": {
+            "rounds": [
+              {
+                "round": 1,
+                "proto": "tcp",
+                "mbps": 1169.5,
+                "lossPct": 0,
+                "cpuBusyPct": 82.1,
+                "softirqPct": 10.6,
+                "memAvailKb": 894016,
+                "conntrack": 5,
+                "stealPct": 60.2
+              },
+              {
+                "round": 2,
+                "proto": "tcp",
+                "mbps": 1106.2,
+                "lossPct": 0,
+                "cpuBusyPct": 79.1,
+                "softirqPct": 9.3,
+                "memAvailKb": 892704,
+                "conntrack": 9,
+                "stealPct": 58.6
+              },
+              {
+                "round": 3,
+                "proto": "tcp",
+                "mbps": 979.5,
+                "lossPct": 0,
+                "cpuBusyPct": 78.9,
+                "softirqPct": 9.7,
+                "memAvailKb": 897848,
+                "conntrack": 9,
+                "stealPct": 59.0
+              }
+            ],
+            "meanMbps": 1085.1,
+            "meanCpuBusyPct": 80,
+            "meanSoftirqPct": 9.9,
+            "meanStealPct": 59.3
+          },
+          "udp": {
+            "rounds": [
+              {
+                "round": 1,
+                "proto": "udp",
+                "mbps": 294.2,
+                "lossPct": 58.37,
+                "cpuBusyPct": 79.6,
+                "softirqPct": 5.6,
+                "memAvailKb": 900368,
+                "conntrack": 5,
+                "stealPct": 58.5
+              },
+              {
+                "round": 2,
+                "proto": "udp",
+                "mbps": 289.1,
+                "lossPct": 56.66,
+                "cpuBusyPct": 83.6,
+                "softirqPct": 5.7,
+                "memAvailKb": 895040,
+                "conntrack": 9,
+                "stealPct": 59.3
+              },
+              {
+                "round": 3,
+                "proto": "udp",
+                "mbps": 265.3,
+                "lossPct": 59.56,
+                "cpuBusyPct": 82.6,
+                "softirqPct": 6.2,
+                "memAvailKb": 895132,
+                "conntrack": 9,
+                "stealPct": 58.9
+              }
+            ],
+            "meanMbps": 282.9,
+            "meanLossPct": 58.2,
+            "meanCpuBusyPct": 81.9,
+            "meanSoftirqPct": 5.8,
+            "meanStealPct": 58.9
+          },
+          "idleBefore": {
+            "cpuBusyPct": 1.5,
+            "softirqPct": 0.0
+          },
+          "idleAfter": {
+            "cpuBusyPct": 1.3,
+            "softirqPct": 0.0
+          },
+          "loadSecs": 0,
+          "rulesetLines": 2,
+          "mainRoutes": 2
+        },
+        "B": {
+          "tcp": {
+            "rounds": [
+              {
+                "round": 1,
+                "proto": "tcp",
+                "mbps": 172.4,
+                "lossPct": 0,
+                "cpuBusyPct": 77.1,
+                "softirqPct": 15.0,
+                "memAvailKb": 882876,
+                "conntrack": 9,
+                "stealPct": 59.5
+              },
+              {
+                "round": 2,
+                "proto": "tcp",
+                "mbps": 183.2,
+                "lossPct": 0,
+                "cpuBusyPct": 80.5,
+                "softirqPct": 16.8,
+                "memAvailKb": 882484,
+                "conntrack": 9,
+                "stealPct": 61.3
+              },
+              {
+                "round": 3,
+                "proto": "tcp",
+                "mbps": 179.7,
+                "lossPct": 0,
+                "cpuBusyPct": 81.0,
+                "softirqPct": 16.0,
+                "memAvailKb": 887008,
+                "conntrack": 1,
+                "stealPct": 62.0
+              }
+            ],
+            "meanMbps": 178.4,
+            "meanCpuBusyPct": 79.5,
+            "meanSoftirqPct": 15.9,
+            "meanStealPct": 60.9
+          },
+          "udp": {
+            "rounds": [
+              {
+                "round": 1,
+                "proto": "udp",
+                "mbps": 130.0,
+                "lossPct": 8.88,
+                "cpuBusyPct": 83.2,
+                "softirqPct": 14.7,
+                "memAvailKb": 881196,
+                "conntrack": 9,
+                "stealPct": 63.0
+              },
+              {
+                "round": 2,
+                "proto": "udp",
+                "mbps": 127.6,
+                "lossPct": 8.70,
+                "cpuBusyPct": 82.3,
+                "softirqPct": 14.4,
+                "memAvailKb": 886076,
+                "conntrack": 9,
+                "stealPct": 62.3
+              },
+              {
+                "round": 3,
+                "proto": "udp",
+                "mbps": 129.3,
+                "lossPct": 8.35,
+                "cpuBusyPct": 80.0,
+                "softirqPct": 13.6,
+                "memAvailKb": 885076,
+                "conntrack": 1,
+                "stealPct": 60.8
+              }
+            ],
+            "meanMbps": 129,
+            "meanLossPct": 8.6,
+            "meanCpuBusyPct": 81.8,
+            "meanSoftirqPct": 14.2,
+            "meanStealPct": 62
+          },
+          "idleBefore": {
+            "cpuBusyPct": 1.2,
+            "softirqPct": 0.0
+          },
+          "idleAfter": {
+            "cpuBusyPct": 1.4,
+            "softirqPct": 0.0
+          },
+          "loadSecs": 2,
+          "rulesetLines": 33166,
+          "mainRoutes": 16535
+        },
+        "bMinusA": {
+          "tcpMbps": -906.7,
+          "tcpRetainedPct": 16.4,
+          "udpMbps": -153.9,
+          "udpRetainedPct": 45.6,
+          "tcpSoftirqPoints": 6,
+          "udpSoftirqPoints": 8.4,
+          "tcpCpuBusyPoints": -0.5,
+          "udpCpuBusyPoints": -0.1
+        }
+      },
+      "hostLoadavg": "2-4 at start and end"
+    }
+  },
+  "summary": {
+    "note": "scenario A = no rules, connected routes only; scenario B = ROUTES.batch + RULES.nft loaded in swy-rt; means of 3 rounds; bMinusA is inside every run block",
+    "md5Matched": {
+      "scaleA": {
+        "tcpMbps": {
+          "A": 3726.3,
+          "B": 614.6
+        },
+        "udpRecvMbps": {
+          "A": 1008.5,
+          "B": 417
+        }
+      },
+      "scaleB": {
+        "tcpMbps": {
+          "A": 4020.6,
+          "B": 636.5
+        },
+        "udpRecvMbps": {
+          "A": 909.8,
+          "B": 423.1
+        }
+      }
+    },
+    "loopMatched": {
+      "scaleA": {
+        "tcpMbps": {
+          "A": 1110.6,
+          "B": 178.9
+        },
+        "udpRecvMbps": {
+          "A": 298.2,
+          "B": 127.7
+        }
+      },
+      "scaleB": {
+        "tcpMbps": {
+          "A": 1085.1,
+          "B": 178.4
+        },
+        "udpRecvMbps": {
+          "A": 282.9,
+          "B": 129
+        }
+      }
+    },
+    "findings": [
+      "Loading the rule set costs about 84% of the TCP rate and 54-59% of the UDP receive rate in this path at both scales",
+      "The 16384-prefix upper bound is not measurably slower than the wrtdorm-sized set (interval set lookup is logarithmic); the cost comes from the per-range rules of the small lists and the number of chains walked per packet, not from the set size",
+      "The softirq share rises by 24-32 points (md5-matched) and 6-10 points (loop-matched) from A to B at the same CPU saturation",
+      "At the md5-matched speed scale A forwards about 615 Mbit/s TCP and 417 Mbit/s of 1300-byte UDP; at the loop-matched speed about 179 and 128 Mbit/s. Both are below a gigabit port; where the real device lies between them cannot be decided from the approximation"
+    ]
+  },
+  "scopeLimits": [
+    "Calibrated QEMU approximation, not the real device; a CFS quota emulates a slower CPU only in time, not in cache size, memory latency or microarchitecture, so the two benchmarks disagree and the result is an interval",
+    "Virtualisation overhead (KVM, host contention from other processes) is included; host load averages during the runs were 2 to 10 on 12 cpus; guest threads ran at raised priority on pinned cpus",
+    "veth path only: no physical NIC, driver, interrupt or offload behaviour; scenario A rates (about 3.7 Gbit/s TCP at the md5-matched speed) are veth rates and say nothing about a port rate; GSO is disabled on the veth ends so each skb is wire sized",
+    "The rules are the compiler output loaded in a private table; the real device additionally carries about 367 lines of fw4 rules, conntrack with live flows, tun_controller and mosdns, none of which were present; conntrack held fewer than 25 entries",
+    "DNS resolution (mosdns) is not exercised; only the resolved-address sets in the forwarding path are",
+    "TCP uses 4 streams, 2 per managed source; UDP uses -b 0, so the sender overruns and the loss figure is mostly sender overrun; the receive rate is the reported figure",
+    "iperf3 3.22 instead of 3.17.1; nft 1.1.1 and kernel 6.6.110 are the same as on the device",
+    "Rounds are 60 s in the md5-matched run (as the checklist says) and 20 s in the loop-matched run; idle samples are 60 s before and after each scenario",
+    "The 1380-byte rule length guard drops TCP segments larger than 1380 bytes (GSO skbs) in this path; whether GRO-aggregated packets on a physical NIC are affected is not verified (尚未核实)"
+  ],
+  "checks": {
+    "hostStateUnchanged": "each run compared ip rule, ip route, link names and nft ruleset (counters masked) of the guest before and after: unchanged in all four runs; the swy-* namespaces and veths were gone after all four runs",
+    "cleanup": "the bench guest was stopped and its overlay disk, download directories and temporary files were deleted after the runs"
+  }
+}
