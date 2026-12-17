@@ -139,3 +139,20 @@ func TestFromBundleNeedsLinuxFiles(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
+
+func TestNamedRoutingTablesResolveByName(t *testing.T) {
+	rules := "0:\tfrom all lookup local\n90:\tfrom 10.0.0.7 lookup lan_full_tunnel\n91:\tfrom 10.0.0.7 unreachable\n32766:\tfrom all lookup main\n"
+	routes := "default dev tun2 scope link\ndefault dev tun7 table lan_full_tunnel scope link\n"
+	s := snapshot(t, rules, routes, `{"nftables":[]}`)
+	got, err := s.Observe(probe("br-lan", "10.0.0.7", "93.184.216.34"), identity)
+	if err != nil || got.NativeName != "tun7" {
+		t.Fatalf("named table %+v err %v", got, err)
+	}
+	if got.Table < namedTableBase {
+		t.Fatalf("named table id %d is not in the synthesised range", got.Table)
+	}
+	bad, err := ParseRules("10:\tfrom all lookup bad$name\n")
+	if err != nil || len(bad) != 1 || bad[0].Unsupported == "" {
+		t.Fatalf("malformed table name not marked unsupported: %+v err %v", bad, err)
+	}
+}

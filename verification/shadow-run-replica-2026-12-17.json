@@ -17,5 +17,6 @@
     "exit": 1,
     "digestsBeforeAfterIdentical": ["PF rules", "routes", "wg"]
   },
-  "unmet": "No per-device diff report for the OPNsense company node: node-egress-shadow is Linux-only in the product (error 'node-egress-shadow requires Linux'). Only the 'native state not modified' digests were demonstrated for it."
+  "unmet": "No per-device diff report for the OPNsense company node: node-egress-shadow is Linux-only in the product (error 'node-egress-shadow requires Linux'). Only the 'native state not modified' digests were demonstrated for it.",
+  "followUp": "After this record: node-egress-shadow gained a FreeBSD/PF observer (internal/egressshadow/pf) and shadow-run.sh builds the OPNsense config from guest interface names. Unit-tested with synthetic pfctl output only; not yet run in the OPNsense guest, so the per-device report for the company node is still not demonstrated."
 }

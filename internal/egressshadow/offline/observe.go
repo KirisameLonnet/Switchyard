@@ -5,6 +5,7 @@ import (
 	"net/netip"
 
 	"switchyard/internal/domain"
+	"switchyard/internal/egressshadow/pf"
 	"switchyard/internal/takeoverbundle"
 )
 
@@ -14,6 +15,8 @@ type Snapshot struct {
 	Tables map[uint32][]Route
 	NFT    []byte
 	Role   string
+	// PF is set instead of the Linux fields for an OPNsense (FreeBSD/PF) bundle.
+	PF *pf.Snapshot
 }
 
 // Probe is one forwarded flow, as in the live probe: Device is the ingress.
@@ -28,9 +31,19 @@ type EgressResolver func(nativeName string) (string, bool)
 
 // FromBundle builds a snapshot from the files the Linux-style export scripts
 // write: ip/rule4.txt, ip/route4-all.txt and nft/ruleset.json. A bundle without
-// them (for example an OPNsense export, whose egress is chosen by PF route-to)
-// cannot be observed offline and returns an error.
+// them is replayed as PF evidence when it carries pf/rules.txt (an OPNsense
+// export, see pf.go); any other bundle cannot be observed offline and returns an
+// error.
 func FromBundle(b *takeoverbundle.Bundle) (*Snapshot, error) {
+	if _, linux := b.Text("ip/rule4.txt"); !linux {
+		if _, isPF := b.Text("pf/rules.txt"); isPF {
+			snapshot, err := pfFromBundle(b)
+			if err != nil {
+				return nil, err
+			}
+			return &Snapshot{PF: snapshot, Role: b.Role()}, nil
+		}
+	}
 	rules, ok := b.Text("ip/rule4.txt")
 	if !ok {
 		return nil, fmt.Errorf("%w: bundle role %q has no ip/rule4.txt; only Linux-style exports can be replayed offline", ErrOffline, b.Role())
@@ -56,6 +69,9 @@ func FromBundle(b *takeoverbundle.Bundle) (*Snapshot, error) {
 func (s *Snapshot) Observe(probe Probe, resolve EgressResolver) (domain.ShadowActualEgress, error) {
 	if s == nil || resolve == nil || probe.Device == "" || !probe.Source.Is4() || !probe.Destination.Is4() {
 		return domain.ShadowActualEgress{}, ErrOffline
+	}
+	if s.PF != nil {
+		return s.observePF(probe, resolve)
 	}
 	if len(s.NFT) == 0 {
 		return domain.ShadowActualEgress{}, fmt.Errorf("%w: bundle has no nft/ruleset.json, the mark cannot be proven", ErrOffline)

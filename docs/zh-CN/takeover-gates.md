@@ -47,7 +47,10 @@ swy-bundle redact -in raw.tar.gz -out redacted.tar.gz -map-out /安全目录/map
 swy-bundle shadow -bundle 导出包.tar.gz -config shadow.json
 ```
 
-`shadow.json` 与 `switchyard node-egress-shadow` 的私有配置同形（去掉 `namespace`），候选出口来自已发布版本。工具用导出包里的 `ip/rule4.txt`、`ip/route4-all.txt`、`nft/ruleset.json` 重放内核选路：先按入口设备在 nft 规则里取 mark，再按 `ip rule` 优先级与各表最长前缀求出口。读不出的一律记 `unknown`，不当作一致：mark 由表达式给出、规则含未建模的选择器（如 `uidrange`）、多路径跨设备、命中 blackhole/unreachable、出口名不在已发布出口内，以及 OPNsense 的导出包（PF `route-to` 不在重放范围内）。
+`shadow.json` 与 `switchyard node-egress-shadow` 的私有配置同形（去掉 `namespace`），候选出口来自已发布版本。工具用导出包里的 `ip/rule4.txt`、`ip/route4-all.txt`、`nft/ruleset.json` 重放内核选路：先按入口设备在 nft 规则里取 mark，再按 `ip rule` 优先级与各表最长前缀求出口。读不出的一律记 `unknown`，不当作一致：mark 由表达式给出、规则含未建模的选择器（如 `uidrange`）、多路径跨设备、命中 blackhole/unreachable、出口名不在已发布出口内。
+
+OPNsense 导出包用 `pf/rules.txt`（`pfctl -sr`）、`pf/tables/*.txt`、`net/netstat-route4.txt`、`net/ifconfig.txt` 重放 PF：只求值入方向规则（`pass in … keep state` 建状态后出方向不再选路），`quick` 命中即止，否则最后命中者生效；命中带 `route-to (接口 网关)` 的规则取该出口，否则查路由表最长前缀。规则带未建模条件（协议、端口、`tagged`、`probability` 等探测类别不携带的条件）、anchor、`match` 的 route-to、多网关池、无 `keep state` 的 pass、被截断的表（导出只存每表前 50 条）、blackhole/reject 路由、等长路由跨接口时，只要可能命中且各种可能结果的出口不同，就记 `unknown`。在线版：FreeBSD 上 `switchyard node-egress-shadow --config FILE` 读 `pfctl -sr`、`pfctl -t 表 -T show`、`netstat -rn -f inet`、`ifconfig -a`（命令白名单在 `internal/egressshadow/pf/live.go`，其他命令一律拒绝），表读全，所以不受导出截断影响；配置文件同 Linux，`table`、`namespace` 字段不用（`namespace` 会被拒绝）。未建模：rdr/nat 改写目的地址、桥成员口的 pfil、出方向规则。
+
 
 它与在线 `node-egress-shadow` 使用同一个 `egressshadow.Compare`，报告格式相同；但重放只依据导出时刻的快照，不等于现网此刻的行为。
 
@@ -138,7 +141,7 @@ swy-bundle shadow -bundle 导出包.tar.gz -config shadow.json
 ### 步骤 2：影子运行比对
 
 - 前置：步骤 1 观察期满；节点已接入两站控制面；候选版本已发布；在每个要比对的设备上，`node-egress-shadow` 的配置文件（设备、源、目的、候选出口）由 Lonnet 确认。
-- 执行：在 wrtdorm、LXC 110 上运行 `switchyard node-egress-shadow --config FILE`（只读，进程写闸门为影子模式）；OPNsense 的 PF `route-to` 不在离线重放范围，其逐设备比对需要 OPNsense 来宾机演练或现场只读核对（影子运行提交 98529b58 的说明：OPNsense 逐设备比对待来宾机演练），由 Lonnet 决定如何做；同时取一次导出，用 `swy-bundle shadow` 离线再比一遍作交叉核对。
+- 执行：在 wrtdorm、LXC 110 上运行 `switchyard node-egress-shadow --config FILE`（只读，进程写闸门为影子模式）；OPNsense 上同一命令在 FreeBSD 构建里读 PF 与路由表比对（只读，不改 PF），由 Lonnet 决定何时在现场运行；同时取一次导出，用 `swy-bundle shadow` 离线再比一遍作交叉核对。
 - 成功判据：每个设备与目的类别要么“一致”，要么差异已被逐条解释并由 Lonnet 认可；`unknown` 差异数为 0 或逐条说明；运行前后再导出，转发状态与步骤 0 一致。
 - 观察时长：覆盖一个完整的 `tun_controller` 出口切换周期的样本，且不少于 24 小时，期间至少三次采样（含高峰）。
 - 回退：影子运行不写原生状态，回退即停止比对进程。一键回退：由 icsm-1430 提供。

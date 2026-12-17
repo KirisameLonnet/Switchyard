@@ -50,6 +50,7 @@ sysctl net.netfilter.nf_conntrack_max
 df -k'
 
 FILE_ALLOW='/etc/os-release
+/etc/iproute2/rt_tables
 /etc/resolv.conf
 /etc/nftables.conf
 /etc/dnsmasq.conf
@@ -103,6 +104,7 @@ ro sys/uname.txt uname -a
 ro sys/date.txt date -u
 ro sys/uptime.txt uptime
 ro sys/id.txt id
+rdf ip/rt_tables /etc/iproute2/rt_tables
 rdf sys/os-release /etc/os-release
 rdf sys/loadavg /proc/loadavg
 rdf sys/meminfo /proc/meminfo

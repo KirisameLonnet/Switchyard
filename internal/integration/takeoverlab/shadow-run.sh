@@ -103,12 +103,32 @@ say "== company (OPNsense) guest"
 pull opnsense company-client 10.30.0.50 "$work/switchyard-freebsd.gz" /tmp/switchyard.gz 9992
 { cat "$work/snap-opn.sh"; } > "$work/opn-before.sh"
 run_file opnsense company-client 10.30.0.50 "$work/opn-before.sh" | grep -E '^(pf-|routes|ifconfig)' > "$out/opnsense-native-before.txt"
-{ printf '%s\n' 'gunzip -f /tmp/switchyard.gz && chmod +x /tmp/switchyard' "cat > /tmp/shadow-config.json <<'JSON'"; cat "$work/shadow-config.json"; printf '%s\n' 'JSON' 'chmod 600 /tmp/shadow-config.json' \
-  '/tmp/switchyard node-egress-shadow --config /tmp/shadow-config.json; echo shadow-exit=$?'; } > "$work/opn-shadow.sh"
+cat > "$work/opn-shadow.sh" <<'SH'
+gunzip -f /tmp/switchyard.gz && chmod +x /tmp/switchyard
+# PF shadow: the binary reads pfctl -sr, the referenced tables, netstat -rn and ifconfig -a,
+# never writes. Interface names are read from the guest: LAN is where the client sits, WAN
+# is the default route's interface, wg_dorm is the dorm tunnel.
+LAN_IF=$(route -n get 10.30.0.50 | awk '/interface:/{print $2}')
+WAN_IF=$(route -n get default | awk '/interface:/{print $2}')
+cat > /tmp/shadow-config.json <<JSON
+{
+  "scope": {"tenantId": "tenant-lonnet", "nodeId": "company", "namespaceId": "root"},
+  "authorityId": "authority-lonnet", "epoch": "epoch-replica", "generation": 1,
+  "report": "/tmp/shadow-report.json", "table": "/tmp/shadow-table.txt",
+  "classes": [
+    {"device": "$LAN_IF", "kind": "default", "name": "default", "source": "10.30.0.50", "destination": "203.0.113.9", "candidate": "$WAN_IF"},
+    {"device": "$LAN_IF", "kind": "domain-group", "name": "dorm-internal", "source": "10.30.0.50", "destination": "10.20.0.11", "candidate": "wg_dorm"}
+  ]
+}
+JSON
+chmod 600 /tmp/shadow-config.json
+/tmp/switchyard node-egress-shadow --config /tmp/shadow-config.json; echo shadow-exit=$?
+cat /tmp/shadow-report.json | head -c 4000
+SH
 run_file opnsense company-client 10.30.0.50 "$work/opn-shadow.sh" > "$out/opnsense-shadow.txt"
 run_file opnsense company-client 10.30.0.50 "$work/opn-before.sh" | grep -E '^(pf-|routes|ifconfig)' > "$out/opnsense-native-after.txt"
 cat "$out/opnsense-shadow.txt" >&2
 diff "$out/opnsense-native-before.txt" "$out/opnsense-native-after.txt" && say "opnsense: native state digests identical before and after"
-printf '%s\n' 'rm -f /tmp/switchyard /tmp/switchyard.gz /tmp/shadow-config.json /tmp/swy-run.sh' 'echo cleaned' > "$work/opn-clean.sh"
+printf '%s\n' 'rm -f /tmp/switchyard /tmp/switchyard.gz /tmp/shadow-config.json /tmp/shadow-report.json /tmp/shadow-table.txt /tmp/swy-run.sh' 'echo cleaned' > "$work/opn-clean.sh"
 run_file opnsense company-client 10.30.0.50 "$work/opn-clean.sh" > "$out/opnsense-clean.txt"
 say "results in $out"

@@ -219,8 +219,8 @@ rotable() {
   prep "$_name"
   _t="$WORK/.tbl.out"
   $TMO pfctl -t "$_tbl" -T show > "$_t" 2>/dev/null < /dev/null; _rc=$?
-  { printf 'count=%s\n' "$(wc -l < "$_t" | tr -d ' ')"; head -n 50 "$_t"; } > "$ROOT/$_name"
-  note "rc=$_rc $_name <= pfctl -t $_tbl -T show (count+head50)"
+  { printf 'count=%s\n' "$(wc -l < "$_t" | tr -d ' ')"; cat "$_t"; } > "$ROOT/$_name"
+  note "rc=$_rc $_name <= pfctl -t $_tbl -T show (count+all)"
 }
 
 # rdf 名称 路径 ：路径必须匹配 FILE_ALLOW 且不匹配 DENY_GLOBS；内容经 scrub。
@@ -334,7 +334,7 @@ ro pf/tables.txt pfctl -sT
 rdf pf/rules.debug /tmp/rules.debug
 rdf pf/pf.conf /usr/local/etc/pf.conf
 
-# 每个表只存条目数与前 50 条（别名内容可能是 chnroutes 级别的大表）。
+# 每个表存条目数与全部条目：离线影子比对要判断 `to <表>` 是否命中，截断的表只能记 unknown。
 if [ -f "$ROOT/pf/tables.txt" ]; then
   while IFS= read -r t; do
     t=$(printf '%s' "$t" | tr -d ' \t')

@@ -50,6 +50,7 @@ sysctl net.netfilter.nf_conntrack_max
 df -k'
 
 FILE_ALLOW='/etc/os-release
+/etc/iproute2/rt_tables
 /etc/resolv.conf
 /etc/nftables.conf
 /etc/dnsmasq.conf
@@ -226,8 +227,8 @@ rotable() {
   prep "$_name"
   _t="$WORK/.tbl.out"
   $TMO pfctl -t "$_tbl" -T show > "$_t" 2>/dev/null < /dev/null; _rc=$?
-  { printf 'count=%s\n' "$(wc -l < "$_t" | tr -d ' ')"; head -n 50 "$_t"; } > "$ROOT/$_name"
-  note "rc=$_rc $_name <= pfctl -t $_tbl -T show (count+head50)"
+  { printf 'count=%s\n' "$(wc -l < "$_t" | tr -d ' ')"; cat "$_t"; } > "$ROOT/$_name"
+  note "rc=$_rc $_name <= pfctl -t $_tbl -T show (count+all)"
 }
 
 # rdf 名称 路径 ：路径必须匹配 FILE_ALLOW 且不匹配 DENY_GLOBS；内容经 scrub。
@@ -308,6 +309,7 @@ ro sys/uname.txt uname -a
 ro sys/date.txt date -u
 ro sys/uptime.txt uptime
 ro sys/id.txt id
+rdf ip/rt_tables /etc/iproute2/rt_tables
 rdf sys/os-release /etc/os-release
 rdf sys/loadavg /proc/loadavg
 rdf sys/meminfo /proc/meminfo

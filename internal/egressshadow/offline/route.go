@@ -15,6 +15,7 @@ package offline
 import (
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"net/netip"
 	"sort"
 	"strconv"
@@ -65,10 +66,33 @@ func parseTable(token string) (uint32, error) {
 		return n, nil
 	}
 	n, err := strconv.ParseUint(token, 10, 32)
-	if err != nil {
-		return 0, fmt.Errorf("%w: unknown table %q (rt_tables names are not in the bundle)", ErrOffline, token)
+	if err == nil {
+		return uint32(n), nil
 	}
-	return uint32(n), nil
+	if !validTableName(token) {
+		return 0, fmt.Errorf("%w: unknown table %q", ErrOffline, token)
+	}
+	// A name from rt_tables: `ip rule` and `ip route` print the same name for the
+	// same table, and replay only needs table identity, so the name maps to a
+	// stable id above the range real numeric tables use in practice.
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(token))
+	return namedTableBase | h.Sum32()&^namedTableBase, nil
+}
+
+// namedTableBase marks ids synthesised for rt_tables names.
+const namedTableBase = 1 << 31
+
+func validTableName(token string) bool {
+	if token == "" || len(token) > 64 {
+		return false
+	}
+	for _, r := range token {
+		if !(r == '_' || r == '-' || r == '.' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z') {
+			return false
+		}
+	}
+	return true
 }
 
 // ParseRules parses `ip -4 rule show`. Lines for another family are ignored.

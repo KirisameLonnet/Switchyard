@@ -91,6 +91,20 @@ func TestShadowCompareAgainstBundle(t *testing.T) {
 	if err != nil || len(unknown.Divergences) != 1 || unknown.Divergences[0].Kind != domain.ShadowDivergenceUnknown || len(unknown.Matches) != 0 {
 		t.Fatalf("unreplayable bundle must report unknown: %+v %v", unknown, err)
 	}
+	// An OPNsense bundle with PF evidence is replayed.
+	pfb := &takeoverbundle.Bundle{Base: "b", Files: map[string][]byte{"MANIFEST.txt": []byte("role=opnsense\n"),
+		"pf/rules.txt":           []byte("pass in quick on br-lan route-to (wg0 10.9.9.1) inet all keep state\n"),
+		"net/netstat-route4.txt": []byte("Internet:\ndefault 10.8.8.1 UGS vtnet0\n"),
+		"net/ifconfig.txt":       []byte("br-lan: flags=1\n")}}
+	ps, perr := offline.FromBundle(pfb)
+	pfMatch, err := compareBundle(baseConfig("wg0"), ps, perr, now)
+	if err != nil || len(pfMatch.Divergences) != 0 || len(pfMatch.Matches) != 1 {
+		t.Fatalf("PF bundle match: %+v %v", pfMatch, err)
+	}
+	pfMove, err := compareBundle(baseConfig("vtnet0"), ps, perr, now)
+	if err != nil || len(pfMove.Divergences) != 1 || pfMove.Divergences[0].Kind != domain.ShadowDivergenceMove {
+		t.Fatalf("PF bundle move: %+v %v", pfMove, err)
+	}
 	bad := baseConfig("tun2")
 	bad.Classes = nil
 	if _, err := compareBundle(bad, snapshot, snapshotErr, now); err == nil {
