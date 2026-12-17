@@ -19526,14 +19526,21 @@ tasks:
       epoch: 2
   - id: icsm-1569
     title: WireGuard 服务端公网回包走直连
-    status: ready
-    lifecycle: open
-    readiness: ready
+    status: done
+    lifecycle: accepted
     priority: high
     intent: build
     description: 以 Switchyard 自身模型表达 WireGuard 服务端公网回包走 pppoe 直连、不进代理隧道，具体方式（本机类源端口或回包沿入口返回等）由实现裁定；Lingti 按 Lonnet 2026-12-17 决定不实现。单元测试加安装与探测。
     source:
       - icsm-1568
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-17T08:59:01.586Z
+      until: 2026-12-17T20:59:16.844Z
+      epoch: 2
   - id: icsm-1570
     title: 白名单域名类 DNS 解析与流量严格同出口分流
     status: ready
