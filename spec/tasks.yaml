@@ -19543,14 +19543,21 @@ tasks:
       epoch: 2
   - id: icsm-1570
     title: 白名单域名类 DNS 解析与流量严格同出口分流
-    status: ready
-    lifecycle: open
-    readiness: ready
+    status: done
+    lifecycle: accepted
     priority: high
     intent: build
     description: 白名单域名类（如 Claude）的 DNS 上游查询与业务流量从该类当前选中的同一出口发出，随切换一同切换，解析结果先装路由再应答，全部候选不可用时两者都失败、不经任何其他出口泄漏；取代现网 mosdns 上游 socket mark 与 pref 94/95 的最终目的。抓包证明正常、切换中、全部不可用三种情况均无泄漏。这是唯一须严格保证的一项。
     source:
       - icsm-1568
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-17T09:14:47.194Z
+      until: 2026-12-17T21:15:02.539Z
+      epoch: 2
   - id: icsm-1571
     title: 出口切换上限（ceiling）
     status: done
