@@ -1196,3 +1196,13 @@ options:
     cost: 已有依赖
     related:
       - icsm-1541
+  - id: icsm-1567
+    title: 复用 nfpm 打包与设备原生只读命令
+    status: selected
+    description: 发布候选沿用已有 nfpm 打包与 PostgreSQL 18 重打包脚本；只读导出直接调用设备原生命令（ip、nft、uci、pfctl、configctl、birdc），不引入采集代理。结论：采用，无新组件。
+    kind: cots
+    catalog: https://nfpm.goreleaser.com/
+    expected: 只新增导出与脱敏脚本、构建编排与检查表
+    cost: 已有依赖
+    related:
+      - icsm-1566
