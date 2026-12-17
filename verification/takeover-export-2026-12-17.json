@@ -1,0 +1,26 @@
+{
+  "date": "2026-12-17",
+  "task": "icsm-1566",
+  "scope": "icsm-1566 只读导出脚本在四类现网设备上的首次实跑。Lonnet 于 2026-12-17 明确授权只读登录；本记录只证明导出脚本可在真机运行、执行前后原生状态摘要一致、产物经脱敏检查，不代表任何路由、隔离、故障恢复或性能结论。",
+  "authorization": "Lonnet 2026-12-17：明确授权只读登录。未授权任何写入、部署或切换。",
+  "procedure": [
+    "本机以 ssh 'sh -s' 把仓库内 deploy/takeover-prep/export/swy-export-<role>.sh（构建 SHA 45e90ad1）经标准输入送到设备执行；LXC 110 与 CT 120 经 PVE 宿主 pct exec 执行。",
+    "OPNsense 设置 SWY_EXPORT_NO_CONFIGCTL=1，跳过尚未在真机实测过的 configctl 状态动作，只用 pfctl -s*、unbound-control 查询与文件读取。",
+    "每台设备只在 /tmp 生成一个 tar.gz；取回本机后核对 SHA-256，随即删除设备上的归档，复查 /tmp 已无残留。",
+    "导出结果保存在本机私有目录（0700），不入库；仓库只记录本摘要。"
+  ],
+  "results": [
+    {"role": "wrtdorm", "platform": "ImmortalWrt 24.10.4, kernel 6.6.110, Celeron 3205U 2C @1.5GHz, 4 GiB", "commands_rc0": 40, "commands_nonzero": 4, "nonzero_reason": "ss 不存在（rc=127，同项由 netstat 采集成功）；uci 中无 mosdns、sqm、wireless 配置段（rc=1）", "state_unchanged": true},
+    {"role": "opnsense", "platform": "OPNsense 26.1.11", "commands_rc0": 54, "commands_nonzero": 0, "state_unchanged": true},
+    {"role": "linux-exit (LXC 110)", "platform": "Debian 12", "commands_rc0": 34, "commands_nonzero": 1, "nonzero_reason": "root 无 crontab（rc=1）", "state_unchanged": true},
+    {"role": "ct120", "platform": "Debian 12", "commands_rc0": 26, "commands_nonzero": 1, "nonzero_reason": "root 无 crontab（rc=1）", "state_unchanged": true}
+  ],
+  "scale_observed": {
+    "wrtdorm_ipv4_route_lines_all_tables": 4773,
+    "wrtdorm_bird_master4_routes": 4048,
+    "wrtdorm_nft_ruleset_lines": 367,
+    "wrtdorm_conntrack": "1833 / 65536"
+  },
+  "redaction_check": "四个导出包解开后按 PEM 私钥头、WireGuard private/preshared key 值、PrivateKey= 赋值、passw/secret/token 未脱敏赋值扫描，均无命中。",
+  "limits": "state_unchanged 由脚本对 ip rule/route、nft、UCI 等摘要前后比对得出，只覆盖脚本列出的原生状态；导出是 2026-12-17 05:04–05:06 UTC 的快照。"
+}

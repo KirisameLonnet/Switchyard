@@ -19498,9 +19498,8 @@ tasks:
       epoch: 3
   - id: icsm-1566
     title: 现网预备包：只读导出脚本、发布候选包与人工 Gate 检查表
-    status: ready
-    lifecycle: active
-    readiness: ready
+    status: done
+    lifecycle: accepted
     priority: high
     intent: build
     description: 不接触生产，只产出待 Lonnet 下令后执行的预备物：各设备只读状态导出脚本与脱敏工具（导出结果可供影子比对离线输入）；一键构建发布候选（ipk、deb、静态二进制、PostgreSQL 18 musl 包）并附摘要；Gate 1425（wrtdorm 性能测量）与 Gate 1426（分步切换）的执行检查表与回退要点。
@@ -19512,5 +19511,5 @@ tasks:
       worktree: scared-rat
       branch: scared-rat
       since: 2026-12-17T03:57:29.725Z
-      until: 2026-12-17T15:57:29.725Z
-      epoch: 1
+      until: 2026-12-17T17:06:57.689Z
+      epoch: 2
