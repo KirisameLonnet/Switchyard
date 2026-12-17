@@ -283,7 +283,11 @@ func (p *commandPrefix) Write(data []byte) (int, error) {
 }
 
 func queryCommand(ctx context.Context, input io.Reader, stderr io.Writer, path string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	return queryCommandTimeout(ctx, 3*time.Second, input, stderr, path, args...)
+}
+
+func queryCommandTimeout(ctx context.Context, timeout time.Duration, input io.Reader, stderr io.Writer, path string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	command := exec.CommandContext(ctx, path, args...)
 	command.Dir = "/"

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net/netip"
+	"slices"
 )
 
 // This file generates the synthetic rule-source prefix lists the replica
@@ -18,7 +19,7 @@ type listSpec struct {
 	Exit string
 }
 
-// version is "a" or "b". B changes members of chnroutes and steam and leaves
+// version is "a", "b" or "c". C removes the ak rule (a structure change). B changes members of chnroutes and steam and leaves
 // apple, ak and stun untouched, so a replacement both installs new content
 // addressed sets and keeps the unchanged ones.
 type listSizes struct {
@@ -49,7 +50,7 @@ func series(first, offset, count int) []netip.Prefix {
 // probe address 11.0.0.9 belongs to both steam and chnroutes, so a correct
 // first match sends it to the steam exit.
 func buildLists(version string, s listSizes) ([]listSpec, error) {
-	if version != "a" && version != "b" {
+	if version != "a" && version != "b" && version != "c" {
 		return nil, fmt.Errorf("unknown list version %q", version)
 	}
 	const changed = 100
@@ -61,13 +62,19 @@ func buildLists(version string, s listSizes) ([]listSpec, error) {
 		steam = append(series(13, 0, max(s.Steam-20, 1)), series(17, 0, 20)...)
 		steam = append(steam, net24(11, 0, 0))
 	}
-	return []listSpec{
+	lists := []listSpec{
 		{Name: "steam", Prefixes: steam, Exit: "steam"},
 		{Name: "apple", Prefixes: series(14, 0, s.Apple), Exit: "apple"},
 		{Name: "ak", Prefixes: series(15, 0, s.AK), Exit: "steam"},
 		{Name: "stun", Prefixes: series(16, 0, s.Stun), Exit: "apple"},
 		{Name: "chnroutes", Prefixes: chn, Exit: "chn"},
-	}, nil
+	}
+	if version == "c" {
+		// C changes the rule structure: the ak rule is gone (its prefixes fall
+		// to the default, which leaves through the same exit as ak did).
+		lists = slices.DeleteFunc(lists, func(l listSpec) bool { return l.Name == "ak" })
+	}
+	return lists, nil
 }
 
 // probeTarget is one destination with the exit identity the policy must pick.

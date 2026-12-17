@@ -440,6 +440,9 @@ func ValidOPNsensePolicyPreparation(p domain.OPNsensePolicyPreparation) bool {
 	if !validOPNsenseWithdrawalPreparation(p) || !validOPNsenseDNSChange(p) || !validOPNsensePreparedDNSResolver(p) || !validOPNsenseMeshLocal(p) {
 		return false
 	}
+	if !validOPNsensePolicyTables(p.Program) {
+		return false
+	}
 	for _, d := range []string{p.NativeUnmanagedDigest, p.CandidateGroupDigest, p.ProtectionGroupDigest, p.GroupBeforeDigest, p.ExternalModelDigest, p.NativeBeforeDigest, p.NativeCandidateDigest, p.PathDigest} {
 		if !validPathDigest(d) {
 			return false
@@ -599,7 +602,12 @@ func coalesceOPNsensePolicyRules(lease string, rules []domain.OPNsensePolicyRule
 			}
 			return a.Bits() - b.Bits()
 		})
-		raw, _ := json.Marshal(*r)
+		identity := *r
+		if identity.TableBacked {
+			// A table's members are not part of the row identity.
+			identity.Destinations = nil
+		}
+		raw, _ := json.Marshal(identity)
 		sum := sha256.Sum256(append([]byte("switchyard/pf-policy/v2/"+lease+"\x00"), raw...))
 		sum[6] = (sum[6] & 15) | 0x50
 		sum[8] = (sum[8] & 63) | 0x80

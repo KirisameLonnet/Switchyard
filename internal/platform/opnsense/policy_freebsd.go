@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"reflect"
 	"regexp"
@@ -19,6 +20,7 @@ import (
 
 	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
+	"switchyard/internal/platform/durablefile"
 	"switchyard/internal/telemetry/pfstage"
 )
 
@@ -31,6 +33,15 @@ type policyModelState struct {
 	GroupDigest    string   `json:"groupSha256,omitempty"`
 	ExternalDigest string   `json:"externalSha256,omitempty"`
 	Reason         string   `json:"reason,omitempty"`
+	// Tables are the owned table aliases and their exact members as the
+	// native model holds them.
+	Tables []policyTableState `json:"tables,omitempty"`
+}
+
+// policyTableState is one owned table alias with its members.
+type policyTableState struct {
+	Name    string   `json:"name"`
+	Members []string `json:"members"`
 }
 
 type policyModelRequest struct {
@@ -42,6 +53,8 @@ type policyModelRequest struct {
 	RestoreRows    []string                     `json:"restoreRows,omitempty"`
 	DNSAliases     []policyDNSAlias             `json:"dnsAliases,omitempty"`
 	PolicyTables   []policyTableAlias           `json:"policyTables,omitempty"`
+	// RestoreTables, when set, is the exact owned table set a restore puts back.
+	RestoreTables *[]policyTableState `json:"restoreTables,omitempty"`
 }
 
 // policyTableAlias is one owned PF table declared in the native alias model.
@@ -595,6 +608,21 @@ func WritePolicy(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPrep
 	}
 	program := p.Program
 	expected := p.CandidateGroupDigest
+	if TableOnlyUpdate(p) {
+		// Same rows, same stable tables: only members change. The rules stay
+		// loaded and PF swaps each table in one operation, so there is no
+		// protection window and no filter reload.
+		if protect {
+			if _, err := observedPolicyRules(ctx, p, program); err == nil {
+				return nil
+			}
+		} else if done, err := writePolicyTables(ctx, lock, p, authorize); err != nil || done {
+			return err
+		}
+	}
+	if err := recordPolicyTables(ctx, lock, p); err != nil {
+		return err
+	}
 	if protect {
 		var err error
 		program, err = compiler.OPNsensePolicyProtectionProgram(p)
@@ -644,7 +672,7 @@ func WritePolicy(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPrep
 	}
 	if !protect {
 		// Only the verified final program retires the previous version's tables.
-		if err := prunePolicyTables(ctx, program); err != nil {
+		if err := prunePolicyTables(ctx, plannedPolicyTables(program)); err != nil {
 			return err
 		}
 	}
@@ -686,7 +714,7 @@ func writePolicyRows(ctx context.Context, lock *os.File, p domain.OPNsensePolicy
 	if err != nil {
 		return err
 	}
-	if err := loadPolicyTables(ctx, program); err != nil {
+	if err := loadPolicyTables(ctx, plannedPolicyTables(program)); err != nil {
 		return err
 	}
 	step = pfstage.Step(ctx, pfstage.FilterReload)
@@ -742,16 +770,37 @@ func RestorePolicy(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPr
 			return err
 		}
 	}
+	recorded, err := recordedPolicyTables(p)
+	if err != nil {
+		return err
+	}
+	restored := make([]policyTableAlias, 0, len(recorded))
+	for _, table := range recorded {
+		restored = append(restored, policyTableAlias{Name: table.Name, Members: table.Members})
+	}
 	result, err := policyModel(ctx, lock, policyModelRequest{Operation: "restore", Program: p.Program, ExternalDigest: p.ExternalModelDigest,
 		Allowed: allowedPolicyGroups(p), RestoreRows: p.OriginalRows, DNSAliases: aliases,
-		PolicyTables: plannedPolicyTables(p.Program)})
+		PolicyTables: plannedPolicyTables(p.Program), RestoreTables: &recorded})
 	if err != nil || result.GroupDigest != p.GroupBeforeDigest {
 		return errors.Join(ErrPolicy, err)
 	}
 	if err := syncNativeConfig(); err != nil {
 		return err
 	}
-	if err := ReloadGatewayPF(ctx, lock); err != nil {
+	if _, active := observedPolicyRules(ctx, p, p.Program); TableOnlyUpdate(p) && active == nil {
+		// The loaded rules are the original rules: put the members back.
+		if err := swapPolicyTables(ctx, lock, p, restored); err != nil {
+			return err
+		}
+	} else {
+		if err := loadPolicyTables(ctx, restored); err != nil {
+			return err
+		}
+		if err := ReloadGatewayPF(ctx, lock); err != nil {
+			return err
+		}
+	}
+	if err := prunePolicyTables(ctx, restored); err != nil {
 		return err
 	}
 	if err := syncPolicyDNSCron(ctx, lock, aliases); err != nil {
@@ -866,28 +915,204 @@ func verifyPolicyUnmanagedFrom(ctx context.Context, p domain.OPNsensePolicyPrepa
 	return nil
 }
 
-// loadPolicyTables fills the program's owned PF tables before a filter reload
-// activates the rules that refer to them. The reload runs without the native
-// alias refresh, which only fills tables its generated table file already
-// lists, so a table first declared by this reload would be empty and a rule
-// pointing at it would match nothing. Each table is replaced in one operation
-// and the name is content-addressed, so a table that already holds the exact
-// members is rewritten with identical contents.
-func loadPolicyTables(ctx context.Context, program domain.OPNsensePolicyProgram) error {
-	for _, table := range plannedPolicyTables(program) {
-		members := strings.Join(table.Members, "\n") + "\n"
-		if _, err := queryInput(ctx, strings.NewReader(members), "/sbin/pfctl", "-t", table.Name, "-T", "replace", "-f", "-"); err != nil {
-			return fmt.Errorf("%w: load policy table %s: %v", ErrPolicy, table.Name, err)
+// loadPolicyTables fills the owned PF tables before a filter reload activates
+// the rules that refer to them. The reload runs without the native alias
+// refresh, which only fills tables its generated table file already lists, so a
+// table first declared by this reload would be empty and a rule pointing at it
+// would match nothing. Each table is replaced in one operation.
+func loadPolicyTables(ctx context.Context, tables []policyTableAlias) error {
+	for _, table := range tables {
+		if _, err := replacePolicyTable(ctx, table.Name, table.Members); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// replacePolicyTable swaps the members of one PF table in a single atomic
+// pfctl operation, verifies the result and returns the prefixes that were added
+// or removed.
+func replacePolicyTable(ctx context.Context, name string, members []string) ([]netip.Prefix, error) {
+	before, err := query(ctx, "/sbin/pfctl", "-t", name, "-T", "show")
+	if err != nil {
+		before = "" // a table that does not exist yet has no members
+	}
+	input := strings.Join(members, "\n") + "\n"
+	if len(members) == 0 {
+		input = ""
+	}
+	if _, err := queryInput(ctx, strings.NewReader(input), "/sbin/pfctl", "-t", name, "-T", "replace", "-f", "-"); err != nil {
+		return nil, fmt.Errorf("%w: replace policy table %s: %v", ErrPolicy, name, err)
+	}
+	after, err := query(ctx, "/sbin/pfctl", "-t", name, "-T", "show")
+	if err != nil {
+		return nil, fmt.Errorf("%w: read policy table %s: %v", ErrPolicy, name, err)
+	}
+	wanted, current, previous := tablePrefixSet(strings.Join(members, "\n")), tablePrefixSet(after), tablePrefixSet(before)
+	if len(wanted) != len(current) {
+		return nil, fmt.Errorf("%w: policy table %s holds %d members, expected %d", ErrPolicy, name, len(current), len(wanted))
+	}
+	for prefix := range wanted {
+		if !current[prefix] {
+			return nil, fmt.Errorf("%w: policy table %s lacks %s", ErrPolicy, name, prefix)
+		}
+	}
+	changed := changedTablePrefixes(previous, wanted)
+	return changed, nil
+}
+
+// maxTargetedStateKills bounds the per-prefix state removal after a members-only
+// swap; a larger change removes the source's internet states instead.
+const maxTargetedStateKills = 1024
+
+// writePolicyTables applies a members-only update: the native model stores the
+// new members, PF swaps each owned table in one atomic operation and only the
+// states of prefixes that entered or left a table are removed, so established
+// connections to unchanged destinations are untouched. It reports false when the
+// loaded rules do not match the candidate, in which case the caller runs the
+// full install.
+func writePolicyTables(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPreparation, authorize func() error) (bool, error) {
+	if _, err := observedPolicyRules(ctx, p, p.Program); err != nil {
+		return false, nil
+	}
+	if err := authorize(); err != nil {
+		return false, err
+	}
+	if err := recordPolicyTables(ctx, lock, p); err != nil {
+		return false, err
+	}
+	tables := plannedPolicyTables(p.Program)
+	step := pfstage.Step(ctx, pfstage.ModelWrite)
+	result, err := policyModel(ctx, lock, policyModelRequest{Operation: "write", Program: p.Program, Rows: compiler.OPNsensePolicyRows(p.Program), ExternalDigest: p.ExternalModelDigest,
+		PolicyTables: tables, Allowed: allowedPolicyGroups(p)})
+	step()
+	if err != nil || result.GroupDigest != p.CandidateGroupDigest {
+		return false, errors.Join(ErrPolicy, err)
+	}
+	step = pfstage.Step(ctx, pfstage.ConfigSync)
+	err = syncNativeConfig()
+	step()
+	if err != nil {
+		return false, err
+	}
+	return true, swapPolicyTables(ctx, lock, p, tables)
+}
+
+// swapPolicyTables replaces the members of the given tables in PF and removes
+// the states of the prefixes that changed.
+func swapPolicyTables(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPreparation, tables []policyTableAlias) error {
+	step := pfstage.Step(ctx, pfstage.FilterReload)
+	var changed []netip.Prefix
+	for _, table := range tables {
+		moved, err := replacePolicyTable(ctx, table.Name, table.Members)
+		if err != nil {
+			step()
+			return err
+		}
+		changed = append(changed, moved...)
+	}
+	step()
+	if len(changed) > maxTargetedStateKills {
+		if err := KillPolicyStates(ctx, p.Program); err != nil {
+			return err
+		}
+	} else {
+		defer pfstage.Step(ctx, pfstage.KillStates)()
+		for _, source := range p.Program.Model.Sources {
+			for _, destination := range changed {
+				if destination.Addr().Is4() != source.Source.Addr().Is4() {
+					continue
+				}
+				if _, err := query(ctx, "/sbin/pfctl", "-k", source.Source.String(), "-k", destination.String()); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	if _, err := observeOwnedAndUnmanagedPF(WithLockedPolicyReadback(ctx, lock), p, p.Program, false); err != nil {
+		return err
+	}
+	return nil
+}
+
+// policyTableSnapshotPath keeps the owned tables as they were before the
+// current install changed anything, so a rollback can put the exact members
+// back. The native model replaces the members in place, so nothing else holds
+// them.
+const policyTableSnapshotPath = GatewayJournalDirectory + "/policy-tables-restore.json"
+
+type policyTableSnapshot struct {
+	Group  string             `json:"groupSha256"`
+	Tables []policyTableState `json:"tables"`
+}
+
+// recordPolicyTables stores the owned tables of the group the install starts
+// from. It writes only while the native model still holds that group, so the
+// protection step of the same install never replaces the original.
+func recordPolicyTables(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPreparation) error {
+	current, err := policyModel(ctx, lock, policyModelRequest{Operation: "read", Program: p.Program})
+	if err != nil {
+		return err
+	}
+	if current.GroupDigest != p.GroupBeforeDigest {
+		return nil
+	}
+	tables := current.Tables
+	if tables == nil {
+		tables = []policyTableState{}
+	}
+	raw, err := json.Marshal(policyTableSnapshot{Group: p.GroupBeforeDigest, Tables: tables})
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(GatewayJournalDirectory, 0700); err != nil {
+		return err
+	}
+	temporary := policyTableSnapshotPath + ".tmp"
+	file, err := os.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
+	if err != nil {
+		return err
+	}
+	_, err = file.Write(raw)
+	if err == nil {
+		err = durablefile.Sync(int(file.Fd()))
+	}
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(temporary, policyTableSnapshotPath)
+}
+
+// recordedPolicyTables returns the tables to put back for the group a restore
+// returns to. Rows without table references need none; rows with references and
+// no matching record cannot be restored safely.
+func recordedPolicyTables(p domain.OPNsensePolicyPreparation) ([]policyTableState, error) {
+	raw, err := os.ReadFile(policyTableSnapshotPath)
+	if err == nil {
+		var snapshot policyTableSnapshot
+		if json.Unmarshal(raw, &snapshot) == nil && snapshot.Group == p.GroupBeforeDigest {
+			if snapshot.Tables == nil {
+				snapshot.Tables = []policyTableState{}
+			}
+			return snapshot.Tables, nil
+		}
+	}
+	for _, row := range p.OriginalRows {
+		if strings.Contains(row, compiler.OPNsensePolicyTablePrefix) {
+			return nil, fmt.Errorf("%w: the owned tables of the original group were not recorded", ErrPolicy)
+		}
+	}
+	return []policyTableState{}, nil
 }
 
 // prunePolicyTables kills the owned PF tables the loaded rules no longer
 // refer to and the program does not list. It runs only after the program's
 // rules are active and verified, so the previous version stays complete while
 // the replacement is installed and rolled back.
-func prunePolicyTables(ctx context.Context, program domain.OPNsensePolicyProgram) error {
+func prunePolicyTables(ctx context.Context, tables []policyTableAlias) error {
 	listing, err := query(ctx, "/sbin/pfctl", "-sT")
 	if err != nil {
 		return err
@@ -897,7 +1122,7 @@ func prunePolicyTables(ctx context.Context, program domain.OPNsensePolicyProgram
 		return err
 	}
 	keep := map[string]bool{}
-	for _, table := range plannedPolicyTables(program) {
+	for _, table := range tables {
 		keep[table.Name] = true
 	}
 	for _, name := range obsoletePolicyTables(listing, rules, keep) {

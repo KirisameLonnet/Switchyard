@@ -73,7 +73,12 @@ type OPNsensePolicyRule struct {
 	// destination is one owned PF table. The pre-existing classifier keeps
 	// its inline rendering even when a merged list exceeds the table
 	// threshold, so an already signed program never changes shape.
-	TableBacked  bool             `json:"tableBacked,omitempty"`
+	TableBacked bool `json:"tableBacked,omitempty"`
+	// Table is the stable PF table name of a table-backed row. It is derived
+	// from the lease, the rule and the address family, never from the members,
+	// so a list refresh that changes only members leaves the row, its
+	// identity and the rule group digest unchanged.
+	Table        string           `json:"table,omitempty"`
 	SubjectID    string           `json:"subjectId"`
 	RuleID       string           `json:"ruleId"`
 	InterfaceKey string           `json:"interfaceKey"`
@@ -88,9 +93,9 @@ type OPNsensePolicyRule struct {
 	DNSAlias     string           `json:"dnsAlias,omitempty"`
 }
 
-// OPNsensePolicyTable is one owned PF table. Its name carries a content
-// digest, so the node only ever replaces a table with the same member set or
-// creates a new one; it never rewrites a table another rule still reads.
+// OPNsensePolicyTable is one owned PF table. Its name is stable for one rule
+// source, so a list refresh replaces the members of the same table in one
+// atomic operation.
 type OPNsensePolicyTable struct {
 	Name    string         `json:"name"`
 	Members []netip.Prefix `json:"members"`

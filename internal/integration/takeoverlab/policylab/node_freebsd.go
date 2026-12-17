@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"switchyard/internal/domain"
 	"switchyard/internal/platform/opnsense"
 )
 
@@ -57,6 +58,20 @@ func runNodeCommand(command string, f map[string]string) error {
 		}
 		fmt.Println("LOOP_OK")
 		return nil
+	case "opn-rollback":
+		count, pause := 1, 0
+		fmt.Sscanf(defaultFlag(f, "count", "1"), "%d", &count)
+		fmt.Sscanf(defaultFlag(f, "pause-s", "0"), "%d", &pause)
+		for i := 0; i < count; i++ {
+			start := time.Now()
+			if err := opnRollback(ctx, defaultFlag(f, "version", "b"), sizes); err != nil {
+				return fmt.Errorf("rollback round %d: %w", i, err)
+			}
+			fmt.Printf("rollback %d start=%d.%03d took %s\n", i, start.Unix(), start.Nanosecond()/1e6, time.Since(start).Round(time.Millisecond))
+			time.Sleep(time.Duration(pause) * time.Second)
+		}
+		fmt.Println("LOOP_OK")
+		return nil
 	case "opn-report":
 		return opnReport()
 	}
@@ -82,24 +97,32 @@ func opnInstall(ctx context.Context, version string, sizes listSizes) error {
 		return err
 	}
 	defer lock.Close()
+	_, err = opnApply(ctx, lock, version, sizes)
+	return err
+}
+
+func opnApply(ctx context.Context, lock *os.File, version string, sizes listSizes) (domain.OPNsensePolicyPreparation, error) {
+	var empty domain.OPNsensePolicyPreparation
 	program, err := opnsenseProgram(version, sizes)
 	if err != nil {
-		return err
+		return empty, err
 	}
 	prep, err := opnsense.PreparePolicy(ctx, program)
 	if err != nil {
-		return fmt.Errorf("prepare: %w", err)
+		return empty, fmt.Errorf("prepare: %w", err)
 	}
 	ok := func() error { return ctx.Err() }
-	fail := func(stage string, err error) error {
+	fail := func(stage string, err error) (domain.OPNsensePolicyPreparation, error) {
 		// The agent restores the preparation when an install step fails.
-		return errors.Join(fmt.Errorf("%s: %w", stage, err), opnsense.RestorePolicy(ctx, lock, prep))
+		return empty, errors.Join(fmt.Errorf("%s: %w", stage, err), opnsense.RestorePolicy(ctx, lock, prep))
 	}
 	if err := opnsense.WritePolicy(ctx, lock, prep, true, ok); err != nil {
 		return fail("protect", err)
 	}
-	if err := opnsense.KillPolicyStates(ctx, prep.Program); err != nil {
-		return fail("kill states", err)
+	if !opnsense.TableOnlyUpdate(prep) {
+		if err := opnsense.KillPolicyStates(ctx, prep.Program); err != nil {
+			return fail("kill states", err)
+		}
 	}
 	if err := opnsense.WritePolicy(ctx, lock, prep, false, ok); err != nil {
 		return fail("activate", err)
@@ -107,7 +130,24 @@ func opnInstall(ctx context.Context, version string, sizes listSizes) error {
 	if _, err := opnsense.ObservePolicy(ctx, prep); err != nil {
 		return fail("observe", err)
 	}
-	return nil
+	return prep, nil
+}
+
+// opnRollback installs a version and then restores the preparation, as the
+// agent does when a later step fails and when a one-click rollback runs.
+func opnRollback(ctx context.Context, version string, sizes listSizes) error {
+	lock, err := opnLock()
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	prep, err := opnApply(ctx, lock, version, sizes)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("tableOnly=%v\n", opnsense.TableOnlyUpdate(prep))
+	time.Sleep(time.Second)
+	return opnsense.RestorePolicy(ctx, lock, prep)
 }
 
 func opnReport() error {

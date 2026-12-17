@@ -1,0 +1,40 @@
+{
+  "task": "icsm-1414",
+  "requirement": "icsm-1386",
+  "baseSha": "699197cf plus the commit carrying this record",
+  "extends": "verification/prefix-sets-opnsense-native-2026-12-17.json",
+  "script": "sh internal/integration/takeoverlab/prefix-sets.sh opnsense OUT_DIR   (TMPDIR=/var/tmp, after lab.sh up)",
+  "environment": "same replica as the native record: OPNsense 26.1.11_10 (amd64) qemu guest, writethrough drive, installs through the production adapter (policylab freebsd build: PreparePolicy, WritePolicy protect and activate, RestorePolicy). Probe: 4 workers, 20 ms interval, 1 s dial timeout, 7 destinations through the WAN and the LXC 110 gateway. Synthetic prefixes only: chnroutes 8600, steam 300, apple 600, ak 280, stun 260 (10041 in total). Version B changes members of chnroutes and steam only; version C removes the ak rule.",
+  "changes": [
+    "PF table names are stable per rule source (lease, rule, address family) instead of content-addressed; row UUIDs and the rule group digest no longer cover table members.",
+    "A members-only preparation (same rule group digest, no removal, resolver, withdrawal or mesh transition) skips the protect step, the state wipe and both filter reloads: policy_filter.php stores the new members, PF swaps each table with pfctl -T replace, and only the states of prefixes that entered or left a table are removed (more than 1024 changed prefixes fall back to the source's internet states).",
+    "A rule-structure change keeps the protect and activate flow.",
+    "Rollback: the owned tables of the group an install starts from are recorded on the node (/conf/switchyard/policy-tables-restore.json) before anything changes; policy_filter.php restore puts exactly that table set back; RestorePolicy swaps the members back without a reload when the rules are unchanged and reloads otherwise, then retires tables nothing refers to.",
+    "InstallNativeActions restarts configd with a 60 s limit and waits up to 60 s for the registered probe instead of failing inside the 3 s query limit.",
+    "Replica: the LXC 110 gateway returns client traffic through OPNsense and the client and LXC 110 ignore ICMP redirects, which removes the asymmetric return path described below."
+  ],
+  "results": {
+    "baseline15s": {"attempts": 4044, "leaked": 0, "failed": 0},
+    "controlNoReload150s": {"attempts": 28160, "leaked": 0, "failed": 0, "note": "was 207 failures before the replica fix"},
+    "membersOnlyStress10RoundTripsNoPause": {"attempts": 15456, "leaked": 0, "failed": 0, "installSeconds": "3.9 to 4.1", "rulesDebugMtime": "unchanged (no filter reload)"},
+    "membersOnlyPaced10RoundTrips2sPause": {"attempts": 19705, "leaked": 0, "failed": 0, "rulesDebugMtime": "unchanged (no filter reload)"},
+    "afterMembersOnly": {"pfTablesOwned": 5, "tableMembers": 10041, "ownedRules": 5},
+    "structureChangeAtoCtoAtoCtoA": {"attempts": 2672, "leaked": 0, "failed": 32, "tablesDuringC": 4, "tablesAfter": 5, "note": "protect window, drops not leaks"},
+    "rollbackMembersOnly6x": {"attempts": 10832, "leaked": 0, "failed": 0, "tableOnly": true, "rulesDebugMtime": "unchanged", "after": {"pfTablesOwned": 5, "tableMembers": 10041, "sameTableNames": true}},
+    "rollbackStructure4x": {"attempts": 5696, "leaked": 0, "failed": 32, "tableOnly": false, "after": {"pfTablesOwned": 5, "tableMembers": 10041, "sameTableNames": true}},
+    "singleSource16384MembersOnlyPaced6RoundTrips": {"attempts": 12820, "leaked": 0, "failed": 0, "chnroutesTableMembers": 16384, "pfTablesOwned": 5, "tableMembers": 17825}
+  },
+  "lxc110PathTimeouts": {
+    "finding": "Asymmetric return path in the replica. LXC 110 sits on the client's LAN, so its replies went straight to the client while the client's packets went through OPNsense's route-to rule. PF saw only one direction and counted the mismatching packets: the state-mismatch counter rose by 68 in a 40 s probe that had 66 timeouts, and the timeouts were only toward destinations on the LXC path.",
+    "excluded": ["the LXC 110 namespace forwarding, NAT and the GRE tunnel (a probe from the client straight to LXC 110 had 0 failures in 60 s)", "conntrack tables (empty)", "the probe tool (WAN-path destinations had 0 failures in the same runs)", "product code (no install or reload ran)"],
+    "notFixedByStateSloppy": "keep state (sloppy) on the route-to rule still showed 56 timeouts and 58 state-mismatch in 40 s",
+    "fix": "internal/integration/takeoverlab/topology.json: lxc110 routes 10.30.0.50/32 via 10.30.0.1 and ignores redirects, the client ignores redirects. With it, 40 s and 60 s probes and the 150 s control had 0 failures and no state-mismatch increase."
+  },
+  "scopeLimits": [
+    "Whether production has the same asymmetric path between LXC 110 and the LAN clients was not examined; if it does, the route-to rows would show the same state-mismatch timeouts there.",
+    "Rollback was exercised immediately after an install with the same preparation (the one-click path of the agent); a rollback in a different process relies on the recorded snapshot file, which was not killed and restarted in this run.",
+    "A members-only update keeps established connections to unchanged prefixes. A connection to a prefix that moved between lists is removed, so its client reconnects.",
+    "The restore branch that reloads the filter (structure change) is verified by the structure rollback above; the unit tests cover only the pure selection helpers, the PHP and the pfctl calls were exercised on the guest only.",
+    "The agent journal, permits, recovery watch and controller were not exercised. One OPNsense 26.1.11_10 guest."
+  ]
+}

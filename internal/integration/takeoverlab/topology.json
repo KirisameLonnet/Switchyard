@@ -366,7 +366,9 @@
       "sysctls": {
         "net.ipv4.ip_forward": "1",
         "net.ipv4.conf.all.rp_filter": "0",
-        "net.ipv4.conf.default.rp_filter": "0"
+        "net.ipv4.conf.default.rp_filter": "0",
+        "net.ipv4.conf.all.accept_redirects": "0",
+        "net.ipv4.conf.default.accept_redirects": "0"
       },
       "ifaces": [
         {
@@ -490,6 +492,10 @@
     {
       "name": "company-client",
       "kind": "linux",
+      "sysctls": {
+        "net.ipv4.conf.all.accept_redirects": "0",
+        "net.ipv4.conf.default.accept_redirects": "0"
+      },
       "ifaces": [
         {
           "name": "lan",
@@ -859,6 +865,17 @@
       "table": "main",
       "args": [
         "10.0.0.0/24",
+        "via",
+        "10.30.0.1",
+        "dev",
+        "eth0"
+      ]
+    },
+    {
+      "node": "lxc110",
+      "table": "main",
+      "args": [
+        "10.30.0.50/32",
         "via",
         "10.30.0.1",
         "dev",

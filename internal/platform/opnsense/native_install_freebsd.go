@@ -58,10 +58,43 @@ func InstallNativeActions(ctx context.Context) error {
 	if result, err := runManagedConfigd(ctx, 6*time.Second, nil, "switchyard", "gateway-probe"); err == nil && strings.TrimSpace(result) == supportedGatewayProbe {
 		return nil
 	}
-	if _, err := query(ctx, "/usr/sbin/service", "configd", "restart"); err != nil {
+	// A configd restart stops and starts the daemon and can take several
+	// seconds on a busy node, so it is not bound by the 3 s query limit. The
+	// actions are usable only once the probe answers, so wait for that.
+	if _, err := queryCommandTimeout(ctx, configdRestartTimeout, nil, nil, "/usr/sbin/service", "configd", "restart"); err != nil {
 		return fmt.Errorf("load Switchyard actions in configd: %w", err)
 	}
-	return nil
+	return waitNativeActions(ctx)
+}
+
+const (
+	configdRestartTimeout = 60 * time.Second
+	configdReadyTimeout   = 60 * time.Second
+)
+
+// waitNativeActions polls the registered gateway probe until configd serves the
+// installed actions or the readiness window ends.
+func waitNativeActions(ctx context.Context) error {
+	deadline := time.Now().Add(configdReadyTimeout)
+	var last error
+	for {
+		result, err := runManagedConfigd(ctx, 6*time.Second, nil, "switchyard", "gateway-probe")
+		if err == nil && strings.TrimSpace(result) == supportedGatewayProbe {
+			return nil
+		}
+		last = err
+		if err == nil {
+			last = errors.New("unexpected gateway probe answer")
+		}
+		if time.Now().After(deadline) || ctx.Err() != nil {
+			return fmt.Errorf("Switchyard actions are not served by configd after restart: %w", last)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
 }
 
 func installNativeAction(name string, content []byte, prior []string) error {

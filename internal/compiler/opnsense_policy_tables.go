@@ -27,20 +27,13 @@ const MaxOPNsensePolicyTables = 64
 // inline rendering and stays readable as a plain PF rule.
 const opnsensePolicyTableThreshold = addressClassSetThreshold
 
-// OPNsensePolicyTableName derives the content-addressed PF table name.
-func OPNsensePolicyTableName(members []netip.Prefix) string {
-	canonical, err := canonicalAddressSetPrefixes(members)
-	if err != nil || len(canonical) == 0 {
-		return ""
-	}
+// OPNsensePolicyTableName derives the stable PF table name of one rule source:
+// the lease, the rule and the address family. The members are not part of the
+// name, so a daily list refresh keeps the table, the row and the group digest.
+func OPNsensePolicyTableName(lease, rule string, bits int) string {
 	digest := sha256.New()
-	digest.Write([]byte("switchyard.opnsense-policy-table.v1\x00"))
-	var raw [4]byte
-	for _, prefix := range canonical {
-		digest.Write(prefix.Addr().AsSlice())
-		raw[0], raw[1] = byte(prefix.Bits()>>8), byte(prefix.Bits())
-		digest.Write(raw[:2])
-	}
+	digest.Write([]byte("switchyard.opnsense-policy-table.v2\x00" + lease + "\x00" + rule + "\x00"))
+	digest.Write([]byte{byte(bits)})
 	return OPNsensePolicyTablePrefix + hex.EncodeToString(digest.Sum(nil)[:8])
 }
 
@@ -55,19 +48,17 @@ func validOPNsensePolicyTableName(name string) bool {
 }
 
 // OPNsensePolicyRuleTableName is the table a rule's destination matches, or
-// an empty string when the rule lists few prefixes. The table is derived from
-// the rule, never stored on it, so an existing rule identity and every signed
-// program digest stay unchanged.
+// an empty string when the rule lists few prefixes.
 func OPNsensePolicyRuleTableName(rule domain.OPNsensePolicyRule) string {
 	if !rule.TableBacked || rule.DNSAlias != "" || len(rule.Destinations) == 0 {
 		return ""
 	}
-	return OPNsensePolicyTableName(rule.Destinations)
+	return rule.Table
 }
 
 // OPNsensePolicyTables lists the owned PF tables the program's rules
-// reference, deduplicated by content-addressed name and sorted by name so the
-// declaration order is stable.
+// reference, deduplicated by name and sorted by name so the declaration order
+// is stable.
 func OPNsensePolicyTables(program domain.OPNsensePolicyProgram) []domain.OPNsensePolicyTable {
 	byName := map[string][]netip.Prefix{}
 	for _, rule := range program.Rules {
@@ -95,11 +86,24 @@ func OPNsensePolicyTables(program domain.OPNsensePolicyProgram) []domain.OPNsens
 // validOPNsensePolicyTables checks the owned table budget and every derived
 // table name.
 func validOPNsensePolicyTables(program domain.OPNsensePolicyProgram) bool {
+	members := map[string][]netip.Prefix{}
 	for _, rule := range program.Rules {
 		name := OPNsensePolicyRuleTableName(rule)
-		if name != "" && !validOPNsensePolicyTableName(name) {
+		if name == "" {
+			if rule.TableBacked && rule.Table != "" {
+				return false
+			}
+			continue
+		}
+		canonical, err := canonicalAddressSetPrefixes(rule.Destinations)
+		if err != nil || !validOPNsensePolicyTableName(name) ||
+			name != OPNsensePolicyTableName(program.Model.Lease.ID, rule.RuleID, rule.Source.Addr().BitLen()) {
 			return false
 		}
+		if previous, seen := members[name]; seen && !slices.Equal(previous, canonical) {
+			return false
+		}
+		members[name] = canonical
 	}
 	return len(OPNsensePolicyTables(program)) <= MaxOPNsensePolicyTables
 }
@@ -292,6 +296,7 @@ func appendOPNsenseTableRule(program *domain.OPNsensePolicyProgram, source domai
 	destinations []domain.LinuxAddressInterval, protocol *uint8, ports *domain.PortRange, gateway *domain.OPNsenseGateway,
 	groupID string, position *domain.SelectorPosition, disabled bool, seen *map[string]bool,
 ) error {
+	bits := source.Source.Addr().BitLen()
 	prefixes := intervalAddressPrefixes(destinations)
 	row := domain.OPNsensePolicyRule{SubjectID: source.SubjectID, RuleID: rule.ID, InterfaceKey: source.InterfaceKey,
 		Device: source.Device, Source: source.Source, Destinations: prefixes, Protocol: protocol, Ports: ports,
@@ -301,7 +306,16 @@ func appendOPNsenseTableRule(program *domain.OPNsensePolicyProgram, source domai
 		candidate := uint32(*position)
 		row.SelectorID, row.CandidatePosition, row.Disabled = groupID, &candidate, disabled
 	}
-	encoded, _ := json.Marshal(row)
+	if row.TableBacked {
+		row.Table = OPNsensePolicyTableName(program.Model.Lease.ID, rule.ID, bits)
+	}
+	// The row identity does not cover a table's members: a member refresh
+	// keeps the row UUID, the PF label and the rule group digest.
+	identity := row
+	if identity.TableBacked {
+		identity.Destinations = nil
+	}
+	encoded, _ := json.Marshal(identity)
 	sum := sha256.Sum256(append([]byte("switchyard/pf-policy/v2/"+program.Model.Lease.ID+"\x00"), encoded...))
 	sum[6] = (sum[6] & 15) | 0x50
 	sum[8] = (sum[8] & 63) | 0x80

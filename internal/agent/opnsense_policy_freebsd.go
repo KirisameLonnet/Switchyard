@@ -259,7 +259,9 @@ func ApplyOPNsensePolicy(ctx context.Context, management opnsense.ManagementPath
 	if err != nil {
 		err = fmt.Errorf("protect ingress: %w", err)
 	}
-	if err == nil {
+	if err == nil && !opnsense.TableOnlyUpdate(r.nativePreparation()) {
+		// A members-only update keeps established connections: the table swap
+		// removes only the states of prefixes that entered or left a table.
 		if r.Preparation.Removal != nil {
 			err = opnsense.WaitPolicyRemovalStates(apply, r.Preparation)
 		} else {

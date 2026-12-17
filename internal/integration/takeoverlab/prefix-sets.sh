@@ -230,7 +230,7 @@ opn_probe_stop() {
 # opn_loop NAME GUEST_COMMAND: runs a guest command while a probe keeps sending.
 opn_loop() {
   name=$1
-  sleep 130   # earlier connections age out of the guest's state table first
+  sleep 100   # earlier connections age out of the guest's state table first
   say "-- probe while: $2 ($name)"
   opn_probe_start "$name" 900s
   sleep 3
@@ -275,18 +275,33 @@ opnsense_node() {
   # Control: the same paced probe for as long as the paced loop runs, with no
   # reload and no install at all.
   opn_loop control 'sleep 150'
-  opn_loop stress "/tmp/policylab opn-replace-loop --count 10 --pause-s 0"
-  opn_loop paced "/tmp/policylab opn-replace-loop --count 10 --pause-s 2"
-  say "-- leftovers after the replacements"
-  opn_count "$out/opnsense-after.txt"
-  grep '^pf-\|^[0-9]' "$out/opnsense-after.txt" >&2
-  say "-- one source of exactly 16384 prefixes (chnroutes), installed and replaced under probe"
+  # Members-only refresh (A <-> B keep every rule and table name): no protection
+  # window and no filter reload. rules.debug is rewritten by every native
+  # filter reload, so an unchanged mtime shows that none ran.
+  opn_loop members-stress "stat -f 'rules.debug mtime %m' /tmp/rules.debug; /tmp/policylab opn-replace-loop --count 10 --pause-s 0; stat -f 'rules.debug mtime %m' /tmp/rules.debug"
+  opn_loop members-paced "stat -f 'rules.debug mtime %m' /tmp/rules.debug; /tmp/policylab opn-replace-loop --count 10 --pause-s 2; stat -f 'rules.debug mtime %m' /tmp/rules.debug"
+  opn_count "$out/opnsense-after-members.txt"
+  grep '^pf-\|^[0-9]' "$out/opnsense-after-members.txt" >&2
+  # Structure change (C drops the ak rule): the existing protect and activate
+  # flow, which drops new connections for about a second or two but never leaks.
+  opn_loop structure "/tmp/policylab opn-install --version c; /tmp/policylab opn-report | grep '^pf-tables-owned'; /tmp/policylab opn-install --version a; /tmp/policylab opn-report | grep '^pf-tables-owned'; /tmp/policylab opn-install --version c; /tmp/policylab opn-install --version a"
+  opn_count "$out/opnsense-after-structure.txt"
+  grep '^pf-\|^[0-9]' "$out/opnsense-after-structure.txt" >&2
+  # Rollback: install B (members only) or C (structure), then restore the
+  # preparation. The state must be A again: same tables, same members, same exits.
+  opn_loop rollback-members "stat -f 'rules.debug mtime %m' /tmp/rules.debug; /tmp/policylab opn-rollback --version b --count 6 --pause-s 2; stat -f 'rules.debug mtime %m' /tmp/rules.debug"
+  opn_count "$out/opnsense-after-rollback-members.txt"
+  grep '^pf-\|^[0-9]' "$out/opnsense-after-rollback-members.txt" >&2
+  opn_loop rollback-structure "/tmp/policylab opn-rollback --version c --count 4 --pause-s 2"
+  opn_count "$out/opnsense-after-rollback-structure.txt"
+  grep '^pf-\|^[0-9]' "$out/opnsense-after-rollback-structure.txt" >&2
+  say "-- one source of exactly 16384 prefixes (chnroutes), installed and refreshed under probe"
   printf '%s\n' '/tmp/policylab opn-install --version a --chn 16384; echo INSTALL_RC=$?' > "$work/opn-install.sh"
   opn_run "$work/opn-install.sh" > "$out/opnsense-install-16384.txt"
   grep -q INSTALL_RC=0 "$out/opnsense-install-16384.txt"
   opn_count "$out/opnsense-count-16384.txt"
   grep '^pf-\|^[0-9]' "$out/opnsense-count-16384.txt" >&2
-  opn_loop paced16384 "/tmp/policylab opn-replace-loop --count 6 --pause-s 2 --chn 16384"
+  opn_loop members16384 "/tmp/policylab opn-replace-loop --count 6 --pause-s 2 --chn 16384"
   opn_count "$out/opnsense-after-16384.txt"
   grep '^pf-\|^[0-9]' "$out/opnsense-after-16384.txt" >&2
 }

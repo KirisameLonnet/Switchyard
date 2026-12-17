@@ -238,7 +238,7 @@ func TestOPNsensePolicyTableMembersMatchNativeAliasOrder(t *testing.T) {
 		netip.MustParsePrefix("1.0.8.0/24"),
 		netip.MustParsePrefix("1.0.32.0/19"),
 	}
-	table := domain.OPNsensePolicyTable{Name: OPNsensePolicyTableName(members), Members: members}
+	table := domain.OPNsensePolicyTable{Name: OPNsensePolicyTableName("clients", "chnroutes", 32), Members: members}
 	strings := OPNsensePolicyTableMembers(table)
 	if len(strings) != len(members) {
 		t.Fatalf("member count changed: %d", len(strings))
@@ -267,27 +267,78 @@ func TestOPNsensePolicyTableMembersMatchNativeAliasOrder(t *testing.T) {
 	}
 }
 
-// TestOPNsenseOwnedTableIdentityIsContentAddressed proves the identity an
-// operator alias can never collide with: the name carries the member digest and
-// the description repeats it verbatim, so pruning only touches owned aliases.
-func TestOPNsenseOwnedTableIdentityIsContentAddressed(t *testing.T) {
-	members := []netip.Prefix{netip.MustParsePrefix("203.0.113.0/24")}
-	name := OPNsensePolicyTableName(members)
-	if name == "" {
-		t.Fatal("no table name")
+// TestOPNsenseOwnedTableNameIsStablePerRule proves the table identity follows
+// the rule, not its members: a refresh keeps the name, the row UUID and the PF
+// label, and two rules, leases or families never share a table.
+func TestOPNsenseOwnedTableNameIsStablePerRule(t *testing.T) {
+	name := OPNsensePolicyTableName("clients", "chnroutes", 32)
+	if !validOPNsensePolicyTableName(name) {
+		t.Fatalf("invalid table name %q", name)
 	}
-	if OPNsensePolicyTableName([]netip.Prefix{netip.MustParsePrefix("203.0.114.0/24")}) == name {
-		t.Fatal("two member sets share one table name")
+	for _, other := range []string{OPNsensePolicyTableName("clients", "steam", 32), OPNsensePolicyTableName("other", "chnroutes", 32),
+		OPNsensePolicyTableName("clients", "chnroutes", 128)} {
+		if other == name {
+			t.Fatal("two rule sources share one table name")
+		}
 	}
-	rule := domain.OPNsensePolicyRule{Destinations: largePrefixList(1000), TableBacked: true}
-	derived := OPNsensePolicyRuleTableName(rule)
-	if derived == "" || OPNsensePolicyTableName(rule.Destinations) != derived {
-		t.Fatal("the rule table name is not derived from its members")
+	rule := domain.OPNsensePolicyRule{Destinations: largePrefixList(1000), TableBacked: true, Table: name}
+	if OPNsensePolicyRuleTableName(rule) != name {
+		t.Fatal("the rule does not report its table")
 	}
 	// A row the ordered path did not emit keeps its inline rendering.
 	rule.TableBacked = false
 	if OPNsensePolicyRuleTableName(rule) != "" {
 		t.Fatal("an inline row reports a table")
+	}
+}
+
+// TestOPNsenseMemberRefreshKeepsRowsAndTableNames compiles two versions of the
+// same list sources whose members differ and requires identical rows, UUIDs,
+// table names and rendered rules; only the table members and the declarations
+// may change.
+func TestOPNsenseMemberRefreshKeepsRowsAndTableNames(t *testing.T) {
+	prefix := netip.MustParsePrefix
+	model, _ := opnsensePolicyFixture()
+	model.Sources = []domain.OPNsensePolicySource{{SubjectID: "global", InterfaceKey: "opt3", Device: "wg1", Source: prefix("10.66.20.11/32")}}
+	direct := domain.Action{Kind: domain.ActionRoute, Egress: "direct"}
+	compile := func(first, count int) domain.OPNsensePolicyProgram {
+		list := []netip.Prefix{}
+		for _, p := range largePrefixList(1000)[first : first+count] {
+			list = append(list, p)
+		}
+		program, err := CompileOPNsensePolicyProgram("tenant", domain.Policy{Default: &direct, Rules: []domain.Rule{
+			{ID: "chnroutes", Order: 1, Match: domain.Match{Destinations: list}, Action: direct}}}, model)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return program
+	}
+	a, b := compile(0, 900), compile(50, 900)
+	if len(a.Rules) != len(b.Rules) {
+		t.Fatal("a member refresh changed the rule count")
+	}
+	for i := range a.Rules {
+		ra, rb := a.Rules[i], b.Rules[i]
+		if ra.UUID != rb.UUID || ra.Table != rb.Table {
+			t.Fatalf("row %d identity changed with its members", i)
+		}
+	}
+	ta, tb := OPNsensePolicyTables(a), OPNsensePolicyTables(b)
+	if len(ta) != 1 || len(tb) != 1 || ta[0].Name != tb[0].Name || slices.Equal(ta[0].Members, tb[0].Members) {
+		t.Fatal("expected one table with the same name and different members")
+	}
+	if !validOPNsensePolicyTables(a) || !validOPNsensePolicyTables(b) {
+		t.Fatal("a compiled program fails its own table validation")
+	}
+	rows := func(p domain.OPNsensePolicyProgram) string {
+		var out []string
+		for _, r := range OPNsensePolicyRows(p) {
+			out = append(out, r["uuid"]+r["destination_net"])
+		}
+		return strings.Join(out, "|")
+	}
+	if rows(a) != rows(b) {
+		t.Fatal("the vendor rows changed with the members")
 	}
 }
 
