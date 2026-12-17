@@ -15,6 +15,9 @@
 //     is blocked (empty selector), which the dataplane renders as a managed drop
 //     and never a default route.
 //   - fixed mode and a manual pin never switch automatically; a fault alerts.
+//   - an optional ceiling bounds automatic switching to the candidates at its
+//     position and after it (highest priority first). A healthy candidate above
+//     the ceiling is never selected; a manual pin still wins over it.
 //
 // Leaving and restoring the managed block is not a preference change, so the
 // cap and cooldown do not keep a healthy group blocked.
@@ -169,6 +172,26 @@ func Decide(in Input) (Decision, error) {
 		clearAlert(&state, domain.EgressSwitchPinnedFault)
 	}
 
+	// The ceiling is the first candidate automatic switching may use. A
+	// ceiling this version cannot honour is reported once and ignored, never
+	// clamped. A pin below returns before the ceiling is consulted.
+	floor := 0
+	if ceiling := in.Directive.Ceiling; ceiling != nil {
+		if ceiling.ValidFor(len(in.Candidates)) {
+			floor = int(*ceiling)
+			state.SetAlert(domain.EgressSwitchCeilingRejected, false)
+		} else if !state.InAlert(domain.EgressSwitchCeilingRejected) {
+			decision.Alerts = append(decision.Alerts, in.raise(&state, domain.EgressSwitchCeilingRejected, current,
+				"ceiling names no candidate of this version")...)
+		}
+	} else {
+		state.SetAlert(domain.EgressSwitchCeilingRejected, false)
+	}
+	if in.Directive.Mode == domain.EgressSwitchFixed {
+		// Fixed mode never moves automatically, so a ceiling has nothing to bound.
+		floor = 0
+	}
+
 	// A manual pin is an explicit operator choice and is never overridden
 	// automatically. A fault on the pinned candidate only alerts.
 	if state.Pin != nil && !state.Blocked {
@@ -207,10 +230,24 @@ func Decide(in Input) (Decision, error) {
 		if state.Pin != nil && in.Candidates[state.Pin.Position].Phase == domain.EgressHealthHealthy {
 			return in.move(decision, state, int(state.Pin.Position), "candidate-healthy"), nil
 		}
-		if target, ok := firstHealthy(in.Candidates); ok {
+		if target, ok := firstHealthy(in.Candidates, floor); ok {
 			return in.move(decision, state, target, "candidate-healthy"), nil
 		}
 		return in.finish(decision, state)
+	}
+
+	// The served candidate sits above the ceiling: it is not eligible even when
+	// healthy, so the group moves to the first healthy eligible candidate now.
+	// This is an operator change, so the cooldown does not apply; the cap does.
+	if current < floor {
+		state.SuspectSince = time.Time{}
+		clearAlert(&state, domain.EgressSwitchSuspectStalled)
+		if target, ok := firstHealthy(in.Candidates, floor); ok {
+			return in.cappedMove(decision, state, target, "ceiling-changed")
+		}
+		decision.Alerts = append(decision.Alerts, in.raise(&state, domain.EgressSwitchAllFaulted, current,
+			"no candidate at or below the ceiling is healthy; the group is blocked")...)
+		return in.block(decision, state), nil
 	}
 
 	switch in.Candidates[current].Phase {
@@ -222,7 +259,7 @@ func Decide(in Input) (Decision, error) {
 		if in.Directive.Mode == domain.EgressSwitchFixed {
 			return in.finish(decision, state)
 		}
-		if priority, ok := higherHealthy(in.Candidates, current); ok {
+		if priority, ok := higherHealthy(in.Candidates, floor, current); ok {
 			// The cooldown is hysteresis for the candidate that failed, so it
 			// is measured from when that candidate became healthy again, not
 			// from the last move.
@@ -264,7 +301,7 @@ func Decide(in Input) (Decision, error) {
 				"fixed mode does not switch on a fault")...)
 			return in.finish(decision, state)
 		}
-		target, ok := nextHealthy(in.Candidates, current)
+		target, ok := nextHealthy(in.Candidates, floor, current)
 		if ok {
 			return in.cappedMove(decision, state, target, "candidate-down")
 		}
@@ -397,8 +434,8 @@ func evidence(from, to Candidate) domain.EgressSwitchEvidence {
 		ToPhase: to.Phase, ToObservedAt: to.ObservedAt, FromFailure: from.Failure, ToFailure: to.Failure}
 }
 
-func firstHealthy(candidates []Candidate) (int, bool) {
-	for index := range candidates {
+func firstHealthy(candidates []Candidate, floor int) (int, bool) {
+	for index := floor; index < len(candidates); index++ {
 		if candidates[index].Phase == domain.EgressHealthHealthy {
 			return index, true
 		}
@@ -406,9 +443,9 @@ func firstHealthy(candidates []Candidate) (int, bool) {
 	return 0, false
 }
 
-// higherHealthy returns the best healthy candidate above the current position.
-func higherHealthy(candidates []Candidate, current int) (int, bool) {
-	for index := range current {
+// higherHealthy returns the best healthy candidate between the ceiling and the current position.
+func higherHealthy(candidates []Candidate, floor, current int) (int, bool) {
+	for index := floor; index < current; index++ {
 		if candidates[index].Phase == domain.EgressHealthHealthy {
 			return index, true
 		}
@@ -416,10 +453,10 @@ func higherHealthy(candidates []Candidate, current int) (int, bool) {
 	return 0, false
 }
 
-// nextHealthy returns the first healthy candidate in approved order that is not
+// nextHealthy returns the first healthy candidate in approved order at or after the ceiling that is not
 // the current one.
-func nextHealthy(candidates []Candidate, current int) (int, bool) {
-	for index := range candidates {
+func nextHealthy(candidates []Candidate, floor, current int) (int, bool) {
+	for index := floor; index < len(candidates); index++ {
 		if index != current && candidates[index].Phase == domain.EgressHealthHealthy {
 			return index, true
 		}

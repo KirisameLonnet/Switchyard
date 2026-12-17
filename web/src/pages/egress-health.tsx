@@ -96,7 +96,7 @@ type DrawerProps = {
 function GroupDirectiveDrawer({ selected, editable, onClose, onProblem }: DrawerProps) {
   const { group } = selected;
   const [pinForm] = Form.useForm<{ egressId: string }>();
-  const [limitForm] = Form.useForm<{ maxSwitches: number; switchWindowSeconds: number }>();
+  const [limitForm] = Form.useForm<{ maxSwitches: number; switchWindowSeconds: number; ceilingEgressId?: string }>();
   const [busy, setBusy] = useState<'pin' | 'release' | 'limit' | undefined>();
   const [result, setResult] = useState<string>();
   const tenantId = new URLSearchParams(location.search).get('tenantId') ?? '';
@@ -107,11 +107,11 @@ function GroupDirectiveDrawer({ selected, editable, onClose, onProblem }: Drawer
     request.current?.abort(); const abort = new AbortController(); request.current = abort;
     setBusy(action); setResult(undefined);
     try {
-      const values = action === 'limit' ? limitForm.getFieldsValue() as { maxSwitches?: number; switchWindowSeconds?: number } : {};
+      const values = action === 'limit' ? limitForm.getFieldsValue() as { maxSwitches?: number; switchWindowSeconds?: number; ceilingEgressId?: string } : {};
       await issueDirective({
         action, tenantId, nodeId: selected.nodeId, namespaceId: selected.namespaceId, groupKey: group.groupKey,
         planHash: group.planHash!, egressId: action === 'pin' ? pinForm.getFieldValue('egressId') : undefined,
-        maxSwitches: values.maxSwitches, switchWindowSeconds: values.switchWindowSeconds, requestId: requestId(),
+        maxSwitches: values.maxSwitches, switchWindowSeconds: values.switchWindowSeconds, ceilingEgressId: values.ceilingEgressId, requestId: requestId(),
       }, abort.signal);
       if (!abort.signal.aborted) setResult(action === 'pin' ? '已下发临时固定，节点应用后生效，随版本失效。'
         : action === 'release' ? '已下发解除，节点将恢复按配置的切换模式。'
@@ -149,8 +149,9 @@ function GroupDirectiveDrawer({ selected, editable, onClose, onProblem }: Drawer
           <Button htmlType="submit" loading={busy === 'pin'} disabled={!!busy}>固定</Button>
         </Form>
         <Form form={limitForm} layout="inline" initialValues={{ maxSwitches: 4, switchWindowSeconds: 600 }} onFinish={() => void issue('limit')}>
-          <Form.Item name="maxSwitches" label="窗口内上限" rules={[{ required: true }]}><InputNumber min={1} max={1000} /></Form.Item>
+          <Form.Item name="maxSwitches" label="窗口内最多切换次数" rules={[{ required: true }]}><InputNumber min={1} max={1000} /></Form.Item>
           <Form.Item name="switchWindowSeconds" label="窗口（秒）" rules={[{ required: true }]}><InputNumber min={1} max={86400} /></Form.Item>
+          <Form.Item name="ceilingEgressId" label="最高优先档"><Select allowClear placeholder="不限" style={{ width: 200 }} options={(group.egresses ?? []).map(egress => ({ value: egress.egressId, label: egressLabel(egress) }))} /></Form.Item>
           <Button htmlType="submit" loading={busy === 'limit'} disabled={!!busy}>设上限</Button>
         </Form>
         <Button danger loading={busy === 'release'} disabled={!!busy} onClick={() => void issue('release')}>解除固定与上限</Button>

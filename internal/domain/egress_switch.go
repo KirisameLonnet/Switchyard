@@ -56,6 +56,10 @@ type EgressSwitchDirective struct {
 	MaxSwitches  uint32           `json:"maxSwitches"`
 	SwitchWindow time.Duration    `json:"switchWindow"`
 	Cooldown     time.Duration    `json:"cooldown"`
+	// Ceiling is the highest-priority candidate automatic switching may use:
+	// the node only serves and moves among candidates at this position and
+	// after it. Nil means no ceiling. A manual pin still wins over it.
+	Ceiling *SelectorPosition `json:"ceiling,omitempty"`
 }
 
 func DefaultEgressSwitchDirective() EgressSwitchDirective {
@@ -65,7 +69,8 @@ func DefaultEgressSwitchDirective() EgressSwitchDirective {
 
 func (d EgressSwitchDirective) Valid() bool {
 	return d.Mode.Valid() && d.MaxSwitches > 0 && d.MaxSwitches <= EgressSwitchMaxPerLimit &&
-		d.SwitchWindow > 0 && d.SwitchWindow <= EgressSwitchMaxWindow && d.Cooldown >= 0 && d.Cooldown <= EgressSwitchMaxCooldown
+		d.SwitchWindow > 0 && d.SwitchWindow <= EgressSwitchMaxWindow && d.Cooldown >= 0 && d.Cooldown <= EgressSwitchMaxCooldown &&
+		(d.Ceiling == nil || d.Ceiling.ValidFor(maxEgressSwitchCandidates))
 }
 
 // EgressSwitchPin is a temporary manual choice. It names a position in one
@@ -107,12 +112,16 @@ const (
 	EgressSwitchPinRejected EgressSwitchAlertKind = "pin-rejected"
 	// EgressSwitchStateReset reports recovery of a damaged group snapshot.
 	EgressSwitchStateReset EgressSwitchAlertKind = "state-reset"
+	// EgressSwitchCeilingRejected reports a ceiling that names no candidate of
+	// the published version. It is reported, never clamped, and the group keeps
+	// switching without a ceiling.
+	EgressSwitchCeilingRejected EgressSwitchAlertKind = "ceiling-rejected"
 )
 
 func (k EgressSwitchAlertKind) Valid() bool {
 	switch k {
 	case EgressSwitchSuspectStalled, EgressSwitchFixedFault, EgressSwitchPinnedFault, EgressSwitchRateLimited,
-		EgressSwitchAllFaulted, EgressSwitchPinRejected, EgressSwitchStateReset:
+		EgressSwitchAllFaulted, EgressSwitchPinRejected, EgressSwitchStateReset, EgressSwitchCeilingRejected:
 		return true
 	}
 	return false

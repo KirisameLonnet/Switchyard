@@ -17,6 +17,9 @@ type EgressDirectiveRequest struct {
 	MaxSwitches  uint32
 	SwitchWindow time.Duration
 	Cooldown     time.Duration
-	ActorID      string
-	RequestID    string
+	// CeilingEgressID is the highest-priority candidate automatic switching may
+	// use; empty for no ceiling.
+	CeilingEgressID string
+	ActorID         string
+	RequestID       string
 }

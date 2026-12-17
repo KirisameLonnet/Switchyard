@@ -2357,6 +2357,11 @@ export interface components {
             /** @description Zero clears a stored limit back to the site default. */
             cooldownSeconds?: string;
             requestId?: string;
+            /**
+             * @description Highest-priority candidate automatic switching may use; empty means no
+             *      ceiling. Must be a candidate of the group in the named published version.
+             */
+            ceilingEgressId?: string;
         };
         "switchyard.v1.ListAuditEventsResponse": {
             events?: components["schemas"]["switchyard.v1.AuditEvent"][];

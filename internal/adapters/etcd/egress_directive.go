@@ -410,6 +410,11 @@ func (s *Store) checkEgressSwitchDirectiveTarget(ctx context.Context, scope doma
 	if !ok || !request.Clear && (request.Pin == nil || !request.Pin.ValidFor(request.GroupID, request.PlanHash, len(group.Candidates))) {
 		return nil, domain.ErrEgressSwitchDirective
 	}
+	// A ceiling must name a candidate of this exact group: a removed candidate is
+	// refused, not stored and silently ignored.
+	if ceiling := request.Directive.Ceiling; ceiling != nil && !ceiling.ValidFor(len(group.Candidates)) {
+		return nil, domain.ErrEgressSwitchDirective
+	}
 	return conditions, nil
 }
 

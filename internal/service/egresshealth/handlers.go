@@ -79,7 +79,8 @@ func (s *Service) LimitEgressHealth(ctx context.Context, in *v1.LimitEgressHealt
 		!validID(in.NamespaceId) || !validID(in.GroupKey) || !validDigest(in.PlanHash) ||
 		in.MaxSwitches == 0 || in.MaxSwitches > domain.EgressSwitchMaxPerLimit ||
 		in.SwitchWindowSeconds == 0 || in.SwitchWindowSeconds > uint64(domain.EgressSwitchMaxWindow/time.Second) ||
-		in.CooldownSeconds > uint64(domain.EgressSwitchMaxCooldown/time.Second) {
+		in.CooldownSeconds > uint64(domain.EgressSwitchMaxCooldown/time.Second) ||
+		(in.CeilingEgressId != "" && !validID(in.CeilingEgressId)) {
 		return nil, invalid()
 	}
 	actor, err := s.principal(ctx)
@@ -89,7 +90,8 @@ func (s *Service) LimitEgressHealth(ctx context.Context, in *v1.LimitEgressHealt
 	directive, err := s.operations.LimitEgressHealth(ctx, controller.EgressDirectiveRequest{TenantID: in.TenantId,
 		NodeID: in.NodeId, NamespaceID: in.NamespaceId, GroupID: in.GroupKey, PlanHash: in.PlanHash,
 		MaxSwitches: in.MaxSwitches, SwitchWindow: time.Duration(in.SwitchWindowSeconds) * time.Second,
-		Cooldown: time.Duration(in.CooldownSeconds) * time.Second, ActorID: actor, RequestID: in.GetRequestId()})
+		Cooldown:        time.Duration(in.CooldownSeconds) * time.Second,
+		CeilingEgressID: in.CeilingEgressId, ActorID: actor, RequestID: in.GetRequestId()})
 	if err != nil {
 		return nil, mapError(err)
 	}

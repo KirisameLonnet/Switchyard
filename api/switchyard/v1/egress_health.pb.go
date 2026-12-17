@@ -1085,6 +1085,9 @@ type LimitEgressHealthRequest struct {
 	// Zero clears a stored limit back to the site default.
 	CooldownSeconds uint64 `protobuf:"varint,8,opt,name=cooldown_seconds,json=cooldownSeconds,proto3" json:"cooldown_seconds,omitempty"`
 	RequestId       string `protobuf:"bytes,9,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// Highest-priority candidate automatic switching may use; empty means no
+	// ceiling. Must be a candidate of the group in the named published version.
+	CeilingEgressId string `protobuf:"bytes,10,opt,name=ceiling_egress_id,json=ceilingEgressId,proto3" json:"ceiling_egress_id,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -1178,6 +1181,13 @@ func (x *LimitEgressHealthRequest) GetCooldownSeconds() uint64 {
 func (x *LimitEgressHealthRequest) GetRequestId() string {
 	if x != nil {
 		return x.RequestId
+	}
+	return ""
+}
+
+func (x *LimitEgressHealthRequest) GetCeilingEgressId() string {
+	if x != nil {
+		return x.CeilingEgressId
 	}
 	return ""
 }
@@ -1285,7 +1295,7 @@ const file_switchyard_v1_egress_health_proto_rawDesc = "" +
 	"\tgroup_key\x18\x04 \x01(\tB\x04\xe2A\x01\x02R\bgroupKey\x12!\n" +
 	"\tplan_hash\x18\x05 \x01(\tB\x04\xe2A\x01\x02R\bplanHash\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x06 \x01(\tR\trequestId\"\xf8\x02\n" +
+	"request_id\x18\x06 \x01(\tR\trequestId\"\xa4\x03\n" +
 	"\x18LimitEgressHealthRequest\x12!\n" +
 	"\ttenant_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\btenantId\x12\x1d\n" +
 	"\anode_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x06nodeId\x12'\n" +
@@ -1296,7 +1306,9 @@ const file_switchyard_v1_egress_health_proto_rawDesc = "" +
 	"\x15switch_window_seconds\x18\a \x01(\x04B\x04\xe2A\x01\x02R\x13switchWindowSeconds\x12)\n" +
 	"\x10cooldown_seconds\x18\b \x01(\x04R\x0fcooldownSeconds\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\t \x01(\tR\trequestId2\x9d\x04\n" +
+	"request_id\x18\t \x01(\tR\trequestId\x12*\n" +
+	"\x11ceiling_egress_id\x18\n" +
+	" \x01(\tR\x0fceilingEgressId2\x9d\x04\n" +
 	"\x13EgressHealthService\x12~\n" +
 	"\x10ListEgressHealth\x12&.switchyard.v1.ListEgressHealthRequest\x1a'.switchyard.v1.ListEgressHealthResponse\"\x19\x82\xd3\xe4\x93\x02\x13\x12\x11/v1/egress-health\x12z\n" +
 	"\x0fPinEgressHealth\x12%.switchyard.v1.PinEgressHealthRequest\x1a\x1e.switchyard.v1.EgressDirective\" \x82\xd3\xe4\x93\x02\x1a:\x01*\"\x15/v1/egress-health:pin\x12\x86\x01\n" +

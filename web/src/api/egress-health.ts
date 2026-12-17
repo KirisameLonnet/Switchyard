@@ -44,7 +44,7 @@ export const FAILURE_LABEL: Record<string, string> = {
 };
 export const ALERT_LABEL: Record<string, string> = {
   'suspect-stalled': '持续间断', 'fixed-fault': '固定出口故障', 'pinned-fault': '临时固定出口故障',
-  'switch-rate-limited': '切换次数达到上限', 'all-candidates-faulted': '全部出口故障',
+  'switch-rate-limited': '切换次数达到上限', 'all-candidates-faulted': '全部出口故障', 'ceiling-rejected': '最高优先档不在当前版本内',
 };
 
 export function phaseTone(phase?: string): 'ok' | 'warn' | 'bad' | 'none' {
@@ -93,7 +93,7 @@ export type DirectiveAction = 'pin' | 'release' | 'limit';
 
 export async function issueDirective(input: {
   action: DirectiveAction; tenantId: string; nodeId: string; namespaceId: string; groupKey: string; planHash: string;
-  egressId?: string; maxSwitches?: number; switchWindowSeconds?: number; cooldownSeconds?: number; requestId: string;
+  egressId?: string; ceilingEgressId?: string; maxSwitches?: number; switchWindowSeconds?: number; cooldownSeconds?: number; requestId: string;
 }, signal: AbortSignal) {
   const requestId = input.requestId;
   if (input.action === 'pin') {
@@ -117,7 +117,8 @@ export async function issueDirective(input: {
   const { data, response, error } = await client.POST('/v1/egress-health:limit', { signal, body: {
     tenantId: input.tenantId, nodeId: input.nodeId, namespaceId: input.namespaceId, groupKey: input.groupKey,
     planHash: input.planHash, maxSwitches: input.maxSwitches!, switchWindowSeconds: String(input.switchWindowSeconds!),
-    cooldownSeconds: input.cooldownSeconds ? String(input.cooldownSeconds) : undefined, requestId,
+    cooldownSeconds: input.cooldownSeconds ? String(input.cooldownSeconds) : undefined,
+    ceilingEgressId: input.ceilingEgressId || undefined, requestId,
   } });
   requireSuccess(response, error);
   if (!data || !id(data.operationId)) throw new Error('Invalid directive');

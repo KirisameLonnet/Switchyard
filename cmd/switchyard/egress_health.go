@@ -121,6 +121,16 @@ func (q egressHealthQuery) LimitEgressHealth(ctx context.Context, request contro
 	}
 	directive := domain.EgressSwitchDirective{Mode: domain.EgressSwitchAuto, MaxSwitches: request.MaxSwitches,
 		SwitchWindow: request.SwitchWindow, Cooldown: request.Cooldown}
+	if request.CeilingEgressID != "" {
+		// The ceiling is named by egress and resolved against the exact published
+		// version; a candidate that is not in this group is refused, not guessed.
+		position, found := q.reader.PinPosition(ctx, request.TenantID, request.NodeID, request.NamespaceID,
+			request.PlanHash, request.GroupID, request.CeilingEgressID)
+		if !found {
+			return domain.EgressSwitchGroupDirective{}, controller.ErrIntentNotFound
+		}
+		directive.Ceiling = &position
+	}
 	return q.direct(ctx, request, directive, nil, true)
 }
 

@@ -72,3 +72,16 @@ test('the group drawer renders the switch history as a table without plan or sel
   assert.ok(source.includes('record.gap'));
   assert.equal(/record\.(planHash|position|fromPosition|toPosition)/.test(source), false);
 });
+
+test('the limit form lets the operator choose the highest priority tier and sends it', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/pages/egress-health.tsx'), 'utf8');
+  assert.ok(source.includes('name="ceilingEgressId"'));
+  assert.ok(source.includes('最高优先档'));
+  let body;
+  const post = async (_url, init) => { body = init.body; return { data: { operationId: 'op-1' }, response: {}, error: undefined }; };
+  const { issueDirective } = load('src/api/egress-health.ts', { 'openapi-fetch': { default: () => ({ GET: async () => ({}), POST: post }) }, './control': control });
+  await issueDirective({ action: 'limit', tenantId: 't', nodeId: 'n', namespaceId: 'r', groupKey: '0123456789abcdef', planHash: 'a', maxSwitches: 4, switchWindowSeconds: 600, ceilingEgressId: 'egress-b', requestId: 'r1' }, new AbortController().signal);
+  assert.equal(body.ceilingEgressId, 'egress-b');
+  await issueDirective({ action: 'limit', tenantId: 't', nodeId: 'n', namespaceId: 'r', groupKey: '0123456789abcdef', planHash: 'a', maxSwitches: 4, switchWindowSeconds: 600, ceilingEgressId: '', requestId: 'r2' }, new AbortController().signal);
+  assert.equal(body.ceilingEgressId, undefined);
+});

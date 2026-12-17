@@ -209,3 +209,20 @@ func isCode(err error, code int) bool {
 	var kerr interface{ GetCode() int32 }
 	return errors.As(err, &kerr) && int(kerr.GetCode()) == code
 }
+
+func TestLimitCarriesTheCeilingAndRejectsAMalformedOne(t *testing.T) {
+	operations := &fakeOperations{}
+	service := newService(t, fakeAuth{id: "operator"}, operations)
+	request := v1LimitRequest("tenant-a", "node-1", "root", "0123456789abcdef", planHash, 4, 600, 0)
+	request.CeilingEgressId = "egress-b"
+	if _, err := service.LimitEgressHealth(t.Context(), request); err != nil {
+		t.Fatal(err)
+	}
+	if len(operations.requests) != 1 || operations.requests[0].CeilingEgressID != "egress-b" {
+		t.Fatalf("ceiling was not carried: %+v", operations.requests)
+	}
+	request.CeilingEgressId = " bad\n"
+	if _, err := service.LimitEgressHealth(t.Context(), request); !isCode(err, 400) {
+		t.Fatalf("malformed ceiling accepted: %v", err)
+	}
+}

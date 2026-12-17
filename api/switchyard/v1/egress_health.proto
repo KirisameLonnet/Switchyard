@@ -174,4 +174,7 @@ message LimitEgressHealthRequest {
   // Zero clears a stored limit back to the site default.
   uint64 cooldown_seconds = 8;
   string request_id = 9;
+  // Highest-priority candidate automatic switching may use; empty means no
+  // ceiling. Must be a candidate of the group in the named published version.
+  string ceiling_egress_id = 10;
 }
