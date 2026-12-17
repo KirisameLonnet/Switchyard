@@ -20,6 +20,7 @@ Switchyard 的运维指南。项目概览见[仓库 README](../../README.zh-CN.m
 | [两站账户复制](postgres-replication.md) | PostgreSQL 双向逻辑复制范围、初始化顺序、冲突监控与处理、站点重建 |
 | [etcd 快照与异地备份](backup.md) | 两套 etcd 的定时快照、异地复制、指标与告警、恢复演练与从快照恢复 |
 | [备份、恢复与接管](recovery.md) | 维护、检查点、恢复审核、后继权威、节点接管 |
+| [现网接管 Gate 检查表](takeover-gates.md) | 现网预备包（只读导出、脱敏、离线影子比对、发布候选）与 Gate 1425、1426 的人工检查表 |
 | [开发](development.md) | 构建、测试、API 生成、仓库检查、规范工作流 |
 
 ## 规范

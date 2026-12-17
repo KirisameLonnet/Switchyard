@@ -1,0 +1,135 @@
+#!/bin/sh
+# swy-export-ct120.sh —— 公司 CT 120（wg-portal-2 / WireGuard 接入，Debian）只读现状导出。
+# 由 assemble.sh 从 ct120.in + lib.sh 生成，勿直接编辑成品。
+#
+# 属于 icsm-1566 现网预备包。只收集接管所需现状，不执行任何写操作：不启停/重载服务、
+# 不改 nft/路由、不触碰 wg-portal 数据库。
+#
+# 明确不采集：wg-portal 配置与数据库（含 DSN、OAuth/OIDC 密钥、管理员口令，只记 SHA-256 与大小）、
+# WireGuard 私钥与预共享密钥（`wg show all` 不含私钥）、/etc/wireguard 下的任何配置文件内容
+# （含 PrivateKey，只列目录）、口令。所有文本再经 scrub 把含 private key/preshared/psk/password/
+# secret/token/uuid 等字样的行替换为 <REDACTED>。
+#
+# 用法：sh swy-export-ct120.sh [--list]
+ROLE=ct120
+
+WHITELIST='uname -a
+date -u
+uptime
+id
+ip -4 rule show
+ip -6 rule show
+ip -4 route show table all
+ip -6 route show table all
+ip -d link show
+ip -4 addr show
+ip -6 addr show
+ip -s link show
+ip -4 neigh show
+nft list ruleset
+nft -s list ruleset
+nft -j list ruleset
+wg show interfaces
+wg show all
+ss -tunlp
+systemctl list-units --type=service --state=running --no-pager
+systemctl list-unit-files --state=enabled --no-pager
+systemctl is-active nftables wg-portal
+ps -eo pid,ppid,etime,args
+crontab -l
+sysctl net.ipv4.ip_forward
+sysctl net.ipv4.conf.all.rp_filter
+sysctl net.netfilter.nf_conntrack_count
+df -k'
+
+FILE_ALLOW='/etc/os-release
+/etc/resolv.conf
+/etc/nftables.conf
+/etc/systemd/system/*.service
+/etc/systemd/system/*.service.d/*.conf
+/etc/network/interfaces
+/etc/network/interfaces.d/*
+/etc/iproute2/rt_tables
+/etc/cron.d/*
+/var/spool/cron/crontabs/root
+/proc/loadavg
+/proc/meminfo
+/proc/net/dev'
+
+LIST_ALLOW='/etc/wireguard
+/etc/systemd/system
+/etc/cron.d
+/opt
+/etc/wg-portal
+/usr/local/bin'
+
+HASH_ALLOW='/etc/wg-portal/config.yml
+/etc/wg-portal/config.yaml
+/opt/wg-portal/config.yml
+/opt/wg-portal/config.yaml
+/usr/local/bin/wg-portal'
+
+state_cmds() {
+  sd ip -4 rule show
+  sd ip -4 route show table all
+  sd nft -s list ruleset
+}
+
+@@LIB@@
+
+begin
+
+ro sys/uname.txt uname -a
+ro sys/date.txt date -u
+ro sys/uptime.txt uptime
+ro sys/id.txt id
+rdf sys/os-release /etc/os-release
+rdf sys/loadavg /proc/loadavg
+rdf sys/meminfo /proc/meminfo
+rdf sys/net-dev /proc/net/dev
+ro sys/df.txt df -k
+ro sys/sysctl-forward.txt sysctl net.ipv4.ip_forward
+ro sys/sysctl-rpfilter.txt sysctl net.ipv4.conf.all.rp_filter
+ro sys/sysctl-conntrack-count.txt sysctl net.netfilter.nf_conntrack_count
+
+ro ip/rule4.txt ip -4 rule show
+ro ip/rule6.txt ip -6 rule show
+ro ip/route4-all.txt ip -4 route show table all
+ro ip/route6-all.txt ip -6 route show table all
+ro ip/link-detail.txt ip -d link show
+ro ip/link-stats.txt ip -s link show
+ro ip/addr4.txt ip -4 addr show
+ro ip/addr6.txt ip -6 addr show
+ro ip/neigh4.txt ip -4 neigh show
+rdf ip/rt_tables /etc/iproute2/rt_tables
+rdf ip/interfaces /etc/network/interfaces
+rdall ip/interfaces.d /etc/network/interfaces.d
+
+ro nft/ruleset.txt nft list ruleset
+ro -raw nft/ruleset.json nft -j list ruleset
+rdf nft/nftables.conf /etc/nftables.conf
+
+ro wg/interfaces.txt wg show interfaces
+ro wg/show-all.txt wg show all
+lsd wg/ls-etc-wireguard.txt /etc/wireguard
+
+rdf dns/resolv.conf /etc/resolv.conf
+rogrep dns/listeners.txt ':(53|51280|26666|8888|9092)[^0-9]' ss -tunlp
+ro svc/running.txt systemctl list-units --type=service --state=running --no-pager
+ro svc/enabled.txt systemctl list-unit-files --state=enabled --no-pager
+ro svc/is-active.txt systemctl is-active nftables wg-portal
+rdall svc/units /etc/systemd/system
+lsd svc/ls-units.txt /etc/systemd/system
+rogrep proc/relevant.txt 'wg-portal|wireguard|nft|cron|sshd' ps -eo pid,ppid,etime,args
+
+lsd ctl/ls-opt.txt /opt
+lsd ctl/ls-wg-portal.txt /etc/wg-portal
+lsd ctl/ls-local-bin.txt /usr/local/bin
+hashf ctl/hash-wg-portal-config-yml.txt /etc/wg-portal/config.yml
+hashf ctl/hash-wg-portal-config-yaml.txt /etc/wg-portal/config.yaml
+hashf ctl/hash-wg-portal-bin.txt /usr/local/bin/wg-portal
+ro ctl/crontab-l.txt crontab -l
+rdf ctl/crontabs-root /var/spool/cron/crontabs/root
+rdall ctl/cron.d /etc/cron.d
+
+finish

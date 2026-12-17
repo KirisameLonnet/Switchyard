@@ -1,4 +1,4 @@
-.PHONY: bootstrap validate status check go-check web-check api-generate api-check mcp-smoke packages packages-clean
+.PHONY: bootstrap validate status check go-check web-check api-generate api-check mcp-smoke packages packages-clean release-candidate export-scripts-check
 
 VERSION ?= 0.1.0
 NFPM_VERSION := v2.49.1
@@ -87,3 +87,11 @@ packages:
 
 packages-clean:
 	rm -rf dist
+
+# 现网接管发布候选（icsm-1566）：包、静态二进制、导出脚本包、PG18 与校验清单，输出到 dist/。
+release-candidate:
+	deploy/takeover-prep/release-candidate.sh
+
+export-scripts-check:
+	deploy/takeover-prep/export/assemble.sh --check
+	for f in deploy/takeover-prep/export/swy-export-*.sh; do sh -n $$f; done

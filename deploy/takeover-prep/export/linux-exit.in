@@ -1,0 +1,178 @@
+#!/bin/sh
+# swy-export-linux-exit.sh —— 公司 Linux 出口节点（LXC 110，Debian）只读现状导出。
+# 由 assemble.sh 从 linux-exit.in + lib.sh 生成，勿直接编辑成品。
+#
+# 属于 icsm-1566 现网预备包。只收集接管所需现状，不执行任何写操作：不启停/重载服务、
+# 不改 nft/路由/BIRD。systemctl 只用 is-active、list-units、list-unit-files（均为查询）。
+#
+# 明确不采集：sing-box 配置（只记 SHA-256 与大小）、WARP/wgcf 账号、WireGuard 私钥与预共享密钥
+# （`wg show all` 不含私钥）、代理订阅与凭据、口令。所有文本再经 scrub 把含
+# private key/preshared/psk/password/secret/token/uuid 等字样的行替换为 <REDACTED>。
+#
+# 用法：sh swy-export-linux-exit.sh [--list]
+ROLE=linux-exit
+
+WHITELIST='uname -a
+date -u
+uptime
+id
+ip -4 rule show
+ip -6 rule show
+ip -4 route show table all
+ip -6 route show table all
+ip -d link show
+ip -4 addr show
+ip -6 addr show
+ip -s link show
+ip -4 neigh show
+nft list ruleset
+nft -s list ruleset
+nft -j list ruleset
+wg show interfaces
+wg show all
+birdc show status
+birdc show protocols
+birdc show protocols all
+birdc show route count
+birdc show route
+birdc show route where net = 0.0.0.0/0
+birdc show symbols table
+ss -tunlp
+systemctl list-units --type=service --state=running --no-pager
+systemctl list-unit-files --state=enabled --no-pager
+systemctl is-active sing-box bird mosdns tun-failover tun-panel dnsmasq nftables
+ps -eo pid,ppid,etime,args
+crontab -l
+sysctl net.ipv4.ip_forward
+sysctl net.ipv4.conf.all.rp_filter
+sysctl net.netfilter.nf_conntrack_count
+sysctl net.netfilter.nf_conntrack_max
+df -k'
+
+FILE_ALLOW='/etc/os-release
+/etc/resolv.conf
+/etc/nftables.conf
+/etc/dnsmasq.conf
+/etc/dnsmasq.d/*
+/etc/mosdns/config.yaml
+/etc/bird/bird.conf
+/etc/bird.conf
+/etc/bird/sub/*.conf
+/etc/bird/routes/*.conf
+/etc/tun-failover/ceiling
+/etc/tun-failover/*.state
+/etc/tun-failover/*.json
+/run/tun-failover.state
+/tmp/tun-controller-state.json
+/etc/systemd/system/*.service
+/etc/systemd/system/*.timer
+/etc/systemd/system/*.service.d/*.conf
+/etc/cron.d/*
+/var/spool/cron/crontabs/root
+/proc/loadavg
+/proc/meminfo
+/proc/cpuinfo
+/proc/net/dev'
+
+LIST_ALLOW='/etc/systemd/system
+/etc/tun-failover
+/etc/bird
+/etc/bird/sub
+/etc/bird/routes
+/etc/mosdns
+/etc/sing-box
+/etc/cron.d
+/root/scripts
+/usr/local/bin'
+
+HASH_ALLOW='/etc/sing-box/config.json
+/etc/mosdns/rules/*
+/root/scripts/*'
+
+state_cmds() {
+  sd ip -4 rule show
+  sd ip -4 route show table all
+  sd nft -s list ruleset
+}
+
+@@LIB@@
+
+begin
+
+ro sys/uname.txt uname -a
+ro sys/date.txt date -u
+ro sys/uptime.txt uptime
+ro sys/id.txt id
+rdf sys/os-release /etc/os-release
+rdf sys/loadavg /proc/loadavg
+rdf sys/meminfo /proc/meminfo
+rdf sys/net-dev /proc/net/dev
+rdf sys/cpuinfo /proc/cpuinfo
+ro sys/df.txt df -k
+ro sys/sysctl-forward.txt sysctl net.ipv4.ip_forward
+ro sys/sysctl-rpfilter.txt sysctl net.ipv4.conf.all.rp_filter
+ro sys/sysctl-conntrack-count.txt sysctl net.netfilter.nf_conntrack_count
+ro sys/sysctl-conntrack-max.txt sysctl net.netfilter.nf_conntrack_max
+
+ro ip/rule4.txt ip -4 rule show
+ro ip/rule6.txt ip -6 rule show
+ro ip/route4-all.txt ip -4 route show table all
+ro ip/route6-all.txt ip -6 route show table all
+ro ip/link-detail.txt ip -d link show
+ro ip/link-stats.txt ip -s link show
+ro ip/addr4.txt ip -4 addr show
+ro ip/addr6.txt ip -6 addr show
+ro ip/neigh4.txt ip -4 neigh show
+
+ro nft/ruleset.txt nft list ruleset
+ro -raw nft/ruleset.json nft -j list ruleset
+rdf nft/nftables.conf /etc/nftables.conf
+
+ro wg/interfaces.txt wg show interfaces
+ro wg/show-all.txt wg show all
+
+ro bird/status.txt birdc show status
+ro bird/protocols.txt birdc show protocols
+ro bird/protocols-all.txt birdc show protocols all
+ro bird/route-count.txt birdc show route count
+ro bird/route-default.txt birdc show route where net = 0.0.0.0/0
+ro bird/route.txt birdc show route
+ro bird/symbols-table.txt birdc show symbols table
+rdf bird/bird.conf /etc/bird/bird.conf
+rdf bird/bird.conf.alt /etc/bird.conf
+rdall bird/sub /etc/bird/sub
+lsd bird/ls-routes.txt /etc/bird/routes
+lsd bird/ls-sub.txt /etc/bird/sub
+
+rdf dns/resolv.conf /etc/resolv.conf
+rdf dns/dnsmasq.conf /etc/dnsmasq.conf
+rdall dns/dnsmasq.d /etc/dnsmasq.d
+rdf dns/mosdns-config.yaml /etc/mosdns/config.yaml
+lsd dns/ls-mosdns.txt /etc/mosdns
+for f in /etc/mosdns/rules/*; do [ -f "$f" ] && hashf "dns/rules-hash/$(basename "$f").txt" "$f"; done
+rogrep dns/listeners.txt ':(53|5335|5355|5356|9153|9092)[^0-9]' ss -tunlp
+
+ro svc/running.txt systemctl list-units --type=service --state=running --no-pager
+ro svc/enabled.txt systemctl list-unit-files --state=enabled --no-pager
+ro svc/is-active.txt systemctl is-active sing-box bird mosdns tun-failover tun-panel dnsmasq nftables
+rdall svc/units /etc/systemd/system
+lsd svc/ls-units.txt /etc/systemd/system
+rogrep proc/relevant.txt 'sing-box|bird|mosdns|dnsmasq|tun_controller|tun-failover|tun-panel|claude_dns_gate|update_chnroutes|python|cron|wg' ps -eo pid,ppid,etime,args
+
+hashf proc/hash-sing-box-config.txt /etc/sing-box/config.json
+lsd proc/ls-sing-box.txt /etc/sing-box
+
+rdf ctl/ceiling /etc/tun-failover/ceiling
+rdf ctl/run-state /run/tun-failover.state
+rdf ctl/tun-controller-state.json /tmp/tun-controller-state.json
+rdall ctl/tun-failover /etc/tun-failover
+lsd ctl/ls-tun-failover.txt /etc/tun-failover
+lsd ctl/ls-scripts.txt /root/scripts
+lsd ctl/ls-local-bin.txt /usr/local/bin
+for f in /root/scripts/*; do [ -f "$f" ] && hashf "ctl/hash/$(basename "$f").txt" "$f"; done
+ro ctl/crontab-l.txt crontab -l
+rdf ctl/crontabs-root /var/spool/cron/crontabs/root
+rdall ctl/cron.d /etc/cron.d
+lsd ctl/ls-cron-d.txt /etc/cron.d
+
+finish

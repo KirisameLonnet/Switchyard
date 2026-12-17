@@ -1,0 +1,171 @@
+#!/bin/sh
+# swy-export-opnsense.sh —— 公司 OPNsense（FreeBSD）只读现状导出。
+# 由 assemble.sh 从 opnsense.in + lib.sh 生成，勿直接编辑成品。
+#
+# 属于 icsm-1566 现网预备包。只收集接管所需现状，不执行任何写操作：不 reload/不 apply、
+# 不改 pf 规则与 alias、不重启 Unbound/WireGuard、不提交配置。
+# pfctl 只用 -s*（show）与 `-t 表名 -T show`；configctl 只调用下方白名单里四个只读状态动作
+# （unbound status、filter list tables、interface gateways status、system status），
+# 它们在真机上的行为尚未实测，每个的退出码都写入 MANIFEST；若 Lonnet 不放心，可设
+# SWY_EXPORT_NO_CONFIGCTL=1 整体跳过。
+#
+# 明确不采集：/conf/config.xml（含账号口令、VPN 密钥、API 密钥）、/conf/backup/*、WireGuard 私钥与
+# 预共享密钥（`wg show all` 不含私钥）、证书私钥、代理订阅与凭据。所有文本再经 scrub 把含
+# private key/preshared/psk/password/secret/token/uuid 等字样的行替换为 <REDACTED>。
+#
+# 用法：sh swy-export-opnsense.sh [--list]
+ROLE=opnsense
+
+WHITELIST='uname -a
+date -u
+uptime
+id
+opnsense-version
+opnsense-version -v
+pfctl -si
+pfctl -sr
+pfctl -vsr
+pfctl -sn
+pfctl -st
+pfctl -sT
+pfctl -sI
+pfctl -ss
+configctl unbound status
+configctl filter list tables
+configctl interface gateways status
+configctl system status
+unbound-control -c /var/unbound/unbound.conf status
+unbound-control -c /var/unbound/unbound.conf list_forwards
+unbound-control -c /var/unbound/unbound.conf list_local_zones
+ifconfig -a
+netstat -rn -f inet
+netstat -rn -f inet6
+netstat -ni
+sockstat -4 -6 -l
+sysctl net.inet.ip.forwarding
+sysctl net.inet6.ip6.forwarding
+sysctl net.pf.states_hashsize
+wg show interfaces
+wg show all
+service -e
+ps -axww -o pid,ppid,etime,command
+crontab -l
+df -k'
+
+FILE_ALLOW='/etc/resolv.conf
+/etc/hosts
+/tmp/rules.debug
+/var/unbound/unbound.conf
+/var/unbound/etc/*.conf
+/var/unbound/etc/*.inc
+/usr/local/etc/unbound.opnsense.d/*.conf
+/usr/local/etc/pf.conf
+/etc/rc.conf
+/etc/rc.conf.d/*
+/etc/crontab
+/var/cron/tabs/root
+/usr/local/opnsense/version/core
+/usr/local/opnsense/version/base
+/usr/local/opnsense/version/kernel'
+
+LIST_ALLOW='/conf
+/conf/backup
+/var/unbound
+/var/unbound/etc
+/usr/local/etc/unbound.opnsense.d
+/usr/local/etc/rc.syshook.d
+/usr/local/opnsense/service/conf/actions.d'
+
+HASH_ALLOW='/conf/config.xml'
+
+# 动态白名单：命令形态固定，只有表名可变，表名限 [A-Za-z0-9_.-] 且必须出现在 `pfctl -sT` 的输出里。
+DYNAMIC='pfctl -t <表名> -T show'
+
+state_cmds() {
+  sd pfctl -sr
+  sd pfctl -sn
+  sd pfctl -sT
+  sd netstat -rn -f inet
+}
+
+@@LIB@@
+
+begin
+
+ro sys/uname.txt uname -a
+ro sys/date.txt date -u
+ro sys/uptime.txt uptime
+ro sys/id.txt id
+ro sys/opnsense-version.txt opnsense-version
+ro sys/opnsense-version-v.txt opnsense-version -v
+rdf sys/version-core /usr/local/opnsense/version/core
+rdf sys/version-base /usr/local/opnsense/version/base
+rdf sys/version-kernel /usr/local/opnsense/version/kernel
+ro sys/df.txt df -k
+ro sys/sysctl-forward.txt sysctl net.inet.ip.forwarding
+ro sys/sysctl-forward6.txt sysctl net.inet6.ip6.forwarding
+ro sys/sysctl-pf-hash.txt sysctl net.pf.states_hashsize
+ro sys/services-enabled.txt service -e
+rdf sys/rc.conf /etc/rc.conf
+rdall sys/rc.conf.d /etc/rc.conf.d
+
+# 接口与路由
+ro net/ifconfig.txt ifconfig -a
+ro net/netstat-route4.txt netstat -rn -f inet
+ro net/netstat-route6.txt netstat -rn -f inet6
+ro net/netstat-if.txt netstat -ni
+ro net/sockstat.txt sockstat -4 -6 -l
+ro wg/interfaces.txt wg show interfaces
+ro wg/show-all.txt wg show all
+
+# PF：规则、NAT、超时、接口、表。-ss（状态表）只存条数摘要，见 pf/state-count.txt。
+ro pf/info.txt pfctl -si
+ro pf/rules.txt pfctl -sr
+ro pf/rules-verbose.txt pfctl -vsr
+ro pf/nat.txt pfctl -sn
+ro pf/timeouts.txt pfctl -st
+ro pf/interfaces.txt pfctl -sI
+ro pf/tables.txt pfctl -sT
+rdf pf/rules.debug /tmp/rules.debug
+rdf pf/pf.conf /usr/local/etc/pf.conf
+
+# 每个表只存条目数与前 50 条（别名内容可能是 chnroutes 级别的大表）。
+if [ -f "$ROOT/pf/tables.txt" ]; then
+  while IFS= read -r t; do
+    t=$(printf '%s' "$t" | tr -d ' \t')
+    case "$t" in ''|*[!A-Za-z0-9_.-]*) continue ;; esac
+    rotable "pf/tables/$t.txt" "$t"
+  done < "$ROOT/pf/tables.txt"
+fi
+rocount pf/state-count.txt pfctl -ss
+
+# configctl 只读状态（可整体跳过）
+if [ "${SWY_EXPORT_NO_CONFIGCTL:-0}" != 1 ]; then
+  ro cfg/unbound-status.txt configctl unbound status
+  ro cfg/filter-tables.txt configctl filter list tables
+  ro cfg/gateways-status.txt configctl interface gateways status
+  ro cfg/system-status.txt configctl system status
+fi
+
+# Unbound：转发配置与本地区域
+rdf dns/unbound.conf /var/unbound/unbound.conf
+rdall dns/unbound-etc /var/unbound/etc
+rdall dns/unbound-opnsense.d /usr/local/etc/unbound.opnsense.d
+rdf dns/resolv.conf /etc/resolv.conf
+rdf dns/hosts /etc/hosts
+ro dns/unbound-status.txt unbound-control -c /var/unbound/unbound.conf status
+ro dns/unbound-forwards.txt unbound-control -c /var/unbound/unbound.conf list_forwards
+ro dns/unbound-local-zones.txt unbound-control -c /var/unbound/unbound.conf list_local_zones
+
+# 进程、计划任务与配置文件指纹（config.xml 只记哈希，不读内容）
+rogrep proc/relevant.txt 'unbound|dnsmasq|mosdns|wireguard|wg|bird|frr|zebra|bgpd|ospfd|php|configd|cron|sing-box|mihomo' ps -axww -o pid,ppid,etime,command
+ro ctl/crontab-l.txt crontab -l
+rdf ctl/crontab /etc/crontab
+rdf ctl/crontab-root /var/cron/tabs/root
+hashf ctl/hash-config-xml.txt /conf/config.xml
+lsd ctl/ls-conf.txt /conf
+lsd ctl/ls-conf-backup.txt /conf/backup
+lsd ctl/ls-syshook.txt /usr/local/etc/rc.syshook.d
+lsd ctl/ls-actions.txt /usr/local/opnsense/service/conf/actions.d
+
+finish

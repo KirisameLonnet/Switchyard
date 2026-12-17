@@ -7,7 +7,7 @@
 # 产物（tarball）不入库，只有本脚本、apk-pins.txt 与 tarball.sha256 入库。
 #
 #   deploy/openwrt/postgres18/build.sh [输出目录]     需要 docker 与 sha256sum；默认输出到当前目录
-#   PINS=update deploy/openwrt/postgres18/build.sh     升级时重新生成 apk-pins.txt 与 tarball.sha256
+#   PINS=update deploy/openwrt/postgres18/build.sh DIR 升级时在 DIR 生成新的 apk-pins.txt 与 tarball.sha256，复核后再复制回本目录
 #
 # 布局保持 Alpine 编译时写死的路径（postgres 的 bindir、sharedir、pkglibdir 不能随意搬动）：
 #   /usr/libexec/postgresql18/   服务器与客户端程序（平铺，无 bin 子目录）
