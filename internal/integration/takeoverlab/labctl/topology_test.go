@@ -35,7 +35,7 @@ func TestShippedTopologyLoads(t *testing.T) {
 			marks = append(marks, strings.Join(r.Args, " "))
 		}
 	}
-	for _, want := range []string{"0xca13", "0x51280", "0x1a117"} {
+	for _, want := range []string{"0xca13", "0x51280"} {
 		found := false
 		for _, m := range marks {
 			if strings.Contains(m, want) {

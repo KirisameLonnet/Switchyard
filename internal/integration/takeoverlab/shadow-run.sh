@@ -55,7 +55,7 @@ h() { sha256 -q; }
 echo "pf-rules $(pfctl -sr | h)"
 echo "pf-nat $(pfctl -sn | h)"
 echo "pf-tables $(pfctl -sT | sort | h)"
-echo "routes $(netstat -rn | h)"
+echo "netstat-rn $(netstat -rn | h)"
 echo "ifconfig-wg $(ifconfig wg_dorm | grep -v 'tx\|rx' | h)"
 SH
 
@@ -63,13 +63,6 @@ say "== dorm (ImmortalWrt) guest"
 pull dorm dorm-client 10.20.0.11 "$work/switchyard-linux.gz" /tmp/switchyard.gz 9991
 cat > "$work/dorm-prep.sh" <<'SH'
 gunzip -f /tmp/switchyard.gz && chmod +x /tmp/switchyard && /tmp/switchyard --help 2>&1 | head -1
-# Native fixture: the live node marks traffic from each ingress device; the
-# replica guest has the ip rules but no marking rules, so this adds them
-# (documented in the record) and the shadow run starts from that state.
-nft add table inet swy_native_fixture
-nft add chain inet swy_native_fixture pre '{ type filter hook prerouting priority -200 ; }'
-nft add rule inet swy_native_fixture pre iifname "br-lan" meta mark set 0xca13
-nft add rule inet swy_native_fixture pre iifname "wg0" meta mark set 0x51280
 SH
 run_file dorm dorm-client 10.20.0.11 "$work/dorm-prep.sh" > "$out/dorm-prep.txt"
 cat > "$work/shadow-config.json" <<'JSON'
@@ -78,12 +71,11 @@ cat > "$work/shadow-config.json" <<'JSON'
   "authorityId": "authority-lonnet", "epoch": "epoch-replica", "generation": 1,
   "report": "/tmp/shadow-report.json", "table": "/tmp/shadow-table.txt",
   "classes": [
-    {"device": "br-lan", "kind": "list-group", "name": "chnroutes", "source": "10.20.0.11", "destination": "11.0.2.9", "candidate": "tun0", "table": 10001},
-    {"device": "br-lan", "kind": "list-group", "name": "steam", "source": "10.20.0.11", "destination": "13.0.0.9", "candidate": "tun1", "table": 10002},
-    {"device": "br-lan", "kind": "list-group", "name": "apple", "source": "10.20.0.11", "destination": "14.0.0.9", "candidate": "tun4", "table": 10003},
-    {"device": "br-lan", "kind": "default", "name": "default", "source": "10.20.0.11", "destination": "203.0.113.9", "candidate": "tun5", "table": 10004},
-    {"device": "wg0", "kind": "domain-group", "name": "dorm-internal", "source": "10.0.0.18", "destination": "10.20.0.11", "candidate": "tun2", "table": 154},
-    {"device": "wg0", "kind": "default", "name": "default", "source": "10.0.0.18", "destination": "203.0.113.9", "candidate": "tun5", "table": 10004}
+    {"device": "br-lan", "kind": "default", "name": "default", "source": "10.20.0.11", "destination": "203.0.113.9", "candidate": "tun1", "table": 10004},
+    {"device": "br-lan", "kind": "domain-group", "name": "claude", "source": "10.20.0.11", "destination": "203.0.113.30", "candidate": "tun4", "table": 204},
+    {"device": "wg0", "kind": "default", "name": "default", "source": "10.0.0.18", "destination": "203.0.113.9", "candidate": "tun1", "table": 10004},
+    {"device": "wg0", "kind": "domain-group", "name": "claude", "source": "10.0.0.18", "destination": "203.0.113.30", "candidate": "tun4", "table": 204},
+    {"device": "br-lan", "kind": "default", "name": "sensitivity-probe", "source": "10.20.0.11", "destination": "203.0.113.9", "candidate": "tun5", "table": 10004}
   ]
 }
 JSON
@@ -96,28 +88,35 @@ run_file dorm dorm-client 10.20.0.11 "$work/dorm-before.sh" | grep -E '^(ip-|nft
 cat "$out/dorm-shadow.txt" >&2
 diff "$out/dorm-native-before.txt" "$out/dorm-native-after.txt" && say "dorm: native state digests identical before and after"
 # Remove the fixture and the binary, leaving the guest as found.
-printf '%s\n' 'nft delete table inet swy_native_fixture' 'rm -f /tmp/switchyard /tmp/shadow-* /tmp/swy-run.sh' 'echo cleaned' > "$work/dorm-clean.sh"
+printf '%s\n' 'rm -f /tmp/switchyard /tmp/shadow-* /tmp/swy-run.sh' 'echo cleaned' > "$work/dorm-clean.sh"
 run_file dorm dorm-client 10.20.0.11 "$work/dorm-clean.sh" > "$out/dorm-clean.txt"
 
 say "== company (OPNsense) guest"
 pull opnsense company-client 10.30.0.50 "$work/switchyard-freebsd.gz" /tmp/switchyard.gz 9992
 { cat "$work/snap-opn.sh"; } > "$work/opn-before.sh"
-run_file opnsense company-client 10.30.0.50 "$work/opn-before.sh" | grep -E '^(pf-|routes|ifconfig)' > "$out/opnsense-native-before.txt"
+run_file opnsense company-client 10.30.0.50 "$work/opn-before.sh" | grep -E '^(pf-|netstat-rn|ifconfig)' > "$out/opnsense-native-before.txt"
 cat > "$work/opn-shadow.sh" <<'SH'
 gunzip -f /tmp/switchyard.gz && chmod +x /tmp/switchyard
 # PF shadow: the binary reads pfctl -sr, the referenced tables, netstat -rn and ifconfig -a,
 # never writes. Interface names are read from the guest: LAN is where the client sits, WAN
-# is the default route's interface, wg_dorm is the dorm tunnel.
+# is the default route's interface, wg_dorm is the dorm tunnel. The replica's own policy is
+# the reference: GeoIP_CN stays on the WAN, the whitelist goes route-to wg_dorm, everything
+# else goes route-to the LXC gateway on the LAN interface. The
+# sensitivity-probe classes name a candidate the replica does not implement, to show
+# that a real difference is reported as one.
 LAN_IF=$(route -n get 10.30.0.50 | awk '/interface:/{print $2}')
 WAN_IF=$(route -n get default | awk '/interface:/{print $2}')
+echo "lan_if=$LAN_IF wan_if=$WAN_IF"
 cat > /tmp/shadow-config.json <<JSON
 {
   "scope": {"tenantId": "tenant-lonnet", "nodeId": "company", "namespaceId": "root"},
   "authorityId": "authority-lonnet", "epoch": "epoch-replica", "generation": 1,
   "report": "/tmp/shadow-report.json", "table": "/tmp/shadow-table.txt",
   "classes": [
-    {"device": "$LAN_IF", "kind": "default", "name": "default", "source": "10.30.0.50", "destination": "203.0.113.9", "candidate": "$WAN_IF"},
-    {"device": "$LAN_IF", "kind": "domain-group", "name": "dorm-internal", "source": "10.30.0.50", "destination": "10.20.0.11", "candidate": "wg_dorm"}
+    {"device": "$LAN_IF", "kind": "default", "name": "default", "source": "10.30.0.50", "destination": "203.0.113.9", "candidate": "$LAN_IF"},
+    {"device": "$LAN_IF", "kind": "domain-group", "name": "claude", "source": "10.30.0.50", "destination": "203.0.113.30", "candidate": "wg_dorm"},
+    {"device": "$LAN_IF", "kind": "list-group", "name": "geoip-cn", "source": "10.30.0.50", "destination": "198.18.60.1", "candidate": "$WAN_IF"},
+    {"device": "$LAN_IF", "kind": "default", "name": "sensitivity-probe", "source": "10.30.0.50", "destination": "203.0.113.9", "candidate": "$WAN_IF"}
   ]
 }
 JSON
@@ -126,7 +125,7 @@ chmod 600 /tmp/shadow-config.json
 cat /tmp/shadow-report.json | head -c 4000
 SH
 run_file opnsense company-client 10.30.0.50 "$work/opn-shadow.sh" > "$out/opnsense-shadow.txt"
-run_file opnsense company-client 10.30.0.50 "$work/opn-before.sh" | grep -E '^(pf-|routes|ifconfig)' > "$out/opnsense-native-after.txt"
+run_file opnsense company-client 10.30.0.50 "$work/opn-before.sh" | grep -E '^(pf-|netstat-rn|ifconfig)' > "$out/opnsense-native-after.txt"
 cat "$out/opnsense-shadow.txt" >&2
 diff "$out/opnsense-native-before.txt" "$out/opnsense-native-after.txt" && say "opnsense: native state digests identical before and after"
 printf '%s\n' 'rm -f /tmp/switchyard /tmp/switchyard.gz /tmp/shadow-config.json /tmp/shadow-report.json /tmp/shadow-table.txt /tmp/swy-run.sh' 'echo cleaned' > "$work/opn-clean.sh"

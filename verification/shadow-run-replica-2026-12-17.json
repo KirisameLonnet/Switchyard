@@ -1,22 +1,45 @@
 {
   "task": "icsm-1423",
   "requirement": "icsm-1400 (shadow part)",
-  "baseSha": "5ad3012e",
+  "baseSha": "006ed059",
   "script": "internal/integration/takeoverlab/shadow-run.sh",
-  "environment": "replica lab: dorm = ImmortalWrt 24.10.4 guest; company = OPNsense 26.1.11 guest",
+  "environment": "复刻环境（takeover-replica-2026-12-17.json 修正后）：dorm 为 ImmortalWrt 24.10.4 来宾，company 为 OPNsense 26.1.11_10 来宾，宿主 gpu-desktop。结论只适用于该复刻，不代表现网。",
   "dorm": {
-    "command": "switchyard node-egress-shadow --config FILE (real binary, 6-class config)",
+    "command": "switchyard node-egress-shadow --config FILE（来宾内运行 linux 构建的真实二进制）",
     "exit": 0,
-    "report": "6 classes, 5 divergences (br-lan: default tun1->tun5, apple tun1->tun4, chnroutes tun1->tun0, steam consistent; wg0: default eth1->tun5, dorm-internal eth1->tun2)",
-    "digestsBeforeAfterIdentical": ["ip rule", "ip route all", "nft ruleset (counters normalised)", "bird process count and bird-installed routes"],
-    "note": "an nft fixture table swy_native_fixture supplied the native marks (guest had ip rules but no marking rules) and was removed afterwards; birdc is not installed in the guest, so BIRD state is the process plus proto-bird routes"
+    "summary": "5 个类别，4 一致，1 不一致（sensitivity-probe），unknown 0",
+    "classes": [
+      {"device": "br-lan", "class": "default", "actual": "tun1", "candidate": "tun1", "result": "一致"},
+      {"device": "br-lan", "class": "claude（白名单目的地址）", "actual": "tun4", "candidate": "tun4", "result": "一致"},
+      {"device": "wg0", "class": "default", "actual": "tun1", "candidate": "tun1", "result": "一致"},
+      {"device": "wg0", "class": "claude（白名单目的地址）", "actual": "tun4", "candidate": "tun4", "result": "一致"},
+      {"device": "br-lan", "class": "sensitivity-probe", "actual": "tun1", "candidate": "tun5", "result": "不一致（候选会选择另一出口），故意设置，用来证明真实差异会被报出"}
+    ],
+    "unknown": {"count": 0, "reason": "每个类别都取得了 nft 标记与内核路由查询，没有无法判定的类别"},
+    "digestsBeforeAfterIdentical": ["ip rule", "ip route table all", "nft ruleset（计数器归一化）", "bird 进程数与 bird 注入的路由"],
+    "change": "任务一修正后重跑：不再向来宾注入 swy_native_fixture（原先给 br-lan 打 0xca13、给 wg0 打 0x51280，与现网不符）；Claude 类按目的地址经表 204 到 tun4，不依赖标记。原 chnroutes/steam/apple 三个类别因复刻 main 表没有对应前缀而移除，不再用占位候选冒充。"
   },
   "company": {
-    "command": "switchyard node-egress-shadow (freebsd build)",
-    "output": "node-egress-shadow requires Linux",
-    "exit": 1,
-    "digestsBeforeAfterIdentical": ["PF rules", "routes", "wg"]
+    "command": "switchyard node-egress-shadow（freebsd 构建，在 OPNsense 来宾内运行，只读 pfctl -sr、pfctl -t NAME -T show、netstat -rn、ifconfig -a）",
+    "exit": 0,
+    "summary": "4 个类别，3 一致，1 不一致（sensitivity-probe），unknown 0",
+    "classes": [
+      {"device": "vtnet1（LAN）", "class": "default", "actual": "vtnet1（PF 第 4 条 route-to，网关 LXC 110）", "candidate": "vtnet1", "result": "一致"},
+      {"device": "vtnet1（LAN）", "class": "claude（WRT_WHITELIST_GUARD）", "actual": "wg_dorm", "candidate": "wg_dorm", "result": "一致"},
+      {"device": "vtnet1（LAN）", "class": "geoip-cn", "actual": "vtnet0（WAN）", "candidate": "vtnet0", "result": "一致"},
+      {"device": "vtnet1（LAN）", "class": "sensitivity-probe", "actual": "vtnet1", "candidate": "vtnet0", "result": "不一致（候选会选择另一出口），故意设置：默认类候选取 WAN，与复刻实际的 route-to LXC 不同"}
+    ],
+    "unknown": {"count": 0, "reason": "所有类别都被 PF 规则或路由表明确判定，无法解析的规则与表引用为 0"},
+    "guestChecks": {
+      "routeNIC": "`route -n get 10.30.0.50` 与 `route -n get default` 在来宾内可用，分别得到 LAN=vtnet1、WAN=vtnet0，脚本用其生成配置",
+      "candidates": "复刻的实际策略是：GeoIP_CN 直连 WAN，白名单 route-to wg_dorm，其余 route-to LXC（LAN 接口）。候选按此设置；“默认类走 WAN”与复刻不符，作为 sensitivity-probe 保留。dorm 类在公司侧没有独立策略，未设类别。"
+    },
+    "digestsBeforeAfterIdentical": ["pfctl -sr", "pfctl -sn", "pfctl -sT 排序后", "netstat -rn", "wg_dorm ifconfig（去除收发计数）"]
   },
-  "unmet": "No per-device diff report for the OPNsense company node: node-egress-shadow is Linux-only in the product (error 'node-egress-shadow requires Linux'). Only the 'native state not modified' digests were demonstrated for it.",
-  "followUp": "After this record: node-egress-shadow gained a FreeBSD/PF observer (internal/egressshadow/pf) and shadow-run.sh builds the OPNsense config from guest interface names. Unit-tested with synthetic pfctl output only; not yet run in the OPNsense guest, so the per-device report for the company node is still not demonstrated."
+  "scriptNotes": "路由摘要的标签由 routes 改为 netstat-rn：来宾串口控制台会吞掉以 routes 开头的输出行，导致此前的前后摘要缺这一行。",
+  "limits": [
+    "只有 PF 与路由的静态求值，没有发出真实报文，不证明报文级转发。",
+    "候选出口由脚本按复刻策略写定，不是由迁移意图生成（该部分属于 icsm-1573）。",
+    "sensitivity-probe 的 1 处不一致是故意设置的，不是复刻与产品的缺陷。"
+  ]
 }

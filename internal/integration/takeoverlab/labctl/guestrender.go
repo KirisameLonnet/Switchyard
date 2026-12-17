@@ -258,6 +258,13 @@ func renderOpenWrtSteps(t *Topology, g Guest) []GuestStep {
 
 	var policy []string
 	policy = append(policy, "set -e")
+	// Named tables, as on the field router, so rules and routes can refer to them
+	// by name.
+	for _, rt := range t.RouteTables {
+		if rt.Node == g.Node {
+			policy = append(policy, fmt.Sprintf("grep -q ' %s$' /etc/iproute2/rt_tables || echo '%d %s' >> /etc/iproute2/rt_tables", rt.Name, rt.ID, rt.Name))
+		}
+	}
 	for _, r := range nodeRoutes(t, g.Node) {
 		verb := "replace"
 		detail := rewriteDevices(*n, g, r.Args)
@@ -610,6 +617,29 @@ func guestCheckCommands(t *Topology, g Guest) []GuestCheck {
 			GuestCheck{Guest: g.Name, Name: "wireguard",
 				Command: "grep -c '^wireguard ' /proc/modules",
 				Want:    "1", Note: "WireGuard kernel module loaded"},
+			GuestCheck{Guest: g.Name, Name: "rule-order",
+				Command: "R=$(ip rule show); n=0; for p in '94:[[:space:]]*from all fwmark 0xca13 lookup 203' '95:[[:space:]]*from all fwmark 0xca13 unreachable' '96:[[:space:]]*from all lookup 204' '97:[[:space:]]*from all lookup 205' '100:[[:space:]]*from all fwmark 0x51280 lookup wg_public_return'; do echo \"$R\" | grep -q \"^$p\" || n=$((n+1)); done; echo rules-missing=$n",
+				Want:    "rules-missing=0",
+				Note:    "field rule order: Claude residential socket mark, then destination-matched tables 204/205 without any fwmark, then the WireGuard return mark by name"},
+			GuestCheck{Guest: g.Name, Name: "claude-by-destination",
+				Command: "echo claude=$(ip route get 203.0.113.30 from 10.20.0.11 iif br-lan | head -1) other=$(ip route get 203.0.113.9 from 10.20.0.11 iif br-lan | head -1)",
+				Want:    "claude=203.0.113.30 from 10.20.0.11 dev tun4 table 204",
+				Note:    "a LAN flow to a whitelisted address leaves by tun4 through table 204 with no mark; any other destination keeps the default exit"},
+			GuestCheck{Guest: g.Name, Name: "default-exit-unmarked",
+				Command: "ip route get 203.0.113.9 from 10.20.0.11 iif br-lan | head -1",
+				Want:    "dev tun1", Note: "an unrelated destination from the LAN is not caught by the Claude tables"},
+			GuestCheck{Guest: g.Name, Name: "dns-same-exit",
+				Command: "ip route get 203.0.113.99 mark 0xca13 | head -1",
+				Want:    "dev tun4 table 203", Note: "the residential resolver socket mark 0xca13 selects the same exit as the Claude destinations"},
+			GuestCheck{Guest: g.Name, Name: "wg-return-direct",
+				Command: "echo marked=$(ip route get 203.0.113.77 mark 0x51280 | head -1) plain=$(ip route get 203.0.113.77 | head -1)",
+				Want:    "marked=203.0.113.77 via 198.18.10.1 dev", Note: "a mark-0x51280 packet takes the direct uplink while the same destination unmarked takes the default tunnel"},
+			GuestCheck{Guest: g.Name, Name: "wg-return-mark-rule",
+				Command: "nft list chain inet fw4 wg_public_return_output | grep -c 'sport { 26666, 51280 }.*mark set 0x00051280'",
+				Want:    "1", Note: "output-chain rule marks WireGuard replies (udp sport 26666 or 51280) to non-private destinations"},
+			GuestCheck{Guest: g.Name, Name: "no-lan-claude-mark",
+				Command: "nft list ruleset | grep -c 'iifname \"br-lan\".*mark set' || true",
+				Want:    "0", Note: "no rule pre-marks LAN traffic; the field router matches the Claude whitelist by destination"},
 		)
 	case "opnsense":
 		version := g.Version

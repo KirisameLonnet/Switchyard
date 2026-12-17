@@ -280,5 +280,9 @@
       "item": "sing-box、mosdns、BIRD(LXC 110)",
       "reason": "复刻目标是网络与策略行为，不是这些守护进程；以 GRE 加回显后端与 Go 占位进程物化可观察行为。"
     }
-  ]
+  ],
+  "supersededBy": [
+    "verification/takeover-replica-2026-12-17.json"
+  ],
+  "supersededNote": "宿舍路由器 pref 94-97、表 203-205、0x1a117 与 pref 96/97 条目已由 2026-12-17 记录按现网真实机制修正。"
 }

@@ -1,0 +1,92 @@
+{
+  "date": "2026-12-17",
+  "task": "icsm-1572",
+  "supersedes": "verification/takeover-replica-2026-12-10.json 中宿舍路由器的 pref 94-97 / 表 203-205 / 0x1a117 条目与 shadow-run.sh 的 LAN 预打标夹具",
+  "scope": "按 2026-12-17 真机只读导出（本机读取，不入库）修正复刻环境，修到足以演练接管与回退。原则：复刻现网的最终行为，不逐条复刻旧的 mark、pref、表号。本记录只含机制与结论，不含真实地址、前缀或设备数据。",
+  "environment": {
+    "host": "gpu-desktop，开发用测试主机",
+    "kernel": "Linux 6.18.60-2-cachyos-lts x86_64",
+    "guests": "ImmortalWrt 24.10.4（dorm）、OPNsense 26.1.11_10（company），均为 QEMU 来宾，与 2026-12-10 记录相同",
+    "production_contact": "无。导出在本机读取，复刻全部在宿主私有命名空间与来宾机内"
+  },
+  "commands": {
+    "up": "TMPDIR=/var/tmp sh internal/integration/takeoverlab/lab.sh up",
+    "verify": "TMPDIR=/var/tmp sh internal/integration/takeoverlab/lab.sh verify",
+    "reset": "TMPDIR=/var/tmp sh internal/integration/takeoverlab/lab.sh reset"
+  },
+  "items": [
+    {
+      "area": "宿舍：Claude 业务流量",
+      "fact": "pref 96 无条件查表 204（BIRD 注入的白名单前缀，经 tun4），pref 97 无条件查表 205（同前缀的 blackhole 守卫）。两条都按目的地址匹配，没有 fwmark；未命中白名单时查表失败，继续落到 main。",
+      "replica": "topology.json 的 dorm 规则改为 pref 96 `lookup 204`、pref 97 `lookup 205`，不带 fwmark。表 204 放白名单占位前缀（文档地址 203.0.113.30/32）经 tun4，表 205 为同一前缀的 blackhole。main 里原先直接指向 tun4 的白名单路由已删除。",
+      "state": "已复刻",
+      "evidence": "verify 来宾检查 rule-order、claude-by-destination（LAN 来源到白名单为 dev tun4 table 204，到其他地址为 dev tun1）、default-exit-unmarked；公司客户端到白名单经 OPNsense route-to WG 再到 dorm tun4 的 ping 仍通过。",
+      "retainedDifference": "白名单前缀是单个占位地址，不是 BIRD 注入的整套前缀；表 204/205 为静态路由，不随 tun4 状态由 BIRD 撤回，因此 tun4 后端断开时守卫的 blackhole 不会在复刻里生效（toggle 只切后端，链路保持 UP，与现网“后端不通网卡 UP”一致，但“路由撤回后由 205 兜底”这一段未演练）。"
+    },
+    {
+      "area": "宿舍：Claude DNS 与流量同出口",
+      "fact": "0xca13 只是 mosdns residential 上游的 socket mark，配 pref 94 查表 203（default dev tun4）、pref 95 同标记 unreachable。",
+      "replica": "pref 94/95 保留，表 203 默认改为 dev tun4（原为 tun1）。不再有任何 nft 规则给 LAN 流量打 0xca13。",
+      "state": "已复刻",
+      "evidence": "verify 来宾检查 dns-same-exit：`ip route get 203.0.113.99 mark 0xca13` 为 dev tun4 table 203，与白名单目的地址同为 tun4；no-lan-claude-mark：来宾 nft 规则集中没有 iifname br-lan 的打标规则。",
+      "retainedDifference": "mosdns 是占位进程，不会真的以 so_mark 发出上游查询；“同出口”由 mark 路由查询证明，不是由真实 DNS 报文抓包证明。来宾内端到端 ActivatePolicy 与抓包留给 icsm-1574。"
+    },
+    {
+      "area": "宿舍：WG 回包走直连",
+      "fact": "output 链对 udp sport 26666/51280、目的不在 10/8、172.16/12、192.168/16 的报文打 0x51280，pref 100 经命名表 wg_public_return 走 pppoe。",
+      "replica": "dorm_nat 表追加 route 型 output 链 wg_public_return_output（优先级 -150，对应 mangle），规则与现网一致并带 counter；pref 100 fwmark 0x51280 查表 wg_public_return，默认 via 198.18.10.1 dev wan。",
+      "state": "已复刻",
+      "evidence": "verify 来宾检查 wg-return-direct：同一目的地址带 0x51280 走 dev eth1 table wg_public_return，不带标记走 tun1；wg-return-mark-rule；运行 WG 流量后链上 counter 为 25 个报文（手工读取，非 verify 断言）。",
+      "retainedDifference": "出口是静态直连 eth1，不是 pppoe 拨号接口（本机没有 PPPoE 服务端，沿用 2026-12-10 记录）。"
+    },
+    {
+      "area": "宿舍：命名路由表",
+      "fact": "rt_tables 用了命名表（wg_public_return、lingti_underlay、lan_full_tunnel），规则和路由按名字引用。",
+      "replica": "topology.json 新增 routeTables 字段，labctl 在来宾内写入 /etc/iproute2/rt_tables；dorm 的 151280 命名为 wg_public_return，路由与规则按名字引用。",
+      "state": "已复刻（仅 wg_public_return）",
+      "retainedDifference": "lan_full_tunnel 不建模（见下，不在本次演练范围）；表 203/204/205 现网为数字表，复刻同样用数字。"
+    },
+    {
+      "area": "宿舍：Lingti",
+      "fact": "pref 101 fwmark 0x1a117 查表 lingti_underlay，由 skgid 打标。",
+      "replica": "移除 pref 97 fwmark 0x1a117、表 151281 及其 tun3 默认路由；不建模 Lingti。",
+      "state": "按任务要求不复刻",
+      "retainedDifference": "接管后 Switchyard 不会遇到 Lingti 的标记与表；现场该部分需在真机预检里单独确认不被策略覆盖。"
+    },
+    {
+      "area": "宿舍：lan_full_tunnel",
+      "fact": "存在命名表 lan_full_tunnel，内容是指向 LAN 的路由与 unreachable default。",
+      "replica": "未建模。",
+      "state": "未复刻",
+      "retainedDifference": "全隧道客户端的复刻验证属于 icsm-1574，届时按现网机制再建。"
+    },
+    {
+      "area": "宿舍：CN 直连前缀与 BIRD 白名单规模",
+      "fact": "main 表由 BIRD 注入数千条直连前缀，默认走 tun1。",
+      "replica": "main 只有 default dev tun1；大规模前缀由 prefix-sets.sh 以合成数据另行压测。",
+      "state": "差异",
+      "retainedDifference": "shadow-run 的 CN 直连类因此不在宿舍段；不用合成默认路由冒充现网的 CN 直连。"
+    },
+    {
+      "area": "公司：OPNsense 打标",
+      "fact": "OPNsense 的策略由 PF 的 route-to 表达，没有 fwmark 或 ip rule。",
+      "replica": "topology.json 中 opnsense 节点的 lan_in 打标链、pref 100/110 fwmark 规则与表 200 路由是旧版臆造，已删除（来宾侧本就不应用，只在文档里造成误导）。PF 集合 WRT_WHITELIST_GUARD、GeoIP_CN 保留，pf.conf 渲染不变。",
+      "state": "已修正",
+      "retainedDifference": "opnsense 节点的表 100 默认路由仍留在 topology.json，仅供渲染 LXC 网关地址，不是内核策略路由。"
+    },
+    {
+      "area": "公司：LAN 到 LXC 110 回程",
+      "fact": "现网公司侧 LAN→LXC 110 的回程不经 OPNsense，靠 PF sloppy 状态（tag WRT_PROXY_ASYM）容忍路径不对称。",
+      "replica": "2026-12-17 先前提交（icsm-1414）已把复刻改为经 OPNsense 对称回送，本次保留。",
+      "state": "有意差异",
+      "retainedDifference": "接管方案须明确二选一：由 Switchyard 在 LXC 110 节点安装对称回程，或沿用 sloppy 状态。复刻只覆盖前者，不能证明沿用 sloppy 的情形。"
+    }
+  ],
+  "verification": {
+    "command": "TMPDIR=/var/tmp sh internal/integration/takeoverlab/lab.sh up && TMPDIR=/var/tmp sh internal/integration/takeoverlab/lab.sh verify",
+    "allPassed": true,
+    "counts": {"passed": 69, "failed": 0, "previous": 62},
+    "newChecks": ["rule-order", "claude-by-destination", "default-exit-unmarked", "dns-same-exit", "wg-return-direct", "wg-return-mark-rule", "no-lan-claude-mark"],
+    "scope": "宿主 gpu-desktop 上的复刻，ImmortalWrt 24.10.4 与 OPNsense 26.1.11_10 来宾；证明复刻的路由行为，不证明现网。"
+  }
+}

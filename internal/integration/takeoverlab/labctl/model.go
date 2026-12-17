@@ -14,22 +14,23 @@ import (
 // native objects recorded on 2026-12-10 (exit TUNs, DNS chain, marks and
 // tables, WG peers, eBGP, route-to) with placeholder addresses only.
 type Topology struct {
-	Version         int         `json:"version"`
-	RuntimeDir      string      `json:"runtimeDir"`
-	NamespacePrefix string      `json:"namespacePrefix"`
-	Switches        []Switch    `json:"switches"`
-	Nodes           []Node      `json:"nodes"`
-	Exits           []Exit      `json:"exits"`
-	Routes          []Route     `json:"routes"`
-	Rules           []Rule      `json:"rules"`
-	Firewall        []Firewall  `json:"firewall"`
-	Services        []Service   `json:"services"`
-	Birds           []Bird      `json:"birds"`
-	Wireguard       []Wireguard `json:"wireguard"`
-	Netem           []Netem     `json:"netem"`
-	Pings           []Ping      `json:"pings"`
-	DNSProbes       []DNSProbe  `json:"dnsProbes"`
-	Guests          []Guest     `json:"guests"`
+	Version         int          `json:"version"`
+	RuntimeDir      string       `json:"runtimeDir"`
+	NamespacePrefix string       `json:"namespacePrefix"`
+	Switches        []Switch     `json:"switches"`
+	Nodes           []Node       `json:"nodes"`
+	Exits           []Exit       `json:"exits"`
+	Routes          []Route      `json:"routes"`
+	RouteTables     []RouteTable `json:"routeTables"`
+	Rules           []Rule       `json:"rules"`
+	Firewall        []Firewall   `json:"firewall"`
+	Services        []Service    `json:"services"`
+	Birds           []Bird       `json:"birds"`
+	Wireguard       []Wireguard  `json:"wireguard"`
+	Netem           []Netem      `json:"netem"`
+	Pings           []Ping       `json:"pings"`
+	DNSProbes       []DNSProbe   `json:"dnsProbes"`
+	Guests          []Guest      `json:"guests"`
 	// runtimeKeys is populated before guests are configured and is never
 	// serialised as part of the declarative document.
 	runtimeKeys  *wireguardKeys
@@ -88,6 +89,13 @@ type Route struct {
 	Node  string   `json:"node"`
 	Table string   `json:"table"`
 	Args  []string `json:"args"`
+}
+
+// RouteTable names a routing table in the guest's rt_tables, as the field router does.
+type RouteTable struct {
+	Node string `json:"node"`
+	ID   int    `json:"id"`
+	Name string `json:"name"`
 }
 
 type Rule struct {
@@ -341,6 +349,11 @@ func (t *Topology) Validate() error {
 		}
 		if len(r.Args) == 0 {
 			return fmt.Errorf("route for %s has no arguments", r.Node)
+		}
+	}
+	for _, rt := range t.RouteTables {
+		if t.NodeByName(rt.Node) == nil || rt.ID <= 0 || rt.Name == "" {
+			return fmt.Errorf("route table %q needs a known node, a positive id and a name", rt.Name)
 		}
 	}
 	for _, r := range t.Rules {

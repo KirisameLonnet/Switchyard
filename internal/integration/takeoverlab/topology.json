@@ -643,15 +643,6 @@
       "node": "dorm",
       "table": "main",
       "args": [
-        "203.0.113.30/32",
-        "dev",
-        "tun4"
-      ]
-    },
-    {
-      "node": "dorm",
-      "table": "main",
-      "args": [
         "198.18.11.0/24",
         "via",
         "198.18.10.1",
@@ -696,45 +687,35 @@
       "args": [
         "default",
         "dev",
-        "tun1"
+        "tun4"
       ]
     },
     {
       "node": "dorm",
       "table": "204",
       "args": [
-        "default",
+        "203.0.113.30/32",
         "dev",
-        "tun2"
+        "tun4"
       ]
     },
     {
       "node": "dorm",
       "table": "205",
       "args": [
-        "default",
-        "dev",
-        "tun5"
+        "203.0.113.30/32",
+        "blackhole"
       ]
     },
     {
       "node": "dorm",
-      "table": "151280",
+      "table": "wg_public_return",
       "args": [
         "default",
         "via",
         "198.18.10.1",
         "dev",
         "wan"
-      ]
-    },
-    {
-      "node": "dorm",
-      "table": "151281",
-      "args": [
-        "default",
-        "dev",
-        "tun3"
       ]
     },
     {
@@ -818,15 +799,6 @@
       "table": "main",
       "args": [
         "10.0.0.0/24",
-        "dev",
-        "wg_dorm"
-      ]
-    },
-    {
-      "node": "opnsense",
-      "table": "200",
-      "args": [
-        "default",
         "dev",
         "wg_dorm"
       ]
@@ -977,6 +949,28 @@
   ],
   "rules": [
     {
+      "node": "opnsense",
+      "args": [
+        "pref",
+        "90",
+        "to",
+        "198.18.10.2/32",
+        "lookup",
+        "main"
+      ]
+    },
+    {
+      "node": "opnsense",
+      "args": [
+        "pref",
+        "95",
+        "from",
+        "203.0.113.30/32",
+        "lookup",
+        "main"
+      ]
+    },
+    {
       "node": "dorm",
       "args": [
         "pref",
@@ -1002,10 +996,8 @@
       "args": [
         "pref",
         "96",
-        "fwmark",
-        "0x51280/0xffffffff",
         "lookup",
-        "151280"
+        "204"
       ]
     },
     {
@@ -1013,54 +1005,19 @@
       "args": [
         "pref",
         "97",
-        "fwmark",
-        "0x1a117/0xffffffff",
         "lookup",
-        "151281"
+        "205"
       ]
     },
     {
-      "node": "opnsense",
-      "args": [
-        "pref",
-        "90",
-        "to",
-        "198.18.10.2/32",
-        "lookup",
-        "main"
-      ]
-    },
-    {
-      "node": "opnsense",
-      "args": [
-        "pref",
-        "95",
-        "from",
-        "203.0.113.30/32",
-        "lookup",
-        "main"
-      ]
-    },
-    {
-      "node": "opnsense",
+      "node": "dorm",
       "args": [
         "pref",
         "100",
         "fwmark",
-        "0xa1/0xffffffff",
+        "0x51280/0xffffffff",
         "lookup",
-        "200"
-      ]
-    },
-    {
-      "node": "opnsense",
-      "args": [
-        "pref",
-        "110",
-        "fwmark",
-        "0xa2/0xffffffff",
-        "lookup",
-        "100"
+        "wg_public_return"
       ]
     }
   ],
@@ -1077,6 +1034,15 @@
           "priority": 100,
           "rules": [
             "oifname { \"tun0\", \"tun1\", \"tun2\", \"tun3\", \"tun4\", \"tun5\" } counter masquerade"
+          ]
+        },
+        {
+          "name": "wg_public_return_output",
+          "type": "route",
+          "hook": "output",
+          "priority": -150,
+          "rules": [
+            "ip protocol udp udp sport { 26666, 51280 } ip daddr != 10.0.0.0/8 ip daddr != 172.16.0.0/12 ip daddr != 192.168.0.0/16 counter meta mark set 0x51280"
           ]
         }
       ]
@@ -1114,20 +1080,7 @@
           ]
         }
       ],
-      "chains": [
-        {
-          "name": "lan_in",
-          "type": "filter",
-          "hook": "prerouting",
-          "priority": -200,
-          "rules": [
-            "iifname \"lan\" ip daddr @GeoIP_CN counter return",
-            "iifname \"lan\" ip daddr @WRT_WHITELIST_GUARD counter meta mark set 0xa1 return",
-            "iifname \"lan\" ip daddr 10.30.0.0/24 counter return",
-            "iifname \"lan\" counter meta mark set 0xa2"
-          ]
-        }
-      ]
+      "chains": []
     },
     {
       "node": "ct120",
@@ -1663,6 +1616,13 @@
         "scripts": []
       },
       "upgradeTo": "26.1.11"
+    }
+  ],
+  "routeTables": [
+    {
+      "node": "dorm",
+      "id": 151280,
+      "name": "wg_public_return"
     }
   ]
 }
