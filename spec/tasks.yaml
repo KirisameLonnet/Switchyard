@@ -19606,7 +19606,7 @@ tasks:
     readiness: ready
     priority: high
     intent: verify
-    description: 在按现网机制修正后的复刻环境中，以产品意图安装并探测：Claude 域名类有序候选与阻断（含 uk/anchor 顺序切换）、UU 域名直连、指定 LAN 客户端全隧道且全部候选不可用时阻断、公司 OPNsense 对同一域名类编译原生 PF 表。
+    description: 在按现网机制修正后的复刻环境中，以产品意图安装并探测：Claude 域名类有序候选与阻断（含 uk/anchor 顺序切换）、UU 域名直连、指定 LAN 客户端全隧道且全部候选不可用时阻断、公司 OPNsense 对同一域名类编译原生 PF 表。白名单类 DNS 同出口须在 OpenWrt 来宾机上端到端复验：真实 ActivatePolicy 与 ServeOpenWrtDNSGate、来宾机重启后 sink 重建、切换与全部不可用时抓包无泄漏（icsm-1570 只在 netns 证明）。
     source:
       - icsm-1568
     dependsOn:
