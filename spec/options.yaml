@@ -1256,3 +1256,23 @@ options:
     cost: 少量代码
     related:
       - icsm-1573
+  - id: icsm-1606
+    title: 用 nftables interval set 与 verdict map 承载全部 IP 列表
+    status: selected
+    description: 所有 IP 列表按 nftables 原生 interval set（或 verdict map）编译为单规则引用，查找开销与条目数基本无关；沿用现有 linuxnft 与 OpenWrt 编译路径，不引入新组件。结论：采用。
+    kind: cots
+    catalog: https://wiki.nftables.org/wiki-nftables/index.php/Sets
+    expected: 全量规则转发开销显著下降、与列表数量无关
+    cost: 已有依赖
+    related:
+      - icsm-1600
+  - id: icsm-1607
+    title: 用内核原生 PMTU 与 MSS 钳制处理超长报文
+    status: selected
+    description: 超过出口包长的报文交给内核原生机制（隧道接口分片或 ICMP 需分片、nftables tcp option maxseg size set rt mtu 钳制）处理，不在策略匹配里按包长分流。结论：采用，具体方案以核查结果为准。
+    kind: cots
+    catalog: https://wiki.nftables.org/wiki-nftables/index.php/Mangling_packet_headers
+    expected: 1500 MTU 业务按策略出口工作且不泄漏
+    cost: 已有依赖
+    related:
+      - icsm-1601

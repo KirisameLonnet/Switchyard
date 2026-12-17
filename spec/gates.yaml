@@ -577,3 +577,17 @@ gates:
     scope:
       - icsm-1573
     contract: reuse-survey
+  - id: icsm-1602
+    title: Reuse and COTS survey for icsm-1600 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1600
+    contract: reuse-survey
+  - id: icsm-1604
+    title: Reuse and COTS survey for icsm-1601 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-1601
+    contract: reuse-survey

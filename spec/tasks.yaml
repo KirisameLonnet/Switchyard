@@ -17900,6 +17900,8 @@ tasks:
       - icsm-1566
       - icsm-1573
       - icsm-1574
+      - icsm-1600
+      - icsm-1601
     requires:
       - icsm-1424
       - icsm-1426
@@ -19948,4 +19950,86 @@ tasks:
       branch: scared-rat
       since: 2026-12-17T08:38:05.981Z
       until: 2026-12-17T20:38:19.196Z
+      epoch: 2
+  - id: icsm-1600
+    title: 转发路径全量规则吞吐退化修复
+    status: ready
+    lifecycle: open
+    readiness: ready
+    priority: high
+    intent: build
+    description: icsm-1429 标定近似测量中全量规则使 TCP 吞吐降至无规则基线约 16%（UDP 41–46%），与集合规模无关，主因是 chnroutes 以外的小列表（steam/stun/ak/apple 约 149 前缀）被逐段编译为规则，每包遍历数百条规则。目的：全量规则下转发开销与集合规模、列表数量基本无关。所有 IP 列表一律编译为 interval set 单规则引用（或 verdict map），复用 benchgen 与 swy-bench 在同一标定来宾机重测，报告 A/B 对比。
+    source:
+      - icsm-1386
+  - id: icsm-1601
+    title: 超过出口包长上限的报文处理语义核查
+    status: ready
+    lifecycle: open
+    readiness: ready
+    priority: high
+    intent: build
+    description: 编译器按出口 MaxPacketBytes 生成 meta length <= N 匹配（近似测量中为 1380，需把 veth MTU 设为 1380 才能命中）。核查超长报文（LAN 常见 1500 字节）在 OpenWrt/Linux/OPNsense 上的实际去向：若不命中策略而落入默认路由即为泄漏，若被丢弃则大包业务中断。目的：正常 1500 MTU 的 LAN 业务按策略出口工作且不泄漏（如由出口分片、ICMP 需分片或 MSS 钳制处理），白名单类尤其不得因包长绕过。修复并以隔离测试证明。
+    source:
+      - icsm-1568
+  - id: icsm-1603
+    title: Survey mature/COTS alternatives before building 转发路径全量规则吞吐退化修复
+    status: done
+    lifecycle: accepted
+    source:
+      - icsm-1600
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 转发路径全量规则吞吐退化修复
+    subject: icsm-1600
+    scope:
+      - icsm-1600
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1602
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1600
+    originKey: auto-d9c0d341:task:icsm-1600:survey
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-17T09:54:27.898Z
+      until: 2026-12-17T21:54:41.744Z
+      epoch: 2
+  - id: icsm-1605
+    title: Survey mature/COTS alternatives before building 超过出口包长上限的报文处理语义核查
+    status: done
+    lifecycle: accepted
+    source:
+      - icsm-1601
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 超过出口包长上限的报文处理语义核查
+    subject: icsm-1601
+    scope:
+      - icsm-1601
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-1604
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-1601
+    originKey: auto-d9c0d341:task:icsm-1601:survey
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-17T09:54:55.162Z
+      until: 2026-12-17T21:55:08.715Z
       epoch: 2
