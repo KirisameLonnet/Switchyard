@@ -206,7 +206,11 @@ func ReplaceRoutedStagePair(ctx context.Context, nftPath, tenant string, lease R
 		current.Prerouting.Digest != expected.Prerouting.Digest || current.Forwarding.Digest != expected.Forwarding.Digest {
 		return empty, errors.Join(ErrDrift, err)
 	}
-	batch, err := stagePairBatch(current.Generation, after, to, forwardingOnly)
+	generation, err := stageNewAddressSets(ctx, conn, nftPath, after.Forwarding, current.Generation)
+	if err != nil {
+		return empty, err
+	}
+	batch, err := stagePairBatch(generation, after, to, forwardingOnly)
 	if err != nil {
 		return empty, err
 	}
@@ -247,13 +251,8 @@ func staleAddressSets(before, after domain.LinuxRoutedProgram) []string {
 }
 
 func stagePairBatch(generation uint32, pair RoutedStagePair, attachments [2]routedAttachment, forwardingOnly bool) ([]netlink.Message, error) {
-	guard, err := routedBatchWithComment(generation, pair.Forwarding, installForwarding, attachments[1].comment)
-	if err != nil || forwardingOnly {
-		return guard, err
+	if forwardingOnly {
+		return routedBatchWithComment(generation, pair.Forwarding, installForwarding, attachments[1].comment)
 	}
-	classifier, err := routedBatchWithComment(generation, pair.Prerouting, installPrerouting, attachments[0].comment)
-	if err != nil {
-		return nil, err
-	}
-	return append(guard[:len(guard)-1], classifier[1:]...), nil
+	return joinedPairBatch(generation, pair.Forwarding, attachments[1].comment, pair.Prerouting, attachments[0].comment)
 }

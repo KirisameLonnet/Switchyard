@@ -1,0 +1,36 @@
+{
+  "task": "icsm-1420",
+  "requirement": "icsm-1394",
+  "baseSha": "5ad3012e",
+  "script": "deploy/verification/alert-delivery.sh",
+  "environment": "Docker, host networking on loopback. Prometheus v3.11.3 and Alertmanager v0.28.1 pinned by digest; scrape and rule evaluation 5 s, group_wait 10 s; webhook sink = alertlab receiver. Webhook URL, token and password files are generated in a temp dir, none in the repo.",
+  "images": [
+    "prom/prometheus:v3.11.3-distroless@sha256:cff72a3f49918f41c4b5c8a6174dd8433036bebf7878120da538b3720ba3fa0d",
+    "prom/alertmanager@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba"
+  ],
+  "method": "controlled injection through the real internal/observability emit functions (internal/integration/alertlab); backup gauges published under production names by the harness. Real components were not broken.",
+  "limitUSeconds": 60,
+  "secondsTriggerToDelivery": {
+    "egress-fault": 31.584,
+    "egress-switch": 29.417,
+    "external-conflict": 26.995,
+    "cert-expiring": 29.47,
+    "peer-site-lost": 32.254,
+    "replication-interrupted": 34.027,
+    "intent-conflict": 29.867,
+    "account-conflict": 29.021,
+    "account-interrupted": 29.863,
+    "backup-failed": 27.553
+  },
+  "changes": [
+    "new group switchyard-site-replication: SwitchyardPeerSiteUnreachable, SwitchyardSiteReplicationInterrupted, SwitchyardIntentReplicationConflict, with promtool cases",
+    "rules keep production for: values (1m to 15m); the harness rewrites for: to 15s only in its temp copy, because delivery verification tests the path, not the hold time. New site-replication rules use for: 1m (interrupted: 0m on increase).",
+    "SwitchyardEgressSwitch also fires when the series first appears (previously increase() missed a first sample of 1)",
+    "observability: alerted event counters pre-initialised at 0 so the first event after startup raises its increase() alert"
+  ],
+  "scopeLimits": [
+    "the delivery channel is a local webhook receiver, not a real production channel",
+    "seconds above are measured with the temp copy's 15s for:; in production each alert also waits its own for: before firing"
+  ],
+  "rerun": "2026-12-17 director re-run after reverting shipped for: values and switching to the public Docker Hub image: rc=0, slowest 34 s; promtool test rules SUCCESS"
+}

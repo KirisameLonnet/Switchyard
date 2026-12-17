@@ -149,14 +149,5 @@ func stagedActivationAttachments(nftPath, tenant string, lease RoutedLease, prog
 }
 
 func routedPairBatch(generation uint32, program domain.LinuxRoutedProgram, attachments [2]routedAttachment) ([]netlink.Message, error) {
-	guard, err := routedBatchWithComment(generation, program, installForwarding, attachments[1].comment)
-	if err != nil {
-		return nil, err
-	}
-	classifier, err := routedBatchWithComment(generation, program, installPrerouting, attachments[0].comment)
-	if err != nil {
-		return nil, err
-	}
-	// Both leased chains share one compare generation, begin and end.
-	return append(guard[:len(guard)-1], classifier[1:]...), nil
+	return joinedPairBatch(generation, program, attachments[1].comment, program, attachments[0].comment)
 }

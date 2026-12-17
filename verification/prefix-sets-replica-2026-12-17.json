@@ -1,0 +1,23 @@
+{
+  "task": "icsm-1414",
+  "requirement": "icsm-1386",
+  "baseSha": "5ad3012e (plus the uncommitted linuxnft fixes committed with this record)",
+  "script": "internal/integration/takeoverlab/prefix-sets.sh",
+  "environment": "replica lab internal/integration/takeoverlab: ImmortalWrt 24.10.4 qemu guest (nft 1.1.1), OPNsense 26.1.11 qemu guest (FreeBSD 14.3, PF), Linux node = private namespace on host kernel 6.18 (nft 1.7). Synthetic prefixes only: chnroutes 8600, steam 300, apple 600, ak 280, stun 260 (10041 in total); no real subscription fetched.",
+  "results": {
+    "linux": {"ownedRules": 17, "setElements": 10041, "scaling_chn_500_2000_8600_16000_ownedRules": [17,17,17,17], "baselineProbe": {"attempts": 24847, "leaked": 0, "failed": 4, "note": "4 failures at startup"}, "replace150": {"attempts": 122223, "leaked": 0, "failed": 0}},
+    "openwrt": {"ownedRules": 17, "setElements": 10041, "baseline": {"attempts": 4200, "leaked": 0, "failed": 0}, "stress60": {"attempts": 7832, "leaked": 0, "failed": 0}, "paced12": {"attempts": 7748, "leaked": 0, "failed": 0}},
+    "opnsense": {"pfRulesTotal": 37, "pfRulesOwned": 5, "pfTablesOwned": 5, "members": 10041, "baseline": {"attempts": 4128, "leaked": 0, "failed": 0}, "stress10": {"attempts": 1228, "leaked": 0, "failed": 0}, "paced10": {"attempts": 3714, "leaked": 0, "failed": 27, "note": "timeouts only to ak(25) and steam(2) destinations during the reload loop; cause not established"}}
+  },
+  "defectsFoundAndFixed": [
+    "linuxnft joined pair batch deleted the replaced set before the classifier stopped referencing it: kernel returned EBUSY (fix: joinedPairBatch appends DELSET last)",
+    "creating a set and the rules using it in one transaction leaked 84 and failed 9 of 101253 probes over 150 replacements (fix: stageNewAddressSets installs missing sets first)"
+  ],
+  "scopeLimits": [
+    "OPNsense: PF text from the production compiler loaded with pfctl -f; the native alias/configd path (policy_filter.php, WritePolicy) was not exercised",
+    "OpenWrt: fw4 hook chains were created by hand instead of through the UCI registration install path",
+    "Linux node tested in a private namespace on the host, not a fixed replica node",
+    "OPNsense PF reload has no atomic-leak guarantee evidenced beyond the probe counts above; 27 paced timeouts are unexplained",
+    "persist tables of old versions remain after pfctl -f on OPNsense (pf-tables-owned grew 5 to 10 across loads); the restore step killed them"
+  ]
+}

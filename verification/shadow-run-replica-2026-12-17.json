@@ -1,0 +1,21 @@
+{
+  "task": "icsm-1423",
+  "requirement": "icsm-1400 (shadow part)",
+  "baseSha": "5ad3012e",
+  "script": "internal/integration/takeoverlab/shadow-run.sh",
+  "environment": "replica lab: dorm = ImmortalWrt 24.10.4 guest; company = OPNsense 26.1.11 guest",
+  "dorm": {
+    "command": "switchyard node-egress-shadow --config FILE (real binary, 6-class config)",
+    "exit": 0,
+    "report": "6 classes, 5 divergences (br-lan: default tun1->tun5, apple tun1->tun4, chnroutes tun1->tun0, steam consistent; wg0: default eth1->tun5, dorm-internal eth1->tun2)",
+    "digestsBeforeAfterIdentical": ["ip rule", "ip route all", "nft ruleset (counters normalised)", "bird process count and bird-installed routes"],
+    "note": "an nft fixture table swy_native_fixture supplied the native marks (guest had ip rules but no marking rules) and was removed afterwards; birdc is not installed in the guest, so BIRD state is the process plus proto-bird routes"
+  },
+  "company": {
+    "command": "switchyard node-egress-shadow (freebsd build)",
+    "output": "node-egress-shadow requires Linux",
+    "exit": 1,
+    "digestsBeforeAfterIdentical": ["PF rules", "routes", "wg"]
+  },
+  "unmet": "No per-device diff report for the OPNsense company node: node-egress-shadow is Linux-only in the product (error 'node-egress-shadow requires Linux'). Only the 'native state not modified' digests were demonstrated for it."
+}

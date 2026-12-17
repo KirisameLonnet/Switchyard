@@ -108,7 +108,9 @@ groups:
           summary: '出口不可用：{{ $labels.egress_id }}'
           description: 核对出口探测、载体和下一跳；节点保留已确认的本地转发，不自动改写策略意图。
       - alert: SwitchyardEgressSwitch
-        expr: increase(switchyard_egress_switch_total[5m]) > 0
+        # A counter series is created by its first switch, so increase() alone cannot
+        # see it; the second branch reports a series that did not exist 5m ago.
+        expr: increase(switchyard_egress_switch_total[5m]) > 0 or (switchyard_egress_switch_total unless switchyard_egress_switch_total offset 5m)
         for: 0m
         labels:
           severity: warning
@@ -159,6 +161,32 @@ groups:
         annotations:
           summary: '账户复制中断：{{ $labels.instance }}'
           description: 订阅不存在、被停用、应用进程连续缺席，或对端无法读取（例如对端停机）。核对站间链路、对端 PostgreSQL 与订阅状态；中断期间两站各自可登录，但新账户和密码修改不会同步。
+  - name: switchyard-site-replication
+    rules:
+      - alert: SwitchyardPeerSiteUnreachable
+        expr: switchyard_site_replication_peer_connected == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: '对端站点失联：{{ $labels.instance }}'
+          description: 核对站间链路、对端 serve 与监听地址、mTLS 证书。对端不可达时本站继续按本站意图工作；链路恢复后复制器全量对账，期间两站意图可能分叉。
+      - alert: SwitchyardSiteReplicationInterrupted
+        expr: increase(switchyard_events_total{component="site_replication",event="replication_interrupted"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: '站点意图复制中断：{{ $labels.instance }}'
+          description: 对端虽可达但复制停滞。核对复制器日志、对端 etcd 写入与版本向量；停滞期间不会复制本站新写入。
+      - alert: SwitchyardIntentReplicationConflict
+        expr: switchyard_site_replication_open_conflicts > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: '站点间意图存在未裁定的并发冲突：{{ $labels.instance }}'
+          description: 两站并发修改同一对象，本站继续使用本站版本。在冲突区比对两方版本并人工裁定，裁定结果作为新版本复制；不要用其中一站覆盖另一站。
   - name: switchyard-certificates
     rules:
       - alert: SwitchyardCertificateExpiring

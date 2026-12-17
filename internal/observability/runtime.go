@@ -47,6 +47,24 @@ func init() {
 	registry.MustRegister(calls, events, certificateExpiry, collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 }
 
+// alertedEvents are the counters deploy/observability/alerts.yaml evaluates with
+// increase(). Prometheus computes no increase for a series whose first sample is
+// already 1, so each is exported at 0 from startup; otherwise the first event
+// after a restart would never raise its alert.
+var alertedEvents = [][2]string{
+	{"authority", "independent_check_failed"}, {"authority", "mirror_check_failed"}, {"authority", "leader_migration_failed"},
+	{"coordinator", "blocked"}, {"rule-source-refresh", "rejected"}, {"rule-source-refresh", "busy"},
+	{"agent", "external_conflict"},
+	{"account-replication", "conflict"}, {"account-replication", "interrupted"},
+	{"site_replication", "peer_unreachable"}, {"site_replication", "replication_interrupted"}, {"site_replication", "conflict_detected"},
+}
+
+func init() {
+	for _, e := range alertedEvents {
+		events.WithLabelValues(e[0], e[1]).Add(0)
+	}
+}
+
 func Metrics() http.Handler {
 	return promhttp.HandlerFor(registry, promhttp.HandlerOpts{MaxRequestsInFlight: 2, Timeout: 2 * time.Second})
 }
@@ -176,3 +194,6 @@ func SiteReplication(connected bool, openConflicts int) {
 	siteReplicationConnected.Set(value)
 	siteReplicationConflicts.Set(float64(openConflicts))
 }
+
+// Gatherer exposes the registry for harnesses that merge it with their own.
+func Gatherer() prometheus.Gatherer { return registry }

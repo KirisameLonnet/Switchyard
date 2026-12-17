@@ -3,7 +3,9 @@
 package linuxnft
 
 import (
+	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"net/netip"
 
@@ -442,4 +444,101 @@ func appendVerdictChain(list *netlink.AttributeEncoder, code int32, chain string
 		})
 		return nil
 	})
+}
+
+// joinedPairBatch builds the guard and the classifier as one transaction with a
+// single begin and end. A set the new program no longer references is deleted
+// last: both chains reference an owned set, so deleting it before the
+// classifier rules are replaced would make the kernel refuse the whole batch
+// (the set would still be in use), and deleting it in the guard part alone is
+// exactly that case.
+func joinedPairBatch(generation uint32, forwarding domain.LinuxRoutedProgram, forwardingComment string,
+	prerouting domain.LinuxRoutedProgram, preroutingComment string,
+) ([]netlink.Message, error) {
+	stale := forwarding.StaleAddressSets
+	forwarding.StaleAddressSets = nil
+	guard, err := routedBatchWithComment(generation, forwarding, installForwarding, forwardingComment)
+	if err != nil {
+		return nil, err
+	}
+	classifier, err := routedBatchWithComment(generation, prerouting, installPrerouting, preroutingComment)
+	if err != nil {
+		return nil, err
+	}
+	batch := append(guard[:len(guard)-1], classifier[1:len(classifier)-1]...)
+	owned := make(map[string]bool, len(forwarding.AddressSets))
+	for _, set := range forwarding.AddressSets {
+		owned[set.Name] = true
+	}
+	for _, name := range stale {
+		if owned[name] || !compiler.ValidRoutedAddressSetName(name) {
+			continue
+		}
+		message, err := deleteRoutedAddressSet(forwarding.Forwarding.Table, name)
+		if err != nil {
+			return nil, err
+		}
+		batch = append(batch, message)
+	}
+	return append(batch, classifier[len(classifier)-1]), nil
+}
+
+// stageNewAddressSets installs, in a transaction of their own, the owned sets
+// that the program references and the kernel does not yet hold. Nothing refers
+// to them yet, so the step is invisible to packets; the later rule replacement
+// then only references sets that are already active. Creating a set and the
+// rules that use it in one transaction leaves a window on a busy node in which
+// the new rules see the new set empty (measured on the replica as packets
+// falling through to the default class). It returns the generation after the
+// additive commit, which the replacement batch must compare against.
+func stageNewAddressSets(ctx context.Context, conn *netlink.Conn, nftPath string, program domain.LinuxRoutedProgram, generation uint32) (uint32, error) {
+	if len(program.AddressSets) == 0 {
+		return generation, nil
+	}
+	table := program.Forwarding.Table
+	raw, err := runNFT(ctx, nftPath, nil, "-j", "--", "list", "sets", "inet")
+	if err != nil {
+		return 0, err
+	}
+	var listed struct {
+		Nftables []struct {
+			Set *struct {
+				Table string `json:"table"`
+				Name  string `json:"name"`
+			} `json:"set"`
+		} `json:"nftables"`
+	}
+	if json.Unmarshal(raw, &listed) != nil {
+		return 0, ErrRoutedProgram
+	}
+	present := map[string]bool{}
+	for _, entry := range listed.Nftables {
+		if entry.Set != nil && entry.Set.Table == table {
+			present[entry.Set.Name] = true
+		}
+	}
+	gen := nftAttributes()
+	gen.Uint32(unix.NFNL_BATCH_GENID, generation)
+	boundary, err := gen.Encode()
+	if err != nil {
+		return 0, ErrInvalidProgram
+	}
+	batch := []netlink.Message{batchBoundary(unix.NFNL_MSG_BATCH_BEGIN, boundary)}
+	for i, set := range program.AddressSets {
+		if present[set.Name] {
+			continue
+		}
+		messages, err := encodeRoutedAddressSet(table, set, uint32(i+1))
+		if err != nil {
+			return 0, err
+		}
+		batch = append(batch, messages...)
+	}
+	if len(batch) == 1 {
+		return generation, nil
+	}
+	if err := sendBatch(conn, append(batch, batchBoundary(unix.NFNL_MSG_BATCH_END, nil))); err != nil {
+		return 0, err
+	}
+	return readGeneration(conn)
 }

@@ -25,6 +25,8 @@ const usage = `usage: labctl <command> [arguments]
   shadow TOPOLOGY.json [--plan CLASSES.json] [--report OUT.json] [--table OUT.txt]
                               run a shadow comparison; the classes file names the
                               candidate egress per device and destination
+  guest-exec TOPOLOGY.json NODE
+                              run the script on stdin in a guest node console
   serve ...                   internal: in-namespace helpers
 `
 
@@ -41,6 +43,20 @@ func main() {
 		}
 		return
 	case "up", "reset", "status", "toggle", "verify":
+	case "guest-exec":
+		if len(os.Args) != 4 {
+			fmt.Fprint(os.Stderr, usage)
+			os.Exit(2)
+		}
+		t, err := LoadFile(os.Args[2])
+		if err == nil {
+			err = guestExec(t, os.Args[3], os.Stdin, os.Stdout)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
 	case "shadow":
 		if len(os.Args) < 4 {
 			fmt.Fprint(os.Stderr, usage)

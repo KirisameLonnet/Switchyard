@@ -222,3 +222,81 @@ tests:
             exp_annotations:
               summary: 'intent 快照未复制到另一站点：company'
               description: '本地快照仍可用于原地恢复，但缺少异地副本时站点级故障不可恢复。核对 rsync 退出码、ssh 密钥与 known_hosts，以及对端目录权限和可用空间。'
+
+  # 对端站点失联：握手失败的状态持续两个求值点（规则 for 为 1 分钟）即告警。
+  - interval: 1m
+    input_series:
+      - series: 'switchyard_site_replication_peer_connected{instance="serve-a"}'
+        values: '1 0 0 0'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: SwitchyardPeerSiteUnreachable
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: SwitchyardPeerSiteUnreachable
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              instance: serve-a
+            exp_annotations:
+              summary: '对端站点失联：serve-a'
+              description: '核对站间链路、对端 serve 与监听地址、mTLS 证书。对端不可达时本站继续按本站意图工作；链路恢复后复制器全量对账，期间两站意图可能分叉。'
+
+  # 复制中断。计数器启动即为 0，首次事件即可被 increase 看到。
+  - interval: 1m
+    input_series:
+      - series: 'switchyard_events_total{component="site_replication",event="replication_interrupted",instance="serve-a"}'
+        values: '0 1 1 1'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: SwitchyardSiteReplicationInterrupted
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: site_replication
+              event: replication_interrupted
+              instance: serve-a
+            exp_annotations:
+              summary: '站点意图复制中断：serve-a'
+              description: '对端虽可达但复制停滞。核对复制器日志、对端 etcd 写入与版本向量；停滞期间不会复制本站新写入。'
+
+  # 意图复制冲突：存在未裁定冲突即告警，裁定后恢复。
+  - interval: 1m
+    input_series:
+      - series: 'switchyard_site_replication_open_conflicts{instance="serve-a"}'
+        values: '0 2 2 0 0'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: SwitchyardIntentReplicationConflict
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              instance: serve-a
+            exp_annotations:
+              summary: '站点间意图存在未裁定的并发冲突：serve-a'
+              description: '两站并发修改同一对象，本站继续使用本站版本。在冲突区比对两方版本并人工裁定，裁定结果作为新版本复制；不要用其中一站覆盖另一站。'
+      - eval_time: 4m
+        alertname: SwitchyardIntentReplicationConflict
+        exp_alerts: []
+
+  # 出口切换：计数器由第一次切换创建，首个样本已是 1。
+  - interval: 1m
+    input_series:
+      - series: 'switchyard_egress_switch_total{tenant="tenant-a",egress_id="egress-a",from="egress-a",to="egress-b"}'
+        values: '_ _ _ _ _ _ _ 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: SwitchyardEgressSwitch
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              tenant: tenant-a
+              egress_id: egress-a
+              from: egress-a
+              to: egress-b
+            exp_annotations:
+              summary: '出口发生切换：egress-a（egress-a → egress-b）'
+              description: '核对切换原因、新出口探测结果和已建立连接；切换告警恢复不自动改变策略意图。'
+      - eval_time: 13m
+        alertname: SwitchyardEgressSwitch
+        exp_alerts: []
