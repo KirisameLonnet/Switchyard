@@ -1209,7 +1209,7 @@ options:
   - id: icsm-1595
     title: 复用 nftables meta 匹配与 Linux 策略路由
     status: selected
-    description: 本机类的源端口、套接字属组与目的排除集合直接编译为 nftables 原生表达式（th sport、meta skgid、ip daddr != @set）与 ip rule fwmark，沿用现有 linuxnft 适配器，不引入新组件。结论：采用。
+    description: WireGuard 服务端回包直连用 nftables 原生表达式与 ip rule 表达，沿用现有 linuxnft 适配器，不引入新组件；Lingti（skgid）按 Lonnet 决定不实现。结论：采用。
     kind: cots
     catalog: https://wiki.nftables.org/wiki-nftables/index.php/Matching_packet_metainformation
     expected: 只扩展编译器与适配器字段
@@ -1217,7 +1217,7 @@ options:
     related:
       - icsm-1569
   - id: icsm-1596
-    title: 复用 SO_MARK 与本机类实现 DNS 门控上游出口绑定
+    title: 复用 SO_MARK 与有序候选实现白名单域名类 DNS 与流量同出口
     status: selected
     description: DNS 门控上游连接设置 Linux SO_MARK（与现网 mosdns so_mark 同一内核机制），出口选择与阻断复用本机类和有序候选，不引入新解析器或代理。结论：采用。
     kind: cots

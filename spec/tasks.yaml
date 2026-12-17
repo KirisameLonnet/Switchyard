@@ -19525,23 +19525,23 @@ tasks:
       until: 2026-12-17T17:06:57.689Z
       epoch: 2
   - id: icsm-1569
-    title: 本机类支持源端口、套接字属组与目的排除集合
+    title: WireGuard 服务端公网回包走直连
     status: ready
     lifecycle: open
     readiness: ready
     priority: high
     intent: build
-    description: 本机流量类增加源端口、套接字属组（skgid）匹配与目的地址排除集合，Linux/OpenWrt 编译为 nft output 链 mark 与 ip rule；用于表达现网 WireGuard 公网回程（源端口、固定直连）与 Lingti（进程组、排除私有目的、固定直连）。单元测试加复刻环境安装与探测。
+    description: 以 Switchyard 自身模型表达 WireGuard 服务端公网回包走 pppoe 直连、不进代理隧道，具体方式（本机类源端口或回包沿入口返回等）由实现裁定；Lingti 按 Lonnet 2026-12-17 决定不实现。单元测试加安装与探测。
     source:
       - icsm-1568
   - id: icsm-1570
-    title: DNS 门控上游绑定出口并在不可用时阻断
+    title: 白名单域名类 DNS 解析与流量严格同出口分流
     status: ready
     lifecycle: open
     readiness: ready
     priority: high
     intent: build
-    description: DNS 门控访问上游的流量绑定有序候选出口，全部不可用时阻断，不回落默认路由；取代现网 mosdns 上游 socket mark 与 ip rule pref 94/95。复刻环境验证上游出口失效时查询失败而非走默认出口。
+    description: 白名单域名类（如 Claude）的 DNS 上游查询与业务流量从该类当前选中的同一出口发出，随切换一同切换，解析结果先装路由再应答，全部候选不可用时两者都失败、不经任何其他出口泄漏；取代现网 mosdns 上游 socket mark 与 pref 94/95 的最终目的。抓包证明正常、切换中、全部不可用三种情况均无泄漏。这是唯一须严格保证的一项。
     source:
       - icsm-1568
   - id: icsm-1571
@@ -19551,7 +19551,7 @@ tasks:
     readiness: ready
     priority: high
     intent: build
-    description: 出口切换策略增加运维可设的上限：自动切换只在上限及其以下的候选中进行，语义对应现网 tun_controller 的 ceiling；控制台与 API 可设置并审计，单元测试覆盖上限变更、上限候选失效与恢复。
+    description: 运维可设出口"优先用哪一档"（对应现网 ceiling 的目的：日本优先、美国优先、仅 WARP），实现方式按 Switchyard 模型自选，可为最小改动；控制台与 API 可设置并审计，单元测试覆盖上限变更、上限候选失效与恢复。
     source:
       - icsm-1568
   - id: icsm-1572
@@ -19561,7 +19561,7 @@ tasks:
     readiness: ready
     priority: high
     intent: build
-    description: takeoverlab 拓扑与 shadow-run 按 2026-12-17 真机导出修正：Claude 业务流量走 pref 96 表 204 按目的地址（无 fwmark），0xca13 仅为 DNS 上游 socket mark（pref 94/95），WireGuard 回程 pref 100 与 Lingti pref 101 的 mark 来源，rt_tables 表名；差异逐项记入 verification。
+    description: takeoverlab 拓扑与 shadow-run 按 2026-12-17 真机导出修正：Claude 业务流量走 pref 96 表 204 按目的地址（无 fwmark），0xca13 仅为 DNS 上游 socket mark（pref 94/95），WireGuard 回程 pref 100 的 mark 来源，rt_tables 表名（Lingti 不建模）；差异逐项记入 verification。
     source:
       - icsm-1568
   - id: icsm-1573
