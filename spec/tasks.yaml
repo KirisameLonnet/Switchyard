@@ -19479,12 +19479,19 @@ tasks:
       epoch: 1
   - id: icsm-1565
     title: wrtdorm 上 PostgreSQL 18 构建并在 ImmortalWrt 复刻来宾机验证
-    status: ready
-    lifecycle: open
-    readiness: ready
+    status: done
+    lifecycle: accepted
     priority: high
     intent: build
     description: 按 docs/zh-CN/deployment.md 推荐方案（ImmortalWrt 24.10 SDK 交叉编译 18.x，回退 Alpine chroot）产出 x86_64 musl 的 PostgreSQL 18 与 pg_dump/pg_restore；在 ImmortalWrt 24.10.4 QEMU 来宾机安装，跑通开机自启、两站逻辑复制与互备脚本。
     source:
       - icsm-1388
       - icsm-1532
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-17T03:34:57.210Z
+      until: 2026-12-17T15:35:22.247Z
+      epoch: 3
