@@ -46,10 +46,11 @@ func (s *openWrtDNSGateSession) Admit(ctx context.Context, groups []domain.DNSGr
 // by the authorized node executor. Listen is operational placement, not a
 // second source of policy intent.
 func ServeOpenWrtDNSGate(ctx context.Context, listen netip.AddrPort) error {
+	if err := rebuildDNSClassSink(ctx, listen); err != nil {
+		return err
+	}
 	var failures dnsgate.FailureCounter
-	gate := dnsgate.Gate{Exchange: dnsgate.Exchange, Bind: func(b domain.DNSClassUpstreamBinding, s *domain.DNSClassSink) (dnsgate.ExchangeFunc, error) {
-		return bindDNSClass(b, s)
-	},
+	gate := dnsgate.Gate{Exchange: dnsgate.Exchange, Bind: openwrt.BindDNSClass,
 		OnUpstreamFailure: func(_ context.Context, upstream netip.AddrPort, bound bool, err error) {
 			failures.Add()
 			slog.Warn("DNS gate upstream exchange failed", "upstream", upstream, "bound", bound, "total", failures.Count(), "error", err)

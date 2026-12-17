@@ -50,28 +50,37 @@ func ActivatePolicy(ctx context.Context, p PolicyPreparation, authorize func() e
 				fresh.CandidateFW4Digest == p.CandidateFW4Digest)
 		}
 	}
-	dir, err := openFW4FragmentDirectory()
+	previous := previousDNSClassSink(p)
+	sink, marks, err := nextDNSClassSink(p)
 	if err != nil {
 		return empty, err
 	}
-	defer dir.Close()
-	if err := authorize(); err != nil {
-		return empty, err
-	}
-	if err := swapFW4Fragment(int(dir.Fd()), fw4DefinitionsFilename("swy_"+p.Candidate.Program.Lease.LeaseID), p.OriginalDefinitions, fragment); err != nil {
-		return empty, err
-	}
-	if err := reloadFW4(ctx); err != nil {
-		return empty, err
-	}
-	if err := activateOpenWrtPolicyDNS(ctx, p, authorize); err != nil {
-		return empty, err
-	}
-	result, err := ObservePolicyTransition(ctx, p)
+	var result FW4RoutedInstallationObservation
+	err = activateWithDNSClassSink(ctx, sink, marks, previous, func() error {
+		dir, err := openFW4FragmentDirectory()
+		if err != nil {
+			return err
+		}
+		defer dir.Close()
+		if err := authorize(); err != nil {
+			return err
+		}
+		if err := swapFW4Fragment(int(dir.Fd()), fw4DefinitionsFilename("swy_"+p.Candidate.Program.Lease.LeaseID), p.OriginalDefinitions, fragment); err != nil {
+			return err
+		}
+		if err := reloadFW4(ctx); err != nil {
+			return err
+		}
+		if err := activateOpenWrtPolicyDNS(ctx, p, authorize); err != nil {
+			return err
+		}
+		result, err = ObservePolicyTransition(ctx, p)
+		if err != nil {
+			return fmt.Errorf("policy activation readback: %w", err)
+		}
+		return authorize()
+	})
 	if err != nil {
-		return empty, fmt.Errorf("policy activation readback: %w", err)
-	}
-	if err := authorize(); err != nil {
 		return empty, err
 	}
 	return result, nil
@@ -128,6 +137,13 @@ func ObserveInstalledPolicy(ctx context.Context, program domain.OpenWrtPolicyPro
 	if err := verifyPolicyProgram(program, state.forward, state.classifier); err != nil {
 		return empty, err
 	}
+	if marks, err := compiler.OpenWrtDNSClassMarks(program); err != nil {
+		return empty, err
+	} else if len(marks) != 0 {
+		if err := ObserveDNSClassSink(ctx, *program.DNS.Gate.UpstreamSink, marks); err != nil {
+			return empty, errors.Join(ErrFW4RoutedReadback, err)
+		}
+	}
 	return state.result, nil
 }
 
@@ -175,7 +191,16 @@ func RestorePolicy(ctx context.Context, p PolicyPreparation) error {
 	if err != nil || final.result.DefinitionsDigest != p.Expected.DefinitionsDigest || final.result.ForwardDigest != p.PriorForwardDigest || final.result.ClassifierDigest != p.PriorClassifierDigest {
 		return errors.Join(ErrFW4Readback, err)
 	}
-	return restoreOpenWrtPolicyDNS(ctx, p)
+	if err := restoreOpenWrtPolicyDNS(ctx, p); err != nil {
+		return err
+	}
+	// The class chain is gone; only now may the candidate's sink go.
+	if sink := dnsClassSinkOf(candidateGate(p)); sink != nil {
+		if previous := previousDNSClassSink(p); previous == nil || *previous != *sink {
+			return removeDNSClassSink(ctx, *sink, nil)
+		}
+	}
+	return nil
 }
 
 // ObservePolicyTransition repeats native path and rule checks for the exact

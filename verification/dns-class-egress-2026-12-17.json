@@ -1,36 +1,43 @@
 {
   "date": "2026-12-17",
   "task": "icsm-1570",
-  "workspace": "worktree-agent-a90f83c5603b1100c, based on 8e62ab2f (OUTPUT hook is type route)",
+  "workspace": "worktree-agent-a90f83c5603b1100c, based on main 807ee4dc",
   "environment": {
     "kernel": "Linux 6.18.60-2-cachyos-lts x86_64",
     "go": "go1.27.5-X:nodwarf5 linux/amd64",
     "nftables": "v1.1.7",
     "iproute2": "7.3.0",
-    "isolation": "unshare --user --map-root-user --net --mount; a child network namespace holds the upstream DNS servers; veth pairs eg_a/eg_b/eg_d, dummy sink device swysink"
+    "isolation": "unshare --user --map-root-user --net --mount, one namespace per test; a child network namespace holds the upstream DNS servers (UDP and TCP, port 53); veth pairs eg_a/eg_b/eg_d, sink device swysink created by the product code (openwrt.ApplyDNSClassSink)"
   },
   "command": "sh internal/integration/linux/test_dns_class_isolated.sh",
   "exit": 0,
+  "counter_meaning": "packets leaving each output interface (a, b = approved egresses; d = host default; s = sink) counted in a postrouting chain. dns = udp dport 53, tcp = tcp dport 53 (all segments of the retry connection, so a count above 1 is one connection), traffic = udp dport 9999 to the class destination. Each phase sends: one whitelisted query, one whitelisted query that needs the TCP retry, one non-whitelisted query and one class datagram. d/dns = 1 in every phase is the non-whitelisted query, which keeps the host path.",
   "phases": {
-    "normal (candidate A)": {"a/dns": 1, "a/traffic": 1, "b/dns": 0, "b/traffic": 0, "d/dns": 1, "d/traffic": 0, "s/dns": 0, "s/traffic": 0, "class_rcode": "NOERROR"},
-    "after atomic switch to B": {"a/dns": 0, "a/traffic": 0, "b/dns": 1, "b/traffic": 1, "d/dns": 1, "d/traffic": 0, "s/dns": 0, "s/traffic": 0, "class_rcode": "NOERROR"},
-    "back to A": {"a/dns": 1, "a/traffic": 1, "b/dns": 0, "b/traffic": 0, "d/dns": 1, "d/traffic": 0, "s/dns": 0, "s/traffic": 0, "class_rcode": "NOERROR"},
-    "all candidates unavailable (selector element removed)": {"a/dns": 0, "a/traffic": 0, "b/dns": 0, "b/traffic": 0, "d/dns": 1, "d/traffic": 0, "s/dns": 0, "s/traffic": 0, "class_rcode": "SERVFAIL"},
-    "class DNS nft rule absent (separate namespace)": {"a/dns": 0, "b/dns": 0, "d/dns": 1, "s/dns": 1, "class_rcode": "SERVFAIL"}
+    "normal (candidate A)": {"a/dns": 2, "a/tcp": 5, "a/traffic": 1, "b": 0, "d/dns": 1, "d/tcp": 0, "d/traffic": 0, "s": 0, "class_udp": "NOERROR", "class_tcp_retry": "NOERROR"},
+    "after atomic switch to B": {"a": 0, "b/dns": 2, "b/tcp": 6, "b/traffic": 1, "d/dns": 1, "d/tcp": 0, "d/traffic": 0, "s": 0, "class_udp": "NOERROR", "class_tcp_retry": "NOERROR"},
+    "back to A": {"a/dns": 2, "a/tcp": 6, "a/traffic": 1, "b": 0, "d/dns": 1, "d/tcp": 0, "d/traffic": 0, "s": 0, "class_udp": "NOERROR", "class_tcp_retry": "NOERROR"},
+    "all candidates unavailable (selector element removed)": {"a": 0, "b": 0, "d/dns": 1, "d/tcp": 0, "d/traffic": 0, "s": 0, "class_udp": "SERVFAIL", "class_tcp_retry": "SERVFAIL"},
+    "class DNS nft rule absent (separate namespace)": {"a/dns": 0, "a/tcp": 0, "b": 0, "d/dns": 1, "d/tcp": 0, "s/dns": 2, "s/tcp": 0, "class_udp": "SERVFAIL", "class_tcp_retry": "SERVFAIL"},
+    "sink deleted, class chain still installed (separate namespace)": {"a/dns": 0, "a/tcp": 0, "b": 0, "d/dns": 1, "d/tcp": 0, "s": 0, "class_udp": "SERVFAIL", "class_tcp_retry": "SERVFAIL"},
+    "sink rebuilt by ApplyDNSClassSink": {"a/dns": 2, "a/tcp": 6, "a/traffic": 1, "b": 0, "d/dns": 1, "d/tcp": 0, "s": 0, "class_udp": "NOERROR", "class_tcp_retry": "NOERROR"}
   },
-  "counter_meaning": "packets leaving each output interface (a, b, d = host default, s = sink) counted in a postrouting chain; dns = udp dport 53, traffic = udp dport 9999 to the class destination. d/dns = 1 in every phase is the one non-whitelisted query, which keeps the host path. Each phase sends one whitelisted query, one non-whitelisted query and one class datagram.",
   "scope": [
-    "白名单类的 DNS 上游查询与该类业务流量经同一 selector 组、同一 map 元素选出口；切换在一次 nft 元素替换内完成，两者同时移动。",
-    "全部候选不可用时，类 DNS 返回 SERVFAIL，类流量被丢弃，没有包出现在 a/b/d/s 任何接口；非白名单查询不受影响。",
-    "类 DNS 的 nft 规则缺失时，类 mark 经 RPDB 落到 sink 设备（s/dns=1），不出现在 a/b/d 的类包计数里；非白名单查询仍走 d。",
-    "sink 兜底的编译产物（RPDB 规则与类链）来自 compiler.DNSClassSinkRPDB 与 RenderOpenWrtDNSClassChain，测试直接安装它们。"
+    "白名单类的 DNS 上游查询（UDP 与 TCP 回退）和该类业务流量经同一 selector 组、同一 map 元素选出口；切换在一次 nft 元素替换内完成，三者同时移动。",
+    "全部候选不可用时，类 DNS（UDP、TCP 回退）返回 SERVFAIL，类流量被丢弃，没有包出现在 a、b、d、s 任何接口；非白名单查询不受影响。",
+    "类 DNS 的 nft 规则缺失时，类 mark 经 RPDB 落到 sink 设备（s/dns），不出现在 a、b 的类包计数里；TCP 回退因 UDP 无应答而不会发生（s/tcp=0）。",
+    "sink 被删除而类链仍在时，netns 里运行的是产品的回读加绑定路径 openwrt.BindDNSClass：类查询在打开套接字之前被拒绝，a、b、s 上没有任何类 DNS 包（UDP 与 TCP）。重建 sink 后类查询恢复。",
+    "sink 由产品安装：openwrt.ApplyDNSClassSink（顺序：设备、表、规则，幂等，拒绝非 dummy 设备与外来路由或规则），RemoveDNSClassSink（先规则，再表，再 dummy 设备，保留外来设备与其他规则）。ActivatePolicy 在启用类链之前安装 sink，激活失败则撤回新 sink，卸载时先去掉类链再删 sink，RestorePolicy 回退时同样。agent 的网关在监听前重建已验证安装的 sink，ObserveInstalledPolicy 把 sink 纳入回读。"
   ],
   "limitations": [
+    "sink 用 ip 命令创建，不是 netifd/UCI 持久配置：重启后由 agent 在网关启动时重建（rebuildDNSClassSink），重启到网关启动之间没有类 mark 套接字存在，故不构成泄漏窗口，但该窗口内 sink 不在。重建路径只有单元测试（模拟 ip）与 netns 中的 ApplyDNSClassSink 重建，没有在真机重启上验证。",
+    "安装顺序（先 sink，后类链；失败撤回；卸载先类链后 sink）由 activateWithDNSClassSink 单元测试覆盖；ActivatePolicy 整体需要 root、fw4 与 ubus，没有在 netns 中端到端执行。",
+    "RestorePolicy 只撤回候选的 sink，不会重建上一版本的 sink；上一版本的 sink 在网关下次启动时由 rebuildDNSClassSink 重建，其间类查询被回读拒绝（fail-closed）。",
+    "RemoveDNSClassSink 会删除与 sink 同名的 dummy 设备；若同名 dummy 设备原本是外部创建的，会被当作 sink 删除。",
+    "回读与发包之间有时间窗口（TOCTOU）：回读通过后 sink 被删，则靠类 nft 链和已建立套接字的 mark 行为兜底，不是内核级保证。",
+    "netns 的 Bind 路径调用 openwrt.BindDNSClass，与 agent 使用的是同一个函数；agent 的 ServeOpenWrtDNSGate 本身没有在 netns 中运行。",
     "切换阶段是两次迭代之间同步切换，没有并发切换时逐包对账；已建立连接按现有 selector 语义沿用 ct mark，不随切换移动。",
-    "sink 设备（dummy）、sink 表和 RPDB 规则需原生配置提供；agent 在每次类查询前回读并校验，缺失则拒绝发出查询（TOCTOU 窗口：回读之后规则被删除）。该回读由单元测试覆盖，netns 测试没有运行 agent 的回读路径。",
     "未用 unreachable、prohibit 或 blackhole 作为兜底：实测它们使套接字自身选路失败，查询在 nft 改写 mark 之前就报错，正常路径也无法工作。",
-    "只覆盖 OpenWrt 策略路径（RenderOpenWrtPolicy）。Linux 主机、OPNsense 路径不处理 UpstreamBindings。",
-    "只有 IPv4、UDP 查询在 netns 中被计数；TCP 回退使用同一个已标记拨号器，未单独计数。",
+    "只覆盖 OpenWrt 策略路径（RenderOpenWrtPolicy）与 IPv4。Linux 主机、OPNsense 路径不处理 UpstreamBindings。",
     "本机类覆盖受保护上游时编译期报错，保守判定：目的前缀含上游地址且协议、端口有交集。",
     "未连接任何生产设备，未使用复刻环境。"
   ]

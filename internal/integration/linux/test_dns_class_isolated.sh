@@ -12,7 +12,7 @@ if [ "${1:-}" != '--inside' ]; then
   parent_net=$(readlink /proc/self/ns/net)
   cd "$root"
   GOPROXY=off GOSUMDB=off "${GO:-go}" test -tags switchyard_isolated_test -c -o "$work/dnsgate-test" ./internal/dnsgate
-  for name in TestIsolatedDNSClassFollowsTrafficEgress TestIsolatedDNSClassFailsClosedWithoutNftRule; do
+  for name in TestIsolatedDNSClassFollowsTrafficEgress TestIsolatedDNSClassFailsClosedWithoutNftRule TestIsolatedDNSClassRefusesWithoutSinkAndRecoversAfterRebuild; do
     unshare --user --map-root-user --net --mount --propagation private \
       "$root/internal/integration/linux/test_dns_class_isolated.sh" --inside "$work/dnsgate-test" "$parent_net" "$name"
   done

@@ -4,80 +4,39 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
-	"os/exec"
-	"strconv"
-	"strings"
-	"time"
+	"net/netip"
 
-	"switchyard/internal/dnsgate"
+	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
+	"switchyard/internal/platform/openwrt"
 )
 
-var errDNSClassSink = errors.New("DNS class sink is not installed: class upstream sockets are not fenced")
-
-// bindDNSClass builds the marked exchange for one class, but only after the
-// native sink rule and table are read back. Without the sink, a missing class
-// chain would leave the marked socket on the host default route, so the query
-// is refused instead of sent.
-func bindDNSClass(binding domain.DNSClassUpstreamBinding, sink *domain.DNSClassSink) (dnsgate.ExchangeFunc, error) {
-	if sink == nil {
-		return nil, errDNSClassSink
+// ensureDNSClassSink rebuilds the sink of the verified installation. The sink is
+// created with ip and does not survive a reboot, so the gate calls this before
+// it listens: no class-marked socket can exist before the sink does.
+func ensureDNSClassSink(ctx context.Context, program domain.OpenWrtPolicyProgram) error {
+	marks, err := compiler.OpenWrtDNSClassMarks(program)
+	if err != nil || len(marks) == 0 {
+		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	rules, err := exec.CommandContext(ctx, "ip", "-j", "-4", "rule", "show").Output()
-	if err != nil {
-		return nil, errors.Join(errDNSClassSink, err)
-	}
-	routes, err := exec.CommandContext(ctx, "ip", "-j", "-4", "route", "show", "table", strconv.FormatUint(uint64(sink.Table), 10)).Output()
-	if err != nil {
-		return nil, errors.Join(errDNSClassSink, err)
-	}
-	if !dnsClassSinkInstalled(rules, routes, *sink, binding) {
-		return nil, errDNSClassSink
-	}
-	return dnsgate.BoundExchange(binding.Mark)
+	return openwrt.ApplyDNSClassSink(ctx, *program.DNS.Gate.UpstreamSink, marks)
 }
 
-// dnsClassSinkInstalled reads `ip -j rule show` and `ip -j route show table`.
-// The sink table must hold exactly one route, default via the sink device, and
-// one rule must send exactly the binding's mark to it at the declared priority.
-func dnsClassSinkInstalled(ruleJSON, routeJSON []byte, sink domain.DNSClassSink, binding domain.DNSClassUpstreamBinding) bool {
-	var rules []struct {
-		Priority uint32 `json:"priority"`
-		Mark     string `json:"fwmark"`
-		Mask     string `json:"fwmask"`
-		Table    string `json:"table"`
+// rebuildDNSClassSink reads the verified record, if any, and recreates its
+// sink. With no verified installation there is nothing to rebuild.
+func rebuildDNSClassSink(ctx context.Context, listen netip.AddrPort) error {
+	j, err := openNodeJournal(openWrtFW4JournalDir)
+	if err != nil {
+		return nil
 	}
-	var routes []struct {
-		Dst     string `json:"dst"`
-		Dev     string `json:"dev"`
-		Gateway string `json:"gateway"`
-		Type    string `json:"type"`
+	defer j.close()
+	record, err := readOpenWrtPolicyRecord(j)
+	if err != nil || record.Phase != "verified" {
+		return nil
 	}
-	if json.Unmarshal(ruleJSON, &rules) != nil || json.Unmarshal(routeJSON, &routes) != nil {
-		return false
+	program := record.Plan.Preparation.Candidate.Program
+	if program.DNS == nil || program.DNS.Gate == nil || program.DNS.Gate.Listen != listen {
+		return nil
 	}
-	if len(routes) != 1 || routes[0].Dst != "default" || routes[0].Dev != sink.Device || routes[0].Gateway != "" ||
-		routes[0].Type != "" && routes[0].Type != "unicast" {
-		return false
-	}
-	parse := func(text string, absent uint32) (uint32, bool) {
-		if text == "" {
-			return absent, true
-		}
-		v, err := strconv.ParseUint(strings.TrimPrefix(text, "0x"), 16, 32)
-		return uint32(v), err == nil
-	}
-	for _, rule := range rules {
-		mark, ok1 := parse(rule.Mark, 0)
-		mask, ok2 := parse(rule.Mask, 0xffffffff)
-		if ok1 && ok2 && rule.Priority == sink.Priority && rule.Table == strconv.FormatUint(uint64(sink.Table), 10) &&
-			rule.Mark != "" && mark == binding.Mark && mask == binding.Mask {
-			return true
-		}
-	}
-	return false
+	return ensureDNSClassSink(ctx, program)
 }

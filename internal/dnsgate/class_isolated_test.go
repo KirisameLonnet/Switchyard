@@ -1,12 +1,13 @@
 //go:build linux && switchyard_isolated_test
 
-package dnsgate
+package dnsgate_test
 
 import (
 	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/netip"
 	"os"
@@ -17,7 +18,9 @@ import (
 
 	"golang.org/x/net/dns/dnsmessage"
 	"switchyard/internal/compiler"
+	. "switchyard/internal/dnsgate"
 	"switchyard/internal/domain"
+	"switchyard/internal/platform/openwrt"
 )
 
 // Topology, all inside one disposable network namespace plus one child
@@ -31,11 +34,53 @@ import (
 // resolver) and 203.0.113.54 (the ordinary resolver). Postrouting counters per
 // output interface and destination class prove where each packet left.
 
+type testSession struct{ policy domain.OpenWrtDNSPolicy }
+
+func (s *testSession) Policy() domain.OpenWrtDNSPolicy { return s.policy }
+func (s *testSession) Close()                          {}
+func (s *testSession) Admit(context.Context, []domain.DNSGroupVersion, []netip.Addr) (time.Time, error) {
+	return time.Now().Add(30 * time.Second), nil
+}
+
 const (
 	classResolver = "203.0.113.53:53"
 	plainResolver = "203.0.113.54:53"
 	classTraffic  = "198.51.100.7"
 )
+
+func upstreamAnswer(q dnsmessage.Message) []dnsmessage.Resource {
+	return []dnsmessage.Resource{{Header: dnsmessage.ResourceHeader{Name: q.Questions[0].Name, Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET, TTL: 60},
+		Body: &dnsmessage.AResource{A: [4]byte{203, 0, 113, 7}}}}
+}
+
+func serveTCPDNS(listen net.Listener) {
+	for {
+		conn, err := listen.Accept()
+		if err != nil {
+			return
+		}
+		go func() {
+			defer conn.Close()
+			var prefix [2]byte
+			if _, err := io.ReadFull(conn, prefix[:]); err != nil {
+				return
+			}
+			raw := make([]byte, int(prefix[0])<<8|int(prefix[1]))
+			if _, err := io.ReadFull(conn, raw); err != nil {
+				return
+			}
+			var q dnsmessage.Message
+			if q.Unpack(raw) != nil || len(q.Questions) != 1 {
+				return
+			}
+			q.Response, q.RecursionAvailable, q.Answers = true, true, upstreamAnswer(q)
+			reply, err := q.Pack()
+			if err == nil {
+				conn.Write(append([]byte{byte(len(reply) >> 8), byte(len(reply))}, reply...))
+			}
+		}()
+	}
+}
 
 func TestUpstreamHelper(t *testing.T) {
 	if os.Getenv("SWY_DNSCLASS_UPSTREAM") == "" {
@@ -69,6 +114,12 @@ func TestUpstreamHelper(t *testing.T) {
 			fmt.Println("fail listen", err)
 			os.Exit(1)
 		}
+		listen, err := net.Listen("tcp4", addr)
+		if err != nil {
+			fmt.Println("fail listen", err)
+			os.Exit(1)
+		}
+		go serveTCPDNS(listen)
 		go func() {
 			buf := make([]byte, 1500)
 			for {
@@ -81,8 +132,12 @@ func TestUpstreamHelper(t *testing.T) {
 					continue
 				}
 				q.Response, q.RecursionAvailable = true, true
-				q.Answers = []dnsmessage.Resource{{Header: dnsmessage.ResourceHeader{Name: q.Questions[0].Name, Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET, TTL: 60},
-					Body: &dnsmessage.AResource{A: [4]byte{203, 0, 113, 7}}}}
+				// Names under tcp. are truncated over UDP so the gate must retry over TCP.
+				if strings.HasPrefix(q.Questions[0].Name.String(), "tcp.") {
+					q.Truncated = true
+				} else {
+					q.Answers = upstreamAnswer(q)
+				}
 				if reply, err := q.Pack(); err == nil {
 					conn.WriteTo(reply, peer)
 				}
@@ -94,19 +149,22 @@ func TestUpstreamHelper(t *testing.T) {
 }
 
 type lab struct {
-	t    *testing.T
-	ctx  context.Context
-	run  func(string, ...string) string
-	nft  func(string, ...string) string
-	pol  domain.LinuxLocalPolicy
-	grp  domain.LinuxSelectorGroup
-	gate Gate
+	t     *testing.T
+	ctx   context.Context
+	run   func(string, ...string) string
+	nft   func(string, ...string) string
+	pol   domain.LinuxLocalPolicy
+	grp   domain.LinuxSelectorGroup
+	gate  Gate
+	tcp   dnsmessage.RCode // result of the whitelisted query that needs the TCP retry
+	sink  domain.DNSClassSink
+	marks []domain.DNSClassMarkRoute
 }
 
 func (l *lab) counters() map[string]uint64 {
 	out := map[string]uint64{}
 	for _, egress := range []string{"a", "b", "d", "s"} {
-		for _, kind := range []string{"dns", "traffic"} {
+		for _, kind := range []string{"dns", "tcp", "traffic"} {
 			name := "c_" + egress + "_" + kind
 			var doc struct {
 				Nftables []struct {
@@ -144,6 +202,7 @@ func (l *lab) exercise() (map[string]uint64, dnsmessage.RCode, dnsmessage.RCode)
 		return reply.RCode
 	}
 	class, plain := ask("claude.test."), ask("ordinary.test.")
+	l.tcp = ask("tcp.claude.test.")
 	conn, err := net.Dial("udp4", classTraffic+":9999")
 	if err != nil {
 		l.t.Fatal(err)
@@ -245,8 +304,6 @@ func newDNSClassLab(t *testing.T, withDNSMarks bool) (*lab, *uint32) {
 		run("ip", append([]string{"-4", "rule", "add", "priority", rule[0], "fwmark"}, rule[1:]...)...)
 	}
 
-	run("ip", "link", "add", "swysink", "type", "dummy")
-	run("ip", "link", "set", "swysink", "up")
 	// Policy: one class "claude" with approved candidates [a, b]. Its traffic
 	// destination is classTraffic; its DNS binding is derived from the same
 	// class routes, so both share one selector group.
@@ -278,9 +335,8 @@ func newDNSClassLab(t *testing.T, withDNSMarks bool) (*lab, *uint32) {
 	}
 	// The compiled sink: a table holding only the discard device, and the RPDB
 	// rule that sends class-marked sockets there until the class chain rewrites them.
-	run("ip", "route", "add", "default", "dev", dns.Gate.UpstreamSink.Device, "table", fmt.Sprint(dns.Gate.UpstreamSink.Table))
-	for _, rule := range compiler.DNSClassSinkRPDB(*dns.Gate.UpstreamSink, marks) {
-		run("ip", "-4", "rule", "add", "priority", fmt.Sprint(rule.Priority), "fwmark", fmt.Sprintf("%#x/%#x", rule.MarkValue, rule.MarkMask), "table", fmt.Sprint(rule.Table))
+	if err := openwrt.ApplyDNSClassSink(ctx, *dns.Gate.UpstreamSink, marks); err != nil {
+		t.Fatal(err)
 	}
 	fragment, err := compiler.RenderOpenWrtLocalPolicy(local, "swytest01")
 	if err != nil {
@@ -298,25 +354,23 @@ func newDNSClassLab(t *testing.T, withDNSMarks bool) (*lab, *uint32) {
 	counters := "table inet probe {\n"
 	rules := ""
 	for _, egress := range []string{"a", "b", "d", "s"} {
-		for kind, port := range map[string]int{"dns": 53, "traffic": 9999} {
+		for kind, match := range map[string]string{"dns": "udp dport 53", "tcp": "tcp dport 53", "traffic": "udp dport 9999"} {
 			counters += fmt.Sprintf("\tcounter c_%s_%s {}\n", egress, kind)
-			rules += fmt.Sprintf("\t\toifname \"%s\" udp dport %d counter name c_%s_%s\n", ifaceOf(egress), port, egress, kind)
+			rules += fmt.Sprintf("\t\toifname \"%s\" %s counter name c_%s_%s\n", ifaceOf(egress), match, egress, kind)
 		}
 	}
 	nft(counters+"\tchain post { type filter hook postrouting priority 100; policy accept;\n"+rules+"\t}\n}\n", "-f", "-")
 
-	l := &lab{t: t, ctx: ctx, run: run, nft: nft, pol: local, grp: group}
+	l := &lab{t: t, ctx: ctx, run: run, nft: nft, pol: local, grp: group, sink: *dns.Gate.UpstreamSink, marks: marks}
 	mark := new(uint32)
 	l.gate = Gate{
 		Begin: func(context.Context, netip.Addr) (Session, error) {
-			return &testSession{policy: dns, admit: func([]domain.DNSGroupVersion, []netip.Addr) (time.Time, error) {
-				return time.Now().Add(30 * time.Second), nil
-			}}, nil
+			return &testSession{policy: dns}, nil
 		},
 		Exchange: Exchange,
-		Bind: func(b domain.DNSClassUpstreamBinding, _ *domain.DNSClassSink) (ExchangeFunc, error) {
+		Bind: func(b domain.DNSClassUpstreamBinding, s *domain.DNSClassSink) (ExchangeFunc, error) {
 			*mark = b.Mark
-			return BoundExchange(b.Mark)
+			return openwrt.BindDNSClass(b, s) // the agent's own read-back and bind path
 		},
 	}
 	return l, mark
@@ -330,7 +384,7 @@ func ifaceOf(egress string) string {
 }
 
 func dnsClassOnly(egress string) map[string]bool {
-	return map[string]bool{egress + "/dns": true, egress + "/traffic": true, "d/dns": true}
+	return map[string]bool{egress + "/dns": true, egress + "/tcp": true, egress + "/traffic": true, "d/dns": true}
 }
 
 // Case 1: the class DNS mark rule is installed. Class DNS follows the selector
@@ -343,6 +397,9 @@ func TestIsolatedDNSClassFollowsTrafficEgress(t *testing.T) {
 	// 1. Normal: candidate A. Class DNS and class traffic both leave by A; the
 	// ordinary resolver keeps the host default (d), which carries no class packet.
 	delta, class, plain := l.exercise()
+	if l.tcp != dnsmessage.RCodeSuccess {
+		t.Fatalf("normal: the TCP retry failed: %v", l.tcp)
+	}
 	if class != dnsmessage.RCodeSuccess || plain != dnsmessage.RCodeSuccess || *mark != 0x40 {
 		t.Fatalf("normal: class=%v plain=%v mark=%#x", class, plain, *mark)
 	}
@@ -362,6 +419,9 @@ func TestIsolatedDNSClassFollowsTrafficEgress(t *testing.T) {
 		t.Fatalf("after switch: class=%v plain=%v", class, plain)
 	}
 	l.expect("after switch to B", delta, only("b"))
+	if l.tcp != dnsmessage.RCodeSuccess {
+		t.Fatalf("after switch: the TCP retry failed: %v", l.tcp)
+	}
 
 	// 3. Back to A, then no candidate at all: the element is removed. The class
 	// query fails, the class traffic is dropped, and nothing leaves by any path.
@@ -378,6 +438,9 @@ func TestIsolatedDNSClassFollowsTrafficEgress(t *testing.T) {
 		t.Fatalf("ordinary resolution must be unaffected, got %v", plain)
 	}
 	l.expect("all unavailable", delta, map[string]bool{"d/dns": true})
+	if l.tcp != dnsmessage.RCodeServerFailure {
+		t.Fatalf("all unavailable: the TCP class query must fail, got %v", l.tcp)
+	}
 	if delta["d/dns"] != 1 {
 		t.Fatalf("only the ordinary query may use the default path: %v", delta)
 	}
@@ -395,5 +458,50 @@ func TestIsolatedDNSClassFailsClosedWithoutNftRule(t *testing.T) {
 	t.Logf("phase \"nft class rule absent\" packets per egress/kind: %v", delta)
 	if delta["a/dns"] != 0 || delta["b/dns"] != 0 || delta["d/dns"] != 1 || delta["s/dns"] == 0 {
 		t.Fatalf("class DNS must only reach the sink, ordinary DNS the default path: %v", delta)
+	}
+}
+
+// Case 3: the product's own read-back. The sink is deleted (a reboot, an
+// operator, a crash) while the class chain stays installed. The agent's bind
+// path must refuse, so no class query leaves at all, over UDP or TCP; after the
+// sink is rebuilt the class works again.
+func TestIsolatedDNSClassRefusesWithoutSinkAndRecoversAfterRebuild(t *testing.T) {
+	l, _ := newDNSClassLab(t, true)
+	if _, class, _ := l.exercise(); class != dnsmessage.RCodeSuccess {
+		t.Fatalf("baseline: %v", class)
+	}
+	if err := openwrt.RemoveDNSClassSink(l.ctx, l.sink, l.marks); err != nil {
+		t.Fatal(err)
+	}
+	if err := openwrt.ObserveDNSClassSink(l.ctx, l.sink, l.marks); err == nil {
+		t.Fatal("a removed sink still reads as installed")
+	}
+	delta, class, plain := l.exercise()
+	t.Logf("phase \"sink removed\" packets per egress/kind: %v", delta)
+	if class != dnsmessage.RCodeServerFailure || l.tcp != dnsmessage.RCodeServerFailure || plain != dnsmessage.RCodeSuccess {
+		t.Fatalf("sink removed: class=%v tcp=%v plain=%v", class, l.tcp, plain)
+	}
+	for _, key := range []string{"a/dns", "b/dns", "s/dns", "a/tcp", "b/tcp", "d/tcp", "s/tcp"} {
+		if delta[key] != 0 {
+			t.Fatalf("no class query may be sent without the sink; %s carried %d: %v", key, delta[key], delta)
+		}
+	}
+	if err := openwrt.ApplyDNSClassSink(l.ctx, l.sink, l.marks); err != nil {
+		t.Fatal(err)
+	}
+	delta, class, _ = l.exercise()
+	if class != dnsmessage.RCodeSuccess || l.tcp != dnsmessage.RCodeSuccess {
+		t.Fatalf("after rebuild: class=%v tcp=%v", class, l.tcp)
+	}
+	l.expect("sink rebuilt", delta, dnsClassOnly("a"))
+	// Withdrawal leaves nothing behind.
+	if err := openwrt.RemoveDNSClassSink(l.ctx, l.sink, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := net.InterfaceByName(l.sink.Device); err == nil {
+		t.Fatal("the sink device survived removal")
+	}
+	if rules := l.run("ip", "-4", "rule", "show", "priority", fmt.Sprint(l.sink.Priority)); strings.TrimSpace(rules) != "" {
+		t.Fatalf("sink rules survived removal: %s", rules)
 	}
 }
