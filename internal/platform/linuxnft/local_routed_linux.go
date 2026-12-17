@@ -75,7 +75,10 @@ func PrepareLocalPolicy(ctx context.Context, nftPath string, lease LocalLease, p
 		return empty, err
 	}
 	version, err := rulesetVersion(ruleset)
-	if err != nil || checkChainAttachment(ruleset, lease.BlockLease, version, "output") != nil {
+	if err != nil {
+		return empty, errors.Join(ErrLocalLease, err)
+	}
+	if err := checkChainAttachment(ruleset, lease.BlockLease, version, "output"); err != nil {
 		return empty, errors.Join(ErrLocalLease, err)
 	}
 	raw, err := runNFT(ctx, nftPath, nil, "-j", "--", "list", "chain", "inet", lease.Table, lease.Chain)
@@ -96,7 +99,18 @@ func ActivateLocalPolicy(ctx context.Context, nftPath string, lease LocalLease, 
 ) (LocalPolicyObservation, error) {
 	var empty LocalPolicyObservation
 	if _, err := PrepareLocalPolicy(ctx, nftPath, lease, policy); err != nil {
-		return empty, err
+		if !errors.Is(err, ErrLeaseHookType) {
+			return empty, err
+		}
+		// A filter-typed OUTPUT hook is replaced by a route-typed one in one
+		// nftables transaction, so no packet ever sees a missing hook. Any
+		// other shape was already rejected by the lease check above.
+		if upgradeErr := upgradeLocalHookChain(ctx, nftPath, lease); upgradeErr != nil {
+			return empty, errors.Join(ErrLocalLease, ErrLeaseHookType, upgradeErr)
+		}
+		if _, err := PrepareLocalPolicy(ctx, nftPath, lease, policy); err != nil {
+			return empty, err
+		}
 	}
 	structure, err := localSelectorStructure(policy, lease.Table)
 	if err != nil {
@@ -300,7 +314,11 @@ func localPolicyStructureValid(policy domain.LinuxLocalPolicy) bool {
 	}
 	for _, route := range policy.Routes {
 		if route.SelectorID == "" {
-			return false
+			// A fixed route marks straight to its egress and needs a mark.
+			if route.Mark == 0 || route.Mask == 0 || route.Table == 0 {
+				return false
+			}
+			continue
 		}
 		if _, ok := compiler.LinuxSelectorGroupOf(domain.LinuxRoutedProgram{Selectors: policy.Selectors}, route.SelectorID); !ok {
 			return false
@@ -329,4 +347,32 @@ func localSelectorStructure(policy domain.LinuxLocalPolicy, table string) ([]byt
 		entries = append(entries, add...)
 	}
 	return json.Marshal(map[string]any{"nftables": entries})
+}
+
+// upgradeLocalHookChain atomically replaces the lease's filter-typed OUTPUT
+// hook chain, which holds only the unconditional jump to the leased chain,
+// with a route-typed chain of the same name, hook and priority.
+func upgradeLocalHookChain(ctx context.Context, nftPath string, lease LocalLease) error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if err := verifyNamespace(lease.BlockLease); err != nil {
+		return err
+	}
+	chain := func(name string) map[string]any {
+		return map[string]any{"family": "inet", "table": lease.Table, "name": name}
+	}
+	hook := chain(lease.HookChain)
+	hook["type"], hook["hook"], hook["prio"], hook["policy"] = "route", "output", lease.Priority, "accept"
+	batch, err := json.Marshal(map[string]any{"nftables": []any{
+		map[string]any{"flush": map[string]any{"chain": chain(lease.HookChain)}},
+		map[string]any{"delete": map[string]any{"chain": chain(lease.HookChain)}},
+		map[string]any{"add": map[string]any{"chain": hook}},
+		map[string]any{"add": map[string]any{"rule": map[string]any{"family": "inet", "table": lease.Table,
+			"chain": lease.HookChain, "expr": []any{map[string]any{"jump": map[string]string{"target": lease.Chain}}}}}},
+	}})
+	if err != nil {
+		return err
+	}
+	_, err = runNFT(ctx, nftPath, batch, "-j", "-f", "-")
+	return err
 }

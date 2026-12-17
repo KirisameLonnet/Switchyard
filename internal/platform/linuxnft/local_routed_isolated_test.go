@@ -5,6 +5,7 @@ package linuxnft
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/netip"
 	"os"
@@ -75,7 +76,7 @@ func TestIsolatedLocalPolicyKeepsForwardingAndExcludesProbe(t *testing.T) {
 	nft(`table inet local_test {
   chain forward_hook { type filter hook forward priority 0; policy accept; jump fwd_classify; }
   chain fwd_classify { comment "switchyard:fwd"; }
-  chain output_hook { type filter hook output priority -150; policy accept; jump local_out; }
+  chain output_hook { type route hook output priority -150; policy accept; jump local_out; }
   chain local_out { comment "switchyard:local-output"; }
 }`, "-f", "-")
 	before := string(nft("", "-j", "list", "chain", "inet", "local_test", "fwd_classify"))
@@ -163,21 +164,27 @@ func TestIsolatedLocalPolicySwitchMovesLocalTraffic(t *testing.T) {
 	}
 	run(ipPath, "link", "add", "tunA", "type", "veth", "peer", "name", "tunAp")
 	run(ipPath, "link", "add", "tunB", "type", "veth", "peer", "name", "tunBp")
-	for _, link := range []string{"tunA", "tunAp", "tunB", "tunBp"} {
+	run(ipPath, "link", "add", "tunC", "type", "veth", "peer", "name", "tunCp")
+	for _, link := range []string{"tunA", "tunAp", "tunB", "tunBp", "tunC", "tunCp"} {
 		run(ipPath, "link", "set", link, "up")
 	}
 	run(ipPath, "addr", "add", "198.51.100.2/24", "dev", "tunA")
 	run(ipPath, "addr", "add", "203.0.113.2/24", "dev", "tunB")
-	run(ipPath, "route", "add", "default", "via", "198.51.100.1", "dev", "tunA")
-	run(ipPath, "route", "add", "default", "via", "203.0.113.1", "dev", "tunB", "table", "101")
+	run(ipPath, "addr", "add", "192.0.2.2/24", "dev", "tunC")
+	// The native default is tunC; each candidate has its own table, so a
+	// local packet only leaves on tunA or tunB if the mark re-routed it.
+	run(ipPath, "route", "add", "default", "via", "192.0.2.1", "dev", "tunC")
+	run(ipPath, "route", "add", "default", "via", "198.51.100.1", "dev", "tunA", "table", "101")
+	run(ipPath, "route", "add", "default", "via", "203.0.113.1", "dev", "tunB", "table", "102")
 	run(ipPath, "-4", "rule", "add", "priority", "100", "fwmark", "0x12/0xff", "table", "101")
-	run(ipPath, "-4", "rule", "add", "priority", "110", "fwmark", "0x12/0xff", "type", "unreachable")
+	run(ipPath, "-4", "rule", "add", "priority", "101", "fwmark", "0x13/0xff", "table", "102")
 	nft(`table inet local_test {
-  chain output_hook { type filter hook output priority -150; policy accept; jump local_out; }
+  chain output_hook { type route hook output priority -150; policy accept; jump local_out; }
   chain local_out { comment "switchyard:local-output"; }
   chain post { type filter hook postrouting priority 0; policy accept; }
   counter outA {}
   counter outB {}
+  counter outC {}
   counter probe {}
   counter underlay {}
 }`, "-f", "-")
@@ -185,8 +192,9 @@ func TestIsolatedLocalPolicySwitchMovesLocalTraffic(t *testing.T) {
 	run(ipPath, "link", "set", "underlay", "up")
 	run(ipPath, "addr", "add", "82.139.215.229/32", "dev", "underlay")
 	run(ipPath, "route", "add", "82.139.215.229/32", "dev", "underlay")
-	nft(`add rule inet local_test post oifname "tunA" counter name outA
-add rule inet local_test post oifname "tunB" counter name outB
+	nft(`add rule inet local_test post meta nfproto ipv4 meta l4proto udp oifname "tunA" counter name outA
+add rule inet local_test post meta nfproto ipv4 meta l4proto udp oifname "tunB" counter name outB
+add rule inet local_test post meta nfproto ipv4 meta l4proto udp oifname "tunC" counter name outC
 add rule inet local_test post meta mark 0x5eed counter name probe
 add rule inet local_test post ip daddr 82.139.215.229 counter name underlay`, "-f", "-")
 	var stat unix.Stat_t
@@ -273,14 +281,19 @@ add rule inet local_test post ip daddr 82.139.215.229 counter name underlay`, "-
 		}
 	}
 	localBefore, probeBefore, underlayBefore := counter("outA"), counter("probe"), counter("underlay")
+	nativeBefore := counter("outC")
 	// Initial position selects tun-a, so an unmarked local UDP:53 connection
-	// to the registered resolver leaves on tunA.
+	// to the registered resolver is marked, re-routed and leaves on tunA
+	// instead of the native default tunC.
 	send("9.9.9.9:53", 0)
 	waitCounts(map[string]int{"outA": localBefore + 1})
-	// A probe-marked socket must not be classified: it keeps the native main
-	// default (tunA) but is counted by the exclusion counter.
+	if counter("outC") != nativeBefore {
+		t.Fatal("the marked connection also left on the native default")
+	}
+	// A probe-marked socket must not be classified: it keeps the native
+	// default (tunC) and is counted by the exclusion counter.
 	send("9.9.9.9:53", 0x5eed)
-	waitCounts(map[string]int{"probe": probeBefore + 1})
+	waitCounts(map[string]int{"probe": probeBefore + 1, "outC": nativeBefore + 1})
 	// The underlay prefix is excluded by destination and keeps its native
 	// dummy route.
 	send("82.139.215.229:53", 0)
@@ -295,9 +308,12 @@ add rule inet local_test post ip daddr 82.139.215.229 counter name underlay`, "-
 	if after := string(nft("", "-j", "list", "chain", "inet", "local_test", "local_out")); after != before {
 		t.Fatal("selector switch rewrote the local classification rules")
 	}
-	outBBefore, probeAfter := counter("outB"), counter("probe")
+	outBBefore, outABefore, probeAfter := counter("outB"), counter("outA"), counter("probe")
 	send("9.9.9.9:53", 0)
 	waitCounts(map[string]int{"outB": outBBefore + 1})
+	if counter("outA") != outABefore {
+		t.Fatal("the connection still left on the previous candidate")
+	}
 	// The probe and underlay exclusions are position independent.
 	send("9.9.9.9:53", 0x5eed)
 	waitCounts(map[string]int{"probe": probeAfter + 1})
@@ -320,5 +336,243 @@ func TestLocalPolicyObservationJSONIsStable(t *testing.T) {
 	raw, err := json.Marshal(LocalPolicyObservation{Generation: 1, Digest: strings.Repeat("a", 64), Installed: true})
 	if err != nil || !strings.Contains(string(raw), `"installed":true`) {
 		t.Fatalf("local policy observation shape changed: %s %v", raw, err)
+	}
+}
+
+// TestIsolatedLocalFixedClassMatchesSourcePort proves, against the
+// kernel, that a fixed local class selected by source port is
+// marked, looked up through the ip rule and leaves on its own egress, while
+// other source ports keep the native default.
+func TestIsolatedLocalFixedClassMatchesSourcePort(t *testing.T) {
+	if os.Getenv("SWITCHYARD_LOCAL_POLICY_WORK") == "" {
+		t.Skip("run internal/integration/linux/test_local_policy_isolated.sh")
+	}
+	if os.Geteuid() != 0 {
+		t.Fatal("isolated mapped root required")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	nftPath, err := exec.LookPath("nft")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ipPath, err := exec.LookPath("ip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(name string, args ...string) {
+		t.Helper()
+		if out, err := exec.CommandContext(ctx, name, args...).CombinedOutput(); err != nil {
+			t.Fatalf("%s %v: %s %v", name, args, out, err)
+		}
+	}
+	nftOut := func(input string, args ...string) []byte {
+		t.Helper()
+		cmd := exec.CommandContext(ctx, nftPath, args...)
+		cmd.Stdin = strings.NewReader(input)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("nft %v: %s %v", args, out, err)
+		}
+		return out
+	}
+	run(ipPath, "link", "add", "tunA", "type", "veth", "peer", "name", "tunAp")
+	run(ipPath, "link", "add", "tunB", "type", "veth", "peer", "name", "tunBp")
+	for _, link := range []string{"tunA", "tunAp", "tunB", "tunBp"} {
+		run(ipPath, "link", "set", link, "up")
+	}
+	run(ipPath, "addr", "add", "198.51.100.2/24", "dev", "tunA")
+	run(ipPath, "addr", "add", "203.0.113.2/24", "dev", "tunB")
+	run(ipPath, "route", "add", "default", "via", "198.51.100.1", "dev", "tunA")
+	run(ipPath, "route", "add", "default", "via", "203.0.113.1", "dev", "tunB", "table", "102")
+	run(ipPath, "-4", "rule", "add", "priority", "100", "fwmark", "0x13/0xff", "table", "102")
+	run(ipPath, "-4", "rule", "add", "priority", "110", "fwmark", "0x13/0xff", "type", "unreachable")
+	// The lease verifier only accepts a filter-type hook chain, as in production.
+	nftOut(`table inet local_test {
+  chain output_hook { type route hook output priority -150; policy accept; jump local_out; }
+  chain local_out { comment "switchyard:local-output"; }
+  chain post { type filter hook postrouting priority 0; policy accept; }
+  counter outA {}
+  counter outB {}
+}`, "-f", "-")
+	nftOut(`add rule inet local_test post meta nfproto ipv4 meta l4proto udp oifname "tunA" counter name outA
+add rule inet local_test post meta nfproto ipv4 meta l4proto udp oifname "tunB" counter name outB`, "-f", "-")
+	var stat unix.Stat_t
+	if err := unix.Stat("/proc/thread-self/ns/net", &stat); err != nil {
+		t.Fatal(err)
+	}
+	lease := LocalLease{BlockLease: BlockLease{TenantID: "tenant", NodeID: "router", Namespace: "root",
+		Device: uint64(stat.Dev), Inode: stat.Ino, LeaseID: "local-output", Table: "local_test", Chain: "local_out",
+		HookChain: "output_hook", Priority: -150}}
+	install := func() {
+		t.Helper()
+		policy, err := localPolicyForTest(domain.LinuxLocalPolicy{ProbeMark: 0x5eed, Classes: []domain.LinuxLocalPolicyClass{{
+			ID: "wg-return", Family: domain.PathIPv4, Protocols: []uint8{17},
+			SourcePorts: []domain.PortRange{{First: 26666, Last: 26666}, {First: 51280, Last: 51280}},
+			ExcludeDestinations: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"),
+				netip.MustParsePrefix("172.16.0.0/12"), netip.MustParsePrefix("192.168.0.0/16")},
+			Egresses: []string{"tun-b"},
+		}}}, localEgressesForTest())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ActivateLocalPolicy(ctx, nftPath, lease, policy); err != nil {
+			t.Fatal(err)
+		}
+	}
+	counter := func(name string) int {
+		t.Helper()
+		var parsed struct {
+			Nftables []struct {
+				Counter *struct {
+					Name    string `json:"name"`
+					Packets int    `json:"packets"`
+				} `json:"counter"`
+			} `json:"nftables"`
+		}
+		if err := json.Unmarshal(nftOut("", "-j", "list", "counters", "table", "inet", "local_test"), &parsed); err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range parsed.Nftables {
+			if entry.Counter != nil && entry.Counter.Name == name {
+				return entry.Counter.Packets
+			}
+		}
+		return 0
+	}
+	send := func(source int, destination string) {
+		t.Helper()
+		connection, err := net.DialUDP("udp4", &net.UDPAddr{Port: source}, net.UDPAddrFromAddrPort(netip.MustParseAddrPort(destination)))
+		if err != nil {
+			t.Fatalf("dial %s from %d: %v", destination, source, err)
+		}
+		defer connection.Close()
+		_, _ = connection.Write([]byte("probe"))
+	}
+	// expect sends once and requires exactly one more packet on the named leg
+	// and none on the other, so a wrong leg fails rather than just lagging.
+	expect := func(leg string, source int, destination string) {
+		t.Helper()
+		a, b := counter("outA"), counter("outB")
+		send(source, destination)
+		deadline := time.Now().Add(3 * time.Second)
+		for counter("outA")+counter("outB") < a+b+1 {
+			if time.Now().After(deadline) {
+				t.Fatalf("no packet left for %s from %d", destination, source)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		time.Sleep(100 * time.Millisecond)
+		gotA, gotB := counter("outA")-a, counter("outB")-b
+		if leg == "A" && (gotA != 1 || gotB != 0) || leg == "B" && (gotA != 0 || gotB != 1) {
+			t.Fatalf("%s from %d left on A=%d B=%d, want %s", destination, source, gotA, gotB, leg)
+		}
+	}
+	install()
+	// Source ports 26666 and 51280 go to the fixed egress.
+	expect("B", 26666, "9.9.9.9:53")
+	expect("B", 51280, "9.9.9.9:53")
+	// A private destination is excluded: the reply to a LAN client stays on
+	// the native route.
+	expect("A", 26666, "10.20.30.40:53")
+	expect("A", 51280, "192.168.77.1:53")
+	expect("A", 26666, "172.16.5.5:53")
+	expect("B", 26666, "172.32.0.1:53")
+	// Other source ports keep the native default.
+	expect("A", 26667, "9.9.9.9:53")
+	expect("A", 0, "9.9.9.9:53")
+}
+
+// TestIsolatedLocalPolicyUpgradesFilterHookAndRejectsForeignHook proves a
+// filter-typed OUTPUT hook, which would silently ignore every local mark, is
+// replaced by a route-typed one in one transaction, and that a hook chain
+// with any extra content is refused and left untouched.
+func TestIsolatedLocalPolicyUpgradesFilterHookAndRejectsForeignHook(t *testing.T) {
+	if os.Getenv("SWITCHYARD_LOCAL_POLICY_WORK") == "" {
+		t.Skip("run internal/integration/linux/test_local_policy_isolated.sh")
+	}
+	if os.Geteuid() != 0 {
+		t.Fatal("isolated mapped root required")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	nftPath, err := exec.LookPath("nft")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nft := func(input string, args ...string) string {
+		t.Helper()
+		cmd := exec.CommandContext(ctx, nftPath, args...)
+		cmd.Stdin = strings.NewReader(input)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("nft %v: %s %v", args, out, err)
+		}
+		return string(out)
+	}
+	var stat unix.Stat_t
+	if err := unix.Stat("/proc/thread-self/ns/net", &stat); err != nil {
+		t.Fatal(err)
+	}
+	lease := LocalLease{BlockLease: BlockLease{TenantID: "tenant", NodeID: "router", Namespace: "root",
+		Device: uint64(stat.Dev), Inode: stat.Ino, LeaseID: "local-output", Table: "local_test", Chain: "local_out",
+		HookChain: "output_hook", Priority: -150}}
+	policy, err := localPolicyForTest(domain.LinuxLocalPolicy{ProbeMark: 0x5eed, Classes: []domain.LinuxLocalPolicyClass{{
+		ID: "wg-return", Family: domain.PathIPv4, Protocols: []uint8{17},
+		SourcePorts: []domain.PortRange{{First: 26666, Last: 26666}}, Egresses: []string{"tun-b"}}}}, localEgressesForTest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	hookType := func() string {
+		t.Helper()
+		var parsed struct {
+			Nftables []struct {
+				Chain *struct {
+					Name string `json:"name"`
+					Type string `json:"type"`
+				} `json:"chain"`
+			} `json:"nftables"`
+		}
+		if err := json.Unmarshal([]byte(nft("", "-j", "list", "chain", "inet", "local_test", "output_hook")), &parsed); err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range parsed.Nftables {
+			if entry.Chain != nil && entry.Chain.Name == "output_hook" {
+				return entry.Chain.Type
+			}
+		}
+		return ""
+	}
+	// A foreign extra rule in the hook chain is not the leased shape.
+	nft(`table inet local_test {
+  chain output_hook { type filter hook output priority -150; policy accept; jump local_out; counter; }
+  chain local_out { comment "switchyard:local-output"; }
+}`, "-f", "-")
+	if _, err := ActivateLocalPolicy(ctx, nftPath, lease, policy); err == nil || errors.Is(err, ErrLeaseHookType) {
+		t.Fatalf("a foreign hook chain was accepted or offered an upgrade: %v", err)
+	}
+	if hookType() != "filter" {
+		t.Fatal("a rejected hook chain was modified")
+	}
+	nft("delete table inet local_test\n", "-f", "-")
+	nft(`table inet local_test {
+  chain output_hook { type filter hook output priority -150; policy accept; jump local_out; }
+  chain local_out { comment "switchyard:local-output"; }
+}`, "-f", "-")
+	if _, err := PrepareLocalPolicy(ctx, nftPath, lease, policy); !errors.Is(err, ErrLeaseHookType) {
+		t.Fatalf("prepare must report the filter-typed hook without changing it: %v", err)
+	}
+	if hookType() != "filter" {
+		t.Fatal("prepare changed the hook chain")
+	}
+	if _, err := ActivateLocalPolicy(ctx, nftPath, lease, policy); err != nil {
+		t.Fatalf("filter hook was not upgraded: %v", err)
+	}
+	if hookType() != "route" {
+		t.Fatalf("hook chain type is %q after the upgrade", hookType())
+	}
+	observation, err := ObserveLocalPolicy(ctx, nftPath, lease)
+	if err != nil || !observation.Installed {
+		t.Fatalf("local policy is not installed after the upgrade: %+v %v", observation, err)
 	}
 }

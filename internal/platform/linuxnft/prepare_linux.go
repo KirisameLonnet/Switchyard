@@ -165,7 +165,45 @@ func checkAttachment(ruleset []byte, lease BlockLease, version string) error {
 	return checkChainAttachment(ruleset, lease, version, "forward")
 }
 
+// ErrLeaseHookType reports an OUTPUT hook chain that is otherwise a valid
+// lease but is filter-typed. The kernel re-routes a local packet after a mark
+// change only in a route-typed chain, so a filter-typed OUTPUT hook silently
+// ignores every local mark.
+var ErrLeaseHookType = errors.New("nftables OUTPUT hook chain is not route-typed")
+
+// checkChainAttachment verifies the lease. The OUTPUT hook must be route-typed;
+// every other hook is filter-typed.
 func checkChainAttachment(ruleset []byte, lease BlockLease, version, hook string) error {
+	if hook != "output" {
+		return checkChainAttachmentType(ruleset, lease, version, hook, "filter")
+	}
+	err := checkChainAttachmentType(ruleset, lease, version, hook, "route")
+	// Only a hook chain that holds nothing but the jump may be replaced; any
+	// other content belongs to someone else and is never discarded.
+	if err != nil && checkChainAttachmentType(ruleset, lease, version, hook, "filter") == nil &&
+		hookChainRuleCount(ruleset, lease) == 1 {
+		return ErrLeaseHookType
+	}
+	return err
+}
+
+func hookChainRuleCount(ruleset []byte, lease BlockLease) int {
+	var result struct {
+		Nftables []map[string]nftObserved `json:"nftables"`
+	}
+	if json.Unmarshal(ruleset, &result) != nil {
+		return -1
+	}
+	count := 0
+	for _, entry := range result.Nftables {
+		if rule, ok := entry["rule"]; ok && rule.Family == "inet" && rule.Table == lease.Table && rule.Chain == lease.HookChain {
+			count++
+		}
+	}
+	return count
+}
+
+func checkChainAttachmentType(ruleset []byte, lease BlockLease, version, hook, hookType string) error {
 	var result struct {
 		Nftables []map[string]json.RawMessage `json:"nftables"`
 	}
@@ -210,7 +248,7 @@ func checkChainAttachment(ruleset []byte, lease BlockLease, version, hook string
 				}
 				targetOK = true
 			case kind == "chain" && item.Name == lease.HookChain:
-				if hookOK || item.Type != "filter" || item.Hook != hook || item.Policy != "accept" ||
+				if hookOK || item.Type != hookType || item.Hook != hook || item.Policy != "accept" ||
 					item.Prio == nil || *item.Prio != lease.Priority || item.Handle == 0 {
 					return ErrLease
 				}

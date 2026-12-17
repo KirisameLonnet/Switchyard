@@ -114,11 +114,12 @@ switchyard node-routed-apply --config NODE_CONFIG     # 安装或更新该节点
 - 私有配置增加 `localLease`（`table`、`chain`、`hookChain`、`hookPriority`、`leaseId` 与 namespace 设备/inode）和 `localPolicy`：
   - `probeMark`：节点保留的探测 mark，必须是业务策略未使用的值；
   - `underlayPrefixes`：代理客户端服务器的原生静态路由前缀；
-  - `classes[]`：每条登记 `id`、地址族、目标前缀、协议、目的端口、可选 `socketOwnerUid` 与有序候选 `egresses`。
+  - `classes[]`：每条登记 `id`、地址族、目标前缀、协议、目的端口、可选 `socketOwnerUid`、源端口 `sourcePorts`（须单一 TCP 或 UDP 协议；有源端口时可省略目标前缀）与有序候选 `egresses`（单项即固定出口，直接打 mark，不建选择器组）。
 - 候选按有序 egress 元组推导组标识，与转发侧完全一致；切换只更新该组的单个 verdict-map 元素，转发与本机流量同步生效。
 - 分类条件仅使用原生可表达的目标地址、传输层端口与套接字属主，不使用主机名、地点或接口显示名。
 - 渲染顺序固定：先按 `probeMark` 排除探测流量，再按 `underlayPrefixes` 排除代理 underlay，最后才按登记类分类，因此两者永不被业务策略改道。
 - 转发链与本机链互不覆盖：本机安装只写自己的 OUTPUT 链与共享选择位组，测试断言转发链在安装前后逐字节相同。
+- OUTPUT 钩子链必须是 `type route hook output`：内核只在 route 型链里因 mark 变化重新选路，filter 型会让本机 mark 全部失效。租约校验报 `ErrLeaseHookType`；钩子链内只有一条 jump 时，安装会在一次 nft 事务中原子替换为 route 型，含其他内容则拒绝且不改动。本机类可带 `excludeDestinations`（目的排除前缀，可为私网段），编译为 `ip daddr != { ... }`。
 - 常驻流程在激活记录后安装本机策略，失败时输出 `local-policy-failed` 并附原因。控制器离线重启时，`node-routed-restore-offline` 在重放防护变更后按同一签名激活重装本机规则与已批准选择位。
 
 OpenWrt 使用同一选择位：`RenderOpenWrtPolicy` 在本机策略存在时追加 `swy_<lease>_local` OUTPUT 链，选择位定义仍由转发片段唯一提供；`LocalPolicyMatchesRouting` 拒绝任何与转发发布组不一致的本机选择位。

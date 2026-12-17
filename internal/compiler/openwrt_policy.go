@@ -301,7 +301,7 @@ func LocalPolicyMatchesRouting(local *domain.LinuxLocalPolicy, routing domain.Li
 	if local == nil {
 		return true
 	}
-	if local.ProbeMark == 0 || len(local.Classes) > maxLocalPolicyClasses || len(local.Routes) == 0 || len(local.Selectors) == 0 {
+	if local.ProbeMark == 0 || len(local.Classes) > maxLocalPolicyClasses || len(local.Routes) == 0 {
 		return false
 	}
 	for _, group := range local.Selectors {
@@ -311,9 +311,33 @@ func LocalPolicyMatchesRouting(local *domain.LinuxLocalPolicy, routing domain.Li
 		}
 	}
 	for _, route := range local.Routes {
-		if _, ok := LinuxSelectorGroupOf(routing, route.SelectorID); !ok || route.SelectorID == "" {
+		if route.SelectorID == "" {
+			if !LocalFixedRouteMatchesRouting(route, routing) {
+				return false
+			}
+			continue
+		}
+		if _, ok := LinuxSelectorGroupOf(routing, route.SelectorID); !ok {
 			return false
 		}
 	}
 	return true
+}
+
+// LocalFixedRouteMatchesRouting proves a fixed local route marks exactly one
+// egress the routing program publishes, with the same mark, mask and table.
+// A fixed class never invents an egress the activation does not carry.
+func LocalFixedRouteMatchesRouting(route domain.LinuxLocalRoute, routing domain.LinuxRoutedProgram) bool {
+	if route.SelectorID != "" || route.Mark == 0 || route.Mask == 0 || route.Table == 0 {
+		return false
+	}
+	for _, group := range routing.Selectors {
+		for _, candidate := range group.Candidates {
+			if candidate.EgressID == route.EgressID && candidate.LeaseID == route.EgressLeaseID &&
+				candidate.Mark == route.Mark && candidate.Mask == route.Mask && candidate.Table == route.Table {
+				return true
+			}
+		}
+	}
+	return false
 }

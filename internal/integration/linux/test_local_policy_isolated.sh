@@ -10,7 +10,7 @@ case "${1:-}" in --inside|--inside-agent) ;; *)
   cd "$root"
   GOPROXY=off GOSUMDB=off "${GO:-go}" test -tags switchyard_isolated_test -c -o "$work/local-policy-test" ./internal/platform/linuxnft
   GOPROXY=off GOSUMDB=off "${GO:-go}" test -tags switchyard_isolated_test -c -o "$work/agent-local-test" ./internal/agent
-  for scenario in TestIsolatedLocalPolicyKeepsForwardingAndExcludesProbe TestIsolatedLocalPolicySwitchMovesLocalTraffic; do
+  for scenario in TestIsolatedLocalPolicyKeepsForwardingAndExcludesProbe TestIsolatedLocalPolicySwitchMovesLocalTraffic TestIsolatedLocalFixedClassMatchesSourcePort TestIsolatedLocalPolicyUpgradesFilterHookAndRejectsForeignHook; do
     unshare --user --map-root-user --net --mount --propagation private \
       "$root/internal/integration/linux/test_local_policy_isolated.sh" --inside "$work" "$scenario"
   done

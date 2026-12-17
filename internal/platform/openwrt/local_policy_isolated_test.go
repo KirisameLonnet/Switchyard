@@ -79,7 +79,7 @@ func TestIsolatedOpenWrtLocalPolicy(t *testing.T) {
 	var hooked bool
 	var comments []string
 	for _, entry := range dump.Nftables {
-		if entry.Chain != nil && entry.Chain.Type == "filter" && entry.Chain.Hook == "output" && entry.Chain.Prio != nil && *entry.Chain.Prio == -150 {
+		if entry.Chain != nil && entry.Chain.Type == "route" && entry.Chain.Hook == "output" && entry.Chain.Prio != nil && *entry.Chain.Prio == -150 {
 			hooked = true
 		}
 		if entry.Rule != nil {

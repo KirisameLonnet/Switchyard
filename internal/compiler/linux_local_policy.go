@@ -16,7 +16,11 @@ import (
 // one atomic switch moves both directions; a second selector set would let the
 // two directions disagree.
 
-const maxLocalPolicyClasses = 64
+const (
+	maxLocalPolicyClasses   = 64
+	maxLocalSourcePorts     = 32
+	maxLocalExcludePrefixes = 64
+)
 
 func hostLocalSelectorID(egresses []string, bits int) string {
 	// A local class is identified by its approved tuple and family. A socket
@@ -80,32 +84,52 @@ func resolveLinuxLocalPolicy(policy domain.LinuxLocalPolicy, egresses []hostEgre
 		}
 		seen[class.ID] = true
 		bits := localFamilyBits(class.Family)
-		group, found, err := hostLocalSelectorGroup(class, egresses, bits)
-		if err != nil {
-			return empty, err
-		}
-		if !found {
-			continue
-		}
-		if previous, exists := groups[group.ID]; exists {
-			if sameHostSelector(previous, group) == false {
-				return empty, hostRouteUnsupported("capabilities.localPolicy.classes", "one local candidate tuple resolves to different candidates")
+		route := domain.LinuxLocalRoute{ClassID: class.ID, Family: class.Family}
+		var group domain.LinuxSelectorGroup
+		if len(class.Egresses) == 1 {
+			// A fixed egress needs no selector group: the class marks
+			// straight to the egress's own mark and table.
+			fixed, ok := fixedLocalEgress(class, egresses, bits)
+			if !ok {
+				continue
 			}
+			route.EgressID, route.EgressLeaseID, route.Egress, route.Gateway = fixed.ID, fixed.LeaseID, fixed.Interface, fixed.Gateway
+			route.Mark, route.Mask, route.Table = fixed.Mark, fixed.Mask, fixed.Table
 		} else {
-			groups[group.ID] = group
-			order = append(order, group.ID)
+			var found bool
+			var err error
+			group, found, err = hostLocalSelectorGroup(class, egresses, bits)
+			if err != nil {
+				return empty, err
+			}
+			if !found {
+				continue
+			}
+			if previous, exists := groups[group.ID]; exists {
+				if sameHostSelector(previous, group) == false {
+					return empty, hostRouteUnsupported("capabilities.localPolicy.classes", "one local candidate tuple resolves to different candidates")
+				}
+			} else {
+				groups[group.ID] = group
+				order = append(order, group.ID)
+			}
+			route.SelectorID = group.ID
 		}
-		route := domain.LinuxLocalRoute{ClassID: class.ID, Family: class.Family, SelectorID: group.ID}
 		route.Protocols = append([]uint8{}, class.Protocols...)
 		route.SocketOwnerUID = class.SocketOwnerUID
+		route.SourcePorts = slices.Clone(class.SourcePorts)
+		route.ExcludeDestinations = slices.Clone(class.ExcludeDestinations)
 		if len(class.Protocols) == 1 && len(class.DestinationPorts) == 1 {
 			route.Transport = &domain.LinuxRoutedTransport{Protocol: class.Protocols[0],
 				First: class.DestinationPorts[0].First, Last: class.DestinationPorts[0].Last}
 		}
-		if candidate, ok := group.CandidateOf(group.Initial); ok {
+		if candidate, ok := group.CandidateOf(group.Initial); ok && route.SelectorID != "" {
 			route.EgressID, route.EgressLeaseID = candidate.EgressID, candidate.LeaseID
 			route.Egress, route.Gateway = candidate.Interface, candidate.Gateway
 			route.Mark, route.Mask, route.Table = candidate.Mark, candidate.Mask, candidate.Table
+		}
+		if len(class.Destinations) == 0 {
+			result.Routes = append(result.Routes, route)
 		}
 		for _, destination := range class.Destinations {
 			one := route
@@ -113,7 +137,6 @@ func resolveLinuxLocalPolicy(policy domain.LinuxLocalPolicy, egresses []hostEgre
 			if destination.Bits() != one.Destination.BitLen() {
 				one.DestinationLast = domain.LastPrefixAddress(destination)
 			}
-			one.SelectorID = group.ID
 			result.Routes = append(result.Routes, one)
 		}
 	}
@@ -174,6 +197,17 @@ func hostLocalSelectorGroup(class domain.LinuxLocalPolicyClass, egresses []hostE
 	return group, true, nil
 }
 
+// fixedLocalEgress resolves the single egress of a fixed class. An egress that
+// is not available leaves the class uncovered, like a selector class with no
+// usable candidate.
+func fixedLocalEgress(class domain.LinuxLocalPolicyClass, egresses []hostEgressCapability, bits int) (hostEgressCapability, bool) {
+	cap, ok := scopedHostEgress(egresses, class.Egresses[0], bits)
+	if !ok || cap.State != hostEgressAvailable || cap.Mark == 0 || cap.Mask == 0 || cap.Table == 0 {
+		return hostEgressCapability{}, false
+	}
+	return cap, true
+}
+
 func sameHostSelector(a, b domain.LinuxSelectorGroup) bool {
 	if a.ID != b.ID || a.Family != b.Family || a.Initial != b.Initial || len(a.Candidates) != len(b.Candidates) {
 		return false
@@ -195,10 +229,31 @@ func localFamilyBits(family domain.PathAddressFamily) int {
 
 func validLocalClass(class domain.LinuxLocalPolicyClass) bool {
 	if class.ID == "" || len(class.ID) > 128 || class.Family != domain.PathIPv4 && class.Family != domain.PathIPv6 ||
-		len(class.Destinations) == 0 || len(class.Destinations) > maxHostRoutePairs/8 || len(class.Egresses) == 0 {
+		len(class.Destinations) > maxHostRoutePairs/8 || len(class.Egresses) == 0 {
+		return false
+	}
+	// A class with no destination list must be selected by source ports, so
+	// a class never describes everything the router sends.
+	if len(class.Destinations) == 0 && len(class.SourcePorts) == 0 {
 		return false
 	}
 	bits := localFamilyBits(class.Family)
+	if len(class.SourcePorts) > maxLocalSourcePorts || len(class.ExcludeDestinations) > maxLocalExcludePrefixes {
+		return false
+	}
+	for _, exclude := range class.ExcludeDestinations {
+		if !exclude.IsValid() || exclude != exclude.Masked() || exclude.Addr().BitLen() != bits || exclude.Addr().Is4In6() {
+			return false
+		}
+	}
+	for _, ports := range class.SourcePorts {
+		if ports.First == 0 || ports.Last < ports.First {
+			return false
+		}
+	}
+	if len(class.SourcePorts) != 0 && (len(class.Protocols) != 1 || class.Protocols[0] != 6 && class.Protocols[0] != 17) {
+		return false
+	}
 	for _, destination := range class.Destinations {
 		if !destination.IsValid() || destination != destination.Masked() || destination.Addr().BitLen() != bits ||
 			!destination.Addr().IsGlobalUnicast() {
@@ -247,7 +302,7 @@ func RenderLinuxLocalRouteNFT(policy domain.LinuxLocalPolicy, chain domain.Linux
 	}
 	for _, route := range policy.Routes {
 		expressions := localRouteSelectors(route)
-		if group, selected := LinuxSelectorGroupOf(domain.LinuxRoutedProgram{Selectors: policy.Selectors}, route.SelectorID); selected {
+		if group, selected := LinuxSelectorGroupOf(domain.LinuxRoutedProgram{Selectors: policy.Selectors}, route.SelectorID); selected && route.SelectorID != "" {
 			if candidate, ok := group.CandidateOf(group.Initial); !ok || candidate.EgressID != route.EgressID {
 				return nil, ErrInvalidPlan
 			}
@@ -265,11 +320,29 @@ func RenderLinuxLocalRouteNFT(policy domain.LinuxLocalPolicy, chain domain.Linux
 }
 
 func localRouteSelectors(route domain.LinuxLocalRoute) []any {
-	expressions := []any{routeAddressMatch(route.Destination, route.DestinationLast, "daddr")}
+	var expressions []any
+	if route.Destination.IsValid() {
+		expressions = append(expressions, routeAddressMatch(route.Destination, route.DestinationLast, "daddr"))
+	} else {
+		// No destination list: pin the address family, since the table is inet.
+		family := "ipv4"
+		if route.Family == domain.PathIPv6 {
+			family = "ipv6"
+		}
+		expressions = append(expressions, routeMatch("==", routeMeta("nfproto"), family))
+	}
 	if route.SocketOwnerUID != nil {
 		// meta skuid is the socket owner of the local process; it is a native
 		// condition, not an interface or hostname convention.
 		expressions = append(expressions, routeMatch("==", routeMeta("skuid"), *route.SocketOwnerUID))
+	}
+	if len(route.ExcludeDestinations) != 0 {
+		elements := make([]any, 0, len(route.ExcludeDestinations))
+		for _, exclude := range route.ExcludeDestinations {
+			elements = append(elements, prefixMatchValue(exclude))
+		}
+		expressions = append(expressions, routeMatch("!=", routePayload(route.ExcludeDestinations[0].Addr(), "daddr"),
+			map[string]any{"set": elements}))
 	}
 	for _, protocol := range route.Protocols {
 		if name := linuxTransportProtocolName(protocol); name != "" {
@@ -278,6 +351,18 @@ func localRouteSelectors(route domain.LinuxLocalRoute) []any {
 		} else {
 			expressions = append(expressions, routeMatch("==", routeMeta("l4proto"), protocol))
 		}
+	}
+	if len(route.SourcePorts) != 0 && len(route.Protocols) == 1 {
+		payload := map[string]any{"payload": map[string]string{"protocol": linuxTransportProtocolName(route.Protocols[0]), "field": "sport"}}
+		elements := make([]any, 0, len(route.SourcePorts))
+		for _, ports := range route.SourcePorts {
+			if ports.First == ports.Last {
+				elements = append(elements, ports.First)
+			} else {
+				elements = append(elements, map[string]any{"range": []uint16{ports.First, ports.Last}})
+			}
+		}
+		expressions = append(expressions, routeMatch("==", payload, map[string]any{"set": elements}))
 	}
 	if route.Transport != nil {
 		transport := route.Transport
@@ -297,6 +382,9 @@ func prefixMatchValue(prefix netip.Prefix) any {
 	}
 	return map[string]any{"prefix": map[string]any{"addr": prefix.Addr().String(), "len": prefix.Bits()}}
 }
+
+// The OUTPUT chain is route-typed: the kernel re-routes a local packet after a
+// mark change only there, so a filter-typed chain would ignore every mark.
 
 // RenderOpenWrtLocalPolicy renders the local OUTPUT classification as one fw4
 // text include. Selector groups keep the same identity as the forwarded path,
@@ -331,7 +419,7 @@ func renderOpenWrtLocalPolicy(policy domain.LinuxLocalPolicy, leaseID string, wi
 	// include as root, and a hook chain from an include is valid nft syntax;
 	// it is recreated on every fw4 reload with the rest of the fragment.
 	chain := "swy_" + leaseID + "_local"
-	fmt.Fprintf(&out, "chain %s {\n\ttype filter hook output priority -150; policy accept;\n", chain)
+	fmt.Fprintf(&out, "chain %s {\n\ttype route hook output priority -150; policy accept;\n", chain)
 	fmt.Fprintf(&out, "\tmeta mark %#x counter return comment %q\n", policy.ProbeMark, "switchyard:"+leaseID+":local-probe")
 	for i, underlay := range policy.UnderlayPrefixes {
 		if !underlay.IsValid() || underlay != underlay.Masked() || !underlay.Addr().IsGlobalUnicast() {
@@ -345,6 +433,15 @@ func renderOpenWrtLocalPolicy(policy domain.LinuxLocalPolicy, leaseID string, wi
 			fmt.Sprintf("switchyard:%s:local-underlay:%d", leaseID, i))
 	}
 	for i, route := range policy.Routes {
+		selector := localRouteTextSelectors(route)
+		if route.SelectorID == "" {
+			if route.Mark == 0 || route.Mask == 0 {
+				return nil, ErrInvalidPlan
+			}
+			fmt.Fprintf(&out, "\t%s meta mark set meta mark & %#x | %#x counter return comment %q\n", selector, ^route.Mask, route.Mark,
+				fmt.Sprintf("switchyard:%s:local:%d", leaseID, i))
+			continue
+		}
 		group, ok := LinuxSelectorGroupOf(domain.LinuxRoutedProgram{Selectors: policy.Selectors}, route.SelectorID)
 		if !ok {
 			return nil, ErrInvalidPlan
@@ -353,7 +450,6 @@ func renderOpenWrtLocalPolicy(policy domain.LinuxLocalPolicy, leaseID string, wi
 		if !ok || candidate.EgressID != route.EgressID {
 			return nil, ErrInvalidPlan
 		}
-		selector := localRouteTextSelectors(route)
 		fmt.Fprintf(&out, "\t%s goto %s comment %q\n", selector, LinuxSelectorGroupName(group.ID),
 			fmt.Sprintf("switchyard:%s:local:%d", leaseID, i))
 	}
@@ -365,9 +461,25 @@ func renderOpenWrtLocalPolicy(policy domain.LinuxLocalPolicy, leaseID string, wi
 }
 
 func localRouteTextSelectors(route domain.LinuxLocalRoute) string {
-	parts := []string{localAddressText(route.Destination, route.DestinationLast)}
+	var parts []string
+	family := "ip"
+	if route.Family == domain.PathIPv6 {
+		family = "ip6"
+	}
+	if route.Destination.IsValid() {
+		parts = append(parts, localAddressText(route.Destination, route.DestinationLast))
+	} else {
+		parts = append(parts, "meta nfproto "+map[string]string{"ip": "ipv4", "ip6": "ipv6"}[family])
+	}
 	if route.SocketOwnerUID != nil {
 		parts = append(parts, fmt.Sprintf("meta skuid %d", *route.SocketOwnerUID))
+	}
+	if len(route.ExcludeDestinations) != 0 {
+		items := make([]string, 0, len(route.ExcludeDestinations))
+		for _, exclude := range route.ExcludeDestinations {
+			items = append(items, exclude.String())
+		}
+		parts = append(parts, fmt.Sprintf("%s daddr != { %s }", family, strings.Join(items, ", ")))
 	}
 	for _, protocol := range route.Protocols {
 		if name := linuxTransportProtocolName(protocol); name != "" {
@@ -375,6 +487,17 @@ func localRouteTextSelectors(route domain.LinuxLocalRoute) string {
 			continue
 		}
 		parts = append(parts, fmt.Sprintf("meta l4proto %d", protocol))
+	}
+	if len(route.SourcePorts) != 0 && len(route.Protocols) == 1 {
+		items := make([]string, 0, len(route.SourcePorts))
+		for _, ports := range route.SourcePorts {
+			if ports.First == ports.Last {
+				items = append(items, fmt.Sprintf("%d", ports.First))
+			} else {
+				items = append(items, fmt.Sprintf("%d-%d", ports.First, ports.Last))
+			}
+		}
+		parts = append(parts, fmt.Sprintf("%s sport { %s }", linuxTransportProtocolName(route.Protocols[0]), strings.Join(items, ", ")))
 	}
 	if route.Transport != nil {
 		name := linuxTransportProtocolName(route.Transport.Protocol)

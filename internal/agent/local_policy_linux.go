@@ -135,7 +135,7 @@ func (e RoutedExecutor) RestoreLocalPolicy(ctx context.Context,
 // localPolicyBelongsToActivation proves the local policy reuses exactly the
 // activation's selector groups, so one switch moves both directions.
 func localPolicyBelongsToActivation(policy domain.LinuxLocalPolicy, activation domain.LinuxRoutedProgram) bool {
-	if len(policy.Selectors) == 0 {
+	if len(policy.Selectors) == 0 && len(policy.Routes) == 0 {
 		return false
 	}
 	for _, group := range policy.Selectors {
@@ -145,6 +145,12 @@ func localPolicyBelongsToActivation(policy domain.LinuxLocalPolicy, activation d
 		}
 	}
 	for _, route := range policy.Routes {
+		if route.SelectorID == "" {
+			if !compiler.LocalFixedRouteMatchesRouting(route, activation) {
+				return false
+			}
+			continue
+		}
 		if _, ok := compiler.LinuxSelectorGroupOf(activation, route.SelectorID); !ok {
 			return false
 		}
