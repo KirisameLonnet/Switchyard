@@ -17744,12 +17744,21 @@ tasks:
       epoch: 3
   - id: icsm-1420
     title: 告警推送到外部渠道
-    status: ready
+    status: done
     priority: medium
     intent: build
     description: 把出口故障、切换、外部修改冲突、证书临近过期、etcd 成员丢失与备份失败推送到可配置外部渠道（如 webhook/Telegram/邮件，复用成熟组件如 Alertmanager 优先）；凭据不入库；复刻环境触发每类事件一分钟内到达测试接收端。验收按 icsm-1394。
     source:
       - icsm-1394
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-17T05:17:13.495Z
+      until: 2026-12-17T17:17:27.037Z
+      epoch: 2
   - id: icsm-1421
     title: wg-portal 设备名只读导入
     status: done
