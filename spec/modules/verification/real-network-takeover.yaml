@@ -21,6 +21,7 @@ designDescriptions:
           - Lingti 进程分流不实现。
           - WireGuard 服务端公网回包走直连、不进代理隧道，表达方式由 Switchyard 自选。
           - 出口"优先用哪一档"（日本优先、美国优先、仅 WARP）由运维可设，表达方式由 Switchyard 自选。
+          - 公司侧 LAN 经 PF route-to 交给 LXC 110 的流量采用对称回程：LXC 110 把 LAN 回包经 OPNsense 送回，由 Switchyard 在 LXC 110 节点安装；不再依赖现网 sloppy 状态容忍不对称（总监裁定）。
           - UU 加速域名走直连；指定 LAN 客户端全隧道用接入角色表达；公司节点对同一域名类按本节点原生 PF 表编译，不再跨站同步别名。
 
           迁移意图由导出包生成，用离线影子比对对四台设备逐类核对最终出口；实现方式不同但最终出口一致即视为一致，不一致与 unknown 逐项解释或消除。

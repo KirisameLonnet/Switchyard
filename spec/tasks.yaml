@@ -17805,7 +17805,7 @@ tasks:
       epoch: 3
   - id: icsm-1423
     title: 影子运行：只计算候选并与现网路由逐设备比对
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 节点影子模式：领取并编译候选但不安装，按设备与目的类别比对现网实际路由（ip rule/route、nft、BIRD 默认路由、PF route-to），输出差异报告，不修改原生状态。验收按 icsm-1400 的影子运行部分。
@@ -17813,6 +17813,15 @@ tasks:
       - icsm-1400
     dependsOn:
       - icsm-1408
+    lifecycle: accepted
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-17T10:23:01.880Z
+      until: 2026-12-17T22:23:29.632Z
+      epoch: 2
   - id: icsm-1427
     title: etcd 定期快照异地复制与恢复演练
     status: done
@@ -19597,14 +19606,21 @@ tasks:
       epoch: 2
   - id: icsm-1572
     title: 复刻环境按现网真实机制建模
-    status: ready
-    lifecycle: open
-    readiness: ready
+    status: done
+    lifecycle: accepted
     priority: high
     intent: build
     description: takeoverlab 按 2026-12-17 真机导出修正到足以演练接管与回退的程度：复刻现网的最终行为（各类流量的实际出口、Claude 白名单按目的地址分流且 DNS 同出口、WG 回包直连），不追求逐条复刻旧 mark/pref/表号；移除与现网事实不符的假设（LAN 流量预先打 Claude mark）；现网公司侧 LAN→LXC 110 回程不经 OPNsense，靠 PF sloppy 状态（tag WRT_PROXY_ASYM）容忍不对称，复刻已改为经 OPNsense 对称回送，接管方案需明确采用对称回程（由 Switchyard 在 LXC 110 节点安装）或沿用 sloppy；差异逐项记入 verification。
     source:
       - icsm-1568
+    claim:
+      by: claude-director@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-17T10:22:47.366Z
+      until: 2026-12-17T22:23:15.766Z
+      epoch: 2
   - id: icsm-1573
     title: 迁移意图生成与四设备离线影子比对
     status: ready
