@@ -4,6 +4,7 @@ package agent
 
 import (
 	"context"
+	"log/slog"
 	"net/netip"
 	"slices"
 	"time"
@@ -45,7 +46,14 @@ func (s *openWrtDNSGateSession) Admit(ctx context.Context, groups []domain.DNSGr
 // by the authorized node executor. Listen is operational placement, not a
 // second source of policy intent.
 func ServeOpenWrtDNSGate(ctx context.Context, listen netip.AddrPort) error {
-	gate := dnsgate.Gate{Exchange: dnsgate.Exchange}
+	var failures dnsgate.FailureCounter
+	gate := dnsgate.Gate{Exchange: dnsgate.Exchange, Bind: func(b domain.DNSClassUpstreamBinding, s *domain.DNSClassSink) (dnsgate.ExchangeFunc, error) {
+		return bindDNSClass(b, s)
+	},
+		OnUpstreamFailure: func(_ context.Context, upstream netip.AddrPort, bound bool, err error) {
+			failures.Add()
+			slog.Warn("DNS gate upstream exchange failed", "upstream", upstream, "bound", bound, "total", failures.Count(), "error", err)
+		}}
 	gate.Begin = func(ctx context.Context, client netip.Addr) (dnsgate.Session, error) {
 		j, err := openNodeJournal(openWrtFW4JournalDir)
 		if err != nil {

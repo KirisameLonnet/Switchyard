@@ -18,8 +18,12 @@ const requestTimeout = 5 * time.Second
 // Exchange uses only the selected endpoint. Truncation retries over TCP at
 // that same address; failure never selects a different resolver or route.
 func Exchange(ctx context.Context, endpoint netip.AddrPort, request []byte) ([]byte, error) {
+	return exchange(ctx, &net.Dialer{}, endpoint, request)
+}
+
+func exchange(ctx context.Context, dialer *net.Dialer, endpoint netip.AddrPort, request []byte) ([]byte, error) {
 	query := func(network string) ([]byte, error) {
-		conn, err := (&net.Dialer{}).DialContext(ctx, network, endpoint.String())
+		conn, err := dialer.DialContext(ctx, network, endpoint.String())
 		if err != nil {
 			return nil, err
 		}

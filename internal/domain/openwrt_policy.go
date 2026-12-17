@@ -81,6 +81,11 @@ type OpenWrtDNSGate struct {
 	Upstream          netip.AddrPort `json:"upstream"`
 	ProtectedUpstream netip.AddrPort `json:"protectedUpstream"`
 	Forwarders        []netip.Addr   `json:"forwarders,omitempty"`
+	// UpstreamBindings pin ProtectedUpstream queries of a domain class to that
+	// class's traffic egress. A class without a binding keeps the host path.
+	UpstreamBindings []DNSClassUpstreamBinding `json:"upstreamBindings,omitempty"`
+	// UpstreamSink is required with UpstreamBindings.
+	UpstreamSink *DNSClassSink `json:"upstreamSink,omitempty"`
 }
 
 type OpenWrtDNSPreparation struct {

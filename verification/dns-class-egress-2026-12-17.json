@@ -1,0 +1,37 @@
+{
+  "date": "2026-12-17",
+  "task": "icsm-1570",
+  "workspace": "worktree-agent-a90f83c5603b1100c, based on 8e62ab2f (OUTPUT hook is type route)",
+  "environment": {
+    "kernel": "Linux 6.18.60-2-cachyos-lts x86_64",
+    "go": "go1.27.5-X:nodwarf5 linux/amd64",
+    "nftables": "v1.1.7",
+    "iproute2": "7.3.0",
+    "isolation": "unshare --user --map-root-user --net --mount; a child network namespace holds the upstream DNS servers; veth pairs eg_a/eg_b/eg_d, dummy sink device swysink"
+  },
+  "command": "sh internal/integration/linux/test_dns_class_isolated.sh",
+  "exit": 0,
+  "phases": {
+    "normal (candidate A)": {"a/dns": 1, "a/traffic": 1, "b/dns": 0, "b/traffic": 0, "d/dns": 1, "d/traffic": 0, "s/dns": 0, "s/traffic": 0, "class_rcode": "NOERROR"},
+    "after atomic switch to B": {"a/dns": 0, "a/traffic": 0, "b/dns": 1, "b/traffic": 1, "d/dns": 1, "d/traffic": 0, "s/dns": 0, "s/traffic": 0, "class_rcode": "NOERROR"},
+    "back to A": {"a/dns": 1, "a/traffic": 1, "b/dns": 0, "b/traffic": 0, "d/dns": 1, "d/traffic": 0, "s/dns": 0, "s/traffic": 0, "class_rcode": "NOERROR"},
+    "all candidates unavailable (selector element removed)": {"a/dns": 0, "a/traffic": 0, "b/dns": 0, "b/traffic": 0, "d/dns": 1, "d/traffic": 0, "s/dns": 0, "s/traffic": 0, "class_rcode": "SERVFAIL"},
+    "class DNS nft rule absent (separate namespace)": {"a/dns": 0, "b/dns": 0, "d/dns": 1, "s/dns": 1, "class_rcode": "SERVFAIL"}
+  },
+  "counter_meaning": "packets leaving each output interface (a, b, d = host default, s = sink) counted in a postrouting chain; dns = udp dport 53, traffic = udp dport 9999 to the class destination. d/dns = 1 in every phase is the one non-whitelisted query, which keeps the host path. Each phase sends one whitelisted query, one non-whitelisted query and one class datagram.",
+  "scope": [
+    "白名单类的 DNS 上游查询与该类业务流量经同一 selector 组、同一 map 元素选出口；切换在一次 nft 元素替换内完成，两者同时移动。",
+    "全部候选不可用时，类 DNS 返回 SERVFAIL，类流量被丢弃，没有包出现在 a/b/d/s 任何接口；非白名单查询不受影响。",
+    "类 DNS 的 nft 规则缺失时，类 mark 经 RPDB 落到 sink 设备（s/dns=1），不出现在 a/b/d 的类包计数里；非白名单查询仍走 d。",
+    "sink 兜底的编译产物（RPDB 规则与类链）来自 compiler.DNSClassSinkRPDB 与 RenderOpenWrtDNSClassChain，测试直接安装它们。"
+  ],
+  "limitations": [
+    "切换阶段是两次迭代之间同步切换，没有并发切换时逐包对账；已建立连接按现有 selector 语义沿用 ct mark，不随切换移动。",
+    "sink 设备（dummy）、sink 表和 RPDB 规则需原生配置提供；agent 在每次类查询前回读并校验，缺失则拒绝发出查询（TOCTOU 窗口：回读之后规则被删除）。该回读由单元测试覆盖，netns 测试没有运行 agent 的回读路径。",
+    "未用 unreachable、prohibit 或 blackhole 作为兜底：实测它们使套接字自身选路失败，查询在 nft 改写 mark 之前就报错，正常路径也无法工作。",
+    "只覆盖 OpenWrt 策略路径（RenderOpenWrtPolicy）。Linux 主机、OPNsense 路径不处理 UpstreamBindings。",
+    "只有 IPv4、UDP 查询在 netns 中被计数；TCP 回退使用同一个已标记拨号器，未单独计数。",
+    "本机类覆盖受保护上游时编译期报错，保守判定：目的前缀含上游地址且协议、端口有交集。",
+    "未连接任何生产设备，未使用复刻环境。"
+  ]
+}

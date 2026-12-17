@@ -39,7 +39,21 @@ func ValidOpenWrtDNSGate(g *domain.OpenWrtDNSGate) bool {
 	endpoint := func(a netip.AddrPort) bool {
 		return a.IsValid() && a.Port() != 0 && a.Addr().Zone() == "" && !a.Addr().Is4In6() && a.Addr().IsLoopback()
 	}
-	if !g.Listen.IsValid() || g.Listen.Port() == 0 || g.Listen.Addr().Zone() != "" || g.Listen.Addr().Is4In6() || !(g.Listen.Addr().IsLoopback() || g.Listen.Addr().IsGlobalUnicast()) || !endpoint(g.Upstream) || !endpoint(g.ProtectedUpstream) ||
+	// A bound class is queried through its egress, so its recursive endpoint is a
+	// routable address: the local table would answer loopback before any rule.
+	protected := func(a netip.AddrPort) bool {
+		if len(g.UpstreamBindings) == 0 {
+			return endpoint(a)
+		}
+		return a.IsValid() && a.Port() != 0 && a.Addr().Zone() == "" && !a.Addr().Is4In6() && a.Addr().IsGlobalUnicast()
+	}
+	if len(g.UpstreamBindings) != 0 && g.UpstreamSink == nil {
+		return false
+	}
+	if len(g.UpstreamBindings) > domain.MaxOpenWrtDNSGroups {
+		return false
+	}
+	if !g.Listen.IsValid() || g.Listen.Port() == 0 || g.Listen.Addr().Zone() != "" || g.Listen.Addr().Is4In6() || !(g.Listen.Addr().IsLoopback() || g.Listen.Addr().IsGlobalUnicast()) || !endpoint(g.Upstream) || !protected(g.ProtectedUpstream) ||
 		g.Listen == g.Upstream || g.Listen == g.ProtectedUpstream || len(g.Forwarders) > 8 {
 		return false
 	}

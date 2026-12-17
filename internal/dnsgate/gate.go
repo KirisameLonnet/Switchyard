@@ -26,6 +26,13 @@ type Session interface {
 type Gate struct {
 	Begin    func(context.Context, netip.Addr) (Session, error)
 	Exchange func(context.Context, netip.AddrPort, []byte) ([]byte, error)
+	// Bind builds the exchange for a class whose upstream sockets carry a
+	// egress mark. A bound policy with no Bind, or a Bind error, answers SERVFAIL;
+	// it never uses Exchange as a fallback.
+	Bind func(binding domain.DNSClassUpstreamBinding, sink *domain.DNSClassSink) (ExchangeFunc, error)
+	// OnUpstreamFailure observes every failed upstream exchange: the endpoint, whether
+	// the socket was bound, and the cause. It must not block.
+	OnUpstreamFailure func(ctx context.Context, upstream netip.AddrPort, bound bool, err error)
 }
 
 func (g Gate) Answer(ctx context.Context, client netip.Addr, raw []byte) []byte {
@@ -83,8 +90,15 @@ func (g Gate) Answer(ctx context.Context, client netip.Addr, raw []byte) []byte 
 		if protected {
 			upstream = policy.Gate.ProtectedUpstream
 		}
-		answer, err := g.Exchange(ctx, upstream, raw)
+		exchange, bound, err := g.exchangeFor(policy.Gate, protected, groups)
+		var answer []byte
+		if err == nil {
+			answer, err = exchange(ctx, upstream, raw)
+		}
 		responseWire = answer
+		if err != nil {
+			g.upstreamFailed(ctx, upstream, bound, err)
+		}
 		if err != nil || response.Unpack(answer) != nil || !response.Response || response.Truncated || response.ID != request.ID || response.OpCode != request.OpCode ||
 			len(response.Questions) != 1 || !sameQuestion(question, response.Questions[0]) {
 			return failure(raw, request, dnsmessage.RCodeServerFailure)
@@ -235,4 +249,40 @@ func failure(raw []byte, request dnsmessage.Message, code dnsmessage.RCode) []by
 	}
 	packed, _ := response.Pack()
 	return packed
+}
+
+func (g Gate) upstreamFailed(ctx context.Context, upstream netip.AddrPort, bound bool, err error) {
+	if g.OnUpstreamFailure != nil {
+		g.OnUpstreamFailure(ctx, upstream, bound, err)
+	}
+}
+
+// exchangeFor picks the transport of one upstream query. Only protected
+// queries of a class with a binding are marked; every other query keeps the
+// ordinary exchange. A bound class never falls back to the ordinary exchange:
+// missing platform support, a refused mark or two classes with different marks
+// is an error, which the caller turns into SERVFAIL.
+func (g Gate) exchangeFor(gate *domain.OpenWrtDNSGate, protected bool, groups []domain.DNSGroupVersion) (ExchangeFunc, bool, error) {
+	if !protected {
+		return g.Exchange, false, nil
+	}
+	var matched []domain.DNSClassUpstreamBinding
+	for _, binding := range gate.UpstreamBindings {
+		if slices.Contains(groups, binding.Group) && !slices.ContainsFunc(matched, func(b domain.DNSClassUpstreamBinding) bool { return b.Mark == binding.Mark }) {
+			matched = append(matched, binding)
+		}
+	}
+	switch {
+	case len(matched) == 0:
+		return g.Exchange, false, nil
+	case len(matched) > 1:
+		return nil, true, ErrUnverified
+	case g.Bind == nil:
+		return nil, true, ErrBindingUnsupported
+	}
+	exchange, err := g.Bind(matched[0], gate.UpstreamSink)
+	if err == nil && exchange == nil {
+		err = ErrBindingUnsupported
+	}
+	return exchange, true, err
 }

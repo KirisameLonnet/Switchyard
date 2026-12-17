@@ -40,6 +40,15 @@ func RenderOpenWrtPolicy(p domain.OpenWrtPolicyProgram) ([]byte, error) {
 			out.Write(parent)
 		}
 	}
+	if marks, err := OpenWrtDNSClassMarks(p); err != nil {
+		return nil, err
+	} else if len(marks) != 0 {
+		parent, err := RenderOpenWrtDNSClassChain(marks, p.Routing.Selectors, p.Lease.LeaseID)
+		if err != nil {
+			return nil, err
+		}
+		out.Write(parent)
+	}
 	chain := "swy_" + p.Lease.LeaseID
 	for _, set := range program.AddressSets {
 		kind := "ipv4_addr"
@@ -184,6 +193,9 @@ func ValidateOpenWrtPolicy(p domain.OpenWrtPolicyProgram) error {
 				}
 			}
 		}
+	}
+	if _, err := OpenWrtDNSClassMarks(p); err != nil {
+		return err
 	}
 	// The existing compiler checks source ownership, disjoint policy classes,
 	// address/port ranges, mark leases, next hops and WireGuard constraints.
