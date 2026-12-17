@@ -1,0 +1,30 @@
+{
+  "task": "icsm-1414",
+  "requirement": "icsm-1386",
+  "baseSha": "bae44f81 plus the commit carrying this record",
+  "supersedes": "the opnsense section of verification/prefix-sets-replica-2026-12-17.json (PF text loaded with pfctl -f)",
+  "script": "sh internal/integration/takeoverlab/prefix-sets.sh opnsense OUT_DIR   (TMPDIR=/var/tmp, after lab.sh up)",
+  "environment": "replica lab internal/integration/takeoverlab: OPNsense 26.1.11_10 (amd64) qemu guest, 2 vCPU, drive cache=writethrough (the product refuses UFS installs on writeback storage), host kernel 6.18. Probe: policylab probe, 4 workers, 20 ms interval, 1 s dial timeout, from the company client namespace to echo services on the two exits behind the node (LXC 110 gateway via a GRE tunnel namespace, and the WAN upstream namespace). Synthetic prefixes only: chnroutes 8600, steam 300, apple 600, ak 280, stun 260 (10041 in total).",
+  "installPath": "The policylab freebsd build calls the production adapter in internal/platform/opnsense: InstallNativeActions (policy_filter.php and actions_switchyard.conf into configd), RegisterPolicyLease, PreparePolicy, WritePolicy(protect), KillPolicyStates, WritePolicy(activate), ObservePolicy. Every write goes through configctl switchyard policy-write (policy_filter.php, native alias model, config save), the native config sync and configctl filter reload. The node's own native generated ruleset (configctl filter reload) is the baseline before the first install. Not exercised: the agent's journal, permits, recovery watch and the controller.",
+  "defectsFoundAndFixed": [
+    "Owned PF tables were empty after install. The product reloads with 'filter reload skip_alias' and the native alias refresh only fills tables listed in its generated table file, so a table first declared by the reload held no members and the rules referring to it matched nothing (traffic fell through to the default route). Fix: loadPolicyTables fills each content-addressed table with pfctl -T replace before the reload (internal/platform/opnsense/policy_freebsd.go writePolicyRows).",
+    "Tables of the previous version stayed in PF (persist) after each replacement: 5 owned tables grew to 7 after one A to B replacement. Fix: prunePolicyTables, after the final activation is verified, kills owned sy_pt_ tables that the program does not list and that no loaded rule refers to (pure selection in policy_tables.go, unit test policy_tables_test.go). The protect step does not prune, so the previous version stays complete if the install is rolled back."
+  ],
+  "results": {
+    "install": {"pfTablesOwned": 5, "tableMembers": 10041, "ownedRules": 5, "pfRulesTotal": 57},
+    "baselineProbe15s": {"attempts": 4089, "leaked": 0, "failed": 0},
+    "controlNoReload150s": {"attempts": 18053, "leaked": 0, "failed": 207, "failedByTarget": {"steam-overlaps-chnroutes": 36, "steam": 37, "ak": 66, "default": 68, "chnroutes": 0, "apple": 0, "stun": 0}, "note": "no install or reload ran; every failure is a destination that leaves through the LXC 110 gateway path, none through the WAN path"},
+    "stress10RoundTripsNoPause": {"attempts": 8051, "leaked": 0, "failed": 163, "installSeconds": "3.6 to 5.4"},
+    "paced10RoundTrips2sPause": {"attempts": 12536, "leaked": 0, "failed": 164, "installSeconds": "3.7 to 4.0"},
+    "afterReplacements": {"pfTablesOwned": 5, "tableMembers": 10041},
+    "singleSource16384": {"chnroutesPrefixes": 16384, "installed": true, "pfTablesOwned": 5, "tableMembers": 17825, "ownedRules": 5, "pacedReplace6RoundTrips": {"attempts": 7990, "leaked": 0, "failed": 103}, "afterReplacements": {"pfTablesOwned": 5, "tableMembers": 17825}}
+  },
+  "timeoutAnalysis": "Leaks are 0 in every run. In the replacement runs all 163 and 164 timeouts fall inside install windows (event time within an install's start to end plus the 1 s dial timeout), in bursts of 4 connections (one per worker) about 3 s into each install, spread over all seven destinations including the WAN ones: this is the protect step of the install, which blocks the source (fail closed, drop not leak) between the protect reload and the activation reload, about 1 to 2 s per replacement. The control run with no reload shows a separate environment effect: 207 timeouts only toward destinations that use the LXC 110 gateway path. The 27 timeouts to ak and steam in the earlier pfctl -f record were only on that LXC path and are explained by the same environment effect, not by the reload.",
+  "scopeLimits": [
+    "The protect window is the product's designed fail-closed ingress guard; the acceptance text of icsm-1386 requires no leak, not no drop. Timeouts during replacement are therefore not zero: 163, 164 and 103 in the three runs above. Whether the window should be shortened or skipped for a replacement that only changes table members is a design decision, not made here.",
+    "The LXC 110 path timeouts in the control run were measured, not root-caused beyond the correlation with that path (GRE tunnel namespace behind the node).",
+    "The agent journal, permit, recovery watch and the rollback of a failed install were not exercised. RestorePolicy does not reload the previous version's tables: policy_filter.php restore removes the candidate's aliases and every owned alias outside it, so a rollback to a table-backed predecessor is not covered by this verification and may need a follow-up.",
+    "InstallNativeActions restarts configd inside a 3 s command timeout; on the first install after a filter reload it failed once with 'signal: killed' and succeeded on the second attempt (the script retries once).",
+    "One OPNsense guest, version 26.1.11_10 only; Linux and OpenWrt were not rerun."
+  ]
+}

@@ -44,9 +44,19 @@ func keyForTarget(name string) string {
 // compiler and returns the PF text it would have the node load: table
 // declarations followed by the ordered route-to rules.
 func renderOPNsense(version string, sizes listSizes) (text []byte, rules, tables, members int, err error) {
-	lists, err := buildLists(version, sizes)
+	program, err := opnsenseProgram(version, sizes)
 	if err != nil {
 		return nil, 0, 0, 0, err
+	}
+	return renderOPNsenseProgram(program)
+}
+
+// opnsenseProgram compiles one list version with the production compiler.
+func opnsenseProgram(version string, sizes listSizes) (domain.OPNsensePolicyProgram, error) {
+	var empty domain.OPNsensePolicyProgram
+	lists, err := buildLists(version, sizes)
+	if err != nil {
+		return empty, err
 	}
 	scope := labScope()
 	scope.InternalDestinations = []netip.Prefix{}
@@ -66,10 +76,10 @@ func renderOPNsense(version string, sizes listSizes) (text []byte, rules, tables
 			Match:  domain.Match{Destinations: l.Prefixes},
 			Action: domain.Action{Kind: domain.ActionRoute, Egress: opnsenseExit[l.Exit]}})
 	}
-	program, err := compiler.CompileOPNsensePolicyProgram(labTenant, policy, model)
-	if err != nil {
-		return nil, 0, 0, 0, err
-	}
+	return compiler.CompileOPNsensePolicyProgram(labTenant, policy, model)
+}
+
+func renderOPNsenseProgram(program domain.OPNsensePolicyProgram) (text []byte, rules, tables, members int, err error) {
 	text = compiler.RenderOPNsensePolicy(program)
 	if len(text) == 0 {
 		return nil, 0, 0, 0, fmt.Errorf("the compiler rendered no PF text")

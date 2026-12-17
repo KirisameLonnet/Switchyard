@@ -146,7 +146,7 @@ guest_push() { # NODE CLIENT_NS CLIENT_IP BINARY
   # namespace on the guest's LAN and the guest pulls it.
   ( sudo -n ip netns exec "$prefix-$2" "$work/policylab" send --listen "$3:9999" --file "$4.gz" >/dev/null 2>&1 ) &
   sleep 1
-  printf '%s\n' "nc $3 9999 < /dev/null > /tmp/policylab.gz" 'ls -l /tmp/policylab.gz' 'gunzip -f /tmp/policylab.gz && chmod +x /tmp/policylab && sha256sum /tmp/policylab' |
+  printf '%s\n' "nc $3 9999 < /dev/null > /tmp/policylab.gz" 'ls -l /tmp/policylab.gz' 'gunzip -f /tmp/policylab.gz' 'chmod +x /tmp/policylab' 'sha256 /tmp/policylab || sha256sum /tmp/policylab' |
     sudo -n "$work/labctl" guest-exec "$topology" "$1" > "$out/$1-push.txt"
   sha256sum "$4" | cut -d' ' -f1 > "$out/$1-push.expected"
   grep -q "$(cat "$out/$1-push.expected")" "$out/$1-push.txt" || { say "digest mismatch pushing to $1"; cat "$out/$1-push.txt" >&2; exit 1; }
@@ -214,9 +214,41 @@ guest_run_file() {
 
 opn_run() { guest_run_file opnsense company-client 10.30.0.50 "$1"; }
 
+# opn_probe NAME DURATION: a probe in the company client namespace that the
+# caller stops with opn_probe_stop.
+opn_probe_start() {
+  ( sudo -n ip netns exec "$prefix-company-client" "$work/policylab" probe --profile opnsense --duration "$2" --workers 4 --interval-ms 20 > "$out/opnsense-probe-$1.json" ) &
+  probe=$!
+}
+opn_probe_stop() {
+  sleep 2
+  sudo -n pkill -TERM -f "policylab probe --profile opnsense" || true
+  wait "$probe" || true
+  summary "$out/opnsense-probe-$1.json"
+}
+
+# opn_loop NAME GUEST_COMMAND: runs a guest command while a probe keeps sending.
+opn_loop() {
+  name=$1
+  sleep 130   # earlier connections age out of the guest's state table first
+  say "-- probe while: $2 ($name)"
+  opn_probe_start "$name" 900s
+  sleep 3
+  date +%s > "$out/opnsense-$name.start"
+  printf '%s\n' "date +%s; $2; echo LOOP_OK" > "$work/opn-loop.sh"
+  opn_run "$work/opn-loop.sh" > "$out/opnsense-$name-loop.txt"
+  date +%s > "$out/opnsense-$name.end"
+  grep -q LOOP_OK "$out/opnsense-$name-loop.txt"
+  opn_probe_stop "$name"
+}
+
+opn_count() { # OUTFILE: counts of the owned tables and rules in the guest
+  printf '%s\n' '/tmp/policylab opn-report' 'pfctl -sT | grep -c sy_pt_' > "$work/opn-count.sh"
+  opn_run "$work/opn-count.sh" > "$1"
+}
+
 opnsense_node() {
-  say "== OPNsense guest (PF, route-to a LXC 110 gateway and the WAN gateway)"
-  # The two exits behind OPNsense answer the probe destinations.
+  say "== OPNsense guest (native install path: policy_filter.php through configd, native filter reload)"
   while read -r addr; do
     ns lxc110-exit1 ip addr add "$addr/32" dev lo 2>/dev/null || true
     start_echo lxc110-exit1 "$addr" lxc110-tun1
@@ -224,84 +256,39 @@ opnsense_node() {
     start_echo upstream "$addr" upstream-wan
   done < "$work/targets.txt"
   sleep 1
-  for v in a b; do
-    "$work/policylab" opnsense-render --version "$v" --out "$work/pf-$v.conf" | tee -a "$out/opnsense-render.txt"
-  done
-  for n in 500 2000 16000; do
-    "$work/policylab" opnsense-render --version a --chn "$n" --out "$work/pf-s$n.conf" | sed "s/^/chn=$n /" | tee -a "$out/opnsense-render.txt"
-  done
-  guest_pull opnsense company-client 10.30.0.50 "$work/pf-a.conf" /tmp/pf-a.conf 9991
-  guest_pull opnsense company-client 10.30.0.50 "$work/pf-b.conf" /tmp/pf-b.conf 9992
-  for n in 500 2000 16000; do guest_pull opnsense company-client 10.30.0.50 "$work/pf-s$n.conf" "/tmp/pf-s$n.conf" 9993; done
-  # Splice the owned text into the ruleset the node is running (/tmp/pf.conf) before its
-  # catch-all route-to rules, as the native reload would order it.
-  cat > "$work/opn-prep.sh" <<'SH'
-cp /tmp/pf.conf /tmp/swy-base.rules
-pfctl -sr > /tmp/swy-before.sr; pfctl -sT | sort > /tmp/swy-before.st
-for v in a b s500 s2000 s16000; do
-  n=$(grep -n 'GeoIP_CN keep state' /tmp/swy-base.rules | head -n1 | cut -d: -f1)
-  { head -n $((n - 1)) /tmp/swy-base.rules; cat /tmp/pf-$v.conf; tail -n +$n /tmp/swy-base.rules; } > /tmp/swy-$v.conf
-  pfctl -nf /tmp/swy-$v.conf && echo "syntax-ok $v"
-done
-md5 -q /tmp/swy-before.sr
-SH
-  opn_run "$work/opn-prep.sh" > "$out/opnsense-prep.txt"
-  cat "$out/opnsense-prep.txt" >&2
-  grep -q "syntax-ok s16000" "$out/opnsense-prep.txt"
-  cat > "$work/opn-count.sh" <<'SH'
-echo "pf-rules-total $(pfctl -sr | wc -l | tr -d ' ')"
-echo "pf-rules-owned $(pfctl -sr | grep -c 'sy_pt_')"
-echo "pf-tables-owned $(pfctl -sT | grep -c 'sy_pt_')"
-members=0
-for t in $(pfctl -sT | grep 'sy_pt_'); do c=$(pfctl -t $t -T show | wc -l | tr -d ' '); echo "table $t $c"; members=$((members + c)); done
-echo "pf-table-members $members"
-SH
-  say "-- install A in the guest and count"
-  { printf '%s\n' 'pfctl -f /tmp/swy-a.conf && echo LOAD_OK'; cat "$work/opn-count.sh"; } > "$work/opn-install.sh"
+  guest_push opnsense company-client 10.30.0.50 "$work/policylab.freebsd"
+  # The replica boots with a hand-loaded PF ruleset. A real OPNsense node always
+  # runs its native generated ruleset, which is the baseline the product's
+  # unmanaged-rule fingerprint expects, so load it once before installing.
+  printf '%s\n' 'configctl filter reload; sleep 3; pfctl -sr | wc -l; date +%s' '/tmp/policylab opn-setup || { sleep 8; /tmp/policylab opn-setup; }; echo SETUP_RC=$?' > "$work/opn-setup.sh"
+  opn_run "$work/opn-setup.sh" > "$out/opnsense-setup.txt"
+  grep -q SETUP_RC=0 "$out/opnsense-setup.txt"
+  say "-- install A through the product adapter and count"
+  printf '%s\n' 'date +%s; /tmp/policylab opn-install --version a; echo INSTALL_RC=$?; date +%s' > "$work/opn-install.sh"
   opn_run "$work/opn-install.sh" > "$out/opnsense-install.txt"
-  grep -q LOAD_OK "$out/opnsense-install.txt"
-  grep '^pf-' "$out/opnsense-install.txt" >&2
+  grep -q INSTALL_RC=0 "$out/opnsense-install.txt"
+  opn_count "$out/opnsense-install-count.txt"
+  grep '^pf-\|^[0-9]' "$out/opnsense-install-count.txt" >&2
   say "-- baseline probe (15s)"
   probe_run "$prefix-company-client" 15s "$out/opnsense-probe-baseline.json" "--profile opnsense --interval-ms 20"
   summary "$out/opnsense-probe-baseline.json"
-  for run in stress:10:0 paced:10:2; do
-    name=${run%%:*}; rest=${run#*:}; count=${rest%%:*}; pause=${rest##*:}
-    sleep 130
-    say "-- probe while the ruleset is reloaded A<->B ($name: $count round trips, $pause s apart)"
-    ( sudo -n ip netns exec "$prefix-company-client" "$work/policylab" probe --profile opnsense --duration 600s --workers 4 --interval-ms 20 > "$out/opnsense-probe-$name.json" ) &
-    probe=$!
-    sleep 3
-    date +%s > "$out/opnsense-$name.start"
-    printf '%s\n' "i=0; while [ \$i -lt $count ]; do s=\$(date +%s); pfctl -f /tmp/swy-b.conf; pfctl -f /tmp/swy-a.conf; echo round \$i took \$((\$(date +%s) - s))s; sleep $pause; i=\$((i + 1)); done; echo LOOP_OK" > "$work/opn-loop.sh"
-    opn_run "$work/opn-loop.sh" > "$out/opnsense-$name-loop.txt"
-    date +%s > "$out/opnsense-$name.end"
-    sleep 2
-    sudo -n pkill -TERM -f "policylab probe --profile opnsense" || true
-    wait "$probe" || true
-    summary "$out/opnsense-probe-$name.json"
-    grep -q LOOP_OK "$out/opnsense-$name-loop.txt"
-  done
-  say "-- leftovers after the replacements, then scaling"
-  opn_run "$work/opn-count.sh" > "$out/opnsense-after.txt"
-  : > "$out/opnsense-scaling.txt"
-  for v in s500 s2000 a s16000; do
-    { printf '%s\n' "pfctl -f /tmp/swy-$v.conf && echo LOAD_OK"; cat "$work/opn-count.sh"; } > "$work/opn-scale.sh"
-    opn_run "$work/opn-scale.sh" |
-      grep '^pf-' | tr '\n' ' ' | sed "s/^/$v /" >> "$out/opnsense-scaling.txt"
-    printf '\n' >> "$out/opnsense-scaling.txt"
-  done
-  cat "$out/opnsense-scaling.txt"
-  say "-- restore the node's own ruleset"
-  cat > "$work/opn-restore.sh" <<'SH'
-pfctl -f /tmp/swy-base.rules
-for t in $(pfctl -sT | grep 'sy_pt_'); do pfctl -t $t -T kill >/dev/null; done
-pfctl -sr > /tmp/swy-after.sr; pfctl -sT | sort > /tmp/swy-after.st
-cmp /tmp/swy-before.sr /tmp/swy-after.sr && echo RULES_RESTORED
-cmp /tmp/swy-before.st /tmp/swy-after.st && echo TABLES_RESTORED
-rm -f /tmp/swy-*.conf /tmp/pf-*.conf /tmp/nf.out /tmp/swy-*.rules /tmp/swy-*.sr /tmp/swy-*.st
-SH
-  opn_run "$work/opn-restore.sh" > "$out/opnsense-restore.txt"
-  cat "$out/opnsense-restore.txt" >&2
+  # Control: the same paced probe for as long as the paced loop runs, with no
+  # reload and no install at all.
+  opn_loop control 'sleep 150'
+  opn_loop stress "/tmp/policylab opn-replace-loop --count 10 --pause-s 0"
+  opn_loop paced "/tmp/policylab opn-replace-loop --count 10 --pause-s 2"
+  say "-- leftovers after the replacements"
+  opn_count "$out/opnsense-after.txt"
+  grep '^pf-\|^[0-9]' "$out/opnsense-after.txt" >&2
+  say "-- one source of exactly 16384 prefixes (chnroutes), installed and replaced under probe"
+  printf '%s\n' '/tmp/policylab opn-install --version a --chn 16384; echo INSTALL_RC=$?' > "$work/opn-install.sh"
+  opn_run "$work/opn-install.sh" > "$out/opnsense-install-16384.txt"
+  grep -q INSTALL_RC=0 "$out/opnsense-install-16384.txt"
+  opn_count "$out/opnsense-count-16384.txt"
+  grep '^pf-\|^[0-9]' "$out/opnsense-count-16384.txt" >&2
+  opn_loop paced16384 "/tmp/policylab opn-replace-loop --count 6 --pause-s 2 --chn 16384"
+  opn_count "$out/opnsense-after-16384.txt"
+  grep '^pf-\|^[0-9]' "$out/opnsense-after-16384.txt" >&2
 }
 
 trap teardown_fixture EXIT HUP INT TERM

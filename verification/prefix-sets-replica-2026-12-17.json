@@ -14,7 +14,7 @@
     "creating a set and the rules using it in one transaction leaked 84 and failed 9 of 101253 probes over 150 replacements (fix: stageNewAddressSets installs missing sets first)"
   ],
   "scopeLimits": [
-    "OPNsense: PF text from the production compiler loaded with pfctl -f; the native alias/configd path (policy_filter.php, WritePolicy) was not exercised",
+    "OPNsense: PF text from the production compiler loaded with pfctl -f; the native path was verified later in verification/prefix-sets-opnsense-native-2026-12-17.json, which supersedes the opnsense numbers here",
     "OpenWrt: fw4 hook chains were created by hand instead of through the UCI registration install path",
     "Linux node tested in a private namespace on the host, not a fixed replica node",
     "OPNsense PF reload has no atomic-leak guarantee evidenced beyond the probe counts above; 27 paced timeouts are unexplained",

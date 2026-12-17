@@ -204,7 +204,9 @@ func qemuArgs(g Guest, st *GuestState) []string {
 		"-nodefaults", "-display", "none",
 		"-monitor", "none",
 		"-serial", "unix:" + st.Socket + ",server=on,wait=off",
-		"-drive", "file=" + st.Disk + ",if=virtio,format=" + format + ",media=disk"}
+		// The product refuses UFS installs on writeback storage, so the replica
+		// disk is writethrough like the production VirtIO disks.
+		"-drive", "file=" + st.Disk + ",if=virtio,format=" + format + ",media=disk,cache=writethrough"}
 	// NICs must claim the first virtio slots: the firmware's importer and
 	// interface assignment enumerate NICs first, so a helper disk added ahead of
 	// them would take the NIC slot and leave the guest with no interfaces.

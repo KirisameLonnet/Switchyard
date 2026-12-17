@@ -642,6 +642,12 @@ func WritePolicy(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPrep
 	if err := writePolicyRows(ctx, lock, p, program, expected, aliases, authorize); err != nil {
 		return err
 	}
+	if !protect {
+		// Only the verified final program retires the previous version's tables.
+		if err := prunePolicyTables(ctx, program); err != nil {
+			return err
+		}
+	}
 	if err := syncPolicyDNSCron(ctx, lock, aliases); err != nil {
 		return err
 	}
@@ -678,6 +684,9 @@ func writePolicyRows(ctx context.Context, lock *os.File, p domain.OPNsensePolicy
 	err = syncNativeConfig()
 	step()
 	if err != nil {
+		return err
+	}
+	if err := loadPolicyTables(ctx, program); err != nil {
 		return err
 	}
 	step = pfstage.Step(ctx, pfstage.FilterReload)
@@ -853,6 +862,48 @@ func verifyPolicyUnmanagedFrom(ctx context.Context, p domain.OPNsensePolicyPrepa
 	fingerprint, err := policyUnmanagedFingerprint(ctx, active.root, p.Program, protected, p.OriginalRows)
 	if err != nil || fingerprint != p.NativeUnmanagedDigest {
 		return errors.Join(fmt.Errorf("%w: unowned active PF rules changed", ErrPolicy), active.mismatch(), err)
+	}
+	return nil
+}
+
+// loadPolicyTables fills the program's owned PF tables before a filter reload
+// activates the rules that refer to them. The reload runs without the native
+// alias refresh, which only fills tables its generated table file already
+// lists, so a table first declared by this reload would be empty and a rule
+// pointing at it would match nothing. Each table is replaced in one operation
+// and the name is content-addressed, so a table that already holds the exact
+// members is rewritten with identical contents.
+func loadPolicyTables(ctx context.Context, program domain.OPNsensePolicyProgram) error {
+	for _, table := range plannedPolicyTables(program) {
+		members := strings.Join(table.Members, "\n") + "\n"
+		if _, err := queryInput(ctx, strings.NewReader(members), "/sbin/pfctl", "-t", table.Name, "-T", "replace", "-f", "-"); err != nil {
+			return fmt.Errorf("%w: load policy table %s: %v", ErrPolicy, table.Name, err)
+		}
+	}
+	return nil
+}
+
+// prunePolicyTables kills the owned PF tables the loaded rules no longer
+// refer to and the program does not list. It runs only after the program's
+// rules are active and verified, so the previous version stays complete while
+// the replacement is installed and rolled back.
+func prunePolicyTables(ctx context.Context, program domain.OPNsensePolicyProgram) error {
+	listing, err := query(ctx, "/sbin/pfctl", "-sT")
+	if err != nil {
+		return err
+	}
+	rules, err := query(ctx, "/sbin/pfctl", "-sr")
+	if err != nil {
+		return err
+	}
+	keep := map[string]bool{}
+	for _, table := range plannedPolicyTables(program) {
+		keep[table.Name] = true
+	}
+	for _, name := range obsoletePolicyTables(listing, rules, keep) {
+		if _, err := query(ctx, "/sbin/pfctl", "-t", name, "-T", "kill"); err != nil {
+			return fmt.Errorf("%w: remove retired policy table %s: %v", ErrPolicy, name, err)
+		}
 	}
 	return nil
 }
