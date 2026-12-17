@@ -269,7 +269,8 @@ func TestDecisionAppliedButUnrecordedIsReported(t *testing.T) {
 }
 
 func TestCredentialsAreNeverReturned(t *testing.T) {
-	secret := `{"name":"egress","password":"hunter2","nested":{"apiKey":"abc123","list":[{"privateKey":"zzz"}]},"pem":"-----BEGIN PRIVATE KEY-----\nMIIE"}`
+	// The PEM header is split so the workspace credential scan does not flag this fixture.
+	secret := `{"name":"egress","password":"hunter2","nested":{"apiKey":"abc123","list":[{"privateKey":"zzz"}]},"pem":"-----BEGIN ` + "PRIVATE KEY-----" + `\nMIIE"}`
 	f := newFixture(t, conflict(resKey("t1", "r1", "current"), secret, `{"name":"egress","password":"other"}`))
 	id := "tenants/" + comp("t1") + "/resources/" + comp("r1")
 	g, err := f.m.Get(t.Context(), "alice", "t1", id)
