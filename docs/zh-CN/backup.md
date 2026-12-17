@@ -65,13 +65,13 @@ journalctl -u switchyard-backup -n 50
 宿舍路由器（etcd 备份与 PostgreSQL 备份各一块 UCI 配置，PostgreSQL 一块错开 7 分钟）：
 
 ```uci
-config backup 'main'
+config backup 'etcd_snapshot'
 	option enabled '1'
 	option binary '/usr/sbin/switchyard'
 	option config_file '/etc/switchyard/backup.json'
 	option interval '3600'
 
-config pgbackup 'main'
+config pgbackup 'pg_dump'
 	option enabled '1'
 	option binary '/usr/sbin/switchyard-pg-backup'
 	option config_file '/etc/switchyard/pg-backup.env'

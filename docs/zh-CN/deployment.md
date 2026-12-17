@@ -454,7 +454,7 @@ switchyard confirm-rule-source --config PRIVATE_FILE --source TENANT/LIBRARY/SOU
 
    这些目录由脚本以 `0700` 创建，`data_dir` 可在 UCI 的 `main` 段修改。运行态目录 `/var/run/switchyard` 和日志目录 `/var/log/switchyard` 每次开机重建。`nodeEnrollment.inventoryEndpoint` 填节点能到达的清单监听地址：wrtdorm 本机节点用 `127.0.0.1:8448`，其它节点用路由器在接入网中的地址。
 
-3. 宿舍运行本机 PostgreSQL 18 和 Kratos。PostgreSQL 18 在 musl 上的获取方式见[下节](#wrtdorm-上的-postgresql-18)。把官方 Kratos 二进制与 `kratos.yml` 放到持久目录，数据库 DSN 指向本机 PostgreSQL，HTTPS 监听器绑定 `127.0.0.1:4433` 或 `[::1]:4433`，admin socket 放在 `/run/switchyard-kratos/admin.sock`。`serve.json` 的 `ory.whoami` 使用该本机地址，`ory.caPem` 信任 Kratos 证书。UCI 的 `config dependency 'postgres'` 与 `'kratos'` 把两者交给同一个 procd 服务，设 `enabled '1'`、`command` 与 `user` 后按 etcd → PostgreSQL → Kratos → `serve` 的顺序启动；也可由其它方式管理，`serve` 在它们未就绪时重试。
+3. 宿舍运行本机 PostgreSQL 18 和 Kratos。PostgreSQL 18 在 musl 上的获取与安装见[下节](#wrtdorm-上的-postgresql-18)。把官方 Kratos 二进制与 `kratos.yml` 放到持久目录，数据库 DSN 指向本机 PostgreSQL，HTTPS 监听器绑定 `127.0.0.1:4433` 或 `[::1]:4433`，admin socket 放在 `/run/switchyard-kratos/admin.sock`。`serve.json` 的 `ory.whoami` 使用该本机地址，`ory.caPem` 信任 Kratos 证书。UCI 的 `config dependency 'postgres'` 与 `'kratos'` 把两者交给同一个 procd 服务，设 `enabled '1'`、`command` 与 `user` 后按 etcd → PostgreSQL → Kratos → `serve` 的顺序启动；也可由其它方式管理，`serve` 在它们未就绪时重试。
 
 4. 把保留项加入 `/etc/sysupgrade.conf`。可以直接追加 [sysupgrade.conf](../../deploy/openwrt/etc/sysupgrade.conf) 的内容：
 
@@ -488,31 +488,43 @@ switchyard confirm-rule-source --config PRIVATE_FILE --source TENANT/LIBRARY/SOU
 
 ### wrtdorm 上的 PostgreSQL 18
 
-wrtdorm 是 ImmortalWrt 24.10.4（musl，x86_64）。**以下均为文档调研，没有在 wrtdorm 或任何真机上验证**，落地前须按本节“验证步骤”逐项确认。
+wrtdorm 是 ImmortalWrt 24.10.4（musl，x86_64）。方案已在**复刻来宾机**（QEMU，官方 ImmortalWrt 24.10.4 x86-64 ext4 镜像，2 vCPU、512 MB）上验证，**没有在 wrtdorm 真机上验证**，也没有覆盖 Celeron 的真实性能与内存预算。
 
-可用来源（2026-12 调研）：
+选择：直接使用 Alpine Linux v3.23 官方仓库的 `postgresql18` 与 `postgresql18-client`（18.7-r0，musl 原生），不做 SDK 交叉编译。理由：ImmortalWrt 24.10 的 packages 源只有 15.x，两站复制依赖 PostgreSQL 18 的 `confl_*` 统计与 `origin = none`；主线 `libs/postgresql` 是 19.0，套到 24.10 SDK 需要自行适配补丁与 `configure`，构建重且没有验证；Alpine 包与 OpenWrt 同为 musl 1.2.5，并带 `pg_dump`、`pg_restore`。代价是依赖库（OpenSSL 3.5、ICU、libxml2 等）随包固定，安全更新要重新打包。不要把 glibc 构建的 PostgreSQL 拷到 wrtdorm（无法运行），也不要用 zonky 二进制（没有 `pg_dump`/`pg_restore`）。
 
-| 来源 | 版本 | 结论 |
-| --- | --- | --- |
-| ImmortalWrt/OpenWrt 24.10 的 packages 源（`libs/postgresql`） | 15.x | 版本不够：两站复制依赖 PostgreSQL 18 的 `confl_*` 统计与 `origin = none` 的冲突检测。不可用。 |
-| OpenWrt packages 主线（`libs/postgresql`） | 19.0 | 不是 18，且主线面向新内核与新 toolchain，不能直接套到 24.10。 |
-| Alpine Linux（musl）`postgresql18` 包 | v3.23 为 18.7 | 与 OpenWrt 同为 musl，且带 `pg_dump`、`pg_restore`。可运行性依赖其依赖库，见方案二。 |
-| zonky embedded-postgres-binaries（含 alpine 变体） | 有 18.x | 只含 `postgres`、`initdb`、`pg_ctl`、`psql`，**没有 `pg_dump`/`pg_restore`**（本机核对），做不了互备，只适合测试。不要用于生产。 |
+获取与校验（[deploy/openwrt/postgres18/](../../deploy/openwrt/postgres18/)）：
 
-推荐方案一：用 ImmortalWrt 24.10 的 SDK 自行交叉编译 PostgreSQL 18.x，打成 ipk 并随固件镜像或本地 opkg 源分发。把主线 `libs/postgresql` 的配方（Makefile、补丁、`files/`）复制到 24.10 SDK 的 `package/feeds/packages/postgresql`，把 `PKG_VERSION` 改成目标 18.x 小版本、`PKG_HASH` 改成官方源码包的 SHA-256，再 `make package/postgresql/compile`。原因：与 wrtdorm 使用同一 toolchain、musl 和 openssl，库依赖由 opkg 管理，随 `sysupgrade` 保留。主线配方基于 19.0，套到 18.x 时补丁和 `configure` 选项可能需要调整，这一点没有验证。产物应包含 `postgres`、`initdb`、`pg_ctl`、`psql`、`pg_dump`、`pg_restore` 与 `libpq`。
+- `build.sh` 在 Alpine 容器里用 `apk` 从 `dl-cdn.alpinelinux.org/alpine/v3.23` 安装两个包，`apk` 用 Alpine 签名密钥校验索引；随后把 26 个已装包的名称、版本与包校验和逐个与 [apk-pins.txt](../../deploy/openwrt/postgres18/apk-pins.txt) 比对，不一致即失败。
+- 产物是一个 tarball（约 15 MB，展开约 36 MB，不入库）：程序（`postgres`、`initdb`、`pg_ctl`、`psql`、`pg_dump`、`pg_dumpall`、`pg_restore` 等）保持 Alpine 编译时写死的路径 `/usr/libexec/postgresql18/`（平铺，无 `bin`）、`/usr/share/postgresql18/`、`/usr/lib/postgresql18/`；依赖库放在 `/usr/lib/swy-postgresql18/`，所有 ELF 的 RPATH 指向这里，不遮蔽系统库；musl 用设备自带的。同一份输入两次构建的 SHA-256 相同，记录在 [tarball.sha256](../../deploy/openwrt/postgres18/tarball.sha256)。升级时用 `PINS=update` 重新生成并审阅差异。
+- `install.sh` 在设备上展开 tarball（可校验摘要）、建 `postgres` 用户、用 `initdb`（UTF8、`C.UTF-8` builtin locale、本地 trust、TCP `scram-sha-256`）初始化数据目录，并写入 `switchyard.conf`（`wal_level = logical`、`track_commit_timestamp = on` 及复制槽位参数，见 [postgresql-replication.conf](../../deploy/postgres/two-site/postgresql-replication.conf)）。
 
-方案二（快速回退，不改固件）：在 wrtdorm 的 `/srv/switchyard/pgroot` 展开 Alpine v3.23 的 minirootfs，用 `apk --root` 装入 `postgresql18`、`postgresql18-client`，由 procd 通过 `chroot` 或容器运行时启动 `postgres`，数据目录放在 `/srv/switchyard/postgres`。musl 的 ABI 与 OpenWrt 兼容，但把 Alpine 的 libc 与 openssl 放进路由器要承担这套用户空间的安全更新，同时需要额外的磁盘。
+数据目录是 `/srv/switchyard-postgres/data`，**不在** `/srv/switchyard` 下：后者由 procd 脚本设为 `0700 root`，`postgres` 用户进不去。上一级可以是独立分区的挂载点（`initdb` 不接受直接用挂载点）。UCI 的 `dependency 'postgres'` 段提供 `runtime_dir`，procd 脚本每次开机重建 socket 目录 `/var/run/switchyard-postgres` 并交给 `postgres`。以上目录写入 [sysupgrade.conf](../../deploy/openwrt/etc/sysupgrade.conf)。`sysupgrade` 的备份归档会包含数据目录，数据较大时应放在不参与 sysupgrade 备份的独立分区，并在升级前停库；这一点未专门演练。
 
-不推荐：把 glibc 构建的 PostgreSQL 直接拷到 wrtdorm（无法运行）；用 zonky 二进制做生产库（没有备份工具）。
+启用：
 
-验证步骤（均需在 wrtdorm 的隔离副本或复刻环境中做，生产路由器不得直接试）：
+```sh
+sh install.sh switchyard-postgresql18-18.7-r0-x86_64-musl.tar.gz tarball.sha256
+uci set switchyard.postgres.enabled=1 && uci commit switchyard
+/etc/init.d/switchyard enable && /etc/init.d/switchyard restart
+```
 
-1. `postgres --version` 输出 18.x，且 `ldd` 或 `readelf -d` 显示所依赖的库都在设备上。
-2. 以非特权用户（如 `postgres`）`initdb -D /srv/switchyard/postgres`，按 [postgresql-replication.conf](../../deploy/postgres/two-site/postgresql-replication.conf) 设置并重启，`SHOW wal_level`、`SHOW track_commit_timestamp` 分别为 `logical`、`on`。
-3. 空闲与负载下的内存与磁盘占用在路由器预算内；`shared_buffers` 取较小值并实测。
-4. 在复刻环境跑 [verify-two-site.sh](../../deploy/postgres/two-site/verify-two-site.sh)（`PG_BIN` 指向该构建的 `bin`），确认复制与冲突监控通过。
-5. 跑一次 `switchyard-pg-backup` 并用 `pg_restore --list` 检查产物，再按[备份手册](backup.md)做一次库恢复演练。
-6. 固件 `sysupgrade` 后二进制、数据目录和 `/etc/switchyard/` 仍在（保留项见 [sysupgrade.conf](../../deploy/openwrt/etc/sysupgrade.conf)）。
+复刻环境验证结果（2026-12-17，来宾机 ImmortalWrt 24.10.4，内核 6.6.110；公司站为宿主机上的 PostgreSQL 18.7 glibc 实例）：
+
+| 项目 | 结果 |
+| --- | --- |
+| `select version()` | `PostgreSQL 18.7 on x86_64-alpine-linux-musl`，所有 ELF 的依赖都在 `/usr/lib/swy-postgresql18` 或 musl |
+| initdb 与 procd 启动 | 通过；`postgres` 用户经 `procd_set_param user` 运行 |
+| 开机自启 | `reboot` 后无需人工操作，独立数据盘由 fstab 先挂载，PostgreSQL 随后自动运行，订阅恢复 |
+| `wal_level`、`track_commit_timestamp` | 重启前后均为 `logical`、`on` |
+| sysupgrade 保留 | `sysupgrade -l` 列出数据目录；程序目录由 sysupgrade.conf 保留。**未实际执行 sysupgrade** |
+| 双向逻辑复制 | 用仓库的 `00-role.sql`、`20-publication-*.sql`、`30-subscribe.sql` 建立 kratos、switchyard 两库双向订阅；两站互写（含 `local_accounts` 与 Kratos `identities`）均对端可见 |
+| 同主键冲突 | 两站在订阅停用时各插入同一主键，启用后两站 `pg_stat_subscription_stats` 均为 `apply_error_count = 2`、`confl_insert_exists = 2` |
+| 备份 | `switchyard-pg-backup`（busybox sh）对 kratos、switchyard 各生成 `pg_dump -Fc`，`pg_restore --list` 成功（22 与 28 个表项），`sha256sum -c` 通过，指标文件写出 |
+| 资源 | 空闲时整机已用内存约 60 MB（含系统与 3 个 io worker，`shared_buffers = 64MB`）；程序加库约 36 MB 磁盘 |
+
+验证网络：来宾机用 QEMU 用户态网络，只有 `192.168.1.0/24`，没有默认路由，访问不到外网；来宾机经网关地址 `192.168.1.2` 访问宿主机回环上的公司站，宿主机经端口转发访问来宾机。
+
+未覆盖：wrtdorm 真机（Celeron 性能、真实内存与闪存预算）；真实 `sysupgrade` 后的保留；对端停机后的续传与重启期间的复制（`verify-two-site.sh` 在宿主机覆盖过该逻辑，来宾机未重复）；TLS 复制连接；Kratos 真实表结构（用的是最小替身）；长时间运行。
 
 ### 路由器固件升级
 

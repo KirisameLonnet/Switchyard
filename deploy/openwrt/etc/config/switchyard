@@ -24,14 +24,15 @@ config etcd 'recovery'
 config dependency 'postgres'
 	option enabled '0'
 	option user 'postgres'
-	option command '/usr/libexec/postgresql18/bin/postgres -D /srv/switchyard/postgres'
+	option runtime_dir '/var/run/switchyard-postgres'
+	option command '/usr/libexec/postgresql18/postgres -D /srv/switchyard-postgres/data -k /var/run/switchyard-postgres'
 
 config dependency 'kratos'
 	option enabled '0'
 	option user 'kratos'
 	option command '/usr/sbin/kratos serve --config /etc/switchyard/kratos.yml'
 
-config serve 'main'
+config serve 'all'
 	option enabled '1'
 	option binary '/usr/sbin/switchyard'
 	option config_file '/etc/switchyard/serve.json'
@@ -48,7 +49,7 @@ config serve 'compiler'
 # Hourly snapshot of both local etcd clusters, off-site copy and metric textfile
 # update. The job is a one-shot scheduled by cron, not a procd daemon.
 # interval is in seconds and must be a multiple of 60 that divides an hour.
-config backup 'main'
+config backup 'etcd_snapshot'
 	option enabled '1'
 	option binary '/usr/sbin/switchyard'
 	option config_file '/etc/switchyard/backup.json'
@@ -56,7 +57,7 @@ config backup 'main'
 
 # Hourly pg_dump of both databases, off-site copy and retention, driven by
 # /etc/switchyard/pg-backup.env. Same cron mechanism as the etcd backup.
-config pgbackup 'main'
+config pgbackup 'pg_dump'
 	option enabled '1'
 	option binary '/usr/sbin/switchyard-pg-backup'
 	option config_file '/etc/switchyard/pg-backup.env'

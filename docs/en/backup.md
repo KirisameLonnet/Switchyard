@@ -62,7 +62,7 @@ The timer fires hourly with a one-minute randomized delay and `Persistent=true`:
 Dorm router:
 
 ```uci
-config backup 'main'
+config backup 'etcd_snapshot'
 	option enabled '1'
 	option binary '/usr/sbin/switchyard'
 	option config_file '/etc/switchyard/backup.json'

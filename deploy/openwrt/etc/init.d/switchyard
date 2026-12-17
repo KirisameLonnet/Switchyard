@@ -48,14 +48,21 @@ start_etcd() {
 # them and sets a command. The user option runs the daemon unprivileged
 # (PostgreSQL refuses to run as root).
 start_dependency() {
-	local name="$1" enabled command user
+	local name="$1" enabled command user runtime_dir
 	config_get_bool enabled "$name" enabled 0
 	[ "$enabled" -eq 1 ] || return 0
 	config_get command "$name" command ""
 	config_get user "$name" user ""
+	config_get runtime_dir "$name" runtime_dir ""
 	if [ -z "$command" ]; then
 		logger -t switchyard "dependency $name has no command"
 		return 0
+	fi
+	# /var/run 每次开机重建；依赖需要的运行态目录（例如 PostgreSQL 的 socket 目录）在此建好并交给其用户。
+	if [ -n "$runtime_dir" ]; then
+		mkdir -p "$runtime_dir" || return 0
+		chmod 0700 "$runtime_dir"
+		[ -z "$user" ] || chown "$user" "$runtime_dir"
 	fi
 	procd_open_instance "$name"
 	# shellcheck disable=SC2086
