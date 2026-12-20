@@ -422,3 +422,82 @@ func TestOPNsensePolicyPublicationBindsNativePreparationAndScopedProjection(t *t
 		t.Fatal("native program differing from intent compiled")
 	}
 }
+
+func TestOPNsensePolicyDownstreamCIDRSourceAndTables(t *testing.T) {
+	prefix := netip.MustParsePrefix
+	addr := netip.MustParseAddr
+	model := domain.OPNsensePolicyModel{
+		TenantID: "tenant", NodeID: "opnsense", NamespaceID: "root",
+		SystemVersion: domain.OPNsenseScopedRuleVersion,
+		Lease:         domain.OPNsensePolicyLease{ID: "downstream", AnchorUUID: "12345678-1234-5678-9234-123456789abc", Sequence: 10000},
+		Scope: domain.LinuxBlockScope{
+			SchemaVersion:          domain.LinuxBlockScopeVersion,
+			InternetDestinations:   []netip.Prefix{prefix("0.0.0.0/0")},
+			InternalDestinations:   []netip.Prefix{prefix("10.0.0.0/8"), prefix("172.16.0.0/12"), prefix("192.168.0.0/16")},
+			ManagementDestinations: []netip.Prefix{prefix("192.168.1.1/32")},
+		},
+		Sources: []domain.OPNsensePolicySource{
+			{SubjectID: "pve_lan", InterfaceKey: "lan", Device: "vtnet1", Source: prefix("192.168.10.0/24")},
+		},
+		Egresses: []domain.OPNsensePolicyEgress{
+			{ID: "wan", Gateway: domain.OPNsenseGateway{Name: "WAN_GW", InterfaceKey: "wan", Device: "vtnet0", NextHop: addr("192.168.1.1")}, MinimumMTU: 1500},
+		},
+	}
+	wan := domain.Action{Kind: domain.ActionRoute, Egress: "wan"}
+	smallPolicy := domain.Policy{
+		Default: &wan,
+		Rules: []domain.Rule{
+			{ID: "lan-wan", Order: 1, Match: domain.Match{Sources: []netip.Prefix{prefix("192.168.10.0/24")}, Destinations: []netip.Prefix{prefix("203.0.113.0/24")}}, Action: wan},
+		},
+	}
+	smallProgram, err := CompileOPNsensePolicyProgram("tenant", smallPolicy, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(RenderOPNsensePolicy(smallProgram)), "from 192.168.10.0/24 to ") {
+		t.Fatalf("expected CIDR source in rendered PF rule, got:\n%s", RenderOPNsensePolicy(smallProgram))
+	}
+
+	largePolicy := domain.Policy{
+		Default: &wan,
+		Rules: []domain.Rule{
+			{ID: "bulk", Order: 1, Match: domain.Match{Sources: []netip.Prefix{prefix("192.168.10.0/24")}, Destinations: largePrefixList(300)}, Action: wan},
+		},
+	}
+	largeProgram, err := CompileOPNsensePolicyProgram("tenant", largePolicy, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	renderedLarge := string(RenderOPNsensePolicy(largeProgram))
+	if !strings.Contains(renderedLarge, "table <sy_pt_") || !strings.Contains(renderedLarge, "from 192.168.10.0/24 to <sy_pt_") {
+		t.Fatalf("expected table-backed CIDR source in rendered PF rule, got:\n%s", renderedLarge)
+	}
+
+	// Partial source predicate overlap must be rejected in both small and large paths.
+	partial := domain.Policy{
+		Default: &wan,
+		Rules: []domain.Rule{
+			{ID: "host-subset", Order: 1, Match: domain.Match{Sources: []netip.Prefix{prefix("192.168.10.50/32")}, Destinations: []netip.Prefix{prefix("203.0.113.0/24")}}, Action: wan},
+		},
+	}
+	if _, err := CompileOPNsensePolicyProgram("tenant", partial, model); err == nil {
+		t.Fatal("accepted partial source overlap on small CIDR policy")
+	}
+	partialLarge := domain.Policy{
+		Default: &wan,
+		Rules: []domain.Rule{
+			{ID: "host-subset", Order: 1, Match: domain.Match{Sources: []netip.Prefix{prefix("192.168.10.50/32")}, Destinations: largePrefixList(300)}, Action: wan},
+		},
+	}
+	if _, err := CompileOPNsensePolicyProgram("tenant", partialLarge, model); err == nil {
+		t.Fatal("accepted partial source overlap on table-backed CIDR policy")
+	}
+
+	// Overlapping Sources on the same device must be rejected.
+	overlap := model
+	overlap.Sources = append(append([]domain.OPNsensePolicySource(nil), model.Sources...),
+		domain.OPNsensePolicySource{SubjectID: "one_host", InterfaceKey: "lan", Device: "vtnet1", Source: prefix("192.168.10.50/32")})
+	if _, err := CompileOPNsensePolicyProgram("tenant", smallPolicy, overlap); err == nil {
+		t.Fatal("accepted overlapping sources on the same device")
+	}
+}

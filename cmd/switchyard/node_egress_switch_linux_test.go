@@ -103,6 +103,11 @@ func TestEgressSwitchConfigRefusesUnusablePolicy(t *testing.T) {
 				"issuedAt": "2026-12-10T00:00:00Z"}}
 		},
 		"probe reuses the egress mark": func(c map[string]any) { c["probeMark"] = 0x01000000 },
+		"openwrt with linux executor": func(c map[string]any) {
+			c["openWrtPolicy"] = true
+			c["routedExecutor"] = map[string]any{"journalDirectory": "/var/lib/switchyard/node-journal"}
+		},
+		"nftPath without openwrt": func(c map[string]any) { c["nftPath"] = "/usr/sbin/nft" },
 	}
 	for name, mutate := range cases {
 		config := egressSwitchConfigFixture()

@@ -16,19 +16,49 @@ import (
 	"switchyard/internal/inventory"
 )
 
+type NetifdReply struct {
+	Prefix        netip.Prefix
+	Gateway       netip.Addr
+	GatewayPrefix netip.Prefix
+	SampleSource  netip.Addr
+}
+
 type netifdPolicyState struct {
-	Rules      []inventory.LinuxRuleObservation
-	Forward    []inventory.LocalRoute
-	Reply      []inventory.LocalRoute
-	Interfaces []inventory.LocalInterfaceObservation
+	Rules         []inventory.LinuxRuleObservation
+	Forward       []inventory.LocalRoute
+	Reply         []inventory.LocalRoute
+	ReplyGateways []inventory.LocalRoute `json:",omitempty"`
+	Interfaces    []inventory.LocalInterfaceObservation
 }
 
 // InspectNetifdPolicy verifies all compiled classes in two coherent snapshots.
 // Declarations are independently checked by the OpenWrt adapter. This avoids
 // repeating whole-node observation for every client/destination interval.
 func InspectNetifdPolicy(ctx context.Context, program domain.LinuxRoutedProgram, device, inode uint64, replyPrefixes []netip.Prefix) (string, error) {
-	if ctx == nil || len(program.Routes) != len(replyPrefixes) || !program.GuardNextHop {
+	replies := make([]NetifdReply, len(replyPrefixes))
+	for i, prefix := range replyPrefixes {
+		replies[i] = NetifdReply{Prefix: prefix}
+	}
+	return InspectNetifdPolicyReplies(ctx, program, device, inode, replies)
+}
+
+// InspectNetifdPolicyReplies verifies compiled OpenWrt classes, including CIDR
+// sources and optional via-gateway return paths, in two coherent snapshots.
+func InspectNetifdPolicyReplies(ctx context.Context, program domain.LinuxRoutedProgram, device, inode uint64, replies []NetifdReply) (string, error) {
+	if ctx == nil || len(program.Routes) != len(replies) || !program.GuardNextHop {
 		return "", ErrScope
+	}
+	for i, reply := range replies {
+		if reply.Gateway.IsValid() != reply.GatewayPrefix.IsValid() {
+			return "", ErrReturnPath
+		}
+		if reply.Gateway.IsValid() {
+			if reply.Gateway.Is4In6() || reply.Gateway.Zone() != "" || reply.Gateway.BitLen() != program.Routes[i].Source.BitLen() ||
+				!reply.GatewayPrefix.IsValid() || reply.GatewayPrefix != reply.GatewayPrefix.Masked() ||
+				reply.GatewayPrefix.Bits() == 0 || !reply.GatewayPrefix.Contains(reply.Gateway) {
+				return "", ErrReturnPath
+			}
+		}
 	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -37,11 +67,11 @@ func InspectNetifdPolicy(ctx context.Context, program domain.LinuxRoutedProgram,
 	}
 	var state netifdPolicyState
 	err := inventory.ObserveStableLocalRouting(ctx, func() error {
-		first, err := inspectNetifdPolicySnapshot(ctx, program, device, inode, replyPrefixes)
+		first, err := inspectNetifdPolicySnapshot(ctx, program, device, inode, replies)
 		if err != nil {
 			return err
 		}
-		second, err := inspectNetifdPolicySnapshot(ctx, program, device, inode, replyPrefixes)
+		second, err := inspectNetifdPolicySnapshot(ctx, program, device, inode, replies)
 		if err != nil {
 			return err
 		}
@@ -62,7 +92,7 @@ func InspectNetifdPolicy(ctx context.Context, program domain.LinuxRoutedProgram,
 	return hex.EncodeToString(sum[:]), nil
 }
 
-func inspectNetifdPolicySnapshot(ctx context.Context, program domain.LinuxRoutedProgram, device, inode uint64, prefixes []netip.Prefix) (netifdPolicyState, error) {
+func inspectNetifdPolicySnapshot(ctx context.Context, program domain.LinuxRoutedProgram, device, inode uint64, replies []NetifdReply) (netifdPolicyState, error) {
 	var empty netifdPolicyState
 	interfaces, err := inventory.ObserveLocalInterfaces(ctx)
 	if err != nil {
@@ -82,7 +112,19 @@ func inspectNetifdPolicySnapshot(ctx context.Context, program domain.LinuxRouted
 	}
 	state := netifdPolicyState{Rules: rules.Rules, Interfaces: interfaces, Forward: []inventory.LocalRoute{}, Reply: []inventory.LocalRoute{}}
 	for i, route := range program.Routes {
-		if route.SourceLast.IsValid() || route.WireGuard != nil || route.DeviceRoute && !pointToPointDevice(route.Egress) {
+		replySpec := replies[i]
+		if route.WireGuard != nil || route.DeviceRoute && !pointToPointDevice(route.Egress) {
+			return empty, ErrScope
+		}
+		sampleSource := route.Source
+		if route.SourceLast.IsValid() {
+			if !domain.ValidLinuxUnicastRange(route.Source, route.SourceLast) ||
+				!replySpec.SampleSource.IsValid() || replySpec.SampleSource.BitLen() != route.Source.BitLen() ||
+				route.Source.Compare(replySpec.SampleSource) > 0 || replySpec.SampleSource.Compare(route.LastSource()) > 0 {
+				return empty, ErrScope
+			}
+			sampleSource = replySpec.SampleSource
+		} else if replySpec.SampleSource.IsValid() && replySpec.SampleSource != route.Source {
 			return empty, ErrScope
 		}
 		in, out := byName[route.Ingress], byName[route.Egress]
@@ -90,7 +132,7 @@ func inspectNetifdPolicySnapshot(ctx context.Context, program domain.LinuxRouted
 			return empty, ErrScope
 		}
 		lease := Lease{Device: device, Inode: inode, Ingress: route.Ingress, Egress: route.Egress, Mark: route.Mark, Mask: route.Mask, Table: route.Table, LookupPriority: route.LookupPriority, TerminalPriority: route.TerminalPriority,
-			Packets: []Packet{{Source: route.Source, Destination: route.Destination, Gateway: route.Gateway, DeviceRoute: route.DeviceRoute}}}
+			Packets: []Packet{{Source: sampleSource, Destination: route.Destination, Gateway: route.Gateway, DeviceRoute: route.DeviceRoute}}}
 		family := "ipv4"
 		if route.Source.Is6() {
 			family = "ipv6"
@@ -108,20 +150,49 @@ func inspectNetifdPolicySnapshot(ctx context.Context, program domain.LinuxRouted
 		if !ok || !reflect.DeepEqual(forward, end) {
 			return empty, ErrNetifdPath
 		}
-		relevant, known := returnRulesForClass(rules.Rules, family, route.Destination, route.LastDestination(), route.Source, route.Source)
+		relevant, known := returnRulesForClass(rules.Rules, family, route.Destination, route.LastDestination(), route.Source, route.LastSource())
 		if !known || !returnRulesIndependentOfTransport(relevant, family, out.Name) {
 			return empty, ErrReturnPath
 		}
-		reply, ok := queryDirectReturn(ctx, route.Destination, route.Source, in, out, unix.RT_TABLE_MAIN)
-		if !ok || reply.Destination != prefixes[i] || !stableReturnRoute(tables.Routes, relevant, route.Source, route.Source, reply) {
+		reply, ok := queryStagedReturn(ctx, route.Destination, sampleSource, in, out, unix.RT_TABLE_MAIN, replySpec.Gateway)
+		if !ok || reply.Destination != replySpec.Prefix || !reply.Destination.Contains(route.Source) || !reply.Destination.Contains(route.LastSource()) {
 			return empty, ErrReturnPath
 		}
-		lastReply, ok := queryDirectReturn(ctx, route.LastDestination(), route.Source, in, out, unix.RT_TABLE_MAIN)
+		returnRoutes := tables.Routes
+		if route.SourceLast.IsValid() && !replySpec.Gateway.IsValid() {
+			returnRoutes = excludeIngressLocalRoutes(tables.Routes, uint32(in.IfIndex))
+		}
+		if !stableReturnRoute(returnRoutes, relevant, route.Source, route.LastSource(), reply) {
+			return empty, ErrReturnPath
+		}
+		lastReply, ok := queryStagedReturn(ctx, route.LastDestination(), sampleSource, in, out, unix.RT_TABLE_MAIN, replySpec.Gateway)
 		if !ok || !reflect.DeepEqual(reply, lastReply) {
 			return empty, ErrReturnPath
+		}
+		if replySpec.Gateway.IsValid() {
+			adjacent, ok := exactTransitGateway(tables.Routes, reply, replySpec.Gateway, replySpec.GatewayPrefix)
+			if !ok {
+				return empty, ErrReturnPath
+			}
+			state.ReplyGateways = append(state.ReplyGateways, adjacent)
 		}
 		state.Forward = append(state.Forward, forward)
 		state.Reply = append(state.Reply, reply)
 	}
 	return state, nil
+}
+
+// excludeIngressLocalRoutes drops RT_TABLE_LOCAL entries bound to the managed
+// ingress interface itself (e.g. the router's own LAN address and subnet
+// broadcast) so a directly connected CIDR LAN can prove its return route while
+// still rejecting local entries on any other interface and all competing routes.
+func excludeIngressLocalRoutes(routes []inventory.LocalRoute, ingressIfIndex uint32) []inventory.LocalRoute {
+	filtered := make([]inventory.LocalRoute, 0, len(routes))
+	for _, route := range routes {
+		if route.Table == unix.RT_TABLE_LOCAL && route.OutputIfIndex == ingressIfIndex {
+			continue
+		}
+		filtered = append(filtered, route)
+	}
+	return filtered
 }

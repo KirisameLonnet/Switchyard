@@ -30,18 +30,19 @@ func runNodeCommand(command string, f map[string]string) error {
 	if err != nil {
 		return err
 	}
+	source := f["opnsense-source"]
 	switch command {
 	case "opn-setup":
 		if err := opnsense.InstallNativeActions(ctx); err != nil {
 			return err
 		}
-		program, err := opnsenseProgram("a", sizes)
+		program, err := opnsenseProgram("a", sizes, source)
 		if err != nil {
 			return err
 		}
 		return opnsense.RegisterPolicyLease(ctx, program)
 	case "opn-install":
-		return opnInstall(ctx, defaultFlag(f, "version", "a"), sizes)
+		return opnInstall(ctx, defaultFlag(f, "version", "a"), sizes, source)
 	case "opn-replace-loop":
 		count, pause := 10, 0
 		fmt.Sscanf(defaultFlag(f, "count", "10"), "%d", &count)
@@ -49,7 +50,7 @@ func runNodeCommand(command string, f map[string]string) error {
 		for i := 0; i < count; i++ {
 			for _, v := range []string{"b", "a"} {
 				start := time.Now()
-				if err := opnInstall(ctx, v, sizes); err != nil {
+				if err := opnInstall(ctx, v, sizes, source); err != nil {
 					return fmt.Errorf("round %d to %s: %w", i, v, err)
 				}
 				fmt.Printf("round %d -> %s start=%d.%03d took %s\n", i, v, start.Unix(), start.Nanosecond()/1e6, time.Since(start).Round(time.Millisecond))
@@ -64,7 +65,7 @@ func runNodeCommand(command string, f map[string]string) error {
 		fmt.Sscanf(defaultFlag(f, "pause-s", "0"), "%d", &pause)
 		for i := 0; i < count; i++ {
 			start := time.Now()
-			if err := opnRollback(ctx, defaultFlag(f, "version", "b"), sizes); err != nil {
+			if err := opnRollback(ctx, defaultFlag(f, "version", "b"), sizes, source); err != nil {
 				return fmt.Errorf("rollback round %d: %w", i, err)
 			}
 			fmt.Printf("rollback %d start=%d.%03d took %s\n", i, start.Unix(), start.Nanosecond()/1e6, time.Since(start).Round(time.Millisecond))
@@ -91,19 +92,19 @@ func opnLock() (*os.File, error) {
 }
 
 // opnInstall performs the agent's install sequence for one list version.
-func opnInstall(ctx context.Context, version string, sizes listSizes) error {
+func opnInstall(ctx context.Context, version string, sizes listSizes, source string) error {
 	lock, err := opnLock()
 	if err != nil {
 		return err
 	}
 	defer lock.Close()
-	_, err = opnApply(ctx, lock, version, sizes)
+	_, err = opnApply(ctx, lock, version, sizes, source)
 	return err
 }
 
-func opnApply(ctx context.Context, lock *os.File, version string, sizes listSizes) (domain.OPNsensePolicyPreparation, error) {
+func opnApply(ctx context.Context, lock *os.File, version string, sizes listSizes, source string) (domain.OPNsensePolicyPreparation, error) {
 	var empty domain.OPNsensePolicyPreparation
-	program, err := opnsenseProgram(version, sizes)
+	program, err := opnsenseProgram(version, sizes, source)
 	if err != nil {
 		return empty, err
 	}
@@ -135,13 +136,13 @@ func opnApply(ctx context.Context, lock *os.File, version string, sizes listSize
 
 // opnRollback installs a version and then restores the preparation, as the
 // agent does when a later step fails and when a one-click rollback runs.
-func opnRollback(ctx context.Context, version string, sizes listSizes) error {
+func opnRollback(ctx context.Context, version string, sizes listSizes, source string) error {
 	lock, err := opnLock()
 	if err != nil {
 		return err
 	}
 	defer lock.Close()
-	prep, err := opnApply(ctx, lock, version, sizes)
+	prep, err := opnApply(ctx, lock, version, sizes, source)
 	if err != nil {
 		return err
 	}

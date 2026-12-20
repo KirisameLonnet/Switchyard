@@ -61,8 +61,12 @@ type OpenWrtPathSections struct {
 }
 
 type OpenWrtReplyPrefixes struct {
-	IPv4 netip.Prefix `json:"ipv4,omitzero"`
-	IPv6 netip.Prefix `json:"ipv6,omitzero"`
+	IPv4              netip.Prefix `json:"ipv4,omitzero"`
+	IPv4Gateway       netip.Addr   `json:"ipv4Gateway,omitzero"`
+	IPv4GatewayPrefix netip.Prefix `json:"ipv4GatewayPrefix,omitzero"`
+	IPv6              netip.Prefix `json:"ipv6,omitzero"`
+	IPv6Gateway       netip.Addr   `json:"ipv6Gateway,omitzero"`
+	IPv6GatewayPrefix netip.Prefix `json:"ipv6GatewayPrefix,omitzero"`
 }
 
 type OpenWrtNativeRouteLease struct {

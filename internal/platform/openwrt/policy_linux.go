@@ -149,9 +149,11 @@ func observePolicyPaths(ctx context.Context, candidate PolicyCandidate) (FW4Forw
 		return empty, "", err
 	}
 	for _, source := range candidate.Program.Routing.ManagedSources {
-		if source.Source.Bits() != source.Source.Addr().BitLen() || !slices.ContainsFunc(before.Native.Interfaces, func(row NetworkInterface) bool {
-			return row.L3Device == source.Interface && row.Up && row.Available && !row.Pending && !row.Dynamic
-		}) {
+		if !source.Source.IsValid() || source.Source != source.Source.Masked() ||
+			!domain.ValidLinuxUnicastRange(source.Source.Addr(), domain.LastPrefixAddress(source.Source)) ||
+			!slices.ContainsFunc(before.Native.Interfaces, func(row NetworkInterface) bool {
+				return row.L3Device == source.Interface && row.Up && row.Available && !row.Pending && !row.Dynamic
+			}) {
 			return empty, "", ErrFW4BindingConflict
 		}
 	}
@@ -179,7 +181,7 @@ func observePolicyPaths(ctx context.Context, candidate PolicyCandidate) (FW4Forw
 		declarations[name] = raw
 		return raw, nil
 	}
-	prefixes := make([]netip.Prefix, len(candidate.Paths))
+	replies := make([]linuxroute.NetifdReply, len(candidate.Paths))
 	forwardingChecked := map[[5]string]bool{}
 	for index, route := range candidate.Program.Routing.Routes {
 		leased := candidate.Paths[index]
@@ -188,25 +190,29 @@ func observePolicyPaths(ctx context.Context, candidate PolicyCandidate) (FW4Forw
 		egress := availableLeaseInterface(before.Native, path.EgressNetwork)
 		if !validUCISectionName(leased.IngressNetwork) || path.Forward != candidate.Program.Lease || path.Reply == nil || ingress.L3Device != route.Ingress || egress.L3Device != route.Egress ||
 			path.Native.Device != device || path.Native.Inode != inode || path.Native.Ingress != route.Ingress || path.Native.Egress != route.Egress || path.Native.Mark != route.Mark || path.Native.Mask != route.Mask ||
-			path.Native.Table != route.Table || path.Native.LookupPriority != route.LookupPriority || path.Native.TerminalPriority != route.TerminalPriority || len(path.Native.Packets) != 1 || route.SourceLast.IsValid() || route.WireGuard != nil {
+			path.Native.Table != route.Table || path.Native.LookupPriority != route.LookupPriority || path.Native.TerminalPriority != route.TerminalPriority || len(path.Native.Packets) != 1 || route.WireGuard != nil {
 			return empty, "", fmt.Errorf("%w: class %d native lease", ErrRoutedLease, index)
 		}
 		packet := path.Native.Packets[0]
 		// A set-backed route proves one representative member; the complete
 		// member list is verified from the installed interval set.
 		destination, ok := candidate.Program.Routing.RouteDestinationSample(route)
-		if !ok || packet.Source != route.Source || packet.Destination != destination || packet.Gateway != route.Gateway ||
+		sourceOK := !route.SourceLast.IsValid() && packet.Source == route.Source ||
+			route.SourceLast.IsValid() && packet.Source.IsValid() && packet.Source.BitLen() == route.Source.BitLen() &&
+				route.Source.Compare(packet.Source) <= 0 && packet.Source.Compare(route.LastSource()) <= 0
+		if !ok || !sourceOK || packet.Destination != destination || packet.Gateway != route.Gateway ||
 			packet.DeviceRoute != route.DeviceRoute || packet.DestinationLast.IsValid() != route.DestinationLast.IsValid() ||
 			packet.DestinationLast.IsValid() && packet.DestinationLast.Addr != route.DestinationLast {
 			return empty, "", ErrRoutedLease
 		}
 		family, sections := "rule", path.IPv4
-		prefixes[index] = path.Reply.IPv4
+		reply := linuxroute.NetifdReply{Prefix: path.Reply.IPv4, Gateway: path.Reply.IPv4Gateway, GatewayPrefix: path.Reply.IPv4GatewayPrefix, SampleSource: packet.Source}
 		if route.Source.Is6() {
 			family, sections = "rule6", path.IPv6
-			prefixes[index] = path.Reply.IPv6
+			reply = linuxroute.NetifdReply{Prefix: path.Reply.IPv6, Gateway: path.Reply.IPv6Gateway, GatewayPrefix: path.Reply.IPv6GatewayPrefix, SampleSource: packet.Source}
 		}
-		if sections == nil || (path.IPv4 != nil) != (family == "rule") || (path.IPv6 != nil) != (family == "rule6") || !prefixes[index].IsValid() {
+		replies[index] = reply
+		if sections == nil || (path.IPv4 != nil) != (family == "rule") || (path.IPv6 != nil) != (family == "rule6") || !reply.Prefix.IsValid() {
 			return empty, "", ErrRoutedReply
 		}
 		if leased.VerifyFW4Forwarding {
@@ -235,7 +241,7 @@ func observePolicyPaths(ctx context.Context, candidate PolicyCandidate) (FW4Forw
 			return empty, "", errors.Join(ErrRoutedLease, err)
 		}
 	}
-	kernel, err := linuxroute.InspectNetifdPolicy(ctx, candidate.Program.Routing, device, inode, prefixes)
+	kernel, err := linuxroute.InspectNetifdPolicyReplies(ctx, candidate.Program.Routing, device, inode, replies)
 	if err != nil {
 		return empty, "", err
 	}

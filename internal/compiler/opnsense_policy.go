@@ -63,10 +63,15 @@ func compileOPNsensePolicyProgram(tenant string, model domain.OPNsensePolicyMode
 	identities := map[domain.LinuxForwardBlock]bool{}
 	type fallbackKey struct{ subject, rule string }
 	deferredBlocks := map[fallbackKey]bool{}
-	for _, source := range model.Sources {
+	for idx, source := range model.Sources {
 		identity := domain.LinuxForwardBlock{SubjectID: source.SubjectID, Interface: source.Device, Source: source.Source}
-		if !validPlanID(source.SubjectID) || !validPlanID(source.InterfaceKey) || !validLinuxInterface(source.Device) || !routeHost(source.Source) || identities[identity] {
+		if !validPlanID(source.SubjectID) || !validPlanID(source.InterfaceKey) || !validLinuxInterface(source.Device) || !(routeHost(source.Source) || routedUnicastPrefix(source.Source)) || identities[identity] {
 			return empty, ErrInvalidPlan
+		}
+		for _, prior := range model.Sources[:idx] {
+			if OPNsensePolicySourcesOverlap(prior, source) {
+				return empty, ErrInvalidPlan
+			}
 		}
 		identities[identity] = true
 		policy := policyFor(source)
@@ -87,12 +92,16 @@ func compileOPNsensePolicyProgram(tenant string, model domain.OPNsensePolicyMode
 		if err != nil {
 			return empty, err
 		}
+		sourceLast := domain.LastPrefixAddress(source.Source)
 		for first := 0; first < len(classes); {
 			last := first + 1
 			for last < len(classes) && classes[last].Destination == classes[first].Destination && classes[last].Source == classes[first].Source {
 				last++
 			}
 			group := classes[first:last]
+			if group[0].Source.First != source.Source.Addr() || group[0].Source.Last != sourceLast {
+				return empty, hostRouteUnsupported("intent.rules", "a source predicate partially overlaps a CIDR role source")
+			}
 			merged := true
 			for _, c := range group {
 				if c.Action == nil {

@@ -17,3 +17,16 @@ contents:
     dst: /etc/init.d/switchyard_fw4
     file_info:
       mode: 0755
+  - src: deploy/openwrt/etc/config/switchyard-node
+    dst: /etc/config/switchyard-node
+    type: config
+    file_info:
+      mode: 0644
+  - src: deploy/openwrt/etc/init.d/switchyard_dns_gate
+    dst: /etc/init.d/switchyard_dns_gate
+    file_info:
+      mode: 0755
+  - src: deploy/openwrt/etc/init.d/switchyard_egress_switch
+    dst: /etc/init.d/switchyard_egress_switch
+    file_info:
+      mode: 0755

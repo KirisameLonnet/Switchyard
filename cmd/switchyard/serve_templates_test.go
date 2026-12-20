@@ -46,3 +46,17 @@ func TestTwoSiteServeSamplesParse(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenWrtSingleSiteServeTemplateParses(t *testing.T) {
+	path := filepath.Join("..", "..", "deploy", "openwrt", "examples", "serve-single-site.json")
+	c, err := readServeComponentConfig(path, componentAll)
+	if err != nil {
+		t.Fatalf("serve-single-site.json: %v", err)
+	}
+	if c.SiteReplication != nil || c.AccountReplication != nil || c.Compiler != nil {
+		t.Fatal("single-site template must omit replication and remote compiler endpoints")
+	}
+	if len(c.ETCD.Endpoints) != 1 || c.NodeEnrollment == nil || c.NodeEnrollment.InventoryEndpoint != "REPLACE_NODE_REACHABLE_ADDRESS:8448" {
+		t.Fatalf("unexpected single-site OpenWrt endpoints: %+v %+v", c.ETCD.Endpoints, c.NodeEnrollment)
+	}
+}

@@ -368,7 +368,7 @@ func observePolicyPaths(ctx context.Context, program domain.OPNsensePolicyProgra
 			return "", err
 		}
 		actual, err := ObserveReturnRoute(ctx, s.Source.Addr())
-		if err != nil || actual.Device != s.Device {
+		if err != nil || actual.Device != s.Device || actual.Prefix.Bits() > s.Source.Bits() || !actual.Prefix.Contains(s.Source.Addr()) {
 			return "", errors.Join(ErrPolicy, err)
 		}
 		returns = append(returns, actual)

@@ -43,8 +43,8 @@ func keyForTarget(name string) string {
 // renderOPNsense compiles one list version with the production OPNsense policy
 // compiler and returns the PF text it would have the node load: table
 // declarations followed by the ordered route-to rules.
-func renderOPNsense(version string, sizes listSizes) (text []byte, rules, tables, members int, err error) {
-	program, err := opnsenseProgram(version, sizes)
+func renderOPNsense(version string, sizes listSizes, source string) (text []byte, rules, tables, members int, err error) {
+	program, err := opnsenseProgram(version, sizes, source)
 	if err != nil {
 		return nil, 0, 0, 0, err
 	}
@@ -52,9 +52,16 @@ func renderOPNsense(version string, sizes listSizes) (text []byte, rules, tables
 }
 
 // opnsenseProgram compiles one list version with the production compiler.
-func opnsenseProgram(version string, sizes listSizes) (domain.OPNsensePolicyProgram, error) {
+func opnsenseProgram(version string, sizes listSizes, source string) (domain.OPNsensePolicyProgram, error) {
 	var empty domain.OPNsensePolicyProgram
 	lists, err := buildLists(version, sizes)
+	if err != nil {
+		return empty, err
+	}
+	if source == "" {
+		source = "10.30.0.50/32"
+	}
+	sourcePrefix, err := netip.ParsePrefix(source)
 	if err != nil {
 		return empty, err
 	}
@@ -64,7 +71,7 @@ func opnsenseProgram(version string, sizes listSizes) (domain.OPNsensePolicyProg
 		SystemVersion: domain.OPNsenseScopedRuleVersion,
 		Lease:         domain.OPNsensePolicyLease{ID: "clients", AnchorUUID: "12345678-1234-5678-9234-123456789abc", Sequence: 10000},
 		Scope:         scope,
-		Sources:       []domain.OPNsensePolicySource{{SubjectID: "company-client", InterfaceKey: "lan", Device: "vtnet1", Source: netip.MustParsePrefix("10.30.0.50/32")}},
+		Sources:       []domain.OPNsensePolicySource{{SubjectID: "company-client", InterfaceKey: "lan", Device: "vtnet1", Source: sourcePrefix}},
 		Egresses: []domain.OPNsensePolicyEgress{
 			{ID: "lxc", Gateway: domain.OPNsenseGateway{Name: "LXC110_GW", InterfaceKey: "lan", Device: "vtnet1", NextHop: netip.MustParseAddr("10.30.0.10")}, MinimumMTU: 1500},
 			{ID: "wan", Gateway: domain.OPNsenseGateway{Name: "WAN_GW", InterfaceKey: "wan", Device: "vtnet0", NextHop: netip.MustParseAddr("198.18.30.3")}, MinimumMTU: 1500},
@@ -101,7 +108,7 @@ func opnsenseRender(f map[string]string) error {
 	if err != nil {
 		return err
 	}
-	text, rules, tables, members, err := renderOPNsense(defaultFlag(f, "version", "a"), sizes)
+	text, rules, tables, members, err := renderOPNsense(defaultFlag(f, "version", "a"), sizes, f["opnsense-source"])
 	if err != nil {
 		return err
 	}

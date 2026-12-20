@@ -19478,9 +19478,8 @@ tasks:
       - icsm-1561
   - id: icsm-1563
     title: Characterize uncertainty and record producer provenance for evidence icsm-880
-    status: ready
-    lifecycle: open
-    readiness: ready
+    status: done
+    lifecycle: accepted
     source:
       - icsm-880
     priority: high
@@ -19496,6 +19495,14 @@ tasks:
       kind: uncertainty-record
     resultSubject: icsm-880
     originKey: auto-4fcb2860:icsm-880:uncertainty
+    claim:
+      by: 6f6b5266@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-20T14:11:54.064Z
+      until: 2026-12-21T02:13:35.202Z
+      epoch: 3
   - id: icsm-1564
     title: 节点登记与签名者跨站互信
     status: ready

@@ -1,0 +1,13 @@
+# /etc/config/switchyard-node for ImmortalWrt / OpenWrt (procd).
+# Both optional services stay disabled until the node has a verified policy
+# journal and matching private configuration.
+
+config dns_gate 'dns_gate'
+	option enabled '0'
+	option binary '/usr/sbin/switchyard'
+	option listen '127.0.0.1:5335'
+
+config egress_switch 'egress_switch'
+	option enabled '0'
+	option binary '/usr/sbin/switchyard'
+	option config_file '/etc/switchyard-node/egress-switch.json'

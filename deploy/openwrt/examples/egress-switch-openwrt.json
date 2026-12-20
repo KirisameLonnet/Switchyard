@@ -1,0 +1,42 @@
+{
+  "scope": {"tenantId": "REPLACE_TENANT_ID", "nodeId": "REPLACE_NODE_ID", "namespaceId": "root"},
+  "planHash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "interval": 1000000000,
+  "probeMark": 4096,
+  "egressMark": 8192,
+  "defaultMode": "auto",
+  "openWrtPolicy": true,
+  "nftPath": "/usr/sbin/nft",
+  "probes": [
+    {
+      "egressId": "REPLACE_EGRESS_ID",
+      "device": "REPLACE_EGRESS_DEVICE",
+      "config": {
+        "target": "192.0.2.10",
+        "port": 443,
+        "method": "tcp",
+        "interval": 1000000000,
+        "timeout": 1000000000,
+        "failureThreshold": 3,
+        "recoverySuccesses": 3,
+        "recoveryWindow": 10000000000,
+        "minDwell": 30000000000
+      }
+    }
+  ],
+  "authorityPublicKey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+  "journalDirectory": "/etc/switchyard/egress-switch-journal",
+  "probeListen": "127.0.0.1:9101",
+  "signingKey": "/etc/switchyard/node.seed",
+  "receipt": {
+    "addresses": ["127.0.0.1:8446"],
+    "authorityIds": ["REPLACE_AUTHORITY_ID"],
+    "authorityRegistry": "/etc/switchyard-node/authority-registry.json",
+    "caPem": "REPLACE_CONTROL_CA_PEM",
+    "clientCertFile": "/etc/switchyard-node/node.crt",
+    "clientKeyFile": "/etc/switchyard-node/node.key",
+    "tlsServerName": "switchyard-control.local",
+    "failoverAfter": 15000000000,
+    "probeInterval": 10000000000
+  }
+}

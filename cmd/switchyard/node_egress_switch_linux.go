@@ -58,7 +58,9 @@ type nodeEgressSwitchConfig struct {
 	Journal             string               `json:"journalDirectory"`
 	ProbeListen         string               `json:"probeListen,omitempty"`
 	SigningKey          string               `json:"signingKey"`
-	Executors           agent.RoutedExecutor `json:"routedExecutor"`
+	OpenWrtPolicy       bool                 `json:"openWrtPolicy,omitempty"`
+	NFTPath             string               `json:"nftPath,omitempty"`
+	Executors           agent.RoutedExecutor `json:"routedExecutor,omitempty"`
 	Receipt             nodeReceiptEndpoint  `json:"receipt"`
 }
 
@@ -163,6 +165,12 @@ func readNodeEgressSwitchConfig(path string, config *nodeEgressSwitchConfig) boo
 			return false
 		}
 	}
+	if config.OpenWrtPolicy && config.Executors.JournalDirectory != "" {
+		return false
+	}
+	if config.NFTPath != "" && !config.OpenWrtPolicy {
+		return false
+	}
 	return true
 }
 
@@ -250,18 +258,36 @@ func newNodeEgressSwitchWatch(config nodeEgressSwitchConfig, out io.Writer) (*no
 	if err != nil {
 		return nil, err
 	}
-	if config.Journal != config.Executors.JournalDirectory {
-		return nil, errors.New("egress switch journal must be the routed executor journal")
-	}
-	// The confirmed program is read from the routed journal, so the switch
-	// never invents a candidate list the node did not install.
-	confirmedHash, err := config.Executors.SignedRoutedPlanHash()
-	if err != nil || confirmedHash != config.PlanHash {
-		return nil, errors.New("no confirmed routed program for this plan")
-	}
-	program, err := config.Executors.ConfirmedRoutedProgram(config.PlanHash)
-	if err != nil || len(program.Selectors) == 0 {
-		return nil, errors.New("the confirmed program has no local selector")
+	var (
+		program   domain.LinuxRoutedProgram
+		dataplane agent.SelectorDataplane
+	)
+	if config.OpenWrtPolicy {
+		preparation, err := agent.ConfirmedOpenWrtPolicyProgram(config.PlanHash)
+		if err != nil {
+			return nil, errors.New("no confirmed OpenWrt policy for this plan")
+		}
+		program = preparation.Candidate.Program.Routing
+		if len(program.Selectors) == 0 {
+			return nil, errors.New("the confirmed OpenWrt policy has no local selector")
+		}
+		dataplane = agent.OpenWrtSwitchDataplane{NFTPath: config.NFTPath, Preparation: preparation}
+	} else {
+		if config.Journal != config.Executors.JournalDirectory {
+			return nil, errors.New("egress switch journal must be the routed executor journal")
+		}
+		// The confirmed program is read from the routed journal, so the switch
+		// never invents a candidate list the node did not install.
+		confirmedHash, err := config.Executors.SignedRoutedPlanHash()
+		if err != nil || confirmedHash != config.PlanHash {
+			return nil, errors.New("no confirmed routed program for this plan")
+		}
+		program, err = config.Executors.ConfirmedRoutedProgram(config.PlanHash)
+		if err != nil || len(program.Selectors) == 0 {
+			return nil, errors.New("the confirmed program has no local selector")
+		}
+		dataplane = agent.NFTSwitchDataplane{NFTPath: config.Executors.NFTPath, Tenant: config.Scope.TenantID,
+			Leases: config.Executors.Leases, Program: program}
 	}
 	receiver, err := openNodeReceiptConnection(config.Receipt)
 	if err != nil {
@@ -270,8 +296,7 @@ func newNodeEgressSwitchWatch(config nodeEgressSwitchConfig, out io.Writer) (*no
 	client := v1.NewRoutedReceiptServiceClient(receiver)
 	engine := agent.EgressSwitchEngine{JournalDirectory: config.Journal, TenantID: config.Scope.TenantID,
 		NodeID: config.Scope.NodeID, NamespaceID: config.Scope.NamespaceID, Key: key,
-		Dataplane: agent.NFTSwitchDataplane{NFTPath: config.Executors.NFTPath, Tenant: config.Scope.TenantID,
-			Leases: config.Executors.Leases, Program: program}}
+		Dataplane: dataplane}
 	engine.Observe = func(o domain.EgressSwitchObservation) {
 		if o.Blocked {
 			return

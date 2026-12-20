@@ -83,3 +83,30 @@ evidence:
       method: 依据链路配置推断源地址合并约束；不构成对计算器实现或全部路径的验证
       quantified: false
       confidence: 0.5
+  - id: icsm-1608
+    title: 2026-12-18 至 2026-12-20 现网拓扑迁入宿舍与只读变化观察
+    kind: analysis
+    result: supports
+    covers:
+      - icsm-1397
+      - icsm-1390
+    coverage: partial
+    strength: weak
+    activity: uncertainty
+    method: 2026-12-18 至 2026-12-20 只读 SSH 核查宿舍 wrtdorm、lonnet-pve 与 opnsense（vm105）的路由、PF、WireGuard、隧道 MTU 与服务状态，全程零改动。
+    context: PVE 已迁入宿舍并位于 wrtdorm 后方：opnsense（vm105，192.168.10.1）WAN 改为宿舍网段 192.168.1.10/24（默认网关 192.168.1.1），WireGuard 已关闭（wg_enabled=0），Outbound NAT 已关闭（192.168.10.0/24 保留源 IP 直达 wrtdorm），旧策略路由 PF 规则停用并仅保留 LAN 透明三层转发与 Unbound 转发；lonnet-pve 上 LXC 110、CT 120、CT 106 均已停机且 onboot=0，宿主机可用内存与根分区容量受限（主要存储位于 /mnt/sata-storage* 与 /mnt/bulk-storage）。wrtdorm（192.168.1.1）成为唯一出口策略路由器，统一承接 192.168.1.0/24、未 NAT 的 192.168.10.0/24、wg0（10.0.0.0/24）与 eBGP；tun0 与 tun4 为 MTU 1280，tun1/2/3/5 为 MTU 1380，仅 tun3 离线。
+    limitations:
+      - 只读现状观察，不代表已完成 Switchyard 接管、策略安装或流量验收。
+      - 真实密钥、代理订阅、公网地址与未脱敏原生配置未入库；现场后续仍可能变更，切换前须重新导出核对。
+    provenance:
+      producedBy: 2026-12-20 现网只读核查会话
+      tool: SSH / 只读原生查询（ip、nft、pfctl、qm/pct、wg）
+      at: 2026-12-20
+    uncertainty:
+      type: epistemic
+      sources:
+        - 单时点只读快照，未注入故障或观测高峰转发吞吐
+        - 现网脚本 tun-full-tunnel-clients.sh 表 201 尚未覆盖 192.168.10.0/24，迁移生成配置时须显式将 192.168.10.0/24 纳入 InternalDestinations 与回程
+      method: 交叉核对 wrtdorm、OPNsense 与 PVE 三侧接口地址、静态路由、NAT 与停机状态；不外推至未检查的终端设备
+      quantified: false
+      confidence: 0.7

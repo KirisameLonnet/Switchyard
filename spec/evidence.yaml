@@ -1211,6 +1211,19 @@ evidence:
       - icsm-98
     limitations:
       - 只否定该版本原生整模型回退满足区分并发无关对象的能力；产品作用域回退仍待实现。
+    provenance:
+      producedBy: 隔离 KVM 来宾原生回退验证（任务 icsm-876）
+      tool: QEMU 11.1.3 / KVM + OPNsense 26.1.11_10 原生 HTTPS 保存点与 pfctl
+      at: 2026-11-25
+    uncertainty:
+      type: epistemic
+      sources:
+        - 仅在单份 OPNsense 26.1.11_10 nano 镜像构建（FreeBSD 14.3-RELEASE-p16）上观察，未在其他发行版本复测
+        - 厂商原生保存点应答修订号与本地备份文件不对应的上游根因尚未定位
+        - 仅验证厂商整模型计时回退越过批次作用域，未涵盖产品按 UUID 作用域恢复、主动重载故障注入或数据面转发验收
+      method: 三轮重复执行并结合独立核实的原生基线备份定位复现；结论严格限定于否定该构建的原生整模型回退，不外推至其他版本或产品自身恢复逻辑
+      quantified: false
+      confidence: 0.9
   - id: icsm-881
     title: 两份正式服务与真实浏览器显示受控的编译拒绝
     kind: test

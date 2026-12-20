@@ -322,6 +322,65 @@ func TestParseVerboseRulesIgnoresCounters(t *testing.T) {
 	}
 }
 
+func TestDownstreamTransparentOPNsenseShadowEvaluation(t *testing.T) {
+	downstreamIfconfig := `vtnet0: flags=1008843<UP> metric 0 mtu 1500
+	description: WAN
+	inet 192.168.1.10 netmask 0xffffff00 broadcast 192.168.1.255
+	groups: egress wan
+vtnet1: flags=1008843<UP> metric 0 mtu 1500
+	description: LAN
+	inet 192.168.10.1 netmask 0xffffff00 broadcast 192.168.10.255
+	groups: lan
+lo0: flags=1008049<UP> metric 0 mtu 16384
+	inet 127.0.0.1 netmask 0xff000000
+	groups: lo
+`
+	downstreamRoutes := `Routing tables
+
+Internet:
+Destination        Gateway            Flags         Netif Expire
+default            192.168.1.1        UGS          vtnet0
+127.0.0.1          link#3             UH              lo0
+192.168.1.0/24     link#1             U            vtnet0
+192.168.10.0/24    link#2             U            vtnet1
+`
+	routes, err := ParseRoutes(downstreamRoutes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	makeSnap := func(rules string) *Snapshot {
+		return &Snapshot{
+			Rules:       ParseRules(rules),
+			Routes:      routes,
+			Ifaces:      ParseInterfaces(downstreamIfconfig),
+			Tables:      map[string]*Table{},
+			TableErrors: map[string]string{},
+		}
+	}
+
+	// Unmanaged transparent L3 forwarding: no route-to and no WireGuard,
+	// so traffic falls through to the default gateway on vtnet0 -> 192.168.1.1.
+	transparent := makeSnap("pass in quick on vtnet1 inet from 192.168.10.0/24 to any flags S/SA keep state\n")
+	res, err := observe(transparent, "vtnet1", "192.168.10.50", "203.0.113.20")
+	if err != nil || res.Egress != "vtnet0" || res.Gateway != "192.168.1.1" || res.Via != "route" {
+		t.Fatalf("transparent forwarding got %+v err %v, want vtnet0 via 192.168.1.1 (route)", res, err)
+	}
+
+	// Managed CIDR route-to + explicit block rule.
+	managed := makeSnap(
+		"block drop in quick on vtnet1 inet from 192.168.10.0/24 to 198.51.100.0/24 label \"blk\"\n" +
+			"pass in quick on vtnet1 route-to (vtnet0 192.168.1.1) inet from 192.168.10.0/24 to 203.0.113.0/24 flags S/SA keep state label \"rt\"\n" +
+			"pass in quick on vtnet1 inet from 192.168.10.0/24 to any flags S/SA keep state\n",
+	)
+	res, err = observe(managed, "vtnet1", "192.168.10.50", "203.0.113.20")
+	if err != nil || res.Egress != "vtnet0" || res.Gateway != "192.168.1.1" || res.Via != "route-to" {
+		t.Fatalf("managed CIDR route-to got %+v err %v, want vtnet0 via 192.168.1.1 (route-to)", res, err)
+	}
+	if res, err = observe(managed, "vtnet1", "192.168.10.50", "198.51.100.9"); err == nil || !strings.Contains(err.Error(), "blocks") {
+		t.Fatalf("managed CIDR block got %+v err %v, want block error", res, err)
+	}
+}
+
 // sourceOn returns a host address that lives on the device's own network, so
 // the antispoof-style block rules of a real ruleset do not fire.
 func sourceOn(device string) string {

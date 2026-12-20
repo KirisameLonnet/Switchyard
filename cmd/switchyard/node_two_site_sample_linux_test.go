@@ -31,3 +31,28 @@ func TestTwoSiteNodeSampleParses(t *testing.T) {
 		t.Fatal("the sample must trust both sites' authority keys")
 	}
 }
+
+func TestOpenWrtSingleSiteEgressSwitchTemplateParses(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "deploy", "openwrt", "examples", "egress-switch-openwrt.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "egress-switch.json")
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var config nodeEgressSwitchConfig
+	if !readNodeEgressSwitchConfig(path, &config) {
+		t.Fatal("the OpenWrt single-site egress switch template is invalid")
+	}
+	if !config.OpenWrtPolicy || config.Executors.JournalDirectory != "" || config.NFTPath != "/usr/sbin/nft" {
+		t.Fatalf("unexpected OpenWrt egress switch config: %+v", config)
+	}
+	addresses, err := config.Receipt.controlAddresses()
+	if err != nil || len(addresses) != 1 || addresses[0] != "127.0.0.1:8446" {
+		t.Fatalf("expected loopback control plane address, got %v %v", addresses, err)
+	}
+	if len(config.authoritySigners()) != 1 {
+		t.Fatal("expected single authority key")
+	}
+}

@@ -25,6 +25,8 @@ designDescriptions:
           发布提供 ImmortalWrt ipk、Debian 系 deb 与静态二进制，并维护节点与控制面的版本兼容表；两站版本不一致时复制器拒绝不兼容的协议版本并告警。节点平台以精确发行版本识别；升级路由器固件前须先在复刻环境验证新版本并加入支持列表，未验证版本继续拒绝安装。
 
           告警规则接到外部推送渠道，覆盖出口故障、切换、外部修改冲突、证书临近过期、对端站点失联、复制中断、意图复制冲突、账户复制冲突与备份失败。每站定期快照本站两套 etcd 与 PostgreSQL 并复制到另一站，恢复流程须演练。
+
+          单站全控一体机部署形态：产品本身保持完整两站对等复制能力，不退化为单站架构；同时提供面向单站独立运行的原生部署模板（如 OpenWrt procd 单站全控一体机：控制面、两套 etcd、PostgreSQL 18、Kratos 与节点 agent 同机，省略 siteReplication、accountReplication 与远程 compiler；本地 etcd 与 PostgreSQL 备份落在持久目录 /srv/switchyard/backup/；配合可选 procd 服务 switchyard_dns_gate 与 switchyard_egress_switch），并支持将下游同网段 OPNsense 等节点作为受管节点接入。
     requiredViews:
       - resource
 requirements:

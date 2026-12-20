@@ -157,7 +157,7 @@ func appendOPNsensePolicyTables(program *domain.OPNsensePolicyProgram, source do
 		}
 		// The role classification already narrowed this source to one host, so
 		// a source predicate either admits it or excludes it entirely.
-		admits, err := orderedRuleSourceAdmits(rule.Match, source.Source.Addr())
+		admits, err := orderedRuleSourcePrefixAdmits(rule.Match, source.Source)
 		if err != nil {
 			return err
 		}

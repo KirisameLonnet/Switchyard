@@ -1,0 +1,22 @@
+{
+  "site": "single-site",
+  "directory": "/srv/switchyard/backup/etcd",
+  "keep": 24,
+  "targets": [
+    {
+      "target": "intent",
+      "endpoints": ["https://127.0.0.1:2379"],
+      "caPem": "/etc/switchyard/pki/ca.pem",
+      "clientCertFile": "/etc/switchyard/pki/backup-intent.pem",
+      "clientKeyFile": "/etc/switchyard/pki/backup-intent-key.pem"
+    },
+    {
+      "target": "recovery",
+      "endpoints": ["https://127.0.0.1:2479"],
+      "caPem": "/etc/switchyard/pki/ca.pem",
+      "clientCertFile": "/etc/switchyard/pki/backup-recovery.pem",
+      "clientKeyFile": "/etc/switchyard/pki/backup-recovery-key.pem"
+    }
+  ],
+  "metricsTextfile": "/var/lib/node_exporter/textfile_collector/switchyard-backup.prom"
+}

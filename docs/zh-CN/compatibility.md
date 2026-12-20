@@ -13,7 +13,7 @@
 | `switchyard-node_0.1.0_amd64.deb` | Debian 系 Linux 节点：`switchyard-node`、`switchyard-node-restore` 与 `switchyard-binding` 单元。 |
 | `switchyard_0.1.0_x86_64.ipk` | ImmortalWrt / OpenWrt 公共包：`switchyard` 二进制与 LICENSE。 |
 | `switchyard-control_0.1.0_x86_64.ipk` | ImmortalWrt / OpenWrt 控制面：procd 脚本、UCI 与 etcd/serve 配置模板。 |
-| `switchyard-node_0.1.0_x86_64.ipk` | ImmortalWrt / OpenWrt 节点：`switchyard_fw4` procd 服务。 |
+| `switchyard-node_0.1.0_x86_64.ipk` | ImmortalWrt / OpenWrt 节点：`switchyard_fw4`、`switchyard_dns_gate`、`switchyard_egress_switch` procd 服务与 `/etc/config/switchyard-node`（后两者默认禁用）。 |
 | `switchyard_0.1.0_linux_amd64.tar.gz` | Linux amd64 静态二进制，含 `LICENSE`。 |
 | `switchyard_0.1.0_freebsd_amd64.tar.gz` | FreeBSD amd64 静态二进制，用于 OPNsense 节点，含 `LICENSE`。 |
 

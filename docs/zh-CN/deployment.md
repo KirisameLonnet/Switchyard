@@ -486,6 +486,22 @@ switchyard confirm-rule-source --config PRIVATE_FILE --source TENANT/LIBRARY/SOU
    sh -n /etc/init.d/switchyard
    ```
 
+#### 单站一体机模板（OpenWrt）
+
+Switchyard 本身保留完整的两站复制能力（见上文“两站对等控制面”）。当某台 OpenWrt / ImmortalWrt 路由器以单站全控方式独立运行（控制面、两套 etcd、PostgreSQL 18、Kratos 与节点 agent 同机）时，可直接基于 [deploy/openwrt/examples](../../deploy/openwrt/examples) 中的模板生成私有配置：
+
+- [serve-single-site.json](../../deploy/openwrt/examples/serve-single-site.json)：省略 `siteReplication`、`accountReplication` 与远程 `compiler`，`ory.whoami` 指向本机回环；`grpc.*` 绑定 `0.0.0.0:8444..8448`（须配合防火墙仅放行本机与受管 LAN），`nodeEnrollment.inventoryEndpoint` 填节点可达地址（例如 `wrtdorm` 的 LAN 地址，便于本机及下游受管 OPNsense 等节点接入）。
+- [backup-local.json](../../deploy/openwrt/examples/backup-local.json) 与 [pg-backup-local.env](../../deploy/openwrt/examples/pg-backup-local.env)：备份落在持久目录 `/srv/switchyard/backup/`（避免 tmpfs `/var` 重启丢失），不配置对端复制。
+- [egress-switch-openwrt.json](../../deploy/openwrt/examples/egress-switch-openwrt.json)：启用 `openWrtPolicy: true`，直接读取 `/etc/switchyard/fw4-journal/policy.json` 并驱动 `table inet fw4` 内的选择器；配合 `switchyard-node` 包新增的可选 procd 服务 `switchyard_dns_gate`（`START=24`，开机重建 DNS 兜底 sink）与 `switchyard_egress_switch`（`START=96`，接续 `switchyard` 启动出口探测与自动切换），通过 `/etc/config/switchyard-node` 启用。
+
+`deploy/openwrt/etc/sysupgrade.conf` 已包含 `/usr/sbin/kratos`、`/usr/share/switchyard/web/`、`/etc/init.d/switchyard_fw4`、`switchyard_dns_gate`、`switchyard_egress_switch`、`/etc/config/switchyard-node` 与 `/etc/switchyard-node/`。
+
+下游受管 OPNsense 接入说明：
+
+- 只读 `switchyard node-inventory-inspect` / `node-opnsense-inventory` 与 `switchyard node-egress-shadow` 可直接经可达地址运行或上报；当 OPNsense 关闭 WireGuard 与 Outbound NAT、以透明三层转发接入 `wrtdorm` 后方时，PF 影子按路由表默认网关求值，受管策略支持规范 CIDR 源网段（如 `192.168.10.0/24`）。
+- 受管 PF 策略写入仍遵循 `icsm-101` 的独立管理路径约束：OPNsense 管理网卡不得与入口或候选出口共用，PVE 虚拟机须通过独立管理 vNIC/VLAN 接入 `wrtdorm` 控制面。
+- `wrtdorm` 侧编译与原生预检须将未 NAT 的下游子网（如 `192.168.10.0/24`）纳入 `InternalDestinations`，并在 `OpenWrtReplyPrefixes` 中声明对应的经下一跳回程（`ipv4Gateway` 与 `ipv4GatewayPrefix`）。
+
 ### wrtdorm 上的 PostgreSQL 18
 
 wrtdorm 是 ImmortalWrt 24.10.4（musl，x86_64）。方案已在**复刻来宾机**（QEMU，官方 ImmortalWrt 24.10.4 x86-64 ext4 镜像，2 vCPU、512 MB）上验证，**没有在 wrtdorm 真机上验证**，也没有覆盖 Celeron 的真实性能与内存预算。
