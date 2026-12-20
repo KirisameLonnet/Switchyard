@@ -265,7 +265,7 @@ func supportsHostSelectors(planSchema string) bool {
 // group's chains and rules, and its verdict map. The map element is separate so
 // a reinstall can preserve a locally approved switch.
 func selectorDefinitions(group domain.LinuxSelectorGroup, table string) []any {
-	entries := make([]any, 0, 2*len(group.Candidates)+4)
+	entries := make([]any, 0, 5*len(group.Candidates)+6)
 	addChain := func(name string) {
 		entries = append(entries,
 			map[string]any{"add": map[string]any{"chain": map[string]any{"family": "inet", "table": table, "name": name}}},
@@ -286,19 +286,22 @@ func selectorDefinitions(group domain.LinuxSelectorGroup, table string) []any {
 	// The verdict map and the block are separate rules. In one rule the
 	// kernel skips the trailing drop when the map has no element, which would
 	// let an all-unavailable group leak through instead of blocking.
-	for _, expressions := range [][]any{
-		{
-			routeMatch("!=", routeBinary("&", ctMark, mask), 0),
+	groupChain := domain.LinuxRouteChain{Table: table, Chain: LinuxSelectorGroupName(group.ID)}
+	for _, candidate := range group.Candidates {
+		entries = append(entries, addRouteRule(groupChain, []any{
+			routeMatch("==", routeBinary("&", ctMark, mask), candidate.Mark),
 			map[string]any{"mangle": map[string]any{"key": mark,
-				"value": routeBinary("|", routeBinary("&", mark, ^mask), routeBinary("&", ctMark, mask))}},
+				"value": routeBinary("|", routeBinary("&", mark, ^mask), candidate.Mark)}},
 			map[string]any{"return": nil},
-		},
+		}))
+	}
+	for _, expressions := range [][]any{
 		{
 			map[string]any{"vmap": map[string]any{"key": routeBinary("&", mark, 0), "data": "@" + LinuxSelectorMapName(group.ID)}},
 		},
 		{map[string]any{"drop": nil}},
 	} {
-		entries = append(entries, addRouteRule(domain.LinuxRouteChain{Table: table, Chain: LinuxSelectorGroupName(group.ID)}, expressions))
+		entries = append(entries, addRouteRule(groupChain, expressions))
 	}
 	for _, candidate := range group.Candidates {
 		set := []any{map[string]any{"mangle": map[string]any{"key": mark,
@@ -306,7 +309,7 @@ func selectorDefinitions(group domain.LinuxSelectorGroup, table string) []any {
 		pin := []any{
 			routeMatch("in", map[string]any{"ct": map[string]string{"key": "state"}}, "new"),
 			map[string]any{"mangle": map[string]any{"key": ctMark,
-				"value": routeBinary("|", routeBinary("&", ctMark, ^mask), routeBinary("&", mark, mask))}},
+				"value": routeBinary("|", routeBinary("&", ctMark, ^mask), candidate.Mark)}},
 			map[string]any{"return": nil},
 		}
 		chain := domain.LinuxRouteChain{Table: table, Chain: LinuxSelectorChainName(group.ID, candidate.Position)}
@@ -352,12 +355,15 @@ func LinuxSelectorText(group domain.LinuxSelectorGroup, table string) ([]byte, e
 	var out bytes.Buffer
 	mask, _ := group.LinuxSelectorMarks()
 	fmt.Fprintf(&out, "chain %s {\n", LinuxSelectorGroupName(group.ID))
-	fmt.Fprintf(&out, "\tct mark & %#x != %#x meta mark set ((meta mark & %#x) | (ct mark & %#x)) return\n", mask, 0, ^mask, mask)
+	for _, candidate := range group.Candidates {
+		fmt.Fprintf(&out, "\tct mark & %#x == %#x meta mark set ((meta mark & %#x) | %#x) return\n",
+			mask, candidate.Mark, ^mask, candidate.Mark)
+	}
 	fmt.Fprintf(&out, "\tmeta mark & %#x vmap @%s\n\tdrop\n}\n", 0, LinuxSelectorMapName(group.ID))
 	for _, candidate := range group.Candidates {
 		fmt.Fprintf(&out, "chain %s {\n", LinuxSelectorChainName(group.ID, candidate.Position))
 		fmt.Fprintf(&out, "\tmeta mark set ((meta mark & %#x) | %#x)\n", ^mask, candidate.Mark)
-		fmt.Fprintf(&out, "\tct state new ct mark set ((ct mark & %#x) | (meta mark & %#x))\n", ^mask, mask)
+		fmt.Fprintf(&out, "\tct state new ct mark set ((ct mark & %#x) | %#x)\n", ^mask, candidate.Mark)
 		out.WriteString("\treturn\n}\n")
 	}
 	fmt.Fprintf(&out, "map %s {\n\ttype mark : verdict\n\telements = { %d : goto %s }\n}\n",

@@ -21,6 +21,7 @@ const opnsenseJournalLimit = 384 << 10
 
 type OPNsenseAssignment struct {
 	Policy                       *domain.OPNsensePolicyPreparation
+	AuthorityID                  string `json:"-"`
 	stageTakeover                *domain.SignedRouteTakeover
 	stageRouteAssignment         domain.RouteStageAssignment
 	stageRecoverySigner          domain.NodeRecoverySigner
@@ -47,6 +48,7 @@ type OPNsenseInstallResult struct {
 
 type opnsenseJournalRecord struct {
 	Schema               string                    `json:"schemaVersion"`
+	AuthorityID          string                    `json:"authorityId,omitempty"`
 	Phase                string                    `json:"phase"`
 	Permit               domain.OPNsensePlanPermit `json:"permit"`
 	StageStepID          string                    `json:"stageStepId,omitempty"`
@@ -130,6 +132,9 @@ func applyOPNsenseGatewayLocked(ctx context.Context, journal *nodeJournal, manag
 		return empty, errors.Join(ErrOPNsenseNode, err)
 	}
 	p := assignment.Permit
+	if err := checkAuthorityPosition(assignment.AuthorityID, p.AuthorityEpoch, p.AuthorityGeneration); err != nil {
+		return empty, errors.Join(ErrOPNsenseNode, err)
+	}
 	verifyAssignment := func() error {
 		current, err := authorize(ctx)
 		if err != nil || !time.Now().Before(expiry) || !reflect.DeepEqual(current, assignment) {
@@ -152,9 +157,10 @@ func applyOPNsenseGatewayLocked(ctx context.Context, journal *nodeJournal, manag
 		}
 	}
 	advancing := false
+	sameRecordAuthority := record.AuthorityID == "" && assignment.AuthorityID == "" || record.AuthorityID == assignment.AuthorityID
 	if found && !reflect.DeepEqual(record.Permit, p) {
 		switch {
-		case record.Phase == "verified" && opnsensePermitRenewed(record.Permit, p):
+		case record.Phase == "verified" && sameRecordAuthority && opnsensePermitRenewed(record.Permit, p):
 			return renewVerifiedOPNsenseGateway(ctx, journal, record, assignment, management, expiry, verifyAssignment)
 		case record.Phase == "verified" && advancingOPNsenseRevision(record, assignment):
 			// A successor revision mutates native state again, so it needs the
@@ -164,11 +170,11 @@ func applyOPNsenseGatewayLocked(ctx context.Context, journal *nodeJournal, manag
 				return empty, err
 			}
 			advancing = true
-		case record.Phase == "restored" && assignment.StageStepID != "" && opnsensePermitRenewed(record.Permit, p):
+		case record.Phase == "restored" && assignment.StageStepID != "" && sameRecordAuthority && opnsensePermitRenewed(record.Permit, p):
 			// A staged retry starts again from the restored native state,
 			// with fresh preflight and management observations.
 			advancing = true
-		case record.Phase == "verified" || record.Phase == "restoring" || !opnsensePermitRenewed(record.Permit, p):
+		case record.Phase == "verified" || record.Phase == "restoring" || !sameRecordAuthority || !opnsensePermitRenewed(record.Permit, p):
 			return empty, ErrOPNsenseNode
 		default:
 			if err := verifyAssignment(); err != nil {
@@ -207,7 +213,7 @@ func applyOPNsenseGatewayLocked(ctx context.Context, journal *nodeJournal, manag
 		if err := verifyAssignment(); err != nil {
 			return empty, err
 		}
-		record = opnsenseJournalRecord{Schema: opnsenseJournalSchema, Phase: "prepared", Permit: p,
+		record = opnsenseJournalRecord{Schema: opnsenseJournalSchema, AuthorityID: assignment.AuthorityID, Phase: "prepared", Permit: p,
 			StageStepID: assignment.StageStepID, StageAssignmentFence: assignment.StageAssignmentFence, Candidate: prepared.CandidateDigest, Path: path,
 			Recovery: newOPNsenseRecovery(assignment, time.Now().UTC(), expiry)}
 		if err := record.save(journal); err != nil {
@@ -287,8 +293,13 @@ func renewVerifiedOPNsenseGateway(ctx context.Context, journal *nodeJournal, rec
 // exact native journal digest; both require its applied gateways as pre-state.
 func advancingOPNsenseRevision(record opnsenseJournalRecord, next OPNsenseAssignment) bool {
 	verified, p := record.Permit, next.Permit
-	sameAuthority := p.AuthorityEpoch == verified.AuthorityEpoch && p.AuthorityGeneration == verified.AuthorityGeneration
-	if !sameAuthority && !recoveredOPNsenseStageRevision(record, next) {
+	if checkAuthorityPosition(next.AuthorityID, p.AuthorityEpoch, p.AuthorityGeneration) != nil {
+		return false
+	}
+	sameAuthority := p.AuthorityEpoch == verified.AuthorityEpoch && p.AuthorityGeneration == verified.AuthorityGeneration &&
+		(record.AuthorityID == "" && next.AuthorityID == "" || record.AuthorityID == next.AuthorityID)
+	handover := authorityHandover(next.AuthorityID, record.AuthorityID, p.AuthorityEpoch, p.AuthorityGeneration)
+	if !sameAuthority && !handover && !recoveredOPNsenseStageRevision(record, next) {
 		return false
 	}
 	if record.Result == nil || record.Recovery == nil || verified.TargetRevision == 0 ||
@@ -308,7 +319,8 @@ func advancingOPNsenseRevision(record opnsenseJournalRecord, next OPNsenseAssign
 			err != nil || next.StagePredecessorNativeDigest != digest {
 			return false
 		}
-	} else if p.TargetRevision != verified.TargetRevision+1 || p.NodeFence != verified.NodeFence+1 || next.StagePredecessorNativeDigest != "" {
+	} else if p.TargetRevision != verified.TargetRevision+1 || next.StagePredecessorNativeDigest != "" ||
+		!handover && p.NodeFence != verified.NodeFence+1 {
 		return false
 	}
 	// Every leased rule must start exactly where the verified revision left it.
@@ -426,6 +438,11 @@ func verifyOPNsenseActivation(ctx context.Context, journal *nodeJournal, record 
 	record.Phase, record.Result = "verified", &result
 	if err := record.save(journal); err != nil {
 		return empty, err
+	}
+	if record.AuthorityID != "" {
+		if err := recordAuthorityPosition(record.AuthorityID, p.AuthorityEpoch, p.AuthorityGeneration); err != nil {
+			return empty, err
+		}
 	}
 	return result, nil
 }

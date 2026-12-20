@@ -32,9 +32,11 @@ var ErrOpenWrtWatch = errors.New("OpenWrt local fw4 recovery service is unavaila
 var ErrOpenWrtDeadline = errors.New("OpenWrt local fw4 confirmation deadline expired")
 
 type OpenWrtBlockAssignment struct {
-	Permit      domain.InitialBlockPermit
-	Plan        domain.OpenWrtForwardBlockPlan
-	Predecessor *domain.SignedOpenWrtBlockInstallation
+	AuthorityID         string `json:"-"`
+	AuthorityGeneration uint64 `json:"-"`
+	Permit              domain.InitialBlockPermit
+	Plan                domain.OpenWrtForwardBlockPlan
+	Predecessor         *domain.SignedOpenWrtBlockInstallation
 }
 
 type OpenWrtBlockResult struct {
@@ -48,22 +50,34 @@ type OpenWrtBlockResult struct {
 }
 
 type openWrtBlockRecord struct {
-	Version          string                    `json:"schemaVersion"`
-	Phase            string                    `json:"phase"`
-	Permit           domain.InitialBlockPermit `json:"permit"`
-	Change           openwrt.FW4BlockChange    `json:"change"`
-	Management       string                    `json:"managementPathSha256"`
-	PreparedAt       time.Time                 `json:"preparedAt"`
-	Deadline         time.Time                 `json:"deadline"`
-	BootID           string                    `json:"bootId"`
-	RecoveryUnixTime int64                     `json:"recoveryUnixTime,omitempty"`
-	Result           *OpenWrtBlockResult       `json:"result,omitempty"`
-	Previous         *openWrtBlockRecord       `json:"previous,omitempty"`
+	Version             string                    `json:"schemaVersion"`
+	AuthorityID         string                    `json:"authorityId,omitempty"`
+	AuthorityGeneration uint64                    `json:"authorityGeneration,omitempty"`
+	Phase               string                    `json:"phase"`
+	Permit              domain.InitialBlockPermit `json:"permit"`
+	Change              openwrt.FW4BlockChange    `json:"change"`
+	Management          string                    `json:"managementPathSha256"`
+	PreparedAt          time.Time                 `json:"preparedAt"`
+	Deadline            time.Time                 `json:"deadline"`
+	BootID              string                    `json:"bootId"`
+	RecoveryUnixTime    int64                     `json:"recoveryUnixTime,omitempty"`
+	Result              *OpenWrtBlockResult       `json:"result,omitempty"`
+	Previous            *openWrtBlockRecord       `json:"previous,omitempty"`
 }
 
 func (r openWrtBlockRecord) matchesOpenWrtPredecessor(a OpenWrtBlockAssignment) bool {
 	p := a.Permit
-	if r.Phase != "verified" || r.Result == nil || a.Predecessor == nil || r.Permit.Epoch != p.Epoch ||
+	previousAuthority := r.AuthorityID
+	if previousAuthority == "" && a.Predecessor != nil {
+		previousAuthority = a.Predecessor.Installation.AuthorityID
+	}
+	sameAuthority := r.Permit.Epoch == p.Epoch &&
+		(previousAuthority == "" && a.AuthorityID == "" || previousAuthority == a.AuthorityID)
+	handover := authorityHandover(a.AuthorityID, previousAuthority, p.Epoch, a.AuthorityGeneration)
+	if checkAuthorityPosition(a.AuthorityID, p.Epoch, a.AuthorityGeneration) != nil {
+		return false
+	}
+	if r.Phase != "verified" || r.Result == nil || a.Predecessor == nil || (!sameAuthority && !handover) ||
 		r.Permit.TenantID != p.TenantID || r.Permit.NodeID != p.NodeID || r.Permit.NamespaceID != p.NamespaceID ||
 		r.Permit.ReleaseResourceID != p.ReleaseResourceID || r.Permit.TargetRevision != p.PreviousRevision ||
 		r.Permit.InputGeneration >= p.InputGeneration || r.Change.Plan.Lease != a.Plan.Lease ||
@@ -97,8 +111,11 @@ func (r openWrtBlockRecord) valid() bool {
 	}
 	if r.Previous != nil {
 		p := r.Previous
+		sameAuthority := p.Permit.Epoch == r.Permit.Epoch &&
+			(p.AuthorityID == "" && r.AuthorityID == "" || p.AuthorityID == r.AuthorityID)
+		handover := storedAuthorityHandover(r.AuthorityID, p.AuthorityID)
 		if r.Phase == "verified" || p.Previous != nil || p.Phase != "verified" || !p.valid() ||
-			p.Permit.Epoch != r.Permit.Epoch || p.Permit.TenantID != r.Permit.TenantID || p.Permit.NodeID != r.Permit.NodeID ||
+			(!sameAuthority && !handover) || p.Permit.TenantID != r.Permit.TenantID || p.Permit.NodeID != r.Permit.NodeID ||
 			p.Permit.NamespaceID != r.Permit.NamespaceID || p.Permit.ReleaseResourceID != r.Permit.ReleaseResourceID ||
 			p.Permit.TargetRevision != r.Permit.PreviousRevision || p.Permit.InputGeneration >= r.Permit.InputGeneration ||
 			p.Change.Plan.Lease != r.Change.Plan.Lease || p.Management != r.Management ||
@@ -145,6 +162,9 @@ func ApplyOpenWrtBlock(ctx context.Context, management openwrt.ManagementPath,
 	if !ok || !time.Now().Before(expiry) || (a.Permit.PreviousRevision != 0) != (a.Predecessor != nil) {
 		return empty, ErrOpenWrtOperation
 	}
+	if err := checkAuthorityPosition(a.AuthorityID, a.Permit.Epoch, a.AuthorityGeneration); err != nil {
+		return empty, errors.Join(ErrOpenWrtOperation, err)
+	}
 	if err := ensureOpenWrtJournal(); err != nil {
 		return empty, err
 	}
@@ -177,6 +197,9 @@ func ApplyOpenWrtBlock(ctx context.Context, management openwrt.ManagementPath,
 		copy := r
 		previous = &copy
 		found = false
+	}
+	if found && r.Permit == a.Permit && (r.AuthorityID != "" && a.AuthorityID != "" && r.AuthorityID != a.AuthorityID) {
+		return empty, ErrOpenWrtOperation
 	}
 	if found && (!reflect.DeepEqual(r.Change.Plan, a.Plan) || r.Previous != nil && !r.Previous.matchesOpenWrtPredecessor(a)) ||
 		!found && a.Permit.PreviousRevision != 0 && previous == nil {
@@ -235,7 +258,8 @@ func ApplyOpenWrtBlock(ctx context.Context, management openwrt.ManagementPath,
 		if expiry.Before(deadline) {
 			deadline = expiry
 		}
-		r = openWrtBlockRecord{Version: "switchyard.openwrt-fw4-journal.v1", Phase: "activating", Permit: a.Permit,
+		r = openWrtBlockRecord{Version: "switchyard.openwrt-fw4-journal.v1", AuthorityID: a.AuthorityID, AuthorityGeneration: a.AuthorityGeneration,
+			Phase: "activating", Permit: a.Permit,
 			Change: change, Management: path, PreparedAt: now, Deadline: deadline, BootID: boot, Previous: previous}
 		if err := r.save(j); err != nil {
 			return empty, err
@@ -288,7 +312,15 @@ func activateOpenWrtBlock(ctx context.Context, j *nodeJournal, r openWrtBlockRec
 		TargetRevision: r.Permit.TargetRevision, ActiveChainDigest: observed.ActiveChainDigest, DefinitionsDigest: observed.DefinitionsDigest,
 		ManagementDigest: path}
 	r.Phase, r.Result, r.Previous = "verified", &result, nil
-	return result, r.save(j)
+	if err := r.save(j); err != nil {
+		return empty, err
+	}
+	if r.AuthorityID != "" {
+		if err := recordAuthorityPosition(r.AuthorityID, r.Permit.Epoch, r.AuthorityGeneration); err != nil {
+			return empty, err
+		}
+	}
+	return result, nil
 }
 
 func ensureOpenWrtJournal() error {

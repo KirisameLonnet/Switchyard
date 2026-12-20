@@ -178,7 +178,7 @@ func recoverExpiredOPNsenseGateway(ctx context.Context, now time.Time) (string, 
 	if policy.Phase != "" && policy.Phase != "restored" {
 		if policy.Stage != nil {
 			assignment := policy.Stage.Protection.Assignment
-			fence, fenced, err := readRouteAuthorityFence(journal, nil)
+			fence, fenced, _, err := readRouteAuthorityFenceFor(journal, assignment.AuthorityID, nil)
 			if err != nil || fenced && !routeFenceAdmits(fence, assignment.Scope, assignment.Platform, assignment.AuthorityID, assignment.Epoch, assignment.AuthorityGeneration) {
 				return "", errors.Join(ErrRouteAuthorityFenced, err)
 			}
@@ -204,10 +204,6 @@ func recoverExpiredOPNsenseGateway(ctx context.Context, now time.Time) (string, 
 		}
 		return policy.Permit.PlanHash, nil
 	}
-	fence, fenced, err := readRouteAuthorityFence(journal, nil)
-	if err != nil {
-		return "", err
-	}
 	var record opnsenseJournalRecord
 	found, err := journal.readRecord(opnsenseJournalName, opnsenseJournalLimit, &record)
 	if err != nil || found && !record.valid() {
@@ -225,7 +221,11 @@ func recoverExpiredOPNsenseGateway(ctx context.Context, now time.Time) (string, 
 			return "", err
 		}
 	}
-	if fenced && !routeFenceAdmits(fence, record.Permit.NodeRecoveryScope, "opnsense", "", record.Permit.AuthorityEpoch, record.Permit.AuthorityGeneration) {
+	fence, fenced, _, err := readRouteAuthorityFenceFor(journal, record.AuthorityID, nil)
+	if err != nil {
+		return "", err
+	}
+	if fenced && !routeFenceAdmits(fence, record.Permit.NodeRecoveryScope, "opnsense", record.AuthorityID, record.Permit.AuthorityEpoch, record.Permit.AuthorityGeneration) {
 		return "", ErrRouteAuthorityFenced
 	}
 	recovery := record.Recovery

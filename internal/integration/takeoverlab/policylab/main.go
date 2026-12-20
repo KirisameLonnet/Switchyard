@@ -95,6 +95,12 @@ func main() {
 		}
 		fmt.Printf("%-10s %6d\n", "total", total)
 	default:
+		if handled, err := runDomainCommand(os.Args[1], f); handled {
+			if err != nil {
+				fail(err)
+			}
+			return
+		}
 		if err := runNodeCommand(os.Args[1], f); err != nil {
 			fail(err)
 		}

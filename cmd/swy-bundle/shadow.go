@@ -16,24 +16,9 @@ import (
 
 // shadowConfig mirrors the private configuration of `switchyard
 // node-egress-shadow`, minus the namespace: the bundle replaces the kernel.
-type shadowConfig struct {
-	Scope      domain.NodeRecoveryScope `json:"scope"`
-	Authority  string                   `json:"authorityId"`
-	Epoch      string                   `json:"epoch"`
-	Generation uint64                   `json:"generation"`
-	Classes    []shadowClass            `json:"classes"`
-	Report     string                   `json:"report,omitempty"`
-	Table      string                   `json:"table,omitempty"`
-}
+type shadowConfig = takeoverbundle.ShadowConfig
 
-type shadowClass struct {
-	Device      string                 `json:"device"`
-	Kind        domain.ShadowClassKind `json:"kind"`
-	Name        string                 `json:"name"`
-	Source      string                 `json:"source"`
-	Destination string                 `json:"destination"`
-	Candidate   string                 `json:"candidate"`
-}
+type shadowClass = takeoverbundle.ShadowClass
 
 func runShadow(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("shadow", flag.ContinueOnError)

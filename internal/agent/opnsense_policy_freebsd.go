@@ -22,6 +22,7 @@ const opnsensePolicyJournalLimit = 4 << 20
 
 type opnsensePolicyRecord struct {
 	SchemaVersion    string                           `json:"schemaVersion"`
+	AuthorityID      string                           `json:"authorityId,omitempty"`
 	Phase            string                           `json:"phase"`
 	Permit           domain.OPNsensePlanPermit        `json:"permit"`
 	Preparation      domain.OPNsensePolicyPreparation `json:"preparation"`
@@ -105,6 +106,9 @@ func ApplyOPNsensePolicy(ctx context.Context, management opnsense.ManagementPath
 		return empty, fmt.Errorf("%w: invalid policy preparation", ErrOPNsenseNode)
 	}
 	p := a.Permit
+	if err := checkAuthorityPosition(a.AuthorityID, p.AuthorityEpoch, p.AuthorityGeneration); err != nil {
+		return empty, errors.Join(ErrOPNsenseNode, err)
+	}
 	expiry, err := time.Parse(time.RFC3339, p.ExpiresAt)
 	if err != nil || !time.Now().Before(expiry) {
 		return empty, ErrOPNsenseDeadline
@@ -136,7 +140,8 @@ func ApplyOPNsensePolicy(ctx context.Context, management opnsense.ManagementPath
 		}
 		return nil
 	}
-	if old.Phase == "verified" && sameOPNsensePolicyTarget(old.Permit, p) {
+	sameAuthority := old.AuthorityID == "" && a.AuthorityID == "" || old.AuthorityID == a.AuthorityID
+	if old.Phase == "verified" && sameAuthority && sameOPNsensePolicyTarget(old.Permit, p) {
 		if !reflect.DeepEqual(old.Preparation, *a.Policy) {
 			return empty, ErrOPNsenseNode
 		}
@@ -237,10 +242,10 @@ func ApplyOPNsensePolicy(ctx context.Context, management opnsense.ManagementPath
 	if expiry.Before(deadline) {
 		deadline = expiry
 	}
-	r := opnsensePolicyRecord{SchemaVersion: "switchyard.opnsense-policy-journal.v2", Phase: "protecting", Permit: p, Preparation: *a.Policy,
+	r := opnsensePolicyRecord{SchemaVersion: "switchyard.opnsense-policy-journal.v2", AuthorityID: a.AuthorityID, Phase: "protecting", Permit: p, Preparation: *a.Policy,
 		Management: path, DNSRetryBaseline: dnsRetryBaseline, PreparedAt: now, Deadline: deadline}
 	if p.ExpectedCurrentRevision != 0 {
-		if old.Phase != "verified" || old.Permit.TargetRevision != p.ExpectedCurrentRevision || old.Permit.ReleaseResourceID != p.ReleaseResourceID || old.Permit.AuthorityEpoch != p.AuthorityEpoch || old.Permit.AuthorityGeneration != p.AuthorityGeneration || old.Permit.NodeFence >= p.NodeFence {
+		if !canAdvanceOPNsensePolicy(old, a) {
 			return empty, fmt.Errorf("%w: permit does not advance the verified policy", ErrOPNsenseNode)
 		}
 		if old.Preparation.CandidateGroupDigest != r.Preparation.GroupBeforeDigest || old.Management != path {
@@ -304,6 +309,11 @@ func ApplyOPNsensePolicy(ctx context.Context, management opnsense.ManagementPath
 		r.Result = &result
 		r.Previous = nil
 		if err = r.save(j); err == nil {
+			if r.AuthorityID != "" {
+				if err := recordAuthorityPosition(r.AuthorityID, p.AuthorityEpoch, p.AuthorityGeneration); err != nil {
+					return empty, err
+				}
+			}
 			return result, nil
 		}
 	}
@@ -415,6 +425,19 @@ func switchOPNsenseSelection(ctx context.Context, journal *nodeJournal, planHash
 		return errors.Join(err, revertErr)
 	}
 	return nil
+}
+
+func canAdvanceOPNsensePolicy(old opnsensePolicyRecord, next OPNsenseAssignment) bool {
+	p := next.Permit
+	if checkAuthorityPosition(next.AuthorityID, p.AuthorityEpoch, p.AuthorityGeneration) != nil {
+		return false
+	}
+	sameAuthority := old.Permit.AuthorityEpoch == p.AuthorityEpoch && old.Permit.AuthorityGeneration == p.AuthorityGeneration &&
+		(old.AuthorityID == "" && next.AuthorityID == "" || old.AuthorityID == next.AuthorityID)
+	handover := authorityHandover(next.AuthorityID, old.AuthorityID, p.AuthorityEpoch, p.AuthorityGeneration)
+	return old.Phase == "verified" && old.Permit.TargetRevision == p.ExpectedCurrentRevision &&
+		old.Permit.ReleaseResourceID == p.ReleaseResourceID && old.Permit.NodeFence < p.NodeFence &&
+		(sameAuthority || handover)
 }
 
 func sameOPNsensePolicyTarget(previous, next domain.OPNsensePlanPermit) bool {

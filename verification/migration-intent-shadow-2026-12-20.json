@@ -1,0 +1,122 @@
+{
+  "date": "2026-12-20",
+  "task": "icsm-1573",
+  "requirement": "icsm-1568",
+  "baseSha": "4c9d4a4a",
+  "scope": "纯 Go 实现迁移意图生成与离线影子比对命令 `swy-bundle migrate`（支持新 2 设备拓扑与经典 4 设备拓扑），并通过 unit/race 测试与一次 OPNsense 只读导出脱敏回放验证。不包含生产写入、切换、报文级转发或性能结论。",
+  "implementation": {
+    "packages": [
+      "internal/takeoverbundle/migrate.go",
+      "internal/takeoverbundle/migrate_test.go",
+      "cmd/swy-bundle/main.go",
+      "cmd/swy-bundle/shadow.go",
+      "cmd/swy-bundle/migrate.go",
+      "cmd/swy-bundle/migrate_test.go"
+    ],
+    "pythonRuntimeUsed": false,
+    "topologies": [
+      "two-node (wrtdorm 单站全控 + 下游透明三层受管 OPNsense；显式将 192.168.10.0/24 纳入 InternalDestinations 并配置经 192.168.1.10 的回程路由)",
+      "four-node (保留经典 wrtdorm / opnsense / lxc110 / ct120 双站迁移模型)"
+    ],
+    "intentValidation": "所有单元测试生成的 switchyard.intent.v1 JSON 均通过 compiler.AnalyzeIntentSnapshot 严格解码与 SHA-256 摘要校验。"
+  },
+  "tests": {
+    "commands": [
+      "go test -race -v ./internal/takeoverbundle/... ./cmd/swy-bundle/...",
+      "go vet ./internal/takeoverbundle/... ./cmd/swy-bundle/..."
+    ],
+    "result": "passed",
+    "counts": {
+      "internal_takeoverbundle_passed": 12,
+      "cmd_swy_bundle_passed": 5,
+      "go_vet_exit": 0
+    },
+    "coveredScenarios": [
+      "two-node 合成拓扑：全一致、192.168.10.0/24 纳入 InternalDestinations 且经 192.168.1.10 回程、缺失下游回程检出 move 差异、未建模 PF anchor 检出 unknown、fwmark 表无静态前缀时显式记录 note",
+      "two-node OPNsense 接口识别：存在更早出现的 transit 接口（10.10.10.0/30）时优先选择 (lan)/下游子网对应的 bridge0（192.168.10.0/24）",
+      "four-node 合成拓扑：自动识别四设备模型、生成合法 intent.json 与四份 shadow 配置、生成 LXC 110 对称回程元数据并调用 egressshadow.Compare 输出四节点报告",
+      "partial two-node（仅 opnsense）：仍生成合法 intent.json 与 192.168.10.0/24 回程元数据，缺失的 wrtdorm 类别显式记为 unknown"
+    ]
+  },
+  "liveReadOnlyExportCheck": {
+    "sshMethod": "ssh -o BatchMode=yes -o ConnectTimeout=5（零猜测、零交互、零修改）",
+    "wrtdorm": {
+      "reachable": false,
+      "reason": "主机名无法解析（Could not resolve hostname wrtdorm），按约束未重试或猜测地址/凭据。",
+      "coverage": "synthetic-only"
+    },
+    "opnsense": {
+      "reachable": true,
+      "platform": "FreeBSD 14.3-RELEASE-p16 (OPNsense 26.1 series)",
+      "exportMode": "env SWY_EXPORT_NO_CONFIGCTL=1 sh -s（白名单只读脚本 swy-export-opnsense.sh）",
+      "stateUnchanged": true,
+      "commandsRc0": 53,
+      "commandsNonzero": 0,
+      "remoteTempCleaned": true,
+      "storage": "原始包、本地映射表与脱敏包均保存在本机 0700 私有目录，不入库，不在仓库记录真实导出文件名或路径。",
+      "redaction": {
+        "filesKept": 94,
+        "filesDropped": 1,
+        "droppedReason": "pf/tables/Private_Nets.txt 命中 DeniedFile（*private*）策略被移除",
+        "replacedCounts": {
+          "ipv4": 551,
+          "ipv6": 1,
+          "mac": 6,
+          "term": 1
+        },
+        "secretScan": {
+          "pemPrivateKeyHits": 0,
+          "unredactedSecretKvHits": 0
+        }
+      },
+      "migrateShadowRun": {
+        "topology": "two-node",
+        "intentSha256": "cc9bdaa483606cdf74d0066a1e6480ce276f106ab146f4afba647d4a82ccfb18",
+        "internalDestinations": [
+          "10.10.10.0/30",
+          "192.168.10.0/24"
+        ],
+        "returnRoutes": [
+          {
+            "node": "wrtdorm",
+            "prefix": "192.168.10.0/24",
+            "via": "192.168.1.10",
+            "device": "br-lan"
+          }
+        ],
+        "nodes": [
+          {
+            "node": "opnsense",
+            "bundleProvided": true,
+            "total": 1,
+            "consistent": 1,
+            "divergent": 0,
+            "unknown": 0,
+            "detail": "bridge0/default: actual=vtnet0, candidate=vtnet0（另通过 swy-bundle shadow 独立回放复核一致）"
+          },
+          {
+            "node": "wrtdorm",
+            "bundleProvided": false,
+            "total": 3,
+            "consistent": 0,
+            "divergent": 0,
+            "unknown": 3,
+            "reason": "bundle not provided for wrtdorm"
+          }
+        ],
+        "summary": {
+          "total": 4,
+          "consistent": 1,
+          "divergent": 0,
+          "unknown": 3
+        }
+      }
+    }
+  },
+  "limitations": [
+    "wrtdorm 真机导出本轮未获取（直接 SSH 主机名不可解析），因此 wrtdorm 侧与完整双设备/四设备实网影子比对仍属 synthetic-only，待可达后补跑。",
+    "离线影子比对仅依据导出规则与路由表做静态求值，不发送真实报文，不证明数据面吞吐、故障恢复或 DNS/流量严格同出口。",
+    "fwmark 表（若无静态目的前缀）及域名白名单（需固定 DNS group revision/sha256）在 switchyard.intent.v1 迁移草稿中仅记录说明，不伪造哈希或隐式直连。",
+    "脱敏阶段会按 *private* 规则丢弃 pf/tables/Private_Nets.txt；当前 OPNsense 规则下 bridge0/default 仍可由后续匹配规则判定为 vtnet0，但不代表所有依赖 Private_Nets 表的规则都已覆盖。"
+  ]
+}

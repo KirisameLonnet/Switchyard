@@ -4,6 +4,7 @@ package agent
 
 import (
 	"net/netip"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -126,5 +127,89 @@ func TestAdvancingOPNsenseStagedRevision(t *testing.T) {
 		if advancingOPNsenseRevision(previous, candidate) {
 			t.Fatal("inexact staged predecessor advanced native state")
 		}
+	}
+}
+
+func TestOPNsenseGatewayAndPolicyHandoverBetweenAuthorities(t *testing.T) {
+	registry, err := OpenAuthorityRegistry(filepath.Join(t.TempDir(), "registry.json"), []string{"auth-a", "auth-b"}, "auth-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	SetRouteAuthorityRegistry(registry)
+	t.Cleanup(func() { SetRouteAuthorityRegistry(nil) })
+
+	gwA := revisionTestGateway("SWY_PACKET_A", "epair0a", "opt1", "198.51.100.14")
+	gwB := revisionTestGateway("SWY_PACKET_B", "epair1a", "opt1", "198.51.101.15")
+	gwC := revisionTestGateway("SWY_PACKET_C", "epair2a", "opt2", "198.51.102.16")
+
+	pA1 := revisionTestPermit(1, 0, 1, "pf-a1", revisionTestDigest("1"))
+	pA1.AuthorityEpoch, pA1.AuthorityGeneration = "a-e1", 1
+	recA1 := revisionTestVerified(pA1, []domain.OPNsenseRuleEvidence{revisionTestEvidence(gwA, gwB)})
+	recA1.AuthorityID = "auth-a"
+	if err := registry.Record("auth-a", "a-e1", 1); err != nil {
+		t.Fatal(err)
+	}
+
+	pB2 := revisionTestPermit(2, 1, 5, "pf-b2", revisionTestDigest("2"))
+	pB2.AuthorityEpoch, pB2.AuthorityGeneration = "b-e1", 1
+	assignB2 := OPNsenseAssignment{AuthorityID: "auth-b", Permit: pB2, Rules: []domain.OPNsenseRuleEvidence{revisionTestEvidence(gwB, gwC)}}
+
+	if advancingOPNsenseRevision(recA1, assignB2) {
+		t.Fatal("inactive peer handed over OPNsense gateway revision")
+	}
+	if err := registry.SetActive("auth-b"); err != nil {
+		t.Fatal(err)
+	}
+	if !advancingOPNsenseRevision(recA1, assignB2) {
+		t.Fatal("active trusted peer could not hand over OPNsense gateway revision")
+	}
+	stranger := assignB2
+	stranger.AuthorityID = "stranger"
+	if advancingOPNsenseRevision(recA1, stranger) {
+		t.Fatal("unknown authority handed over OPNsense gateway revision")
+	}
+	broken := assignB2
+	broken.Permit.TargetRevision = 4
+	if advancingOPNsenseRevision(recA1, broken) {
+		t.Fatal("handover skipped revision contiguity check")
+	}
+	if err := registry.Record("auth-b", "b-e1", 1); err != nil {
+		t.Fatal(err)
+	}
+
+	// OPNsense policy permit-chain handover and failback.
+	oldPolicy := opnsensePolicyRecord{Phase: "verified", AuthorityID: "auth-a", Permit: pA1}
+	nextB := OPNsenseAssignment{AuthorityID: "auth-b", Permit: pB2}
+	if !canAdvanceOPNsensePolicy(oldPolicy, nextB) {
+		t.Fatal("active peer could not advance OPNsense policy across authorities")
+	}
+	if canAdvanceOPNsensePolicy(oldPolicy, stranger) {
+		t.Fatal("unknown authority advanced OPNsense policy")
+	}
+	legacy := oldPolicy
+	legacy.AuthorityID = ""
+	if canAdvanceOPNsensePolicy(legacy, nextB) {
+		t.Fatal("legacy record with empty authorityId allowed silent handover")
+	}
+	brokenPolicy := nextB
+	brokenPolicy.Permit.ReleaseResourceID = "other"
+	if canAdvanceOPNsensePolicy(oldPolicy, brokenPolicy) {
+		t.Fatal("handover accepted mismatched policy resource")
+	}
+
+	// Failback to A: old gen 1 refused, gen 2 accepted.
+	if err := registry.SetActive("auth-a"); err != nil {
+		t.Fatal(err)
+	}
+	policyB := opnsensePolicyRecord{Phase: "verified", AuthorityID: "auth-b", Permit: pB2}
+	staleA := revisionTestPermit(3, 2, 6, "pf-a-stale", revisionTestDigest("3"))
+	staleA.AuthorityEpoch, staleA.AuthorityGeneration = "a-e0", 0
+	if canAdvanceOPNsensePolicy(policyB, OPNsenseAssignment{AuthorityID: "auth-a", Permit: staleA}) {
+		t.Fatal("rolled-back authority advanced OPNsense policy after failback")
+	}
+	freshA := revisionTestPermit(3, 2, 6, "pf-a-fresh", revisionTestDigest("3"))
+	freshA.AuthorityEpoch, freshA.AuthorityGeneration = "a-e2", 2
+	if !canAdvanceOPNsensePolicy(policyB, OPNsenseAssignment{AuthorityID: "auth-a", Permit: freshA}) {
+		t.Fatal("fresh authority could not take back OPNsense policy on failback")
 	}
 }

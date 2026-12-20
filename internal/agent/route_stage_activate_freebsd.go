@@ -406,7 +406,7 @@ func opnsenseStageAssignment(p domain.RouteStagePermit, plan *compiler.OPNsenseS
 		ReleaseResourceID: r.ResourceID, ReleaseWorkID: r.WorkID, TargetRevision: r.Revision, InputGeneration: r.InputGeneration,
 		ExpectedCurrentRevision: p.Assignment.ExpectedRevision,
 		PlanHash:                r.PlanHash, ArtifactDigest: r.ArtifactDigest, ExpiresAt: expiry.UTC().Format(time.RFC3339)}
-	result := OPNsenseAssignment{UnconfirmedInitial: true, StageStepID: p.Target.StepID, DataDevices: make(map[string]bool)}
+	result := OPNsenseAssignment{AuthorityID: p.Assignment.AuthorityID, UnconfirmedInitial: true, StageStepID: p.Target.StepID, DataDevices: make(map[string]bool)}
 	if p.Assignment.Fence > 1 {
 		result.StageAssignmentFence = p.Assignment.Fence
 	}

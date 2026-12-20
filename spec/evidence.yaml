@@ -3277,3 +3277,168 @@ evidence:
       - icsm-1362
     limitations:
       - 干净 checkout 启动需通过环境变量提供本地 GNS3 预构建介质与 Playwright 依赖目录，且宿主 TMPDIR 非 /var/tmp 时需显式指定 SWITCHYARD_LAB_PARENT=/var/tmp。
+  - id: icsm-1609
+    title: 真实三成员 etcd 失 quorum 拒绝写入、保持已确认转发与拒绝过期安装
+    kind: test
+    result: supports
+    context: verification/quorum-loss-forwarding-2026-12-20.json；基线 4c9d4a4a 上运行 internal/adapters/etcd/quorum_loss_forwarding_test.go。
+    coverage: applicable
+    configuration: Linux 6.18.60-2-cachyos-lts, go1.27.5-X:nodwarf5 linux/amd64, etcd 3.6.17 (sha256 b185e71ff67f3f35661fea57967bca11225b3e6268288fccae0cf5d23aecf8c8), unshare -rn
+    scenario: 3 成员本地 etcd 断开 2 个成员失 quorum 后拒绝新全局变更与线性化读，本地仅维持已确认转发并限于已批准备选，恢复后不重放过期意图/节点 CAS/切换观测/指令安装。
+    version: 4c9d4a4a112077ca28d25f147f95a93c0cf736e7 加 internal/adapters/etcd/quorum_loss_forwarding_test.go (sha256 572819ba70e050986ce3d5f3a02650cf419d7d0114ebd865b1ea36f1a40e874b)
+    strength: strong
+    activity: verification
+    method: 真实 3 成员本地 etcd v3.6.17 与独立 authority etcd（unshare -rn），SIGSTOP/SIGCONT 断开 2/3 成员，实测 fenced 写入拒绝、egressswitch.Decide 备选约束与恢复后过期安装拒绝（18.06s PASS）。
+    provenance:
+      producedBy: switchyard-dev
+      tool: go test / etcd 3.6.17 / unshare -rn
+      commit: 4c9d4a4a112077ca28d25f147f95a93c0cf736e7
+      at: "2026-12-20"
+    uncertainty:
+      type: epistemic
+      sources:
+        - 三成员意图 etcd 与独立 authority etcd 同处单机 user netns，未覆盖跨站点 WAN 分区与非对称丢包
+        - 本地转发与备选限制经由纯计算 egressswitch.Decide 与 etcd 签名观测校验完成；真实内核数据面转发保持依赖既有记录
+      quantified: false
+    covers:
+      - icsm-85
+    limitations:
+      - 单机 user netns 下以 SIGSTOP/SIGCONT 断开 2/3 成员，未注入跨主机真实路由/防火墙数据面故障。
+  - id: icsm-1610
+    title: takeover journal 按 authority 分区、许可链跨权威交接与 routed-permit watch 双控切换单测
+    kind: test
+    result: supports
+    context: 完成 icsm-1564 剩余 3 项并修复 4 处 failback 同权威旧 generation 绕过回滚校验边界缺陷；详见 internal/agent/ 与 cmd/switchyard/ 对应测试。
+    coverage: applicable
+    configuration: Linux amd64 (go test -count=1 ./internal/agent/... ./cmd/switchyard/...), FreeBSD amd64 (GOOS=freebsd GOARCH=amd64 go vet 及 go test -c ./internal/agent)
+    scenario: SHA-256 分区键隔离各 authority 的 fence 与 history 并兼容旧版升级；OPNsense 与 OpenWrt permit-chain 跨 authority 交接与 failback 防回滚；node-routed-watch 双控制面启动回退、故障切换、只读探测回切与跨权威回执隔离。
+    version: 4c9d4a4a112077ca28d25f147f95a93c0cf736e7 加 icsm-1564 第三部分改动
+    strength: moderate
+    activity: verification
+    method: Go 单元测试（agent 8.677s / 9.116s、switchyard 5.613s / 9.869s PASS）、FreeBSD amd64 go vet 与测试包交叉编译验证。
+    provenance:
+      producedBy: switchyard-dev
+      tool: go test / go vet (linux+freebsd amd64)
+      commit: 4c9d4a4a112077ca28d25f147f95a93c0cf736e7
+      at: "2026-12-20"
+    uncertainty:
+      type: epistemic
+      sources:
+        - TestOPNsenseGatewayAndPolicyHandoverBetweenAuthorities 仅通过 FreeBSD 交叉 vet 与编译，未在 FreeBSD/OPNsense 实机运行
+        - 未涉及真实双 etcd 集群与 takeoverlab 多机端到端演练
+      quantified: false
+    covers:
+      - icsm-1531
+      - icsm-1533
+    limitations:
+      - 以单元测试与内存 fake 验证跨 authority 状态机与切换语义，不覆盖真实双站网络分区与实机内核切换。
+  - id: icsm-1611
+    title: 迁移意图生成与离线影子比对命令（swy-bundle migrate）验证
+    kind: test
+    result: supports
+    context: verification/migration-intent-shadow-2026-12-20.json；纯 Go 实现 internal/takeoverbundle/migrate.go 与 cmd/swy-bundle/migrate.go。
+    coverage: partial
+    configuration: Linux amd64 (go test -race / go vet)；opnsense 只读 SSH（env SWY_EXPORT_NO_CONFIGCTL=1 sh -s，state-unchanged=yes）
+    scenario: 新 2 设备拓扑（含 192.168.10.0/24 纳入 InternalDestinations 与经 192.168.1.10 回程）及经典 4 设备拓扑的意图生成与 egressshadow.Compare 比对，另完成 OPNsense 真实导出脱敏回放。
+    version: 4c9d4a4a112077ca28d25f147f95a93c0cf736e7 加 swy-bundle migrate
+    strength: moderate
+    activity: verification
+    method: go test -race（takeoverbundle 12/12、swy-bundle 5/5）、compiler.AnalyzeIntentSnapshot 校验，及 OPNsense 真实只读导出脱敏后 migrate+shadow 回放（bridge0/default -> vtnet0 一致）。
+    provenance:
+      producedBy: switchyard-dev
+      tool: go test -race / go vet / swy-bundle migrate+redact+shadow
+      commit: 4c9d4a4a112077ca28d25f147f95a93c0cf736e7
+      at: "2026-12-20"
+    uncertainty:
+      type: epistemic
+      sources:
+        - wrtdorm 主机名在当前执行环境不可解析，wrtdorm 侧与完整双设备实网影子比对仍属 synthetic-only
+        - 离线影子比对不发送真实报文，不证明数据面吞吐或 DNS/流量同出口
+      quantified: false
+    covers:
+      - icsm-1568
+    limitations:
+      - wrtdorm 实机导出尚未获取（icsm-1573 保持开启）。
+      - 脱敏阶段按 *private* 规则丢弃 pf/tables/Private_Nets.txt；fwmark 无静态前缀及需固定 sha256 的域名白名单仅记录说明。
+  - id: icsm-1612
+    title: 复刻环境域名策略验证（nftables v1.1.1 修复生效与 OPNsense PF 表通过；kmod-dummy 阻塞 ActivatePolicy）
+    kind: test
+    result: inconclusive
+    context: verification/takeover-domain-policies-2026-12-20.json；修复 internal/compiler/linux_host_selector.go 常量 mark 按位或后在 takeoverlab 复测。
+    coverage: partial
+    configuration: takeoverlab（ImmortalWrt 24.10.4 Linux 6.6.110 nftables v1.1.1 + OPNsense 26.1.11_10），复刻基线已恢复 69/69 allPassed=true
+    scenario: Claude 域名类、UU 直连、LAN 全隧道客户端、重启重建 sink 及 OPNsense 原生 PF 表安装/回读/恢复。
+    version: 4c9d4a4a112077ca28d25f147f95a93c0cf736e7 加 selector 常量按位或修复
+    strength: moderate
+    activity: verification
+    method: 运行 domain-policy-verify.sh（all/tunnel/opnsense）；OPNsense 261 成员 PF 表通过并完整恢复；ImmortalWrt PreparePolicy 与独立 nft -c -f 通过（NFT_V111_CHECK_OK）。
+    provenance:
+      producedBy: switchyard-dev
+      tool: internal/integration/takeoverlab/domain-policy-verify.sh
+      commit: 4c9d4a4a112077ca28d25f147f95a93c0cf736e7
+      at: "2026-12-20"
+    uncertainty:
+      type: epistemic
+      sources:
+        - dorm-guest 镜像缺 kmod-dummy，ActivatePolicy 在 ip link add swysink type dummy 时失败
+        - tunnel 阶段 PreparePolicy 遇 ErrNetifdPath（leased netifd static path could not be verified）
+        - mosdns 使用 Go procd stub、测试期间临时暂停 BIRD 重复直连路由、OPNsense 默认多接口 dnsmasq 触发 provenance fail-closed 拒收
+      quantified: false
+    covers:
+      - icsm-1568
+    limitations:
+      - 尚未完成 ImmortalWrt claude-uu 实时转发/原子切换/SERVFAIL 零泄露、重启重建 sink、UU 直连与 LAN 全隧道实测（icsm-1574 保持开启）。
+  - id: icsm-1613
+    title: 复刻环境故障与重启演练基线运行（缺实时守护进程，仅独立验证 all-down fail-closed）
+    kind: test
+    result: inconclusive
+    context: verification/takeover-fault-reboot-2026-12-20.json；基线 takeoverlab 未部署 switchyard serve/etcd/egress-switch 守护进程。
+    coverage: partial
+    configuration: baseline takeoverlab（Linux 6.18.60-2-cachyos-lts），lab.sh verify 69/69
+    scenario: fault-reboot-drill.sh --run --scenario all 覆盖的 10 个故障/分区/重启场景。
+    version: 4c9d4a4a112077ca28d25f147f95a93c0cf736e7 加 fault-reboot-drill.sh 初版
+    strength: weak
+    activity: verification
+    method: 运行 fault-reboot-drill.sh --run --scenario all（原始 pass=1 fail=3 skipped=6）；独立复核全断时 DNS No answer、TCP i/o timeout。
+    provenance:
+      producedBy: switchyard-dev
+      tool: internal/integration/takeoverlab/fault-reboot-drill.sh
+      commit: 4c9d4a4a112077ca28d25f147f95a93c0cf736e7
+      at: "2026-12-20"
+    uncertainty:
+      type: epistemic
+      sources:
+        - 基线复刻无实时控制面与 egress-switch 守护进程，6 个钩子场景跳过，flap 无守护进程不构成有效通过
+        - 运行暴露脚本 3 处缺陷（BusyBox nc -z、nslookup exit 0 误判、flap 无条件 pass），后续已派修补
+      quantified: false
+    covers:
+      - icsm-1398
+    limitations:
+      - 全部 10 个故障/切换/双站/重启场景需在部署完整控制面与节点守护进程的复刻环境中重跑（icsm-1428 保持开启）。
+  - id: icsm-1614
+    title: 切换手册与分步回滚脚本三环境隔离验证
+    kind: test
+    result: supports
+    context: verification/takeover-runbook-rollback-2026-12-20.json；docs/zh-CN/takeover-runbook.md 与 deploy/takeover-prep/rollback/swy-rollback-{wrtdorm,opnsense}.sh。
+    coverage: partial
+    configuration: 宿主机 mock-root + ImmortalWrt 24.10.4（BusyBox ash）+ OPNsense 26.1.11_10（FreeBSD sh），均使用隔离 --root
+    scenario: 参数校验、--dry-run 零改动、--apply 分步与逆序 --step all 恢复、save_pre() 首次快照保留、幂等性。
+    version: 4c9d4a4a112077ca28d25f147f95a93c0cf736e7 加回滚脚本 save_pre() 最小修复
+    strength: moderate
+    activity: verification
+    method: 运行 test-rollback.sh（20/20 PASS）并在 dorm-guest（15/15 PASS）与 opnsense-guest（6/6 PASS）隔离 --root 中实测。
+    provenance:
+      producedBy: switchyard-dev
+      tool: deploy/takeover-prep/rollback/test-rollback.sh 及来宾机隔离运行
+      commit: 4c9d4a4a112077ca28d25f147f95a93c0cf736e7
+      at: "2026-12-20"
+    uncertainty:
+      type: epistemic
+      sources:
+        - 使用隔离 --root 与 mock init.d/rc.d/PATH 二进制，未执行真实守护进程级切换与回滚
+        - OPNsense 脚本在非 / --root 下需补齐对未 mock 的 configctl/pfctl/service/netstat 的护栏（后续已派修补）
+      quantified: false
+    covers:
+      - icsm-1400
+    limitations:
+      - 尚未在跑有完整 Switchyard 守护进程的复刻环境中按手册完成真实端到端切换与一键回退演练（icsm-1430 保持开启）。

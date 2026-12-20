@@ -20,9 +20,11 @@ const openWrtRoutedRecordName = "routed.json"
 const openWrtRoutedJournalVersion = "switchyard.openwrt-routed-journal.v1"
 
 type OpenWrtRoutedAssignment struct {
-	Permit      domain.InitialBlockPermit
-	Plan        compiler.OpenWrtRoutedNativePlan
-	Predecessor domain.SignedOpenWrtBlockInstallation
+	AuthorityID         string `json:"-"`
+	AuthorityGeneration uint64 `json:"-"`
+	Permit              domain.InitialBlockPermit
+	Plan                compiler.OpenWrtRoutedNativePlan
+	Predecessor         domain.SignedOpenWrtBlockInstallation
 }
 
 type OpenWrtRoutedResult struct {
@@ -37,16 +39,18 @@ type OpenWrtRoutedResult struct {
 }
 
 type openWrtRoutedRecord struct {
-	Version     string                          `json:"schemaVersion"`
-	Phase       string                          `json:"phase"`
-	Permit      domain.InitialBlockPermit       `json:"permit"`
-	Preparation domain.OpenWrtRoutedPreparation `json:"preparation"`
-	Lease       openwrt.RoutedLease             `json:"lease"`
-	Management  string                          `json:"managementPathSha256"`
-	BootID      string                          `json:"bootId"`
-	PreparedAt  time.Time                       `json:"preparedAt"`
-	Deadline    time.Time                       `json:"deadline"`
-	Result      *OpenWrtRoutedResult            `json:"result,omitempty"`
+	Version             string                          `json:"schemaVersion"`
+	AuthorityID         string                          `json:"authorityId,omitempty"`
+	AuthorityGeneration uint64                          `json:"authorityGeneration,omitempty"`
+	Phase               string                          `json:"phase"`
+	Permit              domain.InitialBlockPermit       `json:"permit"`
+	Preparation         domain.OpenWrtRoutedPreparation `json:"preparation"`
+	Lease               openwrt.RoutedLease             `json:"lease"`
+	Management          string                          `json:"managementPathSha256"`
+	BootID              string                          `json:"bootId"`
+	PreparedAt          time.Time                       `json:"preparedAt"`
+	Deadline            time.Time                       `json:"deadline"`
+	Result              *OpenWrtRoutedResult            `json:"result,omitempty"`
 }
 
 func validOpenWrtRoutedPermit(p domain.InitialBlockPermit, preparation domain.OpenWrtRoutedPreparation) (time.Time, bool) {
@@ -117,6 +121,9 @@ func ApplyOpenWrtRouted(ctx context.Context, management openwrt.ManagementPath, 
 		capability.OwnerTenant != p.TenantID || capability.NodeID != p.NodeID || capability.NamespaceID != p.NamespaceID {
 		return empty, ErrOpenWrtOperation
 	}
+	if err := checkAuthorityPosition(a.AuthorityID, p.Epoch, a.AuthorityGeneration); err != nil {
+		return empty, errors.Join(ErrOpenWrtOperation, err)
+	}
 	if err := ensureOpenWrtJournal(); err != nil {
 		return empty, err
 	}
@@ -140,7 +147,9 @@ func ApplyOpenWrtRouted(ctx context.Context, management openwrt.ManagementPath, 
 	}
 	base := compiler.OpenWrtRoutedBlockingBase(preparation)
 	base.PreviousReceiptDigest = capability.PreviousReceiptDigest
-	if !block.Change.Plan.NeutralClassifier || !block.matchesOpenWrtPredecessor(OpenWrtBlockAssignment{Permit: p, Plan: base, Predecessor: &a.Predecessor}) {
+	if !block.Change.Plan.NeutralClassifier || !block.matchesOpenWrtPredecessor(OpenWrtBlockAssignment{
+		AuthorityID: a.AuthorityID, AuthorityGeneration: a.AuthorityGeneration, Permit: p, Plan: base, Predecessor: &a.Predecessor,
+	}) {
 		return empty, ErrOpenWrtOperation
 	}
 	verify := func(ctx context.Context) error {
@@ -151,7 +160,8 @@ func ApplyOpenWrtRouted(ctx context.Context, management openwrt.ManagementPath, 
 		return nil
 	}
 	if r.Phase == "verified" {
-		if r.Permit != p || !reflect.DeepEqual(r.Preparation, preparation) || !reflect.DeepEqual(r.Lease, lease) {
+		sameAuthority := r.AuthorityID == "" && a.AuthorityID == "" || r.AuthorityID == a.AuthorityID
+		if !sameAuthority || r.Permit != p || !reflect.DeepEqual(r.Preparation, preparation) || !reflect.DeepEqual(r.Lease, lease) {
 			return empty, ErrOpenWrtOperation
 		}
 		rules, err := openwrt.ObserveFW4RoutedTransition(ctx, preparation, lease)
@@ -187,7 +197,8 @@ func ApplyOpenWrtRouted(ctx context.Context, management openwrt.ManagementPath, 
 	if expiry.Before(deadline) {
 		deadline = expiry
 	}
-	r = openWrtRoutedRecord{Version: openWrtRoutedJournalVersion, Phase: "activating", Permit: p, Preparation: preparation,
+	r = openWrtRoutedRecord{Version: openWrtRoutedJournalVersion, AuthorityID: a.AuthorityID, AuthorityGeneration: a.AuthorityGeneration,
+		Phase: "activating", Permit: p, Preparation: preparation,
 		Lease: lease, Management: block.Management, BootID: boot, PreparedAt: now, Deadline: deadline}
 	if err := r.save(j); err != nil {
 		return empty, err
@@ -212,6 +223,11 @@ func ApplyOpenWrtRouted(ctx context.Context, management openwrt.ManagementPath, 
 		verified := r
 		verified.Phase, verified.Result = "verified", &result
 		if err = verified.save(j); err == nil {
+			if verified.AuthorityID != "" {
+				if err := recordAuthorityPosition(verified.AuthorityID, p.Epoch, verified.AuthorityGeneration); err != nil {
+					return empty, err
+				}
+			}
 			return result, nil
 		}
 	}

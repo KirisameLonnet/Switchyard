@@ -141,14 +141,15 @@ func TestRouteAuthorityFenceSurvivesReopenAndRejectsRetiredWriters(t *testing.T)
 				t.Fatalf("a retired handoff rolled the fence back: %v", err)
 			}
 			// A rolled-back current file cannot hide its newer immutable history.
-			if err := journal.writeRecord(routeAuthorityFenceFile, routeStageJournalLimit, routeAuthorityFence{routeAuthorityFenceVersion, base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey)), proof}); err != nil {
+			fenceFile := routeFenceFileFor(c.AuthorityID)
+			if err := journal.writeRecord(fenceFile, routeStageJournalLimit, routeAuthorityFence{routeAuthorityFenceVersion, base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey)), proof}); err != nil {
 				t.Fatal(err)
 			}
 			journal.close()
 			if j, err := openRouteNodeJournal(dir, next, key); j != nil || !errors.Is(err, ErrJournal) {
 				t.Fatalf("rolled-back current pointer was treated as authority: %v", err)
 			}
-			if err := os.Remove(filepath.Join(dir, routeAuthorityFenceFile)); err != nil {
+			if err := os.Remove(filepath.Join(dir, fenceFile)); err != nil {
 				t.Fatal(err)
 			}
 			if j, err := openNodeJournal(dir); j != nil || !errors.Is(err, ErrJournal) {
@@ -386,4 +387,214 @@ func TestRouteStageHandoverAndFailbackBetweenAuthorities(t *testing.T) {
 	if err := openAssignment(dir, b1, key); !errors.Is(err, ErrAuthorityNotActive) {
 		t.Fatalf("B's old artifact accepted after failback: %v", err)
 	}
+}
+
+func routeFenceFixtureForAuthority(t *testing.T, platform, authorityID string, generation uint64) (ed25519.PrivateKey, domain.RouteTakeoverChallenge, []byte, domain.SignedRouteStageObservation) {
+	t.Helper()
+	key := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+	digest := strings.Repeat("a", 64)
+	currentHead, nextHead := digest, strings.Repeat("b", 64)
+	epoch, nextEpoch := authorityID+"-epoch-1", authorityID+"-epoch-2"
+	if generation == 2 {
+		currentHead, nextHead, epoch, nextEpoch = nextHead, strings.Repeat("c", 64), nextEpoch, authorityID+"-epoch-3"
+	}
+	projection := []byte("test-only projection: no native state is claimed")
+	hash := sha256.Sum256(projection)
+	scope := domain.NodeRecoveryScope{TenantID: "tenant", NodeID: "node", NamespaceID: "namespace"}
+	signer := domain.NodeRecoverySigner{Scope: scope, PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))}
+	_, signerDigest, _ := domain.NodeRecoveryPublicKey(signer.PublicKey)
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	p := domain.RouteStagePermit{SchemaVersion: domain.RouteStagePermitVersion, Assignment: domain.RouteStageAssignment{
+		Scope: scope, Platform: platform, AuthorityID: authorityID, Epoch: epoch, AuthorityGeneration: generation, Fence: 1,
+		Release:                 domain.RouteStageRelease{ResourceID: "policy", WorkID: "work-" + digest, Revision: 1, InputGeneration: 1, PlanHash: digest, ArtifactDigest: digest},
+		ProjectedArtifactDigest: hex.EncodeToString(hash[:])},
+		Target:       domain.RouteStageIdentity{Scope: scope, Platform: platform, StepID: digest, Stage: domain.ActivateIngress, ProgramDigest: digest},
+		AttemptFence: 1, OperationID: "activation", IssuedAt: at.Format(time.RFC3339Nano), ExpiresAt: at.Add(time.Minute).Format(time.RFC3339Nano)}
+	activation, err := domain.SignRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion,
+		Permit: p, ObservedAt: at.Add(time.Second).Format(time.RFC3339Nano), ObservationDigest: digest, JournalDigest: digest}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sourceChallenge := domain.RouteRecoveryChallenge{Version: domain.RouteRecoveryChallengeVersion, AuthorityID: authorityID, Epoch: epoch,
+		Generation: generation, RecoveryID: "recovery", IntentRoot: "/intent", IntentClusterID: 42 + generation,
+		HeadDigest: currentHead, CheckpointDigest: digest, Nonce: digest, SignerDigest: signerDigest, Activation: activation}
+	source, err := domain.SignRouteRecovery(domain.RouteRecoveryMeasurement{Version: domain.RouteRecoveryMeasurementVersion, Challenge: sourceChallenge,
+		ObservedAt: at.Add(time.Hour).Format(time.RFC3339Nano), ObservationDigest: digest, JournalDigest: digest}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := domain.RouteTakeoverChallenge{Version: domain.RouteTakeoverChallengeVersion, AuthorityID: authorityID, PreviousHeadDigest: currentHead,
+		PreviousGeneration: generation, NextEpoch: nextEpoch, NextGeneration: generation + 1, NextHeadDigest: nextHead, IntentRoot: "/intent",
+		IntentClusterID: 43 + generation, PeerKeysDigest: digest, ReservationDigest: digest, StagedIntentDigest: digest, Nonce: digest, Source: source}
+	receiptDigest, _ := activation.Digest()
+	sample, err := domain.SignRouteStageObservation(domain.RouteStageObservation{SchemaVersion: domain.RouteStageObservationVersion, Target: p.Target,
+		OperationID: p.OperationID, ReceiptDigest: receiptDigest, ObservationDigest: digest, ObservedAt: at.Add(2 * time.Hour).Format(time.RFC3339Nano)}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key, c, projection, sample
+}
+
+func TestRouteTakeoverJournalPartitionedByAuthority(t *testing.T) {
+	key, challengeA, projA, sampleA := routeFenceFixtureForAuthority(t, "linux", "auth-a", 1)
+	_, challengeB, projB, sampleB := routeFenceFixtureForAuthority(t, "linux", "auth-b", 1)
+	_, challengeA2, projA2, sampleA2 := routeFenceFixtureForAuthority(t, "linux", "auth-a", 2)
+	_, stranger, projS, sampleS := routeFenceFixtureForAuthority(t, "linux", "stranger", 1)
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	registry, err := OpenAuthorityRegistry(filepath.Join(t.TempDir(), "registry.json"), []string{"auth-a", "auth-b"}, "auth-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	SetRouteAuthorityRegistry(registry)
+	t.Cleanup(func() { SetRouteAuthorityRegistry(nil) })
+
+	if routeFenceFileFor("auth-a") == routeFenceFileFor("auth-b") {
+		t.Fatal("distinct authorities shared a takeover fence filename")
+	}
+
+	journal, err := openNodeJournalRaw(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proofA, err := persistRouteTakeover(context.Background(), journal, challengeA, sampleA, key,
+		func(context.Context) (domain.RouteTakeoverChallenge, []byte, error) { return challengeA, projA, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.SetActive("auth-b"); err != nil {
+		t.Fatal(err)
+	}
+	proofB, err := persistRouteTakeover(context.Background(), journal, challengeB, sampleB, key,
+		func(context.Context) (domain.RouteTakeoverChallenge, []byte, error) { return challengeB, projB, nil })
+	if err != nil {
+		t.Fatalf("peer takeover failed against A's partition: %v", err)
+	}
+	if _, err := persistRouteTakeover(context.Background(), journal, stranger, sampleS, key,
+		func(context.Context) (domain.RouteTakeoverChallenge, []byte, error) { return stranger, projS, nil }); err == nil {
+		t.Fatal("untrusted authority wrote a takeover partition")
+	}
+
+	// Verify both partitions coexist and never cross-bind.
+	digestA, _ := proofA.Digest()
+	digestB, _ := proofB.Digest()
+	assignB := challengeB.Source.Measurement.Challenge.Activation.Receipt.Permit.Assignment
+	assignB.Epoch, assignB.AuthorityGeneration, assignB.TakeoverDigest = challengeB.NextEpoch, challengeB.NextGeneration, digestB
+	gotB, err := nativeStageTakeover(journal, assignB, key)
+	if err != nil || gotB == nil {
+		t.Fatalf("B could not read its own partition proof: %v", err)
+	}
+	cross := assignB
+	cross.TakeoverDigest = digestA
+	if _, err := nativeStageTakeover(journal, cross, key); !errors.Is(err, ErrRouteAuthorityFenced) {
+		t.Fatalf("B accepted A's takeover digest: %v", err)
+	}
+
+	// Advancing A leaves B's partition completely untouched.
+	if err := registry.SetActive("auth-a"); err != nil {
+		t.Fatal(err)
+	}
+	proofA2, err := persistRouteTakeover(context.Background(), journal, challengeA2, sampleA2, key,
+		func(context.Context) (domain.RouteTakeoverChallenge, []byte, error) { return challengeA2, projA2, nil })
+	if err != nil {
+		t.Fatalf("A could not advance its own partition after B wrote: %v", err)
+	}
+	digestA2, _ := proofA2.Digest()
+	assignA := challengeA2.Source.Measurement.Challenge.Activation.Receipt.Permit.Assignment
+	assignA.Epoch, assignA.AuthorityGeneration, assignA.TakeoverDigest = challengeA2.NextEpoch, challengeA2.NextGeneration, digestA2
+	if _, err := nativeStageTakeover(journal, assignA, key); err != nil {
+		t.Fatalf("A could not read its advanced partition: %v", err)
+	}
+	if err := checkRouteTakeoverTransition(journal, challengeA, key); !errors.Is(err, ErrRouteAuthorityFenced) {
+		t.Fatalf("A rolled back its partition: %v", err)
+	}
+	if err := registry.SetActive("auth-b"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := nativeStageTakeover(journal, assignB, key); err != nil {
+		t.Fatalf("advancing A disturbed B's partition: %v", err)
+	}
+
+	// Rollback of A's partition fails closed even while B is valid.
+	pub := base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))
+	if err := journal.writeRecord(routeFenceFileFor("auth-a"), routeStageJournalLimit, routeAuthorityFence{routeAuthorityFenceVersion, pub, proofA}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := readRouteAuthorityFenceFor(journal, "auth-a", key); !errors.Is(err, ErrJournal) {
+		t.Fatalf("rolled-back partition was accepted: %v", err)
+	}
+	// Restore valid A2 before testing partition swap.
+	if err := journal.writeRecord(routeFenceFileFor("auth-a"), routeStageJournalLimit, routeAuthorityFence{routeAuthorityFenceVersion, pub, proofA2}); err != nil {
+		t.Fatal(err)
+	}
+	// Swapping A's fence into B's partition filename must fail closed.
+	if err := journal.writeRecord(routeFenceFileFor("auth-b"), routeStageJournalLimit, routeAuthorityFence{routeAuthorityFenceVersion, pub, proofA2}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := readRouteAuthorityFence(journal, key); !errors.Is(err, ErrJournal) {
+		t.Fatalf("swapped partition record was accepted: %v", err)
+	}
+	// Deleting B's partition fence while its history exists fails closed.
+	if err := os.Remove(filepath.Join(dir, routeFenceFileFor("auth-b"))); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := readRouteAuthorityFenceFor(journal, "auth-a", key); !errors.Is(err, ErrJournal) {
+		t.Fatalf("missing partition pointer with history was ignored: %v", err)
+	}
+	journal.close()
+	if j, err := openNodeJournal(dir); j != nil || !errors.Is(err, ErrJournal) {
+		t.Fatalf("legacy journal ignored corrupt partition: %v", err)
+	}
+}
+
+func TestLegacyRouteFenceUpgradeToPartitionedLayout(t *testing.T) {
+	key, c1, proj1, sample1 := routeFenceFixtureForAuthority(t, "linux", "authority", 1)
+	_, c2, proj2, sample2 := routeFenceFixtureForAuthority(t, "linux", "authority", 2)
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	pub := base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))
+	source := c1.Source.Measurement.Challenge.Activation
+	proof1, err := domain.SignRouteTakeover(domain.RouteTakeoverMeasurement{Version: domain.RouteTakeoverMeasurementVersion, Challenge: c1,
+		ObservedAt: sample1.Observation.ObservedAt, ObservationDigest: sample1.Observation.ObservationDigest, JournalDigest: c1.Source.Measurement.JournalDigest}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	journal, err := openNodeJournalRaw(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer journal.close()
+	if err := journal.writeRecord(routeAuthorityFenceFile, routeStageJournalLimit, routeAuthorityFence{routeAuthorityFenceVersion, pub, proof1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeStageArchive(journal, routeFenceHistoryFileFor("", c1), proof1); err != nil {
+		t.Fatal(err)
+	}
+	// Legacy record is recognized and enforces anti-rollback.
+	a1 := source.Receipt.Permit.Assignment
+	if err := checkRouteAuthorityFence(journal, a1, key); !errors.Is(err, ErrRouteAuthorityFenced) {
+		t.Fatalf("legacy fence admitted retired generation: %v", err)
+	}
+	// Upgrade to generation 2 writes to authority's partition without deleting legacy.
+	proof2, err := persistRouteTakeover(context.Background(), journal, c2, sample2, key,
+		func(context.Context) (domain.RouteTakeoverChallenge, []byte, error) { return c2, proj2, nil })
+	if err != nil {
+		t.Fatalf("upgrade from legacy fence to partitioned fence failed: %v", err)
+	}
+	got, found, fromLegacy, err := readRouteAuthorityFenceFor(journal, "authority", key)
+	if err != nil || !found || fromLegacy || got.Proof.Measurement.Challenge.NextGeneration != proof2.Measurement.Challenge.NextGeneration {
+		t.Fatalf("expected partitioned generation 2 after upgrade: found=%t legacy=%t err=%v", found, fromLegacy, err)
+	}
+	// Partition cannot be rolled back below legacy generation.
+	if err := journal.writeRecord(routeFenceFileFor("authority"), routeStageJournalLimit, routeAuthorityFence{routeAuthorityFenceVersion, pub, proof1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := readRouteAuthorityFenceFor(journal, "authority", key); !errors.Is(err, ErrJournal) {
+		t.Fatalf("partition rolled back below legacy fence was accepted: %v", err)
+	}
+	_ = proj1
 }

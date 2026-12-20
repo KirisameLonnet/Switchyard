@@ -19,22 +19,26 @@ import (
 const openWrtPolicyRecordName = "policy.json"
 
 type OpenWrtPolicyAssignment struct {
-	Permit domain.InitialBlockPermit
-	Plan   compiler.OpenWrtPolicyCapabilities
+	AuthorityID         string `json:"-"`
+	AuthorityGeneration uint64 `json:"-"`
+	Permit              domain.InitialBlockPermit
+	Plan                compiler.OpenWrtPolicyCapabilities
 }
 
 type openWrtPolicyRecord struct {
-	Version    string                             `json:"schemaVersion"`
-	Phase      string                             `json:"phase"`
-	Permit     domain.InitialBlockPermit          `json:"permit"`
-	Plan       compiler.OpenWrtPolicyCapabilities `json:"plan"`
-	Management string                             `json:"managementPathSha256"`
-	BootID     string                             `json:"bootId"`
-	PreparedAt time.Time                          `json:"preparedAt"`
-	Deadline   time.Time                          `json:"deadline"`
-	Result     *OpenWrtRoutedResult               `json:"result,omitempty"`
-	Previous   *openWrtPolicyRecord               `json:"previous,omitempty"`
-	Stage      *openWrtPolicyStage                `json:"stage,omitempty"`
+	Version             string                             `json:"schemaVersion"`
+	AuthorityID         string                             `json:"authorityId,omitempty"`
+	AuthorityGeneration uint64                             `json:"authorityGeneration,omitempty"`
+	Phase               string                             `json:"phase"`
+	Permit              domain.InitialBlockPermit          `json:"permit"`
+	Plan                compiler.OpenWrtPolicyCapabilities `json:"plan"`
+	Management          string                             `json:"managementPathSha256"`
+	BootID              string                             `json:"bootId"`
+	PreparedAt          time.Time                          `json:"preparedAt"`
+	Deadline            time.Time                          `json:"deadline"`
+	Result              *OpenWrtRoutedResult               `json:"result,omitempty"`
+	Previous            *openWrtPolicyRecord               `json:"previous,omitempty"`
+	Stage               *openWrtPolicyStage                `json:"stage,omitempty"`
 }
 
 func validOpenWrtPolicyPermit(p domain.InitialBlockPermit, c compiler.OpenWrtPolicyCapabilities, staged bool) (time.Time, bool) {
@@ -58,7 +62,7 @@ func (r openWrtPolicyRecord) valid() bool {
 		!r.Deadline.After(r.PreparedAt) || r.Deadline.Sub(r.PreparedAt) > openWrtConfirmationWindow || r.Deadline.After(expiry) || !r.validStage() {
 		return false
 	}
-	if r.Previous != nil && (r.Previous.Previous != nil || !r.Previous.valid() || r.Previous.Phase != "verified" || !r.succeeds(*r.Previous)) {
+	if r.Previous != nil && (r.Previous.Previous != nil || !r.Previous.valid() || r.Previous.Phase != "verified" || !r.succeedsPersisted(*r.Previous)) {
 		return false
 	}
 	switch r.Phase {
@@ -73,6 +77,17 @@ func (r openWrtPolicyRecord) valid() bool {
 	return false
 }
 func (r openWrtPolicyRecord) succeeds(old openWrtPolicyRecord) bool {
+	if checkAuthorityPosition(r.AuthorityID, r.Permit.Epoch, r.AuthorityGeneration) != nil {
+		return false
+	}
+	return r.succeedsWithHandover(old, authorityHandover(r.AuthorityID, old.AuthorityID, r.Permit.Epoch, r.AuthorityGeneration))
+}
+
+func (r openWrtPolicyRecord) succeedsPersisted(old openWrtPolicyRecord) bool {
+	return r.succeedsWithHandover(old, storedAuthorityHandover(r.AuthorityID, old.AuthorityID))
+}
+
+func (r openWrtPolicyRecord) succeedsWithHandover(old openWrtPolicyRecord, handover bool) bool {
 	p, q := r.Permit, old.Permit
 	b := r.Plan.Preparation
 	if !reflect.DeepEqual(b.Candidate.PreviousDNS, old.Plan.Preparation.Candidate.Program.DNS) {
@@ -85,8 +100,10 @@ func (r openWrtPolicyRecord) succeeds(old openWrtPolicyRecord) bool {
 	sameRelease := (r.Stage == nil) == (old.Stage == nil) && p.ReleaseResourceID == q.ReleaseResourceID && p.PreviousRevision == q.TargetRevision
 	fromLocal := r.Stage != nil && r.Stage.Permit.Assignment.Fence == 1 && p.PreviousRevision == 0 &&
 		r.Plan.MeshLocalNeutral != nil && matchesLocalOpenWrtCheckpoint(old, *r.Plan.MeshLocalNeutral, r.Plan.MeshLocalActive)
+	sameAuthority := p.Epoch == q.Epoch &&
+		(r.AuthorityID == "" && old.AuthorityID == "" || r.AuthorityID == old.AuthorityID)
 	if old.Phase != "verified" || old.Result == nil || p.TenantID != q.TenantID || p.NodeID != q.NodeID || p.NamespaceID != q.NamespaceID ||
-		p.LeaseID != q.LeaseID || (!sameRelease && !fromLocal) || p.Epoch != q.Epoch || r.Management != old.Management {
+		p.LeaseID != q.LeaseID || (!sameRelease && !fromLocal) || (!sameAuthority && !handover) || r.Management != old.Management {
 		return false
 	}
 	rules := old.Result.Rules
@@ -179,6 +196,9 @@ func ApplyOpenWrtPolicy(ctx context.Context, m openwrt.ManagementPath, authorize
 	if !ok || !time.Now().Before(expiry) {
 		return empty, ErrOpenWrtOperation
 	}
+	if err := checkAuthorityPosition(a.AuthorityID, a.Permit.Epoch, a.AuthorityGeneration); err != nil {
+		return empty, errors.Join(ErrOpenWrtOperation, err)
+	}
 	if err := ensureOpenWrtJournal(); err != nil {
 		return empty, err
 	}
@@ -223,7 +243,8 @@ func applyOpenWrtPolicyLocked(ctx context.Context, m openwrt.ManagementPath, a O
 	previousPermit := r.Permit
 	previousPermit.OperationID = a.Permit.OperationID
 	previousPermit.ExpiresAt = a.Permit.ExpiresAt
-	if (r.Phase == "verified" || r.Phase == "conflict") && previousPermit == a.Permit {
+	sameAuthority := r.AuthorityID == "" && a.AuthorityID == "" || r.AuthorityID == a.AuthorityID
+	if (r.Phase == "verified" || r.Phase == "conflict") && sameAuthority && previousPermit == a.Permit {
 		if !reflect.DeepEqual(r.Plan, a.Plan) {
 			return empty, ErrOpenWrtOperation
 		}
@@ -273,7 +294,12 @@ func applyOpenWrtPolicyLocked(ctx context.Context, m openwrt.ManagementPath, a O
 	if expiry.Before(deadline) {
 		deadline = expiry
 	}
-	next := openWrtPolicyRecord{Version: "switchyard.openwrt-policy-journal.v2", Phase: "activating", Permit: a.Permit, Plan: a.Plan,
+	authorityID, authorityGeneration := a.AuthorityID, a.AuthorityGeneration
+	if stage != nil {
+		authorityID, authorityGeneration = stage.Permit.Assignment.AuthorityID, stage.Permit.Assignment.AuthorityGeneration
+	}
+	next := openWrtPolicyRecord{Version: "switchyard.openwrt-policy-journal.v2", AuthorityID: authorityID, AuthorityGeneration: authorityGeneration,
+		Phase: "activating", Permit: a.Permit, Plan: a.Plan,
 		Management: digest, BootID: boot, PreparedAt: now, Deadline: deadline, Stage: stage}
 	if a.Permit.PreviousRevision != 0 || fromLocal {
 		if !next.succeeds(r) {
@@ -314,6 +340,11 @@ func applyOpenWrtPolicyLocked(ctx context.Context, m openwrt.ManagementPath, a O
 			err = complete.save(j)
 		}
 		if err == nil {
+			if stage == nil && authorityID != "" {
+				if err := recordAuthorityPosition(authorityID, a.Permit.Epoch, authorityGeneration); err != nil {
+					return empty, err
+				}
+			}
 			return result, nil
 		}
 	}

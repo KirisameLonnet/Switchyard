@@ -305,8 +305,8 @@ func ActivateOpenWrtRouteIngress(ctx context.Context, management openwrt.Managem
 			if !replay && (old.Permit.AttemptFence >= permit.AttemptFence || old.Permit.Target != permit.Target) {
 				return empty, domain.ErrRouteStagePermit
 			}
-		} else if permit.Assignment.VerifyPredecessor(*old.Proof, signer) != nil {
-			return empty, domain.ErrRouteStagePermit
+		} else if err := verifyNativeStagePredecessor(journal, permit.Assignment, *old.Proof, key); err != nil {
+			return empty, errors.Join(domain.ErrRouteStagePermit, err)
 		}
 	}
 	if !permit.ValidAt(time.Now()) {
@@ -351,7 +351,10 @@ func ActivateOpenWrtRouteIngress(ctx context.Context, management openwrt.Managem
 	if checked != 3 {
 		return empty, domain.ErrRouteStagePermit
 	}
-	assignment := OpenWrtPolicyAssignment{Permit: openWrtStagePolicyPermit(permit, plan), Plan: plan}
+	assignment := OpenWrtPolicyAssignment{
+		AuthorityID: permit.Assignment.AuthorityID, AuthorityGeneration: permit.Assignment.AuthorityGeneration,
+		Permit: openWrtStagePolicyPermit(permit, plan), Plan: plan,
+	}
 	expiry, valid := validOpenWrtPolicyPermit(assignment.Permit, assignment.Plan, true)
 	if !valid || !time.Now().Before(expiry) {
 		return empty, domain.ErrRouteStagePermit

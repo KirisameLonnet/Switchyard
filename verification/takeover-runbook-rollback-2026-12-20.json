@@ -1,0 +1,79 @@
+{
+  "date": "2026-12-20",
+  "task": "icsm-1430",
+  "status": "passed_with_minimal_save_pre_fix_and_documented_mock_root_caveat",
+  "baseCommit": "4c9d4a4a112077ca28d25f147f95a93c0cf736e7",
+  "buildDirty": true,
+  "environment": {
+    "host": "Linux 6.18.60-2-cachyos-lts x86_64",
+    "openwrtGuest": {
+      "name": "dorm-guest",
+      "product": "ImmortalWrt 24.10.4 (x86/64)",
+      "shell": "BusyBox ash / BusyBox awk / sed / grep"
+    },
+    "opnsenseGuest": {
+      "name": "opnsense-guest",
+      "product": "OPNsense 26.1.11_10 (amd64)",
+      "shell": "FreeBSD sh / awk / sed / grep / sha256"
+    },
+    "productionDevicesTouched": false
+  },
+  "minimalFixApplied": {
+    "files": [
+      "deploy/takeover-prep/rollback/swy-rollback-wrtdorm.sh",
+      "deploy/takeover-prep/rollback/swy-rollback-opnsense.sh"
+    ],
+    "issue": "When --step all executed multiple steps touching the same file within the same second (same PRE_DIR timestamp, e.g., /usr/local/etc/pf.conf in OPNsense step 3 and step 4, or /etc/crontabs/root in wrtdorm step 5.3 and step 5.1), save_pre() overwrote the initial pre-rollback backup with the already-restored baseline content.",
+    "fix": "Added '[ -e \"$_sp_dst\" ] && return 0' in save_pre() so the first pre-rollback snapshot captured during a run is preserved."
+  },
+  "results": {
+    "hostOfflineMockRoot": {
+      "command": "sh deploy/takeover-prep/rollback/test-rollback.sh",
+      "exit": 0,
+      "passed": 20,
+      "failed": 0
+    },
+    "dormGuestBusyBoxAsh": {
+      "script": "deploy/takeover-prep/rollback/swy-rollback-wrtdorm.sh",
+      "isolation": "--root /tmp/swy-rb-test.$$/... --backup-dir /tmp/swy-rb-test.$$/... (mock PATH + mock init.d)",
+      "exit": 0,
+      "passed": 15,
+      "failed": 0,
+      "checksCovered": [
+        "sh -n syntax check under BusyBox ash",
+        "rejects missing and invalid --step",
+        "implicit and explicit --dry-run zero file changes and zero invocations (sha256sum snapshot)",
+        "--apply step 1 stops services and preserves /srv/switchyard and /etc/switchyard",
+        "--apply step 2 kills shadow pid and removes temp files",
+        "--apply step 3 disables pilot (backup restore and awk fallback without backup)",
+        "--apply step 4 stops switchyard_egress_switch before starting tun-failover and restores configs",
+        "--apply step 5.1 uncomments update_chnroutes.py with BusyBox awk and is idempotent",
+        "--apply step 5.2 stops dns_gate, starts claude-dns-gate, restores dnsmasq.d/dnsmasq, restarts dnsmasq in order",
+        "--apply step 5.3 uncomments claude_company_sync.py with BusyBox awk",
+        "--apply step 5.4 restores uhttpd, starts tun-panel, retains /www/tun-panel",
+        "--apply --step all executes in reverse order (5.4 -> ... -> 4 -> ... -> 1)"
+      ]
+    },
+    "opnsenseGuestFreeBSDSh": {
+      "script": "deploy/takeover-prep/rollback/swy-rollback-opnsense.sh",
+      "isolation": "--root /tmp/swy-rb-test.$$/... --backup-dir /tmp/swy-rb-test.$$/... (mock PATH + mock rc.d)",
+      "transferMethod": "policylab send + nc -w 15 (no inline serial heredoc)",
+      "exit": 0,
+      "passed": 6,
+      "failed": 0,
+      "checksCovered": [
+        "sh -n syntax check under FreeBSD sh",
+        "rejects missing and invalid --step",
+        "implicit and explicit --dry-run zero file changes and zero invocations (sha256 -q snapshot)",
+        "--apply --step all disables switchyard_stages and switchyard_gateway, restores config.xml/pf.conf/unbound forward.conf, invokes pfctl table replace and configctl filter reload, preserves /var/db/switchyard",
+        "pre-rollback backup preserves original config.xml ('current') and pf.conf ('pass all') across multi-step --step all",
+        "real OPNsense PF baseline untouched after mocked test (pfctl -sr: 5, pfctl -sn: 0)"
+      ]
+    }
+  },
+  "limitations": [
+    "No real secrets, tokens, or non-documentation public IPs are included.",
+    "Mock-root hardening caveat observed on OPNsense: run_ext() and reload_pf() only block /bin/kill and /usr/bin/kill when --root is non-empty; if invoked with --root and --apply WITHOUT mocked configctl/pfctl/service/netstat on PATH, those host commands execute against the live OS. An unmocked diagnostic run triggered 'configctl filter reload' and was immediately restored with 'pfctl -F nat && pfctl -f /tmp/pf.conf' (5 PF rules, 0 NAT rules).",
+    "Real service-level rollback (against live switchyard_egress_switch, switchyard_dns_gate, tun-failover, and production configs) was not executed because those daemons are not deployed in the baseline replica."
+  ]
+}

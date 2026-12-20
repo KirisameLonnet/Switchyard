@@ -3,6 +3,7 @@ package compiler
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
@@ -289,6 +290,69 @@ func TestHostSelectorSingleChoiceStaysFixed(t *testing.T) {
 	}
 }
 
+func assertSelectorConstantOrJSON(t *testing.T, raw []byte) {
+	t.Helper()
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var doc any
+	if err := decoder.Decode(&doc); err != nil {
+		t.Fatalf("decode selector json: %v", err)
+	}
+	count := 0
+	var walk func(node any)
+	walk = func(node any) {
+		switch value := node.(type) {
+		case map[string]any:
+			if operands, ok := value["|"]; ok {
+				list, ok := operands.([]any)
+				if !ok || len(list) != 2 {
+					t.Fatalf("invalid bitwise OR expression: %#v", operands)
+				}
+				if _, ok := list[1].(json.Number); !ok {
+					t.Fatalf("bitwise OR RHS must be a constant number, got %T (%#v)", list[1], list[1])
+				}
+				count++
+			}
+			for _, child := range value {
+				walk(child)
+			}
+		case []any:
+			for _, child := range value {
+				walk(child)
+			}
+		}
+	}
+	walk(doc)
+	if count == 0 {
+		t.Fatalf("expected at least one bitwise OR expression in selector JSON: %s", raw)
+	}
+}
+
+func assertSelectorConstantOrText(t *testing.T, fragment string) {
+	t.Helper()
+	if strings.Contains(fragment, "| (ct mark") || strings.Contains(fragment, "| (meta mark") {
+		t.Fatalf("selector text contains non-constant bitwise OR RHS:\n%s", fragment)
+	}
+	count := 0
+	for line := range strings.SplitSeq(fragment, "\n") {
+		for rest := line; ; {
+			_, after, found := strings.Cut(rest, " | ")
+			if !found {
+				break
+			}
+			count++
+			after = strings.TrimSpace(after)
+			if !strings.HasPrefix(after, "0x") && !strings.HasPrefix(after, "0X") {
+				t.Fatalf("selector text bitwise OR RHS is not a hex constant in %q", line)
+			}
+			rest = after
+		}
+	}
+	if count == 0 {
+		t.Fatalf("expected at least one bitwise OR expression in selector text:\n%s", fragment)
+	}
+}
+
 func TestSelectorRenderingBlocksWhenMapIsEmpty(t *testing.T) {
 	group := domain.LinuxSelectorGroup{ID: "0123456789abcdef", Family: domain.PathIPv4, Initial: 1,
 		Candidates: []domain.LinuxSelectorCandidate{
@@ -312,18 +376,34 @@ func TestSelectorRenderingBlocksWhenMapIsEmpty(t *testing.T) {
 		}
 		rules = append(rules, string(raw))
 	}
-	if len(rules) != 3 {
-		t.Fatalf("the group chain does not have the restore, map and block rules: %v", rules)
+	wantRules := len(group.Candidates) + 2
+	if len(rules) != wantRules {
+		t.Fatalf("the group chain does not have %d restore, map and block rules (got %d): %v", wantRules, len(rules), rules)
 	}
-	if !strings.Contains(rules[1], `"vmap"`) || strings.Contains(rules[1], `"drop"`) {
-		t.Fatalf("the verdict-map rule must not carry its own drop: %s", rules[1])
+	for index, candidate := range group.Candidates {
+		if !strings.Contains(rules[index], `"ct"`) || !strings.Contains(rules[index], `"return"`) ||
+			!strings.Contains(rules[index], fmt.Sprintf(`"right":%d`, candidate.Mark)) {
+			t.Fatalf("the group chain restore rule %d does not match candidate mark %#x: %s", index, candidate.Mark, rules[index])
+		}
 	}
-	if strings.TrimSpace(rules[2]) != `[{"drop":null}]` {
-		t.Fatalf("the group chain does not end in an unconditional block: %s", rules[2])
+	mapRule := rules[len(group.Candidates)]
+	blockRule := rules[len(group.Candidates)+1]
+	if !strings.Contains(mapRule, `"vmap"`) || strings.Contains(mapRule, `"drop"`) {
+		t.Fatalf("the verdict-map rule must not carry its own drop: %s", mapRule)
 	}
-	if !strings.Contains(rules[0], `"ct"`) || !strings.Contains(rules[0], `"return"`) {
-		t.Fatalf("the group chain does not restore an established connection's mark: %s", rules[0])
+	if strings.TrimSpace(blockRule) != `[{"drop":null}]` {
+		t.Fatalf("the group chain does not end in an unconditional block: %s", blockRule)
 	}
+	renderedJSON, err := LinuxSelectorJSON(group, "owned")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSelectorConstantOrJSON(t, renderedJSON)
+	renderedText, err := LinuxSelectorText(group, "fw4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSelectorConstantOrText(t, string(renderedText))
 }
 
 func TestOpenWrtSelectorFragmentPreinstallsAllCandidates(t *testing.T) {
@@ -345,6 +425,12 @@ func TestOpenWrtSelectorFragmentPreinstallsAllCandidates(t *testing.T) {
 			t.Fatalf("the fw4 fragment lacks %q:\n%s", want, fragment)
 		}
 	}
+	assertSelectorConstantOrText(t, fragment)
+	renderedJSON, err := LinuxSelectorJSON(group, "fw4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSelectorConstantOrJSON(t, renderedJSON)
 	targets := strings.Count(fragment, "goto ")
 	if targets != 1 {
 		t.Fatalf("the fragment names more than one element target: %d", targets)

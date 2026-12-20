@@ -290,10 +290,14 @@ func (w opnsensePolicyRunner) install(ctx context.Context, req etcd.OPNsensePlan
 		return err
 	}
 	if found {
-		if receipt.Verify(w.authority, w.signer) != nil || receipt.Installation.Permit.NodeFence > req.NodeFence {
+		previousAuthority := receipt.Installation.AuthorityID
+		if previousAuthority == "" {
+			previousAuthority = w.authority
+		}
+		if receipt.Verify(previousAuthority, w.signer) != nil || receipt.Installation.Permit.NodeFence > req.NodeFence {
 			return domain.ErrOPNsenseReceipt
 		}
-		if receipt.Installation.Permit.NodeFence == req.NodeFence {
+		if receipt.Installation.Permit.NodeFence == req.NodeFence && previousAuthority == w.authority {
 			p := receipt.Installation.Permit
 			if p.OperationID != req.OperationID || p.ExpectedCurrentRevision != req.ExpectedCurrentRevision || !reflect.DeepEqual(p.Leases, req.Leases) {
 				return domain.ErrOPNsenseReceipt
@@ -308,7 +312,12 @@ func (w opnsensePolicyRunner) install(ctx context.Context, req etcd.OPNsensePlan
 			return agent.OPNsenseAssignment{}, err
 		}
 		permit = assignment.Permit
-		return scopedOPNsenseAssignment(assignment)
+		scoped, err := scopedOPNsenseAssignment(assignment)
+		if err != nil {
+			return agent.OPNsenseAssignment{}, err
+		}
+		scoped.AuthorityID = w.authority
+		return scoped, nil
 	})
 	if err != nil {
 		return err

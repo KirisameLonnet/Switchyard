@@ -155,15 +155,13 @@ func verifyPreparedPFPaths(ctx context.Context, plan *compiler.OPNsenseStagedPla
 	return nil
 }
 
-func checkPreparedPFPredecessor(ctx context.Context, old opnsensePolicyRecord, permit domain.RouteStagePermit,
+func checkPreparedPFPredecessor(ctx context.Context, journal *nodeJournal, old opnsensePolicyRecord, permit domain.RouteStagePermit,
 	p domain.OPNsensePolicyPreparation, management string, key ed25519.PrivateKey,
 ) error {
 	if old.Stage == nil || old.Stage.Activation == nil || old.Management != management {
 		return ErrOPNsenseNode
 	}
-	signer := domain.NodeRecoverySigner{Scope: permit.Target.Scope,
-		PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))}
-	if err := permit.Assignment.VerifyPredecessor(*old.Stage.Activation, signer); err != nil {
+	if err := verifyNativeStagePredecessor(journal, permit.Assignment, *old.Stage.Activation, key); err != nil {
 		return err
 	}
 	return checkPreparedPFNativeBase(ctx, old, p)
@@ -480,7 +478,7 @@ func protectPreparedPF(ctx context.Context, journal *nodeJournal, management *op
 	switch record.Phase {
 	case "", "restored", "verified":
 		if permit.Assignment.PredecessorDigest != "" {
-			if err := checkPreparedPFPredecessor(ctx, record, permit, p, path, key); err != nil {
+			if err := checkPreparedPFPredecessor(ctx, journal, record, permit, p, path, key); err != nil {
 				return err
 			}
 			old := record
@@ -529,7 +527,7 @@ func protectPreparedPF(ctx context.Context, journal *nodeJournal, management *op
 	if expiry.Before(deadline) {
 		deadline = expiry
 	}
-	record = opnsensePolicyRecord{SchemaVersion: "switchyard.opnsense-policy-journal.v2", Phase: "protecting", Permit: native,
+	record = opnsensePolicyRecord{SchemaVersion: "switchyard.opnsense-policy-journal.v2", AuthorityID: permit.Assignment.AuthorityID, Phase: "protecting", Permit: native,
 		Preparation: p, Management: path, PreparedAt: now, Deadline: deadline, Previous: previous,
 		Stage: &opnsensePolicyStage{Protection: permit}}
 	if err := verify(); err != nil {

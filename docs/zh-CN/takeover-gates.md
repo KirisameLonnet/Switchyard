@@ -2,7 +2,7 @@
 
 本文是 Gate icsm-1425（wrtdorm 真机性能测量）与 icsm-1426（逐步授权现网接管）的检查表骨架，同时说明 icsm-1566 现网预备包的用法。本文**不授权任何现网操作**：每一行带 `[ ] Lonnet 授权` 的步骤，必须在该行填入 Lonnet 本人的确认（时间与原话摘要）后才可执行；没有确认就停在该行之前。
 
-- 完整的切换手册与一键回退脚本由 icsm-1430 编写，并在故障演练 icsm-1428 之后于复刻环境完整执行；本文引用回退脚本处一律写“由 icsm-1430 提供”，在它交付前，“手工等价”只用于对照，不能当作已演练的回退。
+- 完整的切换手册与回滚脚本见 [takeover-runbook.md](takeover-runbook.md) 与 [`deploy/takeover-prep/rollback/`](../../deploy/takeover-prep/rollback)（`swy-rollback-wrtdorm.sh`、`swy-rollback-opnsense.sh`，默认 `--dry-run`，已完成离线 mock-root 校验；**仍须在 icsm-1428 之后的复刻环境端到端演练确认**）。
 - 复刻环境的结果不能替代现网证据（icsm-1431）。每步在现网取得的输出另存，注明设备、时间与构建 SHA。
 - 设备事实来自 2026-12-10 只读核查（宿舍 ImmortalWrt 24.10.4、公司 OPNsense 26.1.11、LXC 110、CT 120）。执行当天先重新导出，以导出为准。
 
@@ -136,7 +136,7 @@ OPNsense 导出包用 `pf/rules.txt`（`pfctl -sr`）、`pf/tables/*.txt`、`net
 
 ## 三、Gate icsm-1426：分步接管
 
-每一步在前一步的观察期满且成功判据成立后，才请求下一步授权。每步都要先取得 Lonnet 的授权行，再执行；任何一步失败或判据不成立，执行该步的回退，不进入下一步。回退脚本由 icsm-1430 提供，下表“回退”列在脚本交付前只能写出手工等价。
+每一步在前一步的观察期满且成功判据成立后，才请求下一步授权。每步都要先取得 Lonnet 的授权行，再执行；任何一步失败或判据不成立，执行该步的回退，不进入下一步。完整步骤、回读校验与回滚命令见 [takeover-runbook.md](takeover-runbook.md) 与 [`deploy/takeover-prep/rollback/`](../../deploy/takeover-prep/rollback)（`swy-rollback-wrtdorm.sh`、`swy-rollback-opnsense.sh`，默认 `--dry-run`，复刻端到端演练待第二波执行）。
 
 ### 步骤 0：只读基线与回退锚点
 
@@ -207,7 +207,7 @@ OPNsense 导出包用 `pf/rules.txt`（`pfctl -sr`）、`pf/tables/*.txt`、`net
 
 ### 公司侧
 
-OPNsense（PF `route-to` 到 LXC 110）与 CT 120 的接管顺序、授权行与回退沿同样的格式，由 icsm-1430 在宿舍侧步骤定稿后补写；其中 Unbound 备用上游与 tun4 家宽选择器的拆分属于网络侧改动，需 Lonnet 单独确认，本文不预设。
+OPNsense（`vm105` 下游透明三层受管模式，以及双站场景下经 PF `route-to` 对接 `LXC 110` 的拓扑）的切换、回读校验与回滚见 [takeover-runbook.md](takeover-runbook.md)；其中 Unbound 备用上游与 tun4 家宽选择器的拆分属于网络侧改动，需 Lonnet 单独确认，本文不预设。
 
 ## 四、需要 Lonnet 先回答的问题
 

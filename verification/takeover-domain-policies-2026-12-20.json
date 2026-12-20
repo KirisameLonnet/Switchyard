@@ -1,0 +1,143 @@
+{
+  "date": "2026-12-20",
+  "task": "icsm-1574",
+  "status": "blocked_by_openwrt_kmod_dummy_and_tunnel_netifd_path",
+  "baseCommit": "4c9d4a4a112077ca28d25f147f95a93c0cf736e7",
+  "buildDirty": true,
+  "environment": {
+    "replicaDir": "/var/tmp/swy-takeover-lab",
+    "namespacePrefix": "swy1422",
+    "openwrtGuest": {
+      "name": "dorm-guest",
+      "product": "ImmortalWrt 24.10.4 (x86/64)",
+      "kernel": "Linux ImmortalWrt 6.6.110 #0 SMP Mon Oct 27 14:10:17 2025 x86_64 GNU/Linux",
+      "nftables": "v1.1.1 (Commodore Bullmoose #2)",
+      "memoryMB": 384,
+      "cpus": 2
+    },
+    "opnsenseGuest": {
+      "name": "opnsense-guest",
+      "product": "OPNsense 26.1.11_10 (amd64)",
+      "memoryMB": 1536,
+      "cpus": 2
+    },
+    "productionDevicesTouched": false
+  },
+  "previousDefectVerification": {
+    "defect": "internal/compiler/linux_host_selector.go non-constant RHS in bitwise OR (|) rejected by nftables v1.1.1",
+    "status": "fixed_and_verified_on_nftables_v1_1_1",
+    "evidence": [
+      "openwrt.PreparePolicy (including nft -c -f) for claude-uu passed on dorm-guest and progressed into openwrt.ActivatePolicy.",
+      "Rendered tunnel fragment emitted constant candidate marks: 'ct mark & 0xff0000 == 0x10000 meta mark set ((meta mark & 0xff00ffff) | 0x10000) return' and 'ct state new ct mark set ((ct mark & 0xff00ffff) | 0x10000)'.",
+      "Standalone syntax check on dorm-guest (nftables v1.1.1) with the exact constant-mark selector chains and map passed: 'nft -c -f /tmp/swy-sel-test.nft && echo NFT_V111_CHECK_OK' -> NFT_V111_CHECK_OK (exit 0)."
+    ]
+  },
+  "results": {
+    "immortalwrt_24_10_4_claude_uu": {
+      "command": "TMPDIR=/var/tmp sh internal/integration/takeoverlab/domain-policy-verify.sh all /var/tmp/swy-domain-out",
+      "exit": 1,
+      "preflightStagesPassed": [
+        "fw4 include lease registration (swy_roles_defs, swy_roles_forward, swy_roles_pre)",
+        "netifd static path verification with proto static on tables 10003/10004/10005",
+        "direct return path uniqueness check after pausing duplicate proto bird 10.20.0.0/24 route",
+        "mosdns procd contract stub check (v5.3.3)",
+        "openwrt.PreparePolicy (nft -c -f on nftables v1.1.1)"
+      ],
+      "blockingFinding": {
+        "kind": "missing_kernel_module_in_openwrt_image_or_adapter_assumption",
+        "stage": "openwrt.ActivatePolicy -> activateWithDNSClassSink -> ApplyDNSClassSink (internal/platform/openwrt/dns_class_sink_linux.go:184)",
+        "error": "policylab: activate openwrt policy (claude-uu): ip link add swysink type dummy: exit status 2: Error: Unknown device type.",
+        "kernelModulesPresent": [
+          "gre.ko",
+          "ip6_udp_tunnel.ko",
+          "ip_gre.ko",
+          "ip_tunnel.ko",
+          "tun.ko",
+          "udp_tunnel.ko"
+        ],
+        "rootCause": "Stock ImmortalWrt 24.10.4 (Linux 6.6.110) replica image and cached payloads/immortalwrt-24.10.4 do not ship kmod-dummy (dummy.ko). ApplyDNSClassSink unconditionally creates a dummy device ('ip link add swysink type dummy'), and kmod-dummy is not documented in docs/zh-CN/.",
+        "remediationOptions": [
+          "Document and install kmod-dummy as a required OpenWrt prerequisite (and include it in the takeoverlab payload if keeping dummy-based sink), or",
+          "Support a fallback/alternative sink mechanism that does not require kmod-dummy when unavailable."
+        ]
+      },
+      "observations": [
+        {
+          "kind": "replica_or_coexistence_finding",
+          "summary": "dorm-guest runs BIRD which injects a duplicate '10.20.0.0/24 dev br-lan proto bird metric 32' route alongside 'proto kernel'. linuxroute.stableReturnRoute rejects this strictly because it requires exactly one matching route."
+        }
+      ],
+      "unverifiedDueToBlocker": [
+        "Claude domain class ActivatePolicy + ServeOpenWrtDNSGate normal forwarding (tun4), atomic switch (tun5), and all-candidates-unavailable SERVFAIL/zero-leak",
+        "dorm-guest reboot followed by rebuildDNSClassSink sink recreation and stale-bootId fail-closed recovery",
+        "UU domain class direct routing (wan/eth1) in combined claude-uu policy"
+      ],
+      "restored": {
+        "dormRestoreScript": "RESTORE_DORM_OK",
+        "birdRestarted": true
+      }
+    },
+    "immortalwrt_24_10_4_tunnel": {
+      "command": "TMPDIR=/var/tmp sh internal/integration/takeoverlab/domain-policy-verify.sh tunnel /var/tmp/swy-domain-out-tunnel",
+      "exit": 1,
+      "error": "policylab: prepare openwrt policy (tunnel): leased netifd static path could not be verified",
+      "note": "Constant-mark nftables v1.1.1 selector fragment rendered cleanly; failure occurred in linuxroute.inspect_netifd_policy_linux.go (ErrNetifdPath). Diagnostic 'nft -c -f -' printed inside policylab failed only because 'fw4 print' emits '[I] Section @zone[...]' info lines onto the captured buffer.",
+      "unverifiedDueToBlocker": [
+        "Dedicated LAN all-tunnel client (10.20.0.11/32) live forwarding on [tun4, tun5] and all-unavailable blocking"
+      ]
+    },
+    "opnsense_26_1_11": {
+      "command": "TMPDIR=/var/tmp sh internal/integration/takeoverlab/domain-policy-verify.sh opnsense /var/tmp/swy-domain-out-opn",
+      "exit": 0,
+      "baselineReload": {
+        "command": "configctl filter reload",
+        "pfRules": 25,
+        "pfNatRules": 4
+      },
+      "claudeDomainCompilation": {
+        "groupVersion": "tenant/takeover/claude rev=1 (suffix claude.test)",
+        "aliasName": "sy_dns_9b4055e297a265b9bb69533c",
+        "aliasDigest": "9b4055e297a265b9bb69533c5c228d59f37c2df2ba450347330b0c5815358052",
+        "dnsRulesCompiled": 3,
+        "renderedDNSBytes": 823,
+        "renderedContainsAlias": true,
+        "registerLeaseOK": true
+      },
+      "dnsmasqPFProvenanceCheck": {
+        "preparePolicyDNSError": "OPNsense Dnsmasq PF alias capability or provenance unavailable: resolver is shared outside this ingress",
+        "note": "Expected fail-closed rejection against the replica's default multi-interface /usr/local/etc/dnsmasq.conf."
+      },
+      "nativePFTableInstallAndReadback": {
+        "tableName": "sy_pt_c36102441b3733b0",
+        "compiledTableCount": 1,
+        "compiledTableMembers": 261,
+        "writeTableOK": true,
+        "observeTableOK": true,
+        "observeTableDigest": "43181be01c299e8a7c2aee5ca134d5941b0a4495879db46442db1bdc02fb0b4b",
+        "pfctlTableMembersCount": 261,
+        "pfctlContainsClaudeIP": true,
+        "sampleTargetIP": "203.0.113.7",
+        "pfctlOwnedRulesCount": 1
+      },
+      "restored": {
+        "pfRules": 5,
+        "pfNatRules": 0,
+        "syTablesRemaining": 0,
+        "configXmlRestored": true
+      }
+    }
+  },
+  "artifacts": {
+    "script": "internal/integration/takeoverlab/domain-policy-verify.sh",
+    "helperLinux": "internal/integration/takeoverlab/policylab/domain_linux.go",
+    "helperFreeBSD": "internal/integration/takeoverlab/policylab/domain_freebsd.go",
+    "helperOther": "internal/integration/takeoverlab/policylab/domain_other.go"
+  },
+  "limitations": [
+    "No real secrets, tokens, or non-documentation public IPs are included; all addresses use RFC 5737 (203.0.113.0/24, 198.51.100.0/24), RFC 2544 (198.18.0.0/15), or RFC 1918 lab subnets.",
+    "ImmortalWrt 24.10.4 replica image does not ship a mosdns ipk; verification used a Go procd contract stub answering 'version' with v5.3.3 to satisfy openwrt.ReadMosDNSVersion/readRunningMosDNSConfig. ServeOpenWrtDNSGate itself does not forward DNS through mosdns.",
+    "ImmortalWrt 24.10.4 replica image does not ship kmod-dummy, blocking openwrt.ActivatePolicy on the DNS class sink step.",
+    "dorm-guest runs BIRD injecting a duplicate proto bird 10.20.0.0/24 route that conflicts with linuxroute.stableReturnRoute's single-route invariant unless paused.",
+    "OPNsense 26.1.11 replica ships a default multi-interface /usr/local/etc/dnsmasq.conf, so PreparePolicyDNS explicitly refused provenance; native PF table install/readback was verified with the >=256-prefix threshold via PreparePolicy + WritePolicy + ObservePolicy + pfctl."
+  ]
+}

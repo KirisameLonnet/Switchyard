@@ -239,6 +239,10 @@ func openWrtFollowFailure(err error) string {
 
 func (w *openWrtFollower) install(ctx context.Context, permit domain.InitialBlockPermit) error {
 	return applyOpenWrtPolicyAndReport(ctx, w.config.Management, w.key, w.receiver, permit, w.authority.ActiveReceiptAuthority, func(ctx context.Context) (agent.OpenWrtPolicyAssignment, error) {
+		authority, generation, err := w.authority.ActiveReceiptAuthority(ctx)
+		if err != nil {
+			return agent.OpenWrtPolicyAssignment{}, err
+		}
 		assigned, err := w.feed.ReadAssignment(ctx, permit)
 		if err != nil {
 			return agent.OpenWrtPolicyAssignment{}, err
@@ -247,7 +251,7 @@ func (w *openWrtFollower) install(ctx context.Context, permit domain.InitialBloc
 		if err != nil || native.Plan.Model.Lease != w.config.Lease {
 			return agent.OpenWrtPolicyAssignment{}, etcd.ErrBlockRelease
 		}
-		return agent.OpenWrtPolicyAssignment{Permit: permit, Plan: native.Plan}, nil
+		return agent.OpenWrtPolicyAssignment{AuthorityID: authority, AuthorityGeneration: generation, Permit: permit, Plan: native.Plan}, nil
 	})
 }
 

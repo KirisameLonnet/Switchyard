@@ -177,7 +177,12 @@ func runNodeOPNsenseApply(args []string, out io.Writer) error {
 			return agent.OPNsenseAssignment{}, err
 		}
 		permit = assignment.Permit
-		return scopedOPNsenseAssignment(assignment)
+		scoped, err := scopedOPNsenseAssignment(assignment)
+		if err != nil {
+			return agent.OPNsenseAssignment{}, err
+		}
+		scoped.AuthorityID = config.Authority.Recovery.AuthorityID
+		return scoped, nil
 	}
 	result, err := agent.ApplyOPNsenseGateway(ctx, management, read)
 	if err != nil {

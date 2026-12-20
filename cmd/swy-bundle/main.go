@@ -2,6 +2,7 @@
 //
 //	swy-bundle redact -in raw.tar.gz -out redacted.tar.gz -map-out mapping.json [-map-in old.json] [-term name]...
 //	swy-bundle shadow -bundle raw-or-redacted.tar.gz -config shadow.json
+//	swy-bundle migrate [-topology auto|two-node|four-node] [-wrtdorm FILE] [-opnsense FILE] [-lxc110 FILE] [-ct120 FILE] [-out-dir DIR]
 //
 // redact masks public addresses, MAC addresses, WireGuard keys, secret-looking
 // values, URL credentials and operator-named terms with stable placeholders. The
@@ -34,13 +35,15 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: swy-bundle redact|shadow ...")
+		return errors.New("usage: swy-bundle redact|shadow|migrate ...")
 	}
 	switch args[0] {
 	case "redact":
 		return runRedact(args[1:], stdout)
 	case "shadow":
 		return runShadow(args[1:], stdout)
+	case "migrate":
+		return runMigrate(args[1:], stdout)
 	}
 	return fmt.Errorf("unknown command %q", args[0])
 }

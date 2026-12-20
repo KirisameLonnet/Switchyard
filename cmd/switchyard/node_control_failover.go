@@ -154,6 +154,40 @@ func (s *nodeControlSwitch) Active() string {
 	return s.addresses[s.active]
 }
 
+// SwitchToAuthority moves the active gRPC target to the address bound to
+// authorityID so routed-permit failover and receipt reporting stay aligned.
+// It returns true when the active target changed.
+func (s *nodeControlSwitch) SwitchToAuthority(authorityID, reason string) bool {
+	if s == nil || authorityID == "" {
+		return false
+	}
+	var from, to string
+	s.mu.Lock()
+	index := slices.Index(s.authorityIDs, authorityID)
+	if index >= 0 && index < len(s.targets) && index != s.active {
+		from = s.addresses[s.active]
+		s.active, s.failingFrom = index, time.Time{}
+		to = s.addresses[index]
+	}
+	s.mu.Unlock()
+	if to == "" {
+		return false
+	}
+	s.notify(from, to, reason)
+	return true
+}
+
+// SetRegistry attaches a per-authority registry directly when the receipt
+// endpoint uses a single address list bound separately.
+func (s *nodeControlSwitch) AuthorityRegistry() *agent.AuthorityRegistry {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.registry
+}
+
 // probeOnce moves back to the first more preferred address that is reachable.
 func (s *nodeControlSwitch) probeOnce(ctx context.Context) {
 	s.mu.Lock()

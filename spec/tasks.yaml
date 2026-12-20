@@ -19047,7 +19047,7 @@ tasks:
     closeReason: no longer triggered
   - id: icsm-1507
     title: Close coverage gap for icsm-85
-    status: ready
+    status: done
     source:
       - icsm-85
     inputs:
@@ -19078,6 +19078,15 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-85; narrowed to coverage
     originKey: vv:icsm-85:gap~2
+    lifecycle: accepted
+    claim:
+      by: 047cec23@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-20T15:06:02.282Z
+      until: 2026-12-21T03:06:28.962Z
+      epoch: 3
   - id: icsm-1536
     title: 站点意图复制器：版本向量、墓碑、重连对账与冲突区
     status: done
@@ -19505,9 +19514,8 @@ tasks:
       epoch: 3
   - id: icsm-1564
     title: 节点登记与签名者跨站互信
-    status: ready
-    lifecycle: active
-    readiness: ready
+    status: done
+    lifecycle: accepted
     priority: high
     intent: build
     description: 节点在一站登记后另一站也能识别并为其签发路由许可、角色绑定与计划：拆分可复制的登记事实与绑定本站 epoch 的封条；两站 writer head 在引导与轮换时把对端站点签名者列为受信；节点切到对端控制面后完整工作。 2026-12-16 现状：登记复制、站点信任记录、node-rebinds、节点 authority registry 与路由阶段/角色绑定/Linux 路由许可交接已合入（9d374dfd、提交 icsm-1564 第二部分）；剩余 takeover 日志按 authority 分区、OPNsense 与 OpenWrt 许可链交接、路由许可 watch 双控制面取件。两站各自独立可用不依赖本任务，故不阻塞 1428/1431。
@@ -19518,13 +19526,13 @@ tasks:
       - icsm-1536
       - icsm-1539
     claim:
-      by: claude-director@scared-rat#scared-rat
+      by: af02cd2e@scared-rat#scared-rat
       host: gpu-desktop
       worktree: scared-rat
       branch: scared-rat
-      since: 2026-12-16T12:21:28.518Z
-      until: 2026-12-17T00:21:28.518Z
-      epoch: 1
+      since: 2026-12-20T15:06:41.840Z
+      until: 2026-12-21T03:07:07.425Z
+      epoch: 4
   - id: icsm-1565
     title: wrtdorm 上 PostgreSQL 18 构建并在 ImmortalWrt 复刻来宾机验证
     status: done

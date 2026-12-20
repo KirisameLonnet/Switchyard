@@ -1,0 +1,111 @@
+{
+  "date": "2026-12-20",
+  "task": "icsm-1428",
+  "requirement": "icsm-1398",
+  "status": "partial_baseline_only_no_live_control_plane",
+  "baseCommit": "4c9d4a4a112077ca28d25f147f95a93c0cf736e7",
+  "buildDirty": true,
+  "environment": {
+    "host": "Linux 6.18.60-2-cachyos-lts x86_64",
+    "replicaDir": "/var/tmp/swy-takeover-lab",
+    "namespacePrefix": "swy1422",
+    "probeTarget": "203.0.113.9:8443",
+    "baselineDaemonState": "dorm-guest runs static 'default dev tun1 scope link' with no active Switchyard serve, etcd, or egress-switch daemon; ctl-dorm and ctl-company namespaces carry only interface links (10.90.0.1/24, 10.90.0.2/24).",
+    "productionDevicesTouched": false
+  },
+  "command": "sudo -n -E env TMPDIR=/var/tmp SWY_DRILL_LABCTL=/var/tmp/swy-takeover-labctl/labctl sh internal/integration/takeoverlab/fault-reboot-drill.sh --run --scenario all --out /var/tmp/swy-fault-out",
+  "exit": 1,
+  "scriptCounts": {
+    "pass": 1,
+    "fail": 3,
+    "skipped": 6,
+    "dryRun": 0
+  },
+  "scenarios": [
+    {
+      "scenario": "backend-down",
+      "scriptStatus": "fail",
+      "switchMs": 30000,
+      "traffic": "timeout",
+      "notes": "tun1 backend (exit1) stopped while interface stayed UP; baseline dorm-guest has no egress-switch daemon, so default route remained on tun1 and timed out after 30s."
+    },
+    {
+      "scenario": "flap",
+      "scriptStatus": "pass",
+      "effectiveStatus": "unverified",
+      "switchMs": 0,
+      "traffic": "exit_after_flap=tun1-us",
+      "notes": "Drill script reports pass unconditionally after 3 down/up cycles and instructs checking minDwell=30s in logs/metrics; no egress-switch daemon was running, so anti-flap damping was NOT genuinely verified."
+    },
+    {
+      "scenario": "all-down",
+      "scriptStatus": "fail",
+      "independentCheck": {
+        "dnsOutput": "*** Can't find claude.invalid: No answer",
+        "dnsActualStatus": "no_answer_no_leak",
+        "tcpCommand": "ip netns exec swy1422-dorm-client /var/tmp/swy-takeover-labctl/labctl serve dial --target 203.0.113.9:8443",
+        "tcpOutput": "dial tcp 203.0.113.9:8443: i/o timeout",
+        "tcpExit": 1
+      },
+      "switchMs": 906,
+      "traffic": "dns_ok=1 tcp_ok=0",
+      "notes": "Baseline dorm-guest actually failed closed on both DNS (No answer) and TCP (i/o timeout) with zero direct leak when tun0..tun5 were down. Drill script misreported dns_ok=1 because BusyBox nslookup exits 0 on 'No answer'."
+    },
+    {
+      "scenario": "recovery-debounce",
+      "scriptStatus": "fail",
+      "switchMs": 17021,
+      "traffic": "before= early=tun1-us late=tun1-us",
+      "notes": "No egress-switch daemon running; traffic resumed immediately on static tun1 route once exit1 returned."
+    },
+    {
+      "scenario": "manual-ceiling",
+      "scriptStatus": "skipped",
+      "notes": "SWY_DRILL_CEILING_SET and SWY_DRILL_CEILING_CHECK unset (no live control plane/agent in baseline takeoverlab)."
+    },
+    {
+      "scenario": "two-site-single-failure",
+      "scriptStatus": "skipped",
+      "notes": "SWY_DRILL_CTL_B_STOP / _START / SWY_DRILL_CTL_A_WRITE unset (no live two-site serve/etcd deployed in ctl-dorm and ctl-company)."
+    },
+    {
+      "scenario": "partition-conflict-60s",
+      "scriptStatus": "skipped",
+      "notes": "SWY_DRILL_CTL_A_WRITE / _B_WRITE / SWY_DRILL_CONVERGE_CHECK unset (no live two-site serve/etcd deployed)."
+    },
+    {
+      "scenario": "control-plane-stop",
+      "scriptStatus": "skipped",
+      "notes": "SWY_DRILL_CTL_A_STOP / _B_STOP unset (no live control plane deployed)."
+    },
+    {
+      "scenario": "control-plane-late-start",
+      "scriptStatus": "skipped",
+      "notes": "SWY_DRILL_DORM_POWER_CYCLE and SWY_DRILL_CTL_A_STOP / _START unset."
+    },
+    {
+      "scenario": "wrtdorm-power-cycle",
+      "scriptStatus": "skipped",
+      "notes": "SWY_DRILL_DORM_POWER_CYCLE unset. Note also that dorm-guest /etc/rc.d/ enables only S19dnsmasq; switchyard_dns_gate, switchyard_fw4, and bird are not enabled at boot in the baseline replica image."
+    }
+  ],
+  "drillScriptDefectsFound": [
+    {
+      "location": "internal/integration/takeoverlab/fault-reboot-drill.sh:probe_once",
+      "detail": "Uses 'nc -z -w 2', which BusyBox v1.36.1 /usr/bin/nc rejects with 'invalid option -- z' (exit 1), causing false tcp_ok=0 even when TCP is reachable."
+    },
+    {
+      "location": "internal/integration/takeoverlab/fault-reboot-drill.sh:probe_dns",
+      "detail": "Relies solely on BusyBox nslookup exit code, which returns 0 even when the answer is '*** Can't find claude.invalid: No answer', causing false dns_ok=1 during all-down."
+    },
+    {
+      "location": "internal/integration/takeoverlab/fault-reboot-drill.sh:scen_flap",
+      "detail": "Records status=pass unconditionally without inspecting switch count or verifying an egress-switch daemon is running."
+    }
+  ],
+  "limitations": [
+    "No real secrets, tokens, or non-documentation public IPs are included.",
+    "This run exercises the baseline takeoverlab replica without deploying live two-site switchyard serve, etcd, or egress-switch agents; therefore 8 of 10 failover/control-plane scenarios remain unverified end-to-end.",
+    "fault-reboot-drill.sh was NOT modified during this verification pass; the three script defects above are documented for follow-up."
+  ]
+}

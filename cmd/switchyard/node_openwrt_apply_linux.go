@@ -63,9 +63,13 @@ func runNodeOpenWrtApply(args []string, out io.Writer) error {
 			return errors.New("policy installation requires --sign-key")
 		}
 		result, err := agent.ApplyOpenWrtPolicy(ctx, management, func(ctx context.Context) (agent.OpenWrtPolicyAssignment, error) {
+			authority, generation, err := reader.authority.ActiveReceiptAuthority(ctx)
+			if err != nil {
+				return agent.OpenWrtPolicyAssignment{}, err
+			}
 			p, c, err := reader.readPolicy(ctx)
 			permit = p
-			return agent.OpenWrtPolicyAssignment{Permit: p, Plan: c}, err
+			return agent.OpenWrtPolicyAssignment{AuthorityID: authority, AuthorityGeneration: generation, Permit: p, Plan: c}, err
 		})
 		if err != nil {
 			return err
@@ -86,9 +90,13 @@ func runNodeOpenWrtApply(args []string, out io.Writer) error {
 			return openwrt.ErrRoutedLease
 		}
 		result, err := agent.ApplyOpenWrtRouted(ctx, management, lease, func(ctx context.Context) (agent.OpenWrtRoutedAssignment, error) {
+			authority, generation, err := reader.authority.ActiveReceiptAuthority(ctx)
+			if err != nil {
+				return agent.OpenWrtRoutedAssignment{}, err
+			}
 			row, err := reader.readRouted(ctx)
 			permit = row.Permit
-			return agent.OpenWrtRoutedAssignment{Permit: row.Permit, Plan: row.Artifact.Plan, Predecessor: row.Predecessor}, err
+			return agent.OpenWrtRoutedAssignment{AuthorityID: authority, AuthorityGeneration: generation, Permit: row.Permit, Plan: row.Artifact.Plan, Predecessor: row.Predecessor}, err
 		})
 		if err != nil {
 			return err
@@ -112,9 +120,13 @@ func runNodeOpenWrtApply(args []string, out io.Writer) error {
 		return json.NewEncoder(out).Encode(result)
 	}
 	result, err := agent.ApplyOpenWrtBlock(ctx, management, func(ctx context.Context) (agent.OpenWrtBlockAssignment, error) {
+		authority, generation, err := reader.authority.ActiveReceiptAuthority(ctx)
+		if err != nil {
+			return agent.OpenWrtBlockAssignment{}, err
+		}
 		row, err := reader.read(ctx)
 		permit = row.Permit
-		return agent.OpenWrtBlockAssignment{Permit: row.Permit, Plan: row.Artifact.Plan.Program, Predecessor: row.Predecessor}, err
+		return agent.OpenWrtBlockAssignment{AuthorityID: authority, AuthorityGeneration: generation, Permit: row.Permit, Plan: row.Artifact.Plan.Program, Predecessor: row.Predecessor}, err
 	})
 	if err != nil {
 		return err

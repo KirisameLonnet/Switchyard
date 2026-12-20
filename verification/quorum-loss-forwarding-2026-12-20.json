@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-20",
+  "tasks": ["icsm-1507"],
+  "requirements": ["icsm-85"],
+  "baseCommit": "4c9d4a4a112077ca28d25f147f95a93c0cf736e7",
+  "environment": {
+    "go": "go1.27.5-X:nodwarf5 linux/amd64",
+    "etcd": "3.6.17 (official linux/amd64, sha256 b185e71ff67f3f35661fea57967bca11225b3e6268288fccae0cf5d23aecf8c8)",
+    "host": "Linux 6.18.60-2-cachyos-lts",
+    "isolation": "non-privileged user network namespace (unshare -rn) with lo up; 3-member local intent etcd cluster plus 1 separate authority etcd instance on loopback ephemeral ports"
+  },
+  "runs": [
+    {
+      "command": "unshare -rn sh -ec 'ip link set lo up && SWITCHYARD_ETCD_TEST_BINARY=/var/tmp/swy-etcd/etcd-v3.6.17-linux-amd64/etcd go test -v ./internal/adapters/etcd/ -run TestQuorumLossKeepsConfirmedForwardingAndRejectsStaleInstalls -count=1'",
+      "exit": 0,
+      "durationSeconds": 18.06,
+      "testFileSha256": "572819ba70e050986ce3d5f3a02650cf419d7d0114ebd865b1ea36f1a40e874b",
+      "transcriptSha256": "2d75ae333779f5af4dd74a39eab670eabfea67f78f1baedf61a64123db98dc75",
+      "outputExcerpt": [
+        "quorum loss (2/3 SIGSTOP): global writes/reads rejected, confirmed forwarding held on primary, local switch limited to approved backup, unapproved candidate rejected, post-recovery stale installs rejected",
+        "--- PASS: TestQuorumLossKeepsConfirmedForwardingAndRejectsStaleInstalls (18.06s)"
+      ]
+    },
+    {
+      "command": "go vet ./internal/adapters/etcd/",
+      "exit": 0
+    }
+  ],
+  "scope": [
+    "Quorum healthy: bootstrapped independent WriterHead and NewFencedCommitStore on a real 3-member local etcd cluster, committed intent revision 1, and seeded node CAS operation state.",
+    "Quorum loss (2 of 3 intent etcd members suspended via SIGSTOP, 1/3 remaining): opening a new fenced store, linearizable Get, CommitIntent, sandboxApplyNodeEvent, EgressSwitchDirectiveIssuer.Issue, and RecordEgressSwitchObservation all fail on the surviving minority member, while serializable local read still observes committed revision 1 intact.",
+    "Local forwarding continuity during quorum loss: egressswitch.Decide keeps confirmed position 0 (primary) under healthy and suspect probes, switches strictly to approved position 1 (backup) when primary is down, rejects an unapproved candidate pin (position 2), and blocks instead of defaulting when all approved candidates are down.",
+    "Post-recovery (SIGCONT resumes the 2 members and quorum reforms): rejected outage writes left no idempotency or directive records, pre-outage revision 1 replay is intact, advancing revision 2 commits, and stale installs (ExpectedRevision=1 after rev=2, stale node CAS revisions, older switch observation sequence 1, unapproved candidate position 2, and repeated directive version 1) are all rejected."
+  ],
+  "limitations": [
+    "All three intent etcd members and the separate authority etcd run on one host in an unprivileged user network namespace using SIGSTOP/SIGCONT to disconnect two members; multi-host WAN partitions and asymmetric packet loss are not exercised.",
+    "Local forwarding and fallback selection are exercised through the pure decision engine egressswitch.Decide and signed observation verification in etcd; live kernel dataplane packet forwarding continuity during etcd pause is covered separately in verification/linux-routed-dependency-hold-2026-11-25.json and related mixed-native evidence."
+  ]
+}

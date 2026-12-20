@@ -10,6 +10,7 @@
 - 节点上需已有专用 UCI 挂接。已声明卸载（offload）或活动 flowtable 的设备，`node-openwrt-inspect` 返回 `unsupported-capability`。
 - OpenWrt 使用独立的原生安装入口。携带旧版 OpenWrt 能力编码的新编译返回 `unsupported-capability`，历史制品可通过 `explain-plan` 复核。实际 OpenWrt 25.12.6 来宾中的 Linux 写入入口同样拒绝；原生 rpcd 超时实验还观察到同包独立编辑一并被撤销。证据：[OpenWrt 原生能力和回退边界验证](../../verification/openwrt-native-boundary-2026-11-25.json)
 - 签名安装需要独立权威为该作用域登记的 Ed25519 种子（`--sign-key`）。
+- 启用 DNS 白名单类时，`ApplyDNSClassSink` 需要创建 `dummy` 接口 `swysink`，设备须预装 `kmod-dummy`（否则 `ip link add swysink type dummy` 失败）。
 
 ## 安装原生组件
 

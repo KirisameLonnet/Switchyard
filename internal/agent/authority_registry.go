@@ -204,3 +204,10 @@ func (r *AuthorityRegistry) Mark(authorityID string) (epoch string, generation u
 	mark, ok := r.state.Marks[authorityID]
 	return mark.Epoch, mark.Generation, ok
 }
+
+// Trusts reports whether authorityID is in the node's fixed trust set.
+func (r *AuthorityRegistry) Trusts(authorityID string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Contains(r.trusted, authorityID)
+}

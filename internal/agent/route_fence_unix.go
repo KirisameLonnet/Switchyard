@@ -11,6 +11,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -23,6 +24,8 @@ import (
 var ErrRouteAuthorityFenced = errors.New("native route namespace has been fenced to another authority generation")
 
 const routeAuthorityFenceFile = "route-authority-fence.json"
+const routeAuthorityFencePrefix = "route-authority-fence-"
+const routeAuthorityHistoryPrefix = "route-authority-history-"
 const routeAuthorityFenceVersion = "switchyard.route-authority-fence.v1"
 
 type routeAuthorityFence struct {
@@ -31,14 +34,160 @@ type routeAuthorityFence struct {
 	Proof           domain.SignedRouteTakeover `json:"proof"`
 }
 
-func readRouteAuthorityFence(journal *nodeJournal, key ed25519.PrivateKey) (routeAuthorityFence, bool, error) {
-	var fence, empty routeAuthorityFence
-	found, err := journal.readRecord(routeAuthorityFenceFile, routeStageJournalLimit, &fence)
-	if err != nil {
-		return empty, found, err
+func routeAuthorityPartitionKey(authorityID string) string {
+	sum := sha256.Sum256([]byte(authorityID))
+	return hex.EncodeToString(sum[:])
+}
+
+func routeFenceFileFor(authorityID string) string {
+	if authorityID == "" {
+		return routeAuthorityFenceFile
 	}
-	generation, digest, err := latestRouteFenceHistory(journal)
-	if err != nil || !found && generation != 0 {
+	return routeAuthorityFencePrefix + routeAuthorityPartitionKey(authorityID) + ".json"
+}
+
+func routeFenceHistoryFileFor(authorityID string, c domain.RouteTakeoverChallenge) string {
+	suffix := strconv.FormatUint(c.NextGeneration, 10) + "-" + c.NextHeadDigest + ".json"
+	if authorityID == "" {
+		return routeAuthorityHistoryPrefix + suffix
+	}
+	return routeAuthorityHistoryPrefix + routeAuthorityPartitionKey(authorityID) + "-" + suffix
+}
+
+func routeFenceHistoryFile(c domain.RouteTakeoverChallenge) string {
+	return routeFenceHistoryFileFor(c.AuthorityID, c)
+}
+
+func parseRouteFenceFileName(name string) (partition string, ok bool) {
+	if name == routeAuthorityFenceFile {
+		return "", true
+	}
+	stem, matched := strings.CutPrefix(name, routeAuthorityFencePrefix)
+	if !matched {
+		return "", false
+	}
+	stem, matched = strings.CutSuffix(stem, ".json")
+	if !matched || !validJournalDigest(stem) {
+		return "", false
+	}
+	return stem, true
+}
+
+func parseRouteFenceHistoryName(name string) (partition string, generation uint64, digest string, ok bool) {
+	stem, matched := strings.CutPrefix(name, routeAuthorityHistoryPrefix)
+	if !matched {
+		return "", 0, "", false
+	}
+	stem, matched = strings.CutSuffix(stem, ".json")
+	if !matched {
+		return "", 0, "", false
+	}
+	parts := strings.Split(stem, "-")
+	var number string
+	switch len(parts) {
+	case 2:
+		number, digest = parts[0], parts[1]
+	case 3:
+		partition, number, digest = parts[0], parts[1], parts[2]
+		if !validJournalDigest(partition) {
+			return "", 0, "", false
+		}
+	default:
+		return "", 0, "", false
+	}
+	generation, parseErr := strconv.ParseUint(number, 10, 64)
+	if parseErr != nil || generation == 0 || strconv.FormatUint(generation, 10) != number || !validJournalDigest(digest) {
+		return "", 0, "", false
+	}
+	return partition, generation, digest, true
+}
+
+type routeFenceHistoryMark struct {
+	generation uint64
+	digest     string
+}
+
+type routeFenceScan struct {
+	legacyHistory routeFenceHistoryMark
+	hasLegacyFile bool
+	history       map[string]routeFenceHistoryMark
+	partitions    map[string]bool
+}
+
+// The immutable history detects a missing or rolled-back current pointer.
+// A crash after the current-file barrier but before archiving is recoverable;
+// a pointer older than durable history is explicitly unknown. Legacy and
+// per-authority partition files are validated independently in one pass.
+func scanRouteFencePartitions(journal *nodeJournal) (routeFenceScan, error) {
+	result := routeFenceScan{
+		history:    map[string]routeFenceHistoryMark{},
+		partitions: map[string]bool{},
+	}
+	fd, err := unix.Openat(journal.dir, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return routeFenceScan{}, ErrJournal
+	}
+	directory := os.NewFile(uintptr(fd), "route-authority-history")
+	defer directory.Close()
+	for {
+		names, err := directory.Readdirnames(128)
+		if err != nil && !errors.Is(err, io.EOF) {
+			return routeFenceScan{}, ErrJournal
+		}
+		for _, name := range names {
+			if name == routeAuthorityFenceFile {
+				result.hasLegacyFile = true
+				continue
+			}
+			if strings.HasPrefix(name, routeAuthorityFencePrefix) {
+				partition, ok := parseRouteFenceFileName(name)
+				if !ok {
+					return routeFenceScan{}, ErrJournal
+				}
+				result.partitions[partition] = true
+				continue
+			}
+			if strings.HasPrefix(name, routeAuthorityHistoryPrefix) {
+				partition, generation, digest, ok := parseRouteFenceHistoryName(name)
+				if !ok {
+					return routeFenceScan{}, ErrJournal
+				}
+				if partition == "" {
+					if generation == result.legacyHistory.generation && digest != result.legacyHistory.digest {
+						return routeFenceScan{}, ErrJournal
+					}
+					if generation > result.legacyHistory.generation {
+						result.legacyHistory = routeFenceHistoryMark{generation: generation, digest: digest}
+					}
+					continue
+				}
+				result.partitions[partition] = true
+				mark := result.history[partition]
+				if generation == mark.generation && digest != mark.digest {
+					return routeFenceScan{}, ErrJournal
+				}
+				if generation > mark.generation {
+					result.history[partition] = routeFenceHistoryMark{generation: generation, digest: digest}
+				}
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			return result, nil
+		}
+	}
+}
+
+func readRouteAuthorityFencePartition(journal *nodeJournal, partition string, mark routeFenceHistoryMark, key ed25519.PrivateKey) (routeAuthorityFence, bool, error) {
+	file := routeAuthorityFenceFile
+	if partition != "" {
+		file = routeAuthorityFencePrefix + partition + ".json"
+	}
+	var fence, empty routeAuthorityFence
+	found, err := journal.readRecord(file, routeStageJournalLimit, &fence)
+	if err != nil {
+		return empty, false, err
+	}
+	if !found && mark.generation != 0 {
 		return empty, false, ErrJournal
 	}
 	if !found {
@@ -46,7 +195,10 @@ func readRouteAuthorityFence(journal *nodeJournal, key ed25519.PrivateKey) (rout
 	}
 	c := fence.Proof.Measurement.Challenge
 	signer := domain.NodeRecoverySigner{Scope: c.Source.Measurement.Challenge.Activation.Receipt.Permit.Target.Scope, PublicKey: fence.SignerPublicKey}
-	if generation > c.NextGeneration || generation == c.NextGeneration && digest != c.NextHeadDigest ||
+	if partition != "" && routeAuthorityPartitionKey(c.AuthorityID) != partition {
+		return empty, false, ErrJournal
+	}
+	if mark.generation > c.NextGeneration || mark.generation == c.NextGeneration && mark.digest != c.NextHeadDigest ||
 		fence.Version != routeAuthorityFenceVersion || fence.Proof.Verify(c, signer) != nil || len(key) != 0 &&
 		(len(key) != ed25519.PrivateKeySize || fence.SignerPublicKey != base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))) {
 		return empty, false, ErrJournal
@@ -54,47 +206,101 @@ func readRouteAuthorityFence(journal *nodeJournal, key ed25519.PrivateKey) (rout
 	return fence, true, nil
 }
 
-func routeFenceHistoryFile(c domain.RouteTakeoverChallenge) string {
-	return "route-authority-history-" + strconv.FormatUint(c.NextGeneration, 10) + "-" + c.NextHeadDigest + ".json"
+func sortedPartitionKeys(partitions map[string]bool) []string {
+	keys := make([]string, 0, len(partitions))
+	for k := range partitions {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
 }
 
-// The immutable history detects a missing or rolled-back current pointer.
-// A crash after the current-file barrier but before archiving is recoverable;
-// a pointer older than durable history is explicitly unknown.
-func latestRouteFenceHistory(journal *nodeJournal) (uint64, string, error) {
-	fd, err := unix.Openat(journal.dir, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+func readRouteAuthorityFence(journal *nodeJournal, key ed25519.PrivateKey) (routeAuthorityFence, bool, error) {
+	scan, err := scanRouteFencePartitions(journal)
 	if err != nil {
-		return 0, "", ErrJournal
+		return routeAuthorityFence{}, false, err
 	}
-	directory := os.NewFile(uintptr(fd), "route-authority-history")
-	defer directory.Close()
-	var latest uint64
-	var digest string
-	for {
-		names, err := directory.Readdirnames(128)
-		if err != nil && !errors.Is(err, io.EOF) {
-			return 0, "", ErrJournal
+	var selected routeAuthorityFence
+	var hasSelected bool
+	legacy, found, err := readRouteAuthorityFencePartition(journal, "", scan.legacyHistory, key)
+	if err != nil {
+		return routeAuthorityFence{}, false, err
+	}
+	if found {
+		selected, hasSelected = legacy, true
+	}
+	for _, partition := range sortedPartitionKeys(scan.partitions) {
+		fence, partFound, err := readRouteAuthorityFencePartition(journal, partition, scan.history[partition], key)
+		if err != nil {
+			return routeAuthorityFence{}, false, err
 		}
-		for _, name := range names {
-			stem, matched := strings.CutPrefix(name, "route-authority-history-")
-			if !matched {
-				continue
-			}
-			stem, matched = strings.CutSuffix(stem, ".json")
-			number, hash, split := strings.Cut(stem, "-")
-			generation, parseErr := strconv.ParseUint(number, 10, 64)
-			if !matched || !split || parseErr != nil || generation == 0 || strconv.FormatUint(generation, 10) != number || !validJournalDigest(hash) ||
-				generation == latest && hash != digest {
-				return 0, "", ErrJournal
-			}
-			if generation > latest {
-				latest, digest = generation, hash
-			}
-		}
-		if errors.Is(err, io.EOF) {
-			return latest, digest, nil
+		if partFound && !hasSelected {
+			selected, hasSelected = fence, true
 		}
 	}
+	return selected, hasSelected, nil
+}
+
+func readRouteAuthorityFenceFor(journal *nodeJournal, authorityID string, key ed25519.PrivateKey) (fence routeAuthorityFence, found bool, fromLegacy bool, err error) {
+	if authorityID == "" {
+		f, ok, readErr := readRouteAuthorityFence(journal, key)
+		return f, ok, false, readErr
+	}
+	scan, err := scanRouteFencePartitions(journal)
+	if err != nil {
+		return routeAuthorityFence{}, false, false, err
+	}
+	targetPartition := routeAuthorityPartitionKey(authorityID)
+	registry := routeAuthorityRegistry.Load()
+
+	// Always validate legacy and every existing partition so corruption or
+	// rollback anywhere in the journal fails closed.
+	legacy, legacyFound, err := readRouteAuthorityFencePartition(journal, "", scan.legacyHistory, key)
+	if err != nil {
+		return routeAuthorityFence{}, false, false, err
+	}
+	var target routeAuthorityFence
+	var targetFound bool
+	var other routeAuthorityFence
+	var otherFound bool
+	for _, partition := range sortedPartitionKeys(scan.partitions) {
+		p, pFound, readErr := readRouteAuthorityFencePartition(journal, partition, scan.history[partition], key)
+		if readErr != nil {
+			return routeAuthorityFence{}, false, false, readErr
+		}
+		if !pFound {
+			continue
+		}
+		if partition == targetPartition {
+			target, targetFound = p, true
+		} else if !otherFound {
+			other, otherFound = p, true
+		}
+	}
+	if legacyFound && legacy.Proof.Measurement.Challenge.AuthorityID == authorityID {
+		if !targetFound {
+			return legacy, true, true, nil
+		}
+		lc := legacy.Proof.Measurement.Challenge
+		tc := target.Proof.Measurement.Challenge
+		if tc.NextGeneration < lc.NextGeneration || tc.NextGeneration == lc.NextGeneration && tc.NextHeadDigest != lc.NextHeadDigest {
+			return routeAuthorityFence{}, false, false, ErrJournal
+		}
+		return target, true, false, nil
+	}
+	if targetFound {
+		return target, true, false, nil
+	}
+	// Single-authority mode refuses a namespace already fenced by any other authority.
+	if registry == nil {
+		if legacyFound {
+			return legacy, true, true, nil
+		}
+		if otherFound {
+			return other, true, false, nil
+		}
+	}
+	return routeAuthorityFence{}, false, false, nil
 }
 
 func routeFenceAdmits(fence routeAuthorityFence, scope domain.NodeRecoveryScope, platform, authority, epoch string, generation uint64) bool {
@@ -117,14 +323,9 @@ func checkRouteAuthorityFence(journal *nodeJournal, a domain.RouteStageAssignmen
 			return errors.Join(ErrRouteAuthorityFenced, err)
 		}
 	}
-	fence, found, err := readRouteAuthorityFence(journal, key)
+	fence, found, _, err := readRouteAuthorityFenceFor(journal, a.AuthorityID, key)
 	if err != nil {
 		return err
-	}
-	// A takeover fence belongs to one authority's epoch chain. Another trusted
-	// authority has its own chain and its own registry mark.
-	if registry != nil && found && fence.Proof.Measurement.Challenge.AuthorityID != a.AuthorityID {
-		found = false
 	}
 	if found && !routeFenceAdmits(fence, a.Scope, a.Platform, a.AuthorityID, a.Epoch, a.AuthorityGeneration) {
 		return ErrRouteAuthorityFenced
@@ -145,7 +346,7 @@ func nativeStageTakeover(journal *nodeJournal, a domain.RouteStageAssignment, ke
 	if err := checkRouteAuthorityFence(journal, a, key); err != nil {
 		return nil, err
 	}
-	fence, found, err := readRouteAuthorityFence(journal, key)
+	fence, found, _, err := readRouteAuthorityFenceFor(journal, a.AuthorityID, key)
 	if err != nil || !found {
 		return nil, ErrRouteAuthorityFenced
 	}
@@ -209,7 +410,10 @@ func takeoverObservationAuthority(expected domain.RouteTakeoverChallenge, read R
 }
 
 func checkRouteTakeoverTransition(journal *nodeJournal, expected domain.RouteTakeoverChallenge, key ed25519.PrivateKey) error {
-	fence, found, err := readRouteAuthorityFence(journal, key)
+	if registry := routeAuthorityRegistry.Load(); registry != nil && !registry.Trusts(expected.AuthorityID) {
+		return errors.Join(ErrRouteAuthorityFenced, ErrAuthorityUnknown)
+	}
+	fence, found, _, err := readRouteAuthorityFenceFor(journal, expected.AuthorityID, key)
 	if err != nil || !found {
 		return err
 	}
@@ -244,18 +448,24 @@ func persistRouteTakeover(ctx context.Context, journal *nodeJournal, expected do
 	if err != nil || !c.Equal(expected) || hex.EncodeToString(digest[:]) != source.Receipt.Permit.Assignment.ProjectedArtifactDigest {
 		return empty, domain.ErrNodeRecoveryProof
 	}
-	fence, found, err := readRouteAuthorityFence(journal, key)
+	fence, found, fromLegacy, err := readRouteAuthorityFenceFor(journal, expected.AuthorityID, key)
 	if err != nil {
 		return empty, err
 	}
+	archiveAuthority := func(challenge domain.RouteTakeoverChallenge, legacy bool) string {
+		if legacy {
+			return routeFenceHistoryFileFor("", challenge)
+		}
+		return routeFenceHistoryFile(challenge)
+	}
 	if found && fence.Proof.Measurement.Challenge.Equal(expected) {
-		if err := writeStageArchive(journal, routeFenceHistoryFile(expected), fence.Proof); err != nil {
+		if err := writeStageArchive(journal, archiveAuthority(expected, fromLegacy), fence.Proof); err != nil {
 			return empty, err
 		}
 		return fence.Proof, nil
 	}
 	if found {
-		if err := writeStageArchive(journal, routeFenceHistoryFile(fence.Proof.Measurement.Challenge), fence.Proof); err != nil {
+		if err := writeStageArchive(journal, archiveAuthority(fence.Proof.Measurement.Challenge, fromLegacy), fence.Proof); err != nil {
 			return empty, err
 		}
 	}
@@ -264,7 +474,7 @@ func persistRouteTakeover(ctx context.Context, journal *nodeJournal, expected do
 	if err != nil {
 		return empty, err
 	}
-	if err := journal.writeRecord(routeAuthorityFenceFile, routeStageJournalLimit, routeAuthorityFence{routeAuthorityFenceVersion, signer.PublicKey, proof}); err != nil {
+	if err := journal.writeRecord(routeFenceFileFor(expected.AuthorityID), routeStageJournalLimit, routeAuthorityFence{routeAuthorityFenceVersion, signer.PublicKey, proof}); err != nil {
 		return empty, err
 	}
 	if err := writeStageArchive(journal, routeFenceHistoryFile(expected), proof); err != nil {
@@ -331,4 +541,19 @@ func authorityHandover(currentAuthority, previousAuthority, epoch string, genera
 	registry := routeAuthorityRegistry.Load()
 	return registry != nil && previousAuthority != "" && currentAuthority != previousAuthority &&
 		registry.Check(currentAuthority, epoch, generation) == nil
+}
+
+// storedAuthorityHandover validates a persisted cross-authority record read
+// back from disk during recovery or inspection, where the active control plane
+// may have changed since the record was written. It still requires both
+// authorities to be distinct and known to the trust set.
+func storedAuthorityHandover(currentAuthority, previousAuthority string) bool {
+	if currentAuthority == "" || previousAuthority == "" || currentAuthority == previousAuthority {
+		return false
+	}
+	registry := routeAuthorityRegistry.Load()
+	if registry == nil {
+		return true
+	}
+	return registry.Trusts(currentAuthority) && registry.Trusts(previousAuthority)
 }
