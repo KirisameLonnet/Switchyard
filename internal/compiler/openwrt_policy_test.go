@@ -83,3 +83,81 @@ func TestOpenWrtLargePrefixListCompiles(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestOpenWrtOrderedPolicyDeviceRoutesSelectorAndCIDRSources proves the real
+// router shape compiles cleanly: device routes (tun0..tun5, pppoe-wan), an
+// ordered failover selector, CIDR subnet sources on br-lan and wg0, and
+// interval sets for both small and large IP lists with no meta length filter.
+func TestOpenWrtOrderedPolicyDeviceRoutesSelectorAndCIDRSources(t *testing.T) {
+	prefix := netip.MustParsePrefix
+	scope := domain.LinuxBlockScope{
+		SchemaVersion:          domain.LinuxBlockScopeVersion,
+		InternetDestinations:   []netip.Prefix{prefix("0.0.0.0/0")},
+		InternalDestinations:   []netip.Prefix{prefix("10.0.0.0/8"), prefix("172.16.0.0/12"), prefix("192.168.0.0/16")},
+		ManagementDestinations: []netip.Prefix{prefix("192.0.2.2/32")},
+	}
+	devEgress := func(id, iface string, slot uint32) OpenWrtPolicyEgress {
+		return OpenWrtPolicyEgress{
+			Family: domain.PathIPv4, ID: id, LeaseID: id, Interface: iface,
+			Mark: slot << 16, Mask: 0xff0000, Table: 10000 + slot,
+			LookupPriority: 80 + slot*2, TerminalPriority: 81 + slot*2, MaxPacketBytes: 1280,
+		}
+	}
+	model := OpenWrtPolicyModel{
+		NodeID: "node", NamespaceID: "root", OwnerTenant: "tenant",
+		Distribution: "ImmortalWrt", SystemVersion: "24.10.4", Target: "x86/64", NFTVersion: "1.1.1",
+		Lease:                domain.OpenWrtForwardLease{LeaseID: "roles", NetworkInterface: "lan"},
+		ForwardingBaseDigest: strings.Repeat("a", 64), ClassifierBaseDigest: strings.Repeat("b", 64),
+		Scope: &scope,
+		Sources: []domain.LinuxForwardBlock{
+			{SubjectID: "lan_home", Interface: "br-lan", Source: prefix("192.168.1.0/24")},
+			{SubjectID: "lan_pve", Interface: "br-lan", Source: prefix("192.168.10.0/24")},
+			{SubjectID: "wg_clients", Interface: "wg0", Source: prefix("10.0.0.0/24")},
+		},
+		Egresses: []OpenWrtPolicyEgress{
+			devEgress("tun2", "tun2", 1),
+			devEgress("tun1", "tun1", 2),
+			devEgress("tun5", "tun5", 3),
+			devEgress("tun3", "tun3", 4),
+			devEgress("tun0", "tun0", 5),
+			devEgress("direct", "pppoe-wan", 6),
+		},
+	}
+	all := largePrefixList(1000)
+	direct := domain.Action{Kind: domain.ActionRoute, Egress: "direct"}
+	failover := domain.Action{Kind: domain.ActionRoute, Egress: "tun2", Alternatives: []string{"tun1", "tun5", "tun3", "tun0", "direct"}}
+	policy := domain.Policy{Default: &failover, Rules: []domain.Rule{
+		{ID: "steam", Order: 1, Match: domain.Match{Destinations: all[:51]}, Action: direct},
+		{ID: "chnroutes", Order: 2, Match: domain.Match{Destinations: all[51:]}, Action: direct},
+	}}
+	program, err := CompileOpenWrtPolicyProgram("tenant", policy, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !program.Routing.Ordered || len(program.Routing.Selectors) != 1 || len(program.Routing.Selectors[0].Candidates) != 6 {
+		t.Fatalf("expected ordered program with 1 selector of 6 candidates, got ordered=%v selectors=%d",
+			program.Routing.Ordered, len(program.Routing.Selectors))
+	}
+	for _, c := range program.Routing.Selectors[0].Candidates {
+		if !c.DeviceRoute {
+			t.Fatalf("expected device-route candidate, got %+v", c)
+		}
+	}
+	if len(program.Routing.AddressSets) < 2 {
+		t.Fatalf("expected interval sets for both lists, got %d", len(program.Routing.AddressSets))
+	}
+	if err := ValidateOpenWrtPolicy(program); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := OpenWrtPolicyTransactions(program); err != nil {
+		t.Fatal(err)
+	}
+	rendered, err := RenderOpenWrtPolicy(program)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(rendered)
+	if !strings.Contains(text, "@sy_set_") || !strings.Contains(text, "goto swy_g_") || strings.Contains(text, "meta length") {
+		t.Fatalf("unexpected rendered fw4 policy:\n%s", text[:min(len(text), 600)])
+	}
+}

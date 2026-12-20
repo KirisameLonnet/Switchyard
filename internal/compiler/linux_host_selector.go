@@ -174,7 +174,11 @@ func validLinuxSelector(group domain.LinuxSelectorGroup, bits int) bool {
 			candidate.Table == 0 || candidate.Table == 253 || candidate.Table == 254 || candidate.Table == 255 {
 			return false
 		}
-		if candidate.WireGuard == nil {
+		if candidate.DeviceRoute {
+			if candidate.Gateway.IsValid() || candidate.WireGuard != nil {
+				return false
+			}
+		} else if candidate.WireGuard == nil {
 			if !validAddress(candidate.Gateway) || !candidate.Gateway.IsGlobalUnicast() || candidate.Gateway.BitLen() != bits {
 				return false
 			}
@@ -432,7 +436,7 @@ func hostRoutesFollowSelectors(program domain.LinuxRoutedProgram) bool {
 		}
 		candidate, ok := group.CandidateOf(group.Initial)
 		if !ok || candidate.EgressID != route.EgressID || candidate.LeaseID != route.EgressLeaseID ||
-			candidate.Interface != route.Egress || candidate.Gateway != route.Gateway ||
+			candidate.Interface != route.Egress || candidate.DeviceRoute != route.DeviceRoute || candidate.Gateway != route.Gateway ||
 			(candidate.WireGuard == nil) != (route.WireGuard == nil) ||
 			candidate.WireGuard != nil && !reflect.DeepEqual(*candidate.WireGuard, route.WireGuard.Local) ||
 			candidate.Mark != route.Mark || candidate.Mask != route.Mask || candidate.Table != route.Table {

@@ -336,9 +336,12 @@ func TestOrderedBlockPredicatesAndIPv6(t *testing.T) {
 	if err := appendLinuxOrderedRoutes(&program, source, policy, &program.DevicePolicy.Scope, orderedExits(), false, false, MaxRoutedAddressSetPrefixes); err != nil {
 		t.Fatal(err)
 	}
+	blockedFirst, blockedLast := netip.MustParseAddr("11.1.0.0"), domain.LastPrefixAddress(prefix("11.1.0.0/16"))
 	for _, route := range program.Routes {
-		if route.Destination.Compare(netip.MustParseAddr("11.1.0.0")) >= 0 && route.LastDestination().Compare(domain.LastPrefixAddress(prefix("11.1.255.255/16"))) <= 0 {
-			t.Fatalf("a later rule still covers the blocked range: %+v", route)
+		for _, span := range routeDestinationIntervals(program, route) {
+			if span.First.Compare(blockedLast) <= 0 && span.Last.Compare(blockedFirst) >= 0 {
+				t.Fatalf("a later rule still covers the blocked range: %+v (%+v)", route, span)
+			}
 		}
 	}
 	if _, _, err := RenderLinuxHostRouteNFT(program); err != nil {
@@ -515,5 +518,47 @@ func TestOrderedRuleDoesNotRelaxOtherSource(t *testing.T) {
 	program.Routes = append(program.Routes, legacy)
 	if _, _, err := RenderLinuxHostRouteNFT(program); err == nil {
 		t.Fatal("two overlapping legacy selections from one source compiled")
+	}
+}
+
+// TestSmallAndLargeListsEachCompileToOneIntervalSet verifies icsm-1600: every
+// multi-prefix IP list (including small lists like steam/stun/ak/apple) compiles
+// to one interval set and one route rule instead of one rule per prefix.
+func TestSmallAndLargeListsEachCompileToOneIntervalSet(t *testing.T) {
+	prefix := netip.MustParsePrefix
+	all := largePrefixList(3998)
+	at := 0
+	take := func(n int) []netip.Prefix {
+		s := all[at : at+n]
+		at += n
+		return s
+	}
+	direct := domain.Action{Kind: domain.ActionRoute, Egress: "direct"}
+	proxy := domain.Action{Kind: domain.ActionRoute, Egress: "proxy"}
+	policy := domain.Policy{Default: &proxy, Rules: []domain.Rule{
+		{ID: "steam", Order: 1, Match: domain.Match{Destinations: take(51)}, Action: direct},
+		{ID: "stun", Order: 2, Match: domain.Match{Destinations: take(82)}, Action: direct},
+		{ID: "ak", Order: 3, Match: domain.Match{Destinations: take(12)}, Action: direct},
+		{ID: "apple", Order: 4, Match: domain.Match{Destinations: take(4)}, Action: direct},
+		{ID: "chnroutes", Order: 5, Match: domain.Match{Destinations: take(3849)}, Action: direct},
+	}}
+	scope := domain.LinuxBlockScope{SchemaVersion: domain.LinuxBlockScopeVersion,
+		InternetDestinations: []netip.Prefix{prefix("0.0.0.0/0")},
+		InternalDestinations: []netip.Prefix{}, ManagementDestinations: []netip.Prefix{}}
+	source := domain.LinuxForwardBlock{SubjectID: "lan", Interface: "eth2", Source: prefix("10.64.10.11/32")}
+	program := orderedPolicyProgram(scope, source)
+	if err := appendLinuxOrderedRoutes(&program, source, policy, &program.DevicePolicy.Scope, orderedExits(), false, false, MaxRoutedAddressSetPrefixes); err != nil {
+		t.Fatal(err)
+	}
+	if len(program.AddressSets) != 6 || len(program.Routes) != 6 {
+		t.Fatalf("expected 6 interval sets and 6 routes (5 lists + default across non-contiguous internet space), got %d sets and %d routes", len(program.AddressSets), len(program.Routes))
+	}
+	for i := range 6 {
+		if program.Routes[i].DestinationSet == "" {
+			t.Fatalf("rule %s was not compiled to an interval set", program.Routes[i].RuleID)
+		}
+	}
+	if _, _, err := RenderLinuxHostRouteNFT(program); err != nil {
+		t.Fatal(err)
 	}
 }

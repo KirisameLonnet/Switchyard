@@ -28,22 +28,33 @@ type routedPass struct {
 
 func readRoutedPass(expr []map[string]any) (routedPass, bool) {
 	var result routedPass
-	if len(expr) < 8 || len(expr) > 10 || !reflect.DeepEqual(expr[len(expr)-1], map[string]any{"return": nil}) {
+	if len(expr) < 7 || len(expr) > 10 || !reflect.DeepEqual(expr[len(expr)-1], map[string]any{"return": nil}) {
 		return result, false
 	}
 	normalizeRouteRule(expr)
-	length, numeric := nativeRoutedNumber(routedMatchOperand(expr[3]))
-	if !numeric || length == 0 || !reflect.DeepEqual(expr[3], map[string]any{"match": map[string]any{
-		"op": "<=", "left": map[string]any{"meta": map[string]any{"key": "length"}}, "right": float64(length),
-	}}) {
-		return result, false
-	}
 	source, sourceOK := readRoutedAddressMatch(expr[1], "saddr")
 	destination, destinationOK := readRoutedAddressMatch(expr[2], "daddr")
 	if !sourceOK || !destinationOK || source.first.BitLen() != destination.first.BitLen() {
 		return result, false
 	}
-	optional := expr[4 : len(expr)-4]
+	optional := expr[3 : len(expr)-4]
+	var length uint16
+	if len(optional) > 0 {
+		if match, ok := optional[0]["match"].(map[string]any); ok {
+			if left, ok := match["left"].(map[string]any); ok {
+				if meta, ok := left["meta"].(map[string]any); ok && meta["key"] == "length" {
+					parsed, numeric := nativeRoutedNumber(routedMatchOperand(optional[0]))
+					if !numeric || parsed == 0 || !reflect.DeepEqual(optional[0], map[string]any{"match": map[string]any{
+						"op": "<=", "left": map[string]any{"meta": map[string]any{"key": "length"}}, "right": float64(parsed),
+					}}) {
+						return result, false
+					}
+					length = parsed
+					optional = optional[1:]
+				}
+			}
+		}
+	}
 	var dnsSet string
 	if len(optional) > 0 {
 		if raw, ok := routedMatchOperand(optional[0]).(string); ok && strings.HasPrefix(raw, "@") {
@@ -79,7 +90,14 @@ func readRoutedPass(expr []map[string]any) (routedPass, bool) {
 	// next hop. Normalize those selectors separately from varying intervals.
 	path := append([]map[string]any{expr[0]}, expr[len(expr)-4:]...)
 	pathJSON, pathErr := json.Marshal(path)
-	selectors := append(append([]map[string]any{}, expr[:3]...), expr[4:]...)
+	rest := expr[3 : len(expr)-4]
+	if length > 0 {
+		rest = rest[1:]
+	}
+	selectors := make([]map[string]any, 0, 3+len(rest)+4)
+	selectors = append(selectors, expr[:3]...)
+	selectors = append(selectors, rest...)
+	selectors = append(selectors, expr[len(expr)-4:]...)
 	selectorJSON, selectorErr := json.Marshal(selectors)
 	return routedPass{selector: string(selectorJSON), path: string(pathJSON), source: source, destination: destination,
 		transport: transport, length: uint32(length), dnsSet: dnsSet}, pathErr == nil && selectorErr == nil
@@ -172,7 +190,9 @@ func intersectRoutedPass(route domain.LinuxRouteSelection, old routedPass) (doma
 		}
 		route.Transport = &domain.LinuxRoutedTransport{Protocol: a.Protocol, First: low, Last: high}
 	}
-	route.MaxPacketBytes = min(route.MaxPacketBytes, old.length)
+	if old.length > 0 {
+		route.MaxPacketBytes = min(route.MaxPacketBytes, old.length)
+	}
 	return route, true
 }
 

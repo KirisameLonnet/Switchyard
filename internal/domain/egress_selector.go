@@ -17,15 +17,16 @@ func (p SelectorPosition) ValidFor(n int) bool {
 // It carries everything the dataplane needs without a recompile: interface,
 // next hop, dedicated mark and table.
 type LinuxSelectorCandidate struct {
-	Position  SelectorPosition    `json:"position"`
-	EgressID  string              `json:"egressId"`
-	LeaseID   string              `json:"leaseId"`
-	Interface string              `json:"interface"`
-	Gateway   netip.Addr          `json:"gateway,omitzero"`
-	WireGuard *LinuxWireGuardPeer `json:"wireGuard,omitempty"`
-	Mark      uint32              `json:"mark"`
-	Mask      uint32              `json:"mask"`
-	Table     uint32              `json:"table"`
+	Position    SelectorPosition    `json:"position"`
+	EgressID    string              `json:"egressId"`
+	LeaseID     string              `json:"leaseId"`
+	Interface   string              `json:"interface"`
+	DeviceRoute bool                `json:"deviceRoute,omitempty"`
+	Gateway     netip.Addr          `json:"gateway,omitzero"`
+	WireGuard   *LinuxWireGuardPeer `json:"wireGuard,omitempty"`
+	Mark        uint32              `json:"mark"`
+	Mask        uint32              `json:"mask"`
+	Table       uint32              `json:"table"`
 }
 
 // LinuxSelectorGroup is one policy group's local selector. Candidates keep the

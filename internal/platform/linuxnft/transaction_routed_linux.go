@@ -181,16 +181,6 @@ func encodeRouteSelection(chain domain.LinuxRouteChain, route domain.LinuxRouteS
 		metaCompare(list, unix.NFT_META_NFPROTO, []byte{family})
 		compareRoutedAddress(list, route.Source, route.SourceLast, 12, 8)
 		compareRouteDestination(list, route, setIDs[route.DestinationSet])
-		loadMeta(list, unix.NFT_META_LEN)
-		addExpression(list, "byteorder", func(args *netlink.AttributeEncoder) error {
-			args.Uint32(unix.NFTA_BYTEORDER_SREG, unix.NFT_REG_1)
-			args.Uint32(unix.NFTA_BYTEORDER_DREG, unix.NFT_REG_1)
-			args.Uint32(unix.NFTA_BYTEORDER_OP, unix.NFT_BYTEORDER_HTON)
-			args.Uint32(unix.NFTA_BYTEORDER_LEN, 4)
-			args.Uint32(unix.NFTA_BYTEORDER_SIZE, 4)
-			return nil
-		})
-		compareRegisterOp(list, unix.NFT_CMP_LTE, binary.BigEndian.AppendUint32(nil, route.MaxPacketBytes))
 		if route.DNSSet != "" {
 			loadRoutedAddress(list, route.Destination, 16, 24)
 			addExpression(list, "lookup", func(args *netlink.AttributeEncoder) error {
@@ -367,7 +357,7 @@ func encodeSelectorGuard(chain domain.LinuxRouteChain, route domain.LinuxRouteSe
 		loadMeta(list, unix.NFT_META_MARK)
 		maskRegister(list, candidate.Mask, 0)
 		compareRegister(list, binary.NativeEndian.AppendUint32(nil, candidate.Mark))
-		if guardNextHop && !route.DeviceRoute {
+		if guardNextHop && !route.DeviceRoute && !candidate.DeviceRoute {
 			if candidate.WireGuard != nil {
 				compareDynamicNextHop(list, route.Destination.Is4())
 			} else {
@@ -403,18 +393,8 @@ func compareRouteDestination(list *netlink.AttributeEncoder, route domain.LinuxR
 	compareRoutedAddress(list, route.Destination, route.DestinationLast, 16, 24)
 }
 
-// appendRoutePayloadMatches writes the packet bound and transport predicates.
+// appendRoutePayloadMatches writes the DNS set and transport predicates.
 func appendRoutePayloadMatches(list *netlink.AttributeEncoder, route domain.LinuxRouteSelection) error {
-	loadMeta(list, unix.NFT_META_LEN)
-	addExpression(list, "byteorder", func(args *netlink.AttributeEncoder) error {
-		args.Uint32(unix.NFTA_BYTEORDER_SREG, unix.NFT_REG_1)
-		args.Uint32(unix.NFTA_BYTEORDER_DREG, unix.NFT_REG_1)
-		args.Uint32(unix.NFTA_BYTEORDER_OP, unix.NFT_BYTEORDER_HTON)
-		args.Uint32(unix.NFTA_BYTEORDER_LEN, 4)
-		args.Uint32(unix.NFTA_BYTEORDER_SIZE, 4)
-		return nil
-	})
-	compareRegisterOp(list, unix.NFT_CMP_LTE, binary.BigEndian.AppendUint32(nil, route.MaxPacketBytes))
 	if route.DNSSet != "" {
 		loadRoutedAddress(list, route.Destination, 16, 24)
 		addExpression(list, "lookup", func(args *netlink.AttributeEncoder) error {

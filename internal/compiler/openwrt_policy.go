@@ -68,12 +68,12 @@ func RenderOpenWrtPolicy(p domain.OpenWrtPolicyProgram) ([]byte, error) {
 	}
 	for i, route := range program.Routes {
 		if group, selected := SelectorOf(program, route); selected {
-			fmt.Fprintf(&out, "\t%s goto %s comment %q\n", openWrtPolicyPacket(route, !orderedOpenWrtDNS(p)),
+			fmt.Fprintf(&out, "\t%s goto %s comment %q\n", openWrtPolicyPacket(route),
 				LinuxSelectorGroupName(group.ID), fmt.Sprintf("switchyard:%s:class:%d", p.Lease.LeaseID, i))
 			continue
 		}
 		fmt.Fprintf(&out, "\t%s meta mark set ((meta mark & %#x) | %#x) counter return comment %q\n",
-			openWrtPolicyPacket(route, !orderedOpenWrtDNS(p)), ^route.Mask, route.Mark, fmt.Sprintf("switchyard:%s:class:%d", p.Lease.LeaseID, i))
+			openWrtPolicyPacket(route), ^route.Mask, route.Mark, fmt.Sprintf("switchyard:%s:class:%d", p.Lease.LeaseID, i))
 	}
 	out.WriteString("}\n")
 	fmt.Fprintf(&out, "chain %s {\n", chain)
@@ -87,10 +87,10 @@ func RenderOpenWrtPolicy(p domain.OpenWrtPolicyProgram) ([]byte, error) {
 		}
 		if group, selected := SelectorOf(program, route); selected {
 			for _, candidate := range group.Candidates {
-				fmt.Fprintf(&out, "\t%s oifname %q meta mark & %#x == %#x ", openWrtPolicyPacket(route, true), candidate.Interface, candidate.Mask, candidate.Mark)
-				if !route.DeviceRoute && candidate.Gateway.IsValid() {
+				fmt.Fprintf(&out, "\t%s oifname %q meta mark & %#x == %#x ", openWrtPolicyPacket(route), candidate.Interface, candidate.Mask, candidate.Mark)
+				if !candidate.DeviceRoute && candidate.Gateway.IsValid() {
 					fmt.Fprintf(&out, "rt %s nexthop %s ", family, candidate.Gateway)
-				} else if !route.DeviceRoute {
+				} else if !candidate.DeviceRoute {
 					zero := "0.0.0.0"
 					if route.Source.Is6() {
 						zero = "::"
@@ -101,7 +101,7 @@ func RenderOpenWrtPolicy(p domain.OpenWrtPolicyProgram) ([]byte, error) {
 			}
 			continue
 		}
-		fmt.Fprintf(&out, "\t%s oifname %q meta mark & %#x == %#x ", openWrtPolicyPacket(route, true), route.Egress, route.Mask, route.Mark)
+		fmt.Fprintf(&out, "\t%s oifname %q meta mark & %#x == %#x ", openWrtPolicyPacket(route), route.Egress, route.Mask, route.Mark)
 		if route.DeviceRoute {
 			// A point-to-point device has no gateway to compare. The native
 			// lease proves that fact; oifname and mark guard each packet.
@@ -270,7 +270,7 @@ func OpenWrtPolicyScopeExpressions(rule OpenWrtPolicyScopeRule) []map[string]any
 	return expressions
 }
 
-func openWrtPolicyPacket(route domain.LinuxRouteSelection, checkLength bool) string {
+func openWrtPolicyPacket(route domain.LinuxRouteSelection) string {
 	family := "ip"
 	if route.Source.Is6() {
 		family = "ip6"
@@ -287,9 +287,6 @@ func openWrtPolicyPacket(route domain.LinuxRouteSelection, checkLength bool) str
 	}
 	parts := []string{fmt.Sprintf("iifname %q", route.Ingress), family + " saddr " + address(route.Source, route.SourceLast),
 		family + " daddr " + destination}
-	if checkLength {
-		parts = append(parts, fmt.Sprintf("meta length <= %d", route.MaxPacketBytes))
-	}
 	if route.DNSSet != "" {
 		parts = append(parts, family+" daddr @"+route.DNSSet)
 	}

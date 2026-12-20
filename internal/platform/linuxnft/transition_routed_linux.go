@@ -103,7 +103,7 @@ func intersectRoutedGuardsWithComment(target domain.LinuxRoutedProgram, guard ro
 	}
 	for index, route := range target.Routes {
 		pass, ok := readRoutedPass(desired[index].Expr)
-		if !ok || pass.length != route.MaxPacketBytes {
+		if !ok || (pass.length != 0 && pass.length != route.MaxPacketBytes) {
 			return empty, ErrRoutedProgram
 		}
 		for _, oldPass := range previous[pass.path] {

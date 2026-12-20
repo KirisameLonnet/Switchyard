@@ -130,7 +130,7 @@ func planOrderedRuleClasses(program *domain.LinuxRoutedProgram, source domain.Li
 	excluded := allowed
 	for _, rule := range rules {
 		match := rule.Match
-		admits, err := orderedRuleSourceAdmits(match, host)
+		admits, err := orderedRuleSourcePrefixAdmits(match, source.Source)
 		if err != nil {
 			return nil, err
 		}
@@ -225,12 +225,41 @@ func orderedRuleSourceAdmits(match domain.Match, host netip.Addr) (bool, error) 
 	return containsIP(match.Sources, host) != match.NegateSources, nil
 }
 
+// orderedRuleSourcePrefixAdmits reports whether a role's source prefix falls
+// wholly inside (or outside) a rule's source predicate. A CIDR source that
+// only partially overlaps the predicate is refused instead of misclassifying
+// part of the subnet.
+func orderedRuleSourcePrefixAdmits(match domain.Match, source netip.Prefix) (bool, error) {
+	if len(match.Sources) == 0 {
+		return true, nil
+	}
+	canonical := source.Masked()
+	if canonical.Bits() == canonical.Addr().BitLen() {
+		return orderedRuleSourceAdmits(match, canonical.Addr())
+	}
+	if match.NegateSources && !hasFamily(match.Sources, canonical.Addr()) {
+		return false, hostRouteUnsupported("intent.rules", "a negated source predicate lacks a prefix for the role address family")
+	}
+	role := []domain.LinuxAddressInterval{{First: canonical.Addr(), Last: domain.LastPrefixAddress(canonical)}}
+	matched := prefixAddressIntervals(match.Sources)
+	overlap := intersectAddressIntervals(role, matched)
+	if len(overlap) == 0 {
+		return match.NegateSources, nil
+	}
+	if len(subtractAddressIntervals(role, matched)) == 0 {
+		return !match.NegateSources, nil
+	}
+	return false, hostRouteUnsupported("intent.rules", "a source predicate partially overlaps a CIDR role source")
+}
+
 // orderedRuleDestinations resolves a rule's destination predicate against the
-// addresses the node may route. A large list becomes one content-addressed set;
-// a small list stays as explicit spans.
+// addresses the node may route. Interval sets are registered in setForSpans
+// once the selected exit is known (WireGuard exits keep explicit spans).
 func orderedRuleDestinations(program *domain.LinuxRoutedProgram, match domain.Match, allowed []domain.LinuxAddressInterval,
 	budget int,
 ) ([]domain.LinuxAddressInterval, error) {
+	_ = program
+	_ = budget
 	own := allowed
 	if len(match.Destinations) != 0 {
 		if match.NegateDestinations {
@@ -242,26 +271,17 @@ func orderedRuleDestinations(program *domain.LinuxRoutedProgram, match domain.Ma
 	if len(own) == 0 {
 		return nil, nil
 	}
-	if len(intervalAddressPrefixes(own)) <= addressClassSetThreshold {
-		return own, nil
-	}
-	if _, err := registerRoutedAddressSet(program, intervalAddressPrefixes(own), budget); err != nil {
-		return nil, err
-	}
 	return own, nil
 }
 
-// setForSpans returns the set an ordered class uses, registering it when the
-// spans hold more prefixes than stay readable inline.
+// setForSpans returns the interval set an ordered class uses, registering it
+// whenever the class has more than one contiguous span so every multi-prefix
+// IP list compiles to a single nftables rule.
 func setForSpans(program *domain.LinuxRoutedProgram, spans []domain.LinuxAddressInterval, budget int) (string, error) {
-	if len(spans) == 0 {
+	if len(spans) <= 1 {
 		return "", nil
 	}
-	prefixes := intervalAddressPrefixes(spans)
-	if len(prefixes) <= addressClassSetThreshold {
-		return "", nil
-	}
-	return registerRoutedAddressSet(program, prefixes, budget)
+	return registerRoutedAddressSet(program, intervalAddressPrefixes(spans), budget)
 }
 
 // appendLinuxOrderedRoutes lowers a policy that holds at least one large
@@ -316,9 +336,19 @@ func appendLinuxOrderedRoutes(program *domain.LinuxRoutedProgram, source domain.
 			}
 			initialPosition = group.Initial
 		}
-		set, err := setForSpans(program, class.spans, budget)
-		if err != nil {
-			return err
+		hasWireGuard := false
+		for _, candidate := range choices {
+			if exits[linuxDeviceEgressKey{candidate, family}].WireGuard != nil {
+				hasWireGuard = true
+				break
+			}
+		}
+		var set string
+		if !hasWireGuard {
+			set, err = setForSpans(program, class.spans, budget)
+			if err != nil {
+				return err
+			}
 		}
 		if !selects {
 			found := false

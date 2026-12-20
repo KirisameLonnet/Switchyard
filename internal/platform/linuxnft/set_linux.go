@@ -38,12 +38,16 @@ func encodeRoutedAddressSet(table string, set domain.LinuxRoutedAddressSet, id u
 	}
 	messages := []netlink.Message{nftMessage(unix.NFT_MSG_NEWSET, netlink.Request|netlink.Acknowledge|netlink.Create, raw)}
 
+	// Coalesce adjacent canonical prefixes into contiguous half-open intervals
+	// so netlink never emits colliding start and INTERVAL_END keys on a shared
+	// boundary (for example 11.2.0.0/15 followed by 11.4.0.0/14).
+	intervals := mergeSetPrefixIntervals(set.Prefixes)
 	// A single netlink message is capped near 32 KiB. Members are split into
 	// several set-element messages inside the same batch, so the kernel still
 	// installs the complete set or nothing.
-	for first := 0; first < len(set.Prefixes); first += maxSetElementsPerMessage {
-		last := min(first+maxSetElementsPerMessage, len(set.Prefixes))
-		chunk := set.Prefixes[first:last]
+	for first := 0; first < len(intervals); first += maxSetElementsPerMessage {
+		last := min(first+maxSetElementsPerMessage, len(intervals))
+		chunk := intervals[first:last]
 		encoded, err := encodeRoutedSetElements(table, set.Name, chunk)
 		if err != nil {
 			return nil, ErrRoutedProgram
@@ -57,17 +61,40 @@ func encodeRoutedAddressSet(table string, set domain.LinuxRoutedAddressSet, id u
 // netlink message limit after nesting overhead.
 const maxSetElementsPerMessage = 512
 
-func encodeRoutedSetElements(table, name string, prefixes []netip.Prefix) ([]byte, error) {
+func mergeSetPrefixIntervals(prefixes []netip.Prefix) []domain.LinuxAddressInterval {
+	if len(prefixes) == 0 {
+		return nil
+	}
+	merged := make([]domain.LinuxAddressInterval, 0, len(prefixes))
+	for _, prefix := range prefixes {
+		canonical := prefix.Masked()
+		span := domain.LinuxAddressInterval{First: canonical.Addr(), Last: domain.LastPrefixAddress(canonical)}
+		if len(merged) > 0 {
+			prev := &merged[len(merged)-1]
+			next := prev.Last.Next()
+			if next.IsValid() && span.First.Compare(next) <= 0 {
+				if span.Last.Compare(prev.Last) > 0 {
+					prev.Last = span.Last
+				}
+				continue
+			}
+		}
+		merged = append(merged, span)
+	}
+	return merged
+}
+
+func encodeRoutedSetElements(table, name string, intervals []domain.LinuxAddressInterval) ([]byte, error) {
 	elements := nftAttributes()
 	elements.String(unix.NFTA_SET_ELEM_LIST_TABLE, table)
 	elements.String(unix.NFTA_SET_ELEM_LIST_SET, name)
 	elements.Nested(unix.NFTA_SET_ELEM_LIST_ELEMENTS, func(list *netlink.AttributeEncoder) error {
-		for _, prefix := range prefixes {
-			appendIntervalElement(list, prefix.Addr(), 0)
+		for _, interval := range intervals {
+			appendIntervalElement(list, interval.First, 0)
 			// An interval needs an explicit exclusive end marker. The very
 			// last address of a family has no representable successor; the
 			// start key alone then covers through the family maximum.
-			if next := domain.LastPrefixAddress(prefix).Next(); next.IsValid() {
+			if next := interval.Last.Next(); next.IsValid() {
 				appendIntervalElement(list, next, unix.NFT_SET_ELEM_INTERVAL_END)
 			}
 		}

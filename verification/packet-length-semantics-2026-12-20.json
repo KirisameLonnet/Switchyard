@@ -1,0 +1,79 @@
+{
+  "task": "icsm-1601",
+  "date": "2026-12-20",
+  "baseSha": "0f0497a6 (plus uncommitted changes committed with this record)",
+  "environment": {
+    "host": "gpu-desktop",
+    "kernel": "Linux 6.18.60-2-cachyos-lts x86_64",
+    "isolation": "unshare -Urn user+net namespace with nested unshare -n namespaces (client, router, policy egress, default egress); zero host interface, route, or firewall changes; documentation/benchmarking addresses only (198.18.0.0/15, 203.0.113.0/24)"
+  },
+  "change": {
+    "summary": "Removed packet-length filtering (`meta length <= MaxPacketBytes` / `NFT_META_LEN`) from OpenWrt and Linux classification and forwarding guard chains while retaining compile-time and pre-install egress MTU verification (`MaxPacketBytes`).",
+    "files": [
+      "internal/compiler/openwrt_policy.go",
+      "internal/compiler/linux_host_route_nft.go",
+      "internal/platform/linuxnft/transaction_routed_linux.go",
+      "internal/platform/linuxnft/transition_intersection_linux.go",
+      "internal/platform/linuxnft/transition_routed_linux.go",
+      "spec/modules/linux/design.yaml"
+    ],
+    "backwardCompatibility": "readRoutedPass and intersectRoutedPass continue to parse legacy installed rules carrying an optional `meta length <= N` match during transition upgrades, while newly compiled rules omit it."
+  },
+  "commands": {
+    "unit": "go test ./internal/compiler/... ./internal/platform/linuxnft/... ./internal/platform/openwrt/... ./internal/platform/opnsense/...",
+    "packetLengthIsolated": "go test -tags=switchyard_isolated_test -c ./internal/platform/openwrt -o /var/tmp/openwrt_plen.test && parent=$(readlink /proc/self/ns/net) && unshare -Urn env SWITCHYARD_ISOLATED_PARENT_NET=\"$parent\" /var/tmp/openwrt_plen.test -test.v -test.run='^TestIsolatedPacketLengthNoLeak$'",
+    "linuxnftIsolated": "unshare -Urn env SWITCHYARD_ISOLATED_PARENT_NET=\"$parent\" SWITCHYARD_ISOLATED_UID=\"$(id -u)\" /var/tmp/linuxnft_iso.test -test.v -test.run='^TestIsolated(AddressSetAtomicReplacement|RoutedStageReplacement|RoutedGeneration|SelectorSwitchMovesNewConnections)$|^TestJoinedPairBatchDeletesReplacedSetsLast$'"
+  },
+  "results": {
+    "openwrt-address-list-1280": {
+      "status": "pass",
+      "clientMtu": 1500,
+      "policyEgressMtu": 1280,
+      "defaultEgressMtu": 1500,
+      "df0Udp1472": "fragmented by kernel onto policy egress and received intact (RECV_UDP=1472)",
+      "df1Udp1472": "returned ICMP Type 3 Code 4 (Fragmentation Needed) with MTU=1280",
+      "tcp32KiB": "succeeded with rt-mtu MSS clamping (TCP_RECV=32768)",
+      "defaultEgressLeakPackets": 0,
+      "unmatchedDropPackets": 0
+    },
+    "openwrt-dns-whitelist-1280": {
+      "status": "pass",
+      "clientMtu": 1500,
+      "whitelistEgressMtu": 1280,
+      "fallbackEgressMtu": 1500,
+      "note": "Two ordered DNS groups (whitelist -> pol 1280, fallback -> def 1500) both populated with 203.0.113.50 so any length bypass of rule 1 would actively route to def and trip leak_cnt.",
+      "df0Udp1472": "fragmented by kernel onto whitelist egress and received intact (RECV_UDP=1472)",
+      "df1Udp1472": "returned ICMP Type 3 Code 4 (Fragmentation Needed) with MTU=1280",
+      "tcp32KiB": "succeeded with rt-mtu MSS clamping (TCP_RECV=32768)",
+      "defaultEgressLeakPackets": 0,
+      "unmatchedDropPackets": 0
+    },
+    "linux-routed-1380": {
+      "status": "pass",
+      "clientMtu": 1500,
+      "policyEgressMtu": 1380,
+      "defaultEgressMtu": 1500,
+      "df0Udp1472": "fragmented by kernel onto policy egress and received intact (RECV_UDP=1472)",
+      "df1Udp1472": "returned ICMP Type 3 Code 4 (Fragmentation Needed) with MTU=1380",
+      "tcp32KiB": "succeeded with rt-mtu MSS clamping (TCP_RECV=32768)",
+      "defaultEgressLeakPackets": 0
+    },
+    "linuxnftIsolatedRegression": {
+      "TestIsolatedAddressSetAtomicReplacement": "pass (0.18s)",
+      "TestIsolatedRoutedStageReplacement": "pass (legacy 0.34s, device_policy 0.67s)",
+      "TestIsolatedRoutedGeneration": "pass (0.09s)",
+      "TestJoinedPairBatchDeletesReplacedSetsLast": "pass (0.00s)",
+      "TestIsolatedSelectorSwitchMovesNewConnections": "pass (1.28s)"
+    },
+    "opnsenseAudit": {
+      "status": "pass",
+      "finding": "RenderOPNsensePolicy emits no packet-length filter; PF uses `scrub in all fragment reassemble` and evaluates route-to by source/destination/protocol/port only. Assertion added to TestOPNsensePolicyTableGolden."
+    }
+  },
+  "limitations": [
+    "Isolated tests run on Linux 6.18.60 veth pairs inside user+net namespaces, not physical router NICs or a live ImmortalWrt 24.10.4 router.",
+    "TestIsolatedOrderedLargeListFirstMatch was not run because unprivileged user namespaces cannot mkdir /var/run/netns.",
+    "IPv6 ICMPv6 Packet Too Big was not probed in this IPv4 test harness; IPv6 shares the exact same nftables emission path without meta length.",
+    "OPNsense conclusion is from compiler code audit and unit test assertion, not a FreeBSD PF guest packet capture."
+  ]
+}

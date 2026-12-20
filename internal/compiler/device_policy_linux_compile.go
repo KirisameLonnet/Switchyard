@@ -274,7 +274,7 @@ func deviceSelectorGroup(rule string, choices []string, exits map[linuxDeviceEgr
 		exit := exits[linuxDeviceEgressKey{target, family}]
 		position := domain.SelectorPosition(index)
 		candidate := domain.LinuxSelectorCandidate{Position: position, EgressID: exit.ID, LeaseID: exit.LeaseID,
-			Interface: exit.Interface, Gateway: exit.Gateway, Mark: exit.Slot.Mark, Mask: exit.Slot.Mask, Table: exit.Slot.Table}
+			Interface: exit.Interface, DeviceRoute: !exit.Gateway.IsValid() && exit.WireGuard == nil, Gateway: exit.Gateway, Mark: exit.Slot.Mark, Mask: exit.Slot.Mask, Table: exit.Slot.Table}
 		if exit.WireGuard != nil {
 			peer := exit.WireGuard.Local
 			candidate.WireGuard = &peer
@@ -311,12 +311,20 @@ func linuxDeviceRouteSelection(rule string, source domain.LinuxForwardBlock, spa
 	transport *domain.LinuxRoutedTransport, protocol *uint8, owned bool,
 ) (domain.LinuxRouteSelection, bool) {
 	slot := exit.Slot
+	canonical := source.Source.Masked()
+	var sourceLast netip.Addr
+	if canonical.Bits() < canonical.Addr().BitLen() {
+		sourceLast = domain.LastPrefixAddress(canonical)
+	}
 	route := domain.LinuxRouteSelection{SubjectID: source.SubjectID, RuleID: rule, EgressID: exit.ID, EgressLeaseID: exit.LeaseID,
-		Source: source.Source.Addr(), Destination: span.First, Ingress: source.Interface, Egress: exit.Interface, Gateway: exit.Gateway,
+		Source: canonical.Addr(), SourceLast: sourceLast, Destination: span.First, Ingress: source.Interface, Egress: exit.Interface,
+		DeviceRoute: !exit.Gateway.IsValid() && exit.WireGuard == nil, Gateway: exit.Gateway,
 		WireGuard: exit.WireGuard, Mark: slot.Mark, Mask: slot.Mask, Table: slot.Table, LookupPriority: slot.LookupPriority,
 		TerminalPriority: slot.TerminalPriority, MaxPacketBytes: exit.MaxPacketBytes, Transport: transport, IPProtocol: protocol, MeshOwned: owned}
 	if span.Last != span.First {
 		route.DestinationLast = span.Last
+	}
+	if span.Last != span.First || sourceLast.IsValid() {
 		route.AddressIntervals = transport == nil
 	}
 	if path := exit.WireGuard; path != nil && route.DestinationLast.IsValid() {
@@ -331,14 +339,20 @@ func linuxDeviceRouteSelection(rule string, source domain.LinuxForwardBlock, spa
 }
 
 // linuxDeviceSetRouteSelection matches every member of one interval set with
-// a single classification rule. The next hop is a gateway, so the set needs no
-// per-destination proof.
+// a single classification rule. The next hop is a gateway or point-to-point
+// device, so the set needs no per-destination proof.
 func linuxDeviceSetRouteSelection(rule string, source domain.LinuxForwardBlock, setName string, exit LinuxDevicePolicyEgress,
 	transport *domain.LinuxRoutedTransport, protocol *uint8, owned bool,
 ) (domain.LinuxRouteSelection, bool) {
 	slot := exit.Slot
+	canonical := source.Source.Masked()
+	var sourceLast netip.Addr
+	if canonical.Bits() < canonical.Addr().BitLen() {
+		sourceLast = domain.LastPrefixAddress(canonical)
+	}
 	route := domain.LinuxRouteSelection{SubjectID: source.SubjectID, RuleID: rule, EgressID: exit.ID, EgressLeaseID: exit.LeaseID,
-		Source: source.Source.Addr(), Ingress: source.Interface, Egress: exit.Interface, Gateway: exit.Gateway,
+		Source: canonical.Addr(), SourceLast: sourceLast, Ingress: source.Interface, Egress: exit.Interface,
+		DeviceRoute: !exit.Gateway.IsValid() && exit.WireGuard == nil, Gateway: exit.Gateway,
 		Mark: slot.Mark, Mask: slot.Mask, Table: slot.Table, LookupPriority: slot.LookupPriority,
 		TerminalPriority: slot.TerminalPriority, MaxPacketBytes: exit.MaxPacketBytes, Transport: transport, IPProtocol: protocol,
 		MeshOwned: owned, DestinationSet: setName}

@@ -173,6 +173,9 @@ func TestOPNsensePolicyTableGolden(t *testing.T) {
 		if !strings.HasSuffix(line, `label "`+rule.UUID+`"`) {
 			t.Fatalf("unexpected rule label: %s", line[:min(len(line), 160)])
 		}
+		if strings.Contains(line, "length") || strings.Contains(line, "max-len") {
+			t.Fatalf("OPNsense PF rule must not filter on packet length: %s", line)
+		}
 	}
 	if routed == 0 {
 		t.Fatal("the fixture produced no routed rule")

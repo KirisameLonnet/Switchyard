@@ -115,15 +115,19 @@ func compileOpenWrtPolicyProgram(tenant string, model OpenWrtPolicyModel, policy
 			if addressClassSetRequired(policy, len(program.ManagedSources)) {
 				exits := make(map[linuxDeviceEgressKey]LinuxDevicePolicyEgress, len(egresses))
 				for key, egress := range egresses {
-					exits[linuxDeviceEgressKey{key.id, domain.PathAddressFamily(nativeEgressFamily(egress.Gateway))}] = LinuxDevicePolicyEgress{
-						ID: key.id, LeaseID: egress.LeaseID, Interface: egress.Interface, Gateway: egress.Gateway,
+					family := domain.PathIPv4
+					if egress.FamilyBits() == 128 {
+						family = domain.PathIPv6
+					}
+					exits[linuxDeviceEgressKey{key.id, family}] = LinuxDevicePolicyEgress{
+						ID: key.id, LeaseID: egress.LeaseID, Interface: egress.Interface, Family: family, Gateway: egress.Gateway,
 						Slot: domain.LinuxMeshSlot{Mark: egress.Mark, Mask: egress.Mask, Table: egress.Table,
 							LookupPriority: egress.LookupPriority, TerminalPriority: egress.TerminalPriority},
 						MaxPacketBytes: egress.MaxPacketBytes}
 				}
 				// The OpenWrt program has no device-policy scope; its model
 				// scope is the role's allowed destinations.
-				if err := appendLinuxOrderedRoutes(&program, source, policy, model.Scope, exits, false, false, budget); err != nil {
+				if err := appendLinuxOrderedRoutes(&program, source, policy, model.Scope, exits, false, true, budget); err != nil {
 					return empty, err
 				}
 				continue
@@ -223,10 +227,15 @@ func appendOpenWrtPolicyClass(program *domain.LinuxRoutedProgram, source domain.
 		if rule == "" {
 			rule = "default"
 		}
+		canonicalSource := source.Source.Masked()
+		var sourceLast netip.Addr
+		if canonicalSource.Bits() < canonicalSource.Addr().BitLen() {
+			sourceLast = domain.LastPrefixAddress(canonicalSource)
+		}
 		route := domain.LinuxRouteSelection{SubjectID: source.SubjectID, RuleID: rule, EgressID: egress.ID, EgressLeaseID: egress.LeaseID,
-			Source: source.Source.Addr(), Destination: destination.First, DestinationLast: bound, Ingress: source.Interface, Egress: egress.Interface, Gateway: egress.Gateway, DeviceRoute: !egress.Gateway.IsValid(),
+			Source: canonicalSource.Addr(), SourceLast: sourceLast, Destination: destination.First, DestinationLast: bound, Ingress: source.Interface, Egress: egress.Interface, Gateway: egress.Gateway, DeviceRoute: !egress.Gateway.IsValid(),
 			Mark: egress.Mark, Mask: egress.Mask, Table: egress.Table, LookupPriority: egress.LookupPriority, TerminalPriority: egress.TerminalPriority, MaxPacketBytes: egress.MaxPacketBytes,
-			Transport: transport, IPProtocol: protocol, AddressIntervals: bound.IsValid() && transport == nil}
+			Transport: transport, IPProtocol: protocol, AddressIntervals: (bound.IsValid() || sourceLast.IsValid()) && transport == nil}
 		if selects {
 			route.SelectorID = group.ID
 		}
@@ -294,7 +303,7 @@ func openWrtSelectorGroup(rule string, choices []string, egresses map[openWrtPol
 		// position always names the candidate the operator approved.
 		position := domain.SelectorPosition(index)
 		group.Candidates = append(group.Candidates, domain.LinuxSelectorCandidate{Position: position, EgressID: egress.ID,
-			LeaseID: egress.LeaseID, Interface: egress.Interface, Gateway: egress.Gateway, Mark: egress.Mark, Mask: egress.Mask, Table: egress.Table})
+			LeaseID: egress.LeaseID, Interface: egress.Interface, DeviceRoute: !egress.Gateway.IsValid(), Gateway: egress.Gateway, Mark: egress.Mark, Mask: egress.Mask, Table: egress.Table})
 	}
 	return group, true, nil
 }

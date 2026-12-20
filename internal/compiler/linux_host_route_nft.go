@@ -68,7 +68,7 @@ func renderLinuxHostRouteNFT(program domain.LinuxRoutedProgram, orderedDNS bool)
 		if !route.Ordered {
 			seen[key] = append(seen[key], routedRouteCoverage{route: route, intervals: routeDestinationIntervals(program, route)})
 		}
-		payload := routePacketSelectors(route, !orderedDNS)
+		payload := routePacketSelectors(route)
 		if group, selected := SelectorOf(program, route); selected {
 			if candidate, ok := group.CandidateOf(group.Initial); !ok || candidate.EgressID != route.EgressID {
 				return nil, nil, CompileDiagnostic{Code: "unsupported-capability", Field: "selectors", Details: "route no longer follows its selector's initial candidate"}
@@ -81,8 +81,10 @@ func renderLinuxHostRouteNFT(program domain.LinuxRoutedProgram, orderedDNS bool)
 				guard := append(routePacketMatches(route),
 					routeMatch("==", routeMeta("oifname"), candidate.Interface),
 					routeMatch("==", routeBinary("&", routeMeta("mark"), candidate.Mask), candidate.Mark))
-				if guardNextHopExpr := routeGuardNextHop(program, route, candidate.Gateway, candidate.WireGuard != nil); guardNextHopExpr != nil {
-					guard = append(guard, guardNextHopExpr)
+				if !candidate.DeviceRoute {
+					if guardNextHopExpr := routeGuardNextHop(program, route, candidate.Gateway, candidate.WireGuard != nil); guardNextHopExpr != nil {
+						guard = append(guard, guardNextHopExpr)
+					}
 				}
 				forward = append(forward, addRouteRule(program.Forwarding, append(guard, map[string]any{"return": nil})))
 			}
@@ -182,14 +184,14 @@ func validRouteChain(chain domain.LinuxRouteChain) bool {
 func validRouteSelection(route domain.LinuxRouteSelection, table string) bool {
 	if route.DestinationSet != "" {
 		if route.Destination.IsValid() || route.DestinationLast.IsValid() || route.AddressIntervals ||
-			route.WireGuard != nil || route.WireGuardPrefix.IsValid() || route.DNSSet != "" || route.SourceLast.IsValid() ||
+			route.WireGuard != nil || route.WireGuardPrefix.IsValid() || route.DNSSet != "" ||
 			!validRoutedAddressSetName(route.DestinationSet) {
 			return false
 		}
 	} else if !validAddress(route.Destination) || !route.Destination.IsGlobalUnicast() || route.Destination.BitLen() != route.Source.BitLen() {
 		return false
 	}
-	if last := route.SourceLast; last.IsValid() && (!route.AddressIntervals && route.Transport == nil || last == route.Source ||
+	if last := route.SourceLast; last.IsValid() && (!route.AddressIntervals && route.Transport == nil && route.DestinationSet == "" || last == route.Source ||
 		!domain.ValidLinuxUnicastRange(route.Source, last)) {
 		return false
 	}
@@ -237,11 +239,12 @@ func validRoutedAddressSets(program domain.LinuxRoutedProgram) bool {
 			}
 			previous := set.Prefixes[i-1]
 			// A sorted member list must not repeat or nest one member in
-			// another, and two adjacent members would collapse into one
-			// canonical prefix. Each of these would make the installed set
-			// differ from the exact member list the plan names.
+			// another, and two buddy prefixes must collapse into one canonical
+			// prefix. Adjacent non-buddy prefixes (for example the minimal
+			// prefix cover of a contiguous range after excluding a subnet) are
+			// preserved.
 			if previous.Compare(prefix) >= 0 || previous.Contains(prefix.Addr()) || prefix.Contains(previous.Addr()) ||
-				domain.LastPrefixAddress(previous).Next() == prefix.Addr() {
+				prefixesCollapse(previous, prefix) {
 				return false
 			}
 		}
@@ -256,6 +259,12 @@ func validRoutedAddressSets(program domain.LinuxRoutedProgram) bool {
 		}
 	}
 	return true
+}
+
+func prefixesCollapse(previous, next netip.Prefix) bool {
+	return previous.Bits() == next.Bits() && previous.Bits() > 0 &&
+		domain.LastPrefixAddress(previous).Next() == next.Addr() &&
+		netip.PrefixFrom(previous.Addr(), previous.Bits()-1).Masked().Contains(next.Addr())
 }
 
 // validRoutedAddressSetName accepts the content-addressed names the compiler
@@ -320,10 +329,10 @@ func routeAddressMatch(first, last netip.Addr, field string) map[string]any {
 }
 
 func routePacketMatches(route domain.LinuxRouteSelection) []any {
-	return routePacketSelectors(route, true)
+	return routePacketSelectors(route)
 }
 
-func routePacketSelectors(route domain.LinuxRouteSelection, checkLength bool) []any {
+func routePacketSelectors(route domain.LinuxRouteSelection) []any {
 	expressions := []any{
 		routeMatch("==", routeMeta("iifname"), route.Ingress),
 		routeAddressMatch(route.Source, route.SourceLast, "saddr"),
@@ -332,9 +341,6 @@ func routePacketSelectors(route domain.LinuxRouteSelection, checkLength bool) []
 		expressions = append(expressions, routeMatch("==", routePayload(route.Source, "daddr"), "@"+route.DestinationSet))
 	} else {
 		expressions = append(expressions, routeAddressMatch(route.Destination, route.DestinationLast, "daddr"))
-	}
-	if checkLength {
-		expressions = append(expressions, routeMatch("<=", routeMeta("length"), route.MaxPacketBytes))
 	}
 	if route.DNSSet != "" {
 		expressions = append(expressions, routeMatch("==", routePayload(route.Destination, "daddr"), "@"+route.DNSSet))

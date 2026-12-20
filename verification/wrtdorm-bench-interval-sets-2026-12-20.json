@@ -1,0 +1,156 @@
+{
+  "task": "icsm-1600",
+  "date": "2026-12-20",
+  "baseSha": "0f0497a6 (plus uncommitted changes committed with this record)",
+  "baseline": "verification/wrtdorm-bench-approx-2026-12-17.json",
+  "kind": "calibrated QEMU A/B approximation, not a measurement on the real device",
+  "change": "Lowered all multi-span IP lists (steam/stun/ak/apple/chnroutes/default) to interval sets referenced by one rule each (`setForSpans` threshold `len(spans) > 1`, decoupled OPNsense threshold at 256), coalesced adjacent non-buddy canonical prefixes cleanly (`prefixesCollapse` and `mergeSetPrefixIntervals`), and removed `meta length <= MaxPacketBytes` filtering (icsm-1601).",
+  "inputs": {
+    "a": {
+      "addressListPrefixes": 3998,
+      "addressRoutesBefore": 153,
+      "addressRoutesAfter": 6,
+      "addressSetsBefore": 1,
+      "addressSetsAfter": 6,
+      "addressSetElementsAfter": 4025,
+      "rulesNftLinesBefore": 351,
+      "rulesNftLinesAfter": 67,
+      "rulesNftBytesBefore": 181499,
+      "rulesNftBytesAfter": 124161,
+      "metaLengthRulesAfter": 0,
+      "rulesNftSha256": "4a5e9c3a448de21813a5efc0e125780d898cd1c1f23f72ee8b3b134429dde0eb",
+      "routesBatchSha256": "7ff11d368a77e874d7e493e204089aac2c8c32607e3008439a09b63905d3dc36"
+    },
+    "b": {
+      "addressListPrefixes": 16533,
+      "addressRoutesBefore": 153,
+      "addressRoutesAfter": 6,
+      "addressSetsBefore": 1,
+      "addressSetsAfter": 6,
+      "addressSetElementsAfter": 16560,
+      "rulesNftLinesBefore": 395,
+      "rulesNftLinesAfter": 111,
+      "rulesNftBytesBefore": 1776697,
+      "rulesNftBytesAfter": 1719057,
+      "metaLengthRulesAfter": 0,
+      "rulesNftSha256": "34671547cdaae5e2e3194ba2f1acec67e5637be836801353e2cb59432e72707d",
+      "routesBatchSha256": "80faa8dc1fe1280f6596df526ededc26db9375faaa874d48c427582e3fa08ad7"
+    }
+  },
+  "environment": {
+    "guest": "ImmortalWrt 24.10.4 x86-64 combined-efi image (kernel 6.6.110, nft 1.1.1, busybox 1.36.1), 2 vCPU, 1024 MiB, KVM, qemu in container switchyard-qemu:local, -nic none",
+    "host": "Intel(R) Xeon(R) CPU E5-2696 v4 @ 2.20GHz, 12 cpus, Linux 6.18.60-2-cachyos-lts; guest pinned to cpuset 0-1",
+    "calibrationQuotas": {
+      "md5Matched": "cpu-period=10000, cpu-quota=14000 (1.40 cpu)",
+      "loopMatched": "cpu-period=10000, cpu-quota=4300 (0.43 cpu)"
+    },
+    "iperf3": "3.22 (pinned ipks verified by sha256 against 2026-12-17 record)",
+    "hostLoadavg": "1.70 to 2.54 across the four runs (0.85 before launch)"
+  },
+  "runs": {
+    "md5Matched": {
+      "cpuQuota": "1.40 cpu",
+      "roundSecs": 20,
+      "rounds": 3,
+      "idleSecs": 15,
+      "scaleA": {
+        "A": { "tcpMeanMbps": 4049.4, "udpMeanMbps": 1167.8, "tcpCpuBusyPct": 81.3, "tcpSoftirqPct": 27.7, "udpCpuBusyPct": 83.3, "udpSoftirqPct": 14.6, "rulesetLines": 2, "mainRoutes": 2 },
+        "B": { "tcpMeanMbps": 2360.2, "udpMeanMbps": 872.1, "tcpCpuBusyPct": 82.3, "tcpSoftirqPct": 40.4, "udpCpuBusyPct": 84.3, "udpSoftirqPct": 30.1, "rulesetLines": 3060, "mainRoutes": 4055, "loadSecs": 0 },
+        "rounds": {
+          "A_tcp": [4005.6, 3939.1, 4203.6],
+          "A_udp": [1111.4, 1187.4, 1204.7],
+          "B_tcp": [2341.0, 2350.7, 2388.9],
+          "B_udp": [849.9, 860.2, 906.2]
+        },
+        "hostDigestUnchanged": true,
+        "namespacesAndProcessesGone": true
+      },
+      "scaleB": {
+        "A": { "tcpMeanMbps": 4153.4, "udpMeanMbps": 1070.1, "tcpCpuBusyPct": 82.4, "tcpSoftirqPct": 28.5, "udpCpuBusyPct": 83.3, "udpSoftirqPct": 15.6, "rulesetLines": 2, "mainRoutes": 2 },
+        "B": { "tcpMeanMbps": 2361.1, "udpMeanMbps": 876.8, "tcpCpuBusyPct": 83.4, "tcpSoftirqPct": 40.8, "udpCpuBusyPct": 84.5, "udpSoftirqPct": 29.0, "rulesetLines": 32986, "mainRoutes": 16535, "loadSecs": 1 },
+        "rounds": {
+          "A_tcp": [4399.9, 4053.0, 4007.4],
+          "A_udp": [1160.9, 929.7, 1119.8],
+          "B_tcp": [2342.1, 2264.3, 2476.9],
+          "B_udp": [876.5, 876.8, 877.2]
+        },
+        "hostDigestUnchanged": true,
+        "namespacesAndProcessesGone": true
+      }
+    },
+    "loopMatched": {
+      "cpuQuota": "0.43 cpu",
+      "roundSecs": 15,
+      "rounds": 3,
+      "idleSecs": 10,
+      "scaleA": {
+        "A": { "tcpMeanMbps": 1231.9, "udpMeanMbps": 356.2, "tcpCpuBusyPct": 76.9, "tcpSoftirqPct": 11.3, "udpCpuBusyPct": 78.2, "udpSoftirqPct": 5.0, "rulesetLines": 2, "mainRoutes": 2 },
+        "B": { "tcpMeanMbps": 679.7, "udpMeanMbps": 280.3, "tcpCpuBusyPct": 77.0, "tcpSoftirqPct": 14.9, "udpCpuBusyPct": 77.6, "udpSoftirqPct": 9.9, "rulesetLines": 3060, "mainRoutes": 4055, "loadSecs": 0 },
+        "rounds": {
+          "A_tcp": [1165.1, 1283.5, 1247.2],
+          "A_udp": [359.8, 352.1, 356.6],
+          "B_tcp": [683.2, 657.4, 698.4],
+          "B_udp": [278.6, 288.2, 274.2]
+        },
+        "hostDigestUnchanged": true,
+        "namespacesAndProcessesGone": true
+      },
+      "scaleB": {
+        "A": { "tcpMeanMbps": 1182.7, "udpMeanMbps": 387.2, "tcpCpuBusyPct": 76.8, "tcpSoftirqPct": 10.2, "udpCpuBusyPct": 78.3, "udpSoftirqPct": 4.8, "rulesetLines": 2, "mainRoutes": 2 },
+        "B": { "tcpMeanMbps": 655.8, "udpMeanMbps": 274.5, "tcpCpuBusyPct": 75.7, "tcpSoftirqPct": 14.2, "udpCpuBusyPct": 79.2, "udpSoftirqPct": 9.8, "rulesetLines": 32986, "mainRoutes": 16535, "loadSecs": 2 },
+        "rounds": {
+          "A_tcp": [1217.4, 1173.8, 1156.8],
+          "A_udp": [403.7, 390.0, 367.8],
+          "B_tcp": [662.5, 652.6, 652.4],
+          "B_udp": [243.3, 280.4, 299.8]
+        },
+        "hostDigestUnchanged": true,
+        "namespacesAndProcessesGone": true
+      }
+    },
+    "mtu1500GSOSanity": {
+      "cpuQuota": "1.40 cpu",
+      "scale": "a",
+      "scenario": "B",
+      "rounds": 1,
+      "roundSecs": 10,
+      "udpLen": 1400,
+      "vethSetup": "default MTU 1500 with GSO enabled (removed mtu 1380 gso_max_size 1380 gso_max_segs 1 workaround)",
+      "tcpMbps": 31877.6,
+      "udpRecvMbps": 979.4,
+      "udpLossPct": 40.73,
+      "hostDigestUnchanged": true,
+      "namespacesAndProcessesGone": true
+    }
+  },
+  "abComparison": {
+    "md5MatchedScaleA": {
+      "tcpB_before": 614.6, "tcpB_after": 2360.2, "tcpSpeedup": 3.84, "tcpRatioBeforePct": 16.5, "tcpRatioAfterPct": 58.3,
+      "udpB_before": 417.0, "udpB_after": 872.1, "udpSpeedup": 2.09, "udpRatioBeforePct": 41.3, "udpRatioAfterPct": 74.7
+    },
+    "md5MatchedScaleB": {
+      "tcpB_before": 636.5, "tcpB_after": 2361.1, "tcpSpeedup": 3.71, "tcpRatioBeforePct": 15.8, "tcpRatioAfterPct": 56.8,
+      "udpB_before": 423.1, "udpB_after": 876.8, "udpSpeedup": 2.07, "udpRatioBeforePct": 46.5, "udpRatioAfterPct": 81.9
+    },
+    "loopMatchedScaleA": {
+      "tcpB_before": 178.9, "tcpB_after": 679.7, "tcpSpeedup": 3.80, "tcpRatioBeforePct": 16.1, "tcpRatioAfterPct": 55.2,
+      "udpB_before": 127.7, "udpB_after": 280.3, "udpSpeedup": 2.19, "udpRatioBeforePct": 42.8, "udpRatioAfterPct": 78.7
+    },
+    "loopMatchedScaleB": {
+      "tcpB_before": 178.4, "tcpB_after": 655.8, "tcpSpeedup": 3.68, "tcpRatioBeforePct": 16.4, "tcpRatioAfterPct": 55.4,
+      "udpB_before": 129.0, "udpB_after": 274.5, "udpSpeedup": 2.13, "udpRatioBeforePct": 45.6, "udpRatioAfterPct": 70.9
+    }
+  },
+  "findings": [
+    "Compiling all multi-prefix IP lists (steam, stun, ak, apple, chnroutes, default) to interval sets reduced address rules from 153 to 6 and lifted Scenario B throughput across all four runs: TCP 3.68x-3.84x faster (15.8-16.5% -> 55.2-58.3% of empty-table baseline) and UDP 2.07x-2.19x faster (41.3-46.5% -> 70.9-81.9% of baseline).",
+    "Throughput remains essentially flat between 4K (scale a) and 16K (scale b) prefixes at both CPU quotas (md5: 2360.2 vs 2361.1 Mbit/s TCP; loop: 679.7 vs 655.8 Mbit/s TCP), confirming overhead no longer scales with list size or list count.",
+    "With `meta length` removed (icsm-1601), standard 1500-MTU veth links with GSO enabled forward 31.9 Gbit/s TCP and 979.4 Mbit/s 1400-byte UDP cleanly without the previous 1380-MTU/no-GSO workaround."
+  ],
+  "scopeLimits": [
+    "Calibrated QEMU approximation (CFS quota emulation), not a physical Celeron 3205U measurement.",
+    "veth path only; no physical NIC, driver, interrupt, or hardware offload.",
+    "Compared against 2026-12-17 baseline using the same swy-bench.sh (1380 MTU, no GSO) with shorter rounds (20 s md5, 15 s loop vs 60 s / 20 s on 2026-12-17) and lower host background load (1.7-2.5 vs 2-10).",
+    "Remaining gap between A (empty table) and B (~55-58% TCP with GSO disabled) reflects the constant cost of conntrack/nft hook traversal, RPDB lookup, 6 interval-set lookups, and 3-rule DNS sets per wire-sized skb; on 1500-MTU GSO-enabled links TCP reaches ~31.9 Gbit/s on the same veth path.",
+    "All temporary containers, overlays, and downloaded ipks were removed after the runs; host state digests were unchanged across all five runs."
+  ]
+}

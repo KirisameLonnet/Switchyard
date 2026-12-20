@@ -23,9 +23,10 @@ const MaxOPNsensePolicyTables = 64
 
 // opnsensePolicyTableThreshold is the per-rule destination prefix count above
 // which the rule references one owned PF table instead of listing prefixes. It
-// matches the interval-set threshold, so every smaller list keeps its existing
-// inline rendering and stays readable as a plain PF rule.
-const opnsensePolicyTableThreshold = addressClassSetThreshold
+// stays fixed independently of the Linux interval-set threshold so every
+// smaller list keeps its existing inline rendering and stays readable as a
+// plain PF rule.
+const opnsensePolicyTableThreshold = 256
 
 // OPNsensePolicyTableName derives the stable PF table name of one rule source:
 // the lease, the rule and the address family. The members are not part of the

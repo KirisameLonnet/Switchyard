@@ -106,8 +106,8 @@ func TestOpenWrtOrderedDNSRulesUseDifferentVerifiedEgresses(t *testing.T) {
 		}
 	}
 	guard, classifier, err := OpenWrtPolicyTransactions(program)
-	if err != nil || strings.Contains(string(classifier), `"key":"length"`) || !strings.Contains(string(guard), `"key":"length"`) {
-		t.Fatalf("MTU must protect the chosen exit without enabling an implicit fallback: %v", err)
+	if err != nil || strings.Contains(string(classifier), `"key":"length"`) || strings.Contains(string(guard), `"key":"length"`) {
+		t.Fatalf("classification and guard must not filter on packet length (avoiding oversize bypass/leak): %v", err)
 	}
 	fragment, err := RenderOpenWrtPolicy(program)
 	if err != nil || strings.Count(string(fragment), "\nset ")+1 != 4 {
