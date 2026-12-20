@@ -19988,13 +19988,21 @@ tasks:
   - id: icsm-1600
     title: 转发路径全量规则吞吐退化修复
     status: ready
-    lifecycle: open
+    lifecycle: active
     readiness: ready
     priority: high
     intent: build
     description: icsm-1429 标定近似测量中全量规则使 TCP 吞吐降至无规则基线约 16%（UDP 41–46%），与集合规模无关，主因是 chnroutes 以外的小列表（steam/stun/ak/apple 约 149 前缀）被逐段编译为规则，每包遍历数百条规则。目的：全量规则下转发开销与集合规模、列表数量基本无关。所有 IP 列表一律编译为 interval set 单规则引用（或 verdict map），复用 benchgen 与 swy-bench 在同一标定来宾机重测，报告 A/B 对比。
     source:
       - icsm-1386
+    claim:
+      by: switchyard-exec@scared-rat#scared-rat@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-20T12:54:19.189Z
+      until: 2026-12-21T00:54:19.189Z
+      epoch: 1
   - id: icsm-1601
     title: 超过出口包长上限的报文处理语义核查
     status: ready
