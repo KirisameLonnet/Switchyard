@@ -41,16 +41,22 @@ say() { printf '[domain-verify] %s\n' "$*" >&2; }
 
 ns() { _n=$1; shift; sudo -n ip netns exec "$prefix-$_n" "$@"; }
 
-guest() { sudo -n "$labctl" guest-exec "$topology" "$1"; }
+guest() { timeout 120 sudo -n "$labctl" guest-exec "$topology" "$1"; }
 
 guest_pull() { # NODE CLIENT_NS CLIENT_IP FILE DEST PORT
-  ( sudo -n ip netns exec "$prefix-$2" "$work/policylab" send --listen "$3:$6" --file "$4" >/dev/null 2>&1 ) &
+  sudo -n ip netns exec "$prefix-$2" "$work/policylab" send --listen "$3:$6" --file "$4" >/dev/null 2>&1 &
+  send_pid=$!
   sleep 1
+  rc=0
   if [ "$1" = "opnsense" ]; then
-    echo "nc -w 15 $3 $6 < /dev/null > $5; ls -l $5" | guest "$1" >/dev/null
+    echo "nc -w 15 $3 $6 < /dev/null > $5; ls -l $5" | guest "$1" >/dev/null || rc=$?
   else
-    echo "nc $3 $6 < /dev/null > $5; ls -l $5" | guest "$1" >/dev/null
+    # BusyBox v1.36.1 nc on ImmortalWrt 24.10.4 does not support -w.
+    echo "nc $3 $6 < /dev/null > $5; ls -l $5" | timeout 30 sudo -n "$labctl" guest-exec "$topology" "$1" >/dev/null || rc=$?
   fi
+  sudo -n kill "$send_pid" 2>/dev/null || true
+  wait "$send_pid" 2>/dev/null || true
+  return "$rc"
 }
 
 guest_push_bin() { # NODE CLIENT_NS CLIENT_IP BINARY
@@ -122,7 +128,7 @@ setup_host_fixtures() {
   sudo -n sh -c "ip netns exec $prefix-ailelix '$labctl' serve echo --listen 198.19.61.7:8443 --identity wan-direct >/dev/null 2>&1 & echo \$! >> '$pids'"
   sudo -n sh -c "ip netns exec $prefix-ailelix '$labctl' serve echo --listen 203.0.113.7:8443 --identity wan-direct-LEAK >/dev/null 2>&1 & echo \$! >> '$pids'"
   sudo -n sh -c "ip netns exec $prefix-ailelix '$labctl' serve echo --listen 198.51.100.7:8443 --identity wan-direct-LEAK >/dev/null 2>&1 & echo \$! >> '$pids'"
-  sudo -n sh -c "ip netns exec $prefix-ailelix '$work/policylab' dns-upstream --listen 203.0.113.53:53 --answer 203.0.113.7 --tcp-trunc-prefix tcp. --id wan-LEAK --log '$out/dns-wan.log' >/dev/null 2>&1 & echo \$! >> '$pids'"
+  sudo -n sh -c "ip netns exec $prefix-ailelix '$work/policylab' dns-upstream --listen 203.0.113.53:53 --answer 203.0.113.7 --answer-map uu.test.=198.19.61.7 --tcp-trunc-prefix tcp. --id wan-LEAK --log '$out/dns-wan.log' >/dev/null 2>&1 & echo \$! >> '$pids'"
 
   # dorm-client default route via dorm LAN
   ns dorm-client ip route replace default via 10.20.0.1 dev lan
@@ -324,8 +330,15 @@ NFT
 killall bird 2>/dev/null || true
 sleep 1
 ip route del 10.20.0.0/24 dev br-lan proto bird 2>/dev/null || true
-# Add tunnel forward accept AFTER swy_roles jump so swy_roles remains first in forward.
-nft add rule inet fw4 forward oifname { "wg0", "tun0", "tun1", "tun2", "tun3", "tun4", "tun5" } counter accept 2>/dev/null || true
+# Add tunnel forward accept immediately AFTER jump swy_roles (so swy_roles
+# remains first in forward AND accept sits before forward_lan/handle_reject).
+for h in $(nft -a list chain inet fw4 forward | awk '/oifname .*tun4.*accept/{print $NF}'); do
+  nft delete rule inet fw4 forward handle "$h" 2>/dev/null || true
+done
+swy_h=$(nft -a list chain inet fw4 forward | awk '/jump swy_roles/{print $NF; exit}')
+if [ -n "$swy_h" ]; then
+  nft add rule inet fw4 forward position "$swy_h" oifname { "wg0", "tun0", "tun1", "tun2", "tun3", "tun4", "tun5" } counter accept
+fi
 echo PREPARE_DORM_OK
 SH
 }
@@ -391,13 +404,16 @@ dorm_exercise_claude_uu() { # LABEL
   dorm_reset_counters
   cat > "$work/ex.sh" <<'SH'
 echo "=== CLAUDE_UDP ==="
-/tmp/policylab openwrt-domain-query --server 127.0.0.1:5336 --name claude.test.
+/tmp/policylab openwrt-domain-query --server 127.0.0.1:5336 --name claude.test. --timeout 15000ms
+sleep 1
 echo "=== CLAUDE_TCP_RETRY ==="
-/tmp/policylab openwrt-domain-query --server 127.0.0.1:5336 --name tcp.claude.test.
+/tmp/policylab openwrt-domain-query --server 127.0.0.1:5336 --name tcp.claude.test. --timeout 15000ms
+sleep 1
 echo "=== UU_UDP ==="
-/tmp/policylab openwrt-domain-query --server 127.0.0.1:5336 --name uu.test.
+/tmp/policylab openwrt-domain-query --server 127.0.0.1:5336 --name uu.test. --timeout 15000ms
+sleep 1
 echo "=== PLAIN_UDP ==="
-/tmp/policylab openwrt-domain-query --server 127.0.0.1:5336 --name ordinary.test.
+/tmp/policylab openwrt-domain-query --server 127.0.0.1:5336 --name ordinary.test. --timeout 15000ms
 sleep 1
 echo "=== SETS ==="
 /tmp/policylab openwrt-domain-set-show
@@ -478,7 +494,17 @@ phase_openwrt() {
   grep -q PREPARE_DORM_OK "$out/dorm-prepare.txt"
 
   say "-- ActivatePolicy (claude-uu)"
-  printf '%s\n' '/tmp/policylab openwrt-domain-setup --mode claude-uu && echo SETUP_CLAUDE_OK' > "$work/setup-claude.sh"
+  cat > "$work/setup-claude.sh" <<'SH'
+set -eu
+/tmp/policylab openwrt-domain-setup --mode claude-uu
+# Re-place tunnel forward accept immediately AFTER jump swy_roles because
+# ActivatePolicy invokes fw4 reload, wiping non-UCI rules added earlier.
+swy_h=$(nft -a list chain inet fw4 forward | awk '/jump swy_roles/{print $NF; exit}')
+if [ -n "$swy_h" ]; then
+  nft add rule inet fw4 forward position "$swy_h" oifname { "wg0", "tun0", "tun1", "tun2", "tun3", "tun4", "tun5" } counter accept
+fi
+echo SETUP_CLAUDE_OK
+SH
   guest_run_file dorm dorm-client 10.20.0.11 "$work/setup-claude.sh" | tee "$out/dorm-setup-claude.txt"
   grep -q SETUP_CLAUDE_OK "$out/dorm-setup-claude.txt"
 
@@ -493,7 +519,8 @@ phase_openwrt() {
 
   dorm_exercise_claude_uu "01-normal-tun4"
 
-  say "-- atomic selector switch to tun5"
+  say "-- atomic selector switch to tun5 (wait for 30s DNS set TTL from 01-normal-tun4 to expire)"
+  echo 'sleep 25' | guest dorm >/dev/null
   echo '/tmp/policylab openwrt-domain-switch --index 1' | guest dorm | tee "$out/dorm-switch-tun5.txt"
   dorm_exercise_claude_uu "02-switched-tun5"
 
@@ -503,6 +530,9 @@ phase_openwrt() {
 
   say "-- restore candidate tun4 before reboot"
   echo '/tmp/policylab openwrt-domain-switch --index 0' | guest dorm | tee "$out/dorm-restore-tun4.txt"
+
+  # Save pre-reboot gate log before tmpfs reboot wipes /var/log.
+  echo 'cat /var/log/swy-gate.log 2>/dev/null || true' | guest dorm > "$out/dorm-gate-pre-reboot.log" || true
 
   # Copy persistent copy of policylab to /usr/sbin/policylab-test so it survives tmpfs reboot.
   echo 'cp /tmp/policylab /usr/sbin/policylab-test && chmod 0755 /usr/sbin/policylab-test && cp /tmp/swy-domain-state.json /etc/switchyard/swy-domain-state.json && sync && echo PERSIST_OK' | guest dorm | grep -q PERSIST_OK
@@ -525,6 +555,17 @@ done
 [ -f /mnt/swyseed/04-policy.sh ] && sh /mnt/swyseed/04-policy.sh >/dev/null 2>&1 || true
 [ -f /mnt/swyseed/05-dns-chain.sh ] && sh /mnt/swyseed/05-dns-chain.sh >/dev/null 2>&1 || true
 # Keep BIRD paused until restore_dorm (avoid duplicate proto bird 10.20.0.0/24 route).
+killall bird 2>/dev/null || true
+ip route del 10.20.0.0/24 dev br-lan proto bird 2>/dev/null || true
+# Remove 04-policy.sh's leading oifname accept (which displaces jump swy_roles)
+# and place it immediately after jump swy_roles, before forward_lan/handle_reject.
+for h in $(nft -a list chain inet fw4 forward | awk '/oifname .*tun4.*accept/{print $NF}'); do
+  nft delete rule inet fw4 forward handle "$h" 2>/dev/null || true
+done
+swy_h=$(nft -a list chain inet fw4 forward | awk '/jump swy_roles/{print $NF; exit}')
+if [ -n "$swy_h" ]; then
+  nft add rule inet fw4 forward position "$swy_h" oifname { "wg0", "tun0", "tun1", "tun2", "tun3", "tun4", "tun5" } counter accept
+fi
 cp /usr/sbin/policylab-test /tmp/policylab
 cp /etc/switchyard/swy-domain-state.json /tmp/swy-domain-state.json
 # Verify ServeOpenWrtDNSGate rebuilds swysink immediately even with stale BootID!
@@ -590,6 +631,10 @@ SH
     guest dorm | tee "$out/dorm-post-reboot-recovered.txt"
   dorm_exercise_claude_uu "04-after-reboot-recovered"
 
+  # Save gate logs for diagnostics before removing temporary files.
+  echo 'for f in /var/log/swy-gate.log /var/log/swy-gate-stale.log /var/log/swy-gate-post.log; do echo "=== $f ==="; cat "$f" 2>/dev/null || true; done' |
+    guest dorm > "$out/dorm-gate-logs.txt" || true
+
   # Remove persistent helper copy
   echo 'rm -f /usr/sbin/policylab-test /etc/switchyard/swy-domain-state.json' | guest dorm >/dev/null
 }
@@ -611,9 +656,16 @@ NFT
 ip -4 rule del priority 90 2>/dev/null || true
 ip -4 route flush table 200 2>/dev/null || true
 ip link del swysink 2>/dev/null || true
+rm -rf /etc/switchyard/fw4-journal
+nft delete table inet fw4 2>/dev/null || true
 fw4 reload
-nft add rule inet fw4 forward oifname { "wg0", "tun0", "tun1", "tun2", "tun3", "tun4", "tun5" } counter accept 2>/dev/null || true
 /tmp/policylab openwrt-domain-setup --mode tunnel --state /tmp/swy-tunnel-state.json
+# Re-place tunnel forward accept immediately AFTER jump swy_roles because
+# ActivatePolicy invokes fw4 reload, wiping non-UCI rules added earlier.
+swy_h=$(nft -a list chain inet fw4 forward | awk '/jump swy_roles/{print $NF; exit}')
+if [ -n "$swy_h" ]; then
+  nft add rule inet fw4 forward position "$swy_h" oifname { "wg0", "tun0", "tun1", "tun2", "tun3", "tun4", "tun5" } counter accept
+fi
 echo TUNNEL_SETUP_OK
 SH
   guest_run_file dorm dorm-client 10.20.0.11 "$work/tunnel-setup.sh" | tee "$out/dorm-tunnel-setup.txt"

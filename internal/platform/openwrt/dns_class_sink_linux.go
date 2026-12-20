@@ -18,10 +18,11 @@ import (
 	"switchyard/internal/domain"
 )
 
-// The DNS class sink is product-owned native state: a dummy device, a private
-// routing table holding only `default dev <device>`, and one RPDB rule per bound
-// class mark. It exists so a class-marked upstream socket never reaches a real
-// egress or the host default route even if the class OUTPUT chain is missing.
+// The DNS class sink is product-owned native state: a dummy device (or an
+// empty, unaddressed bridge when dummy is unavailable), a private routing table
+// holding only `default dev <device>`, and one RPDB rule per bound class mark.
+// It exists so a class-marked upstream socket never reaches a real egress or
+// the host default route even if the class OUTPUT chain is missing.
 //
 // It is created with `ip` and is therefore volatile: the agent rebuilds it with
 // EnsureDNSClassSink at startup and on recovery, and every query re-reads it
@@ -44,13 +45,13 @@ var sinkIP = func(ctx context.Context, args ...string) ([]byte, error) {
 }
 
 type sinkState struct {
-	linkFound  bool
-	dummy      bool
-	up         bool
-	routes     []sinkRoute
-	rules      []sinkRule
-	linkRaw    []byte
-	foreignErr error
+	linkFound   bool
+	ownedDevice bool
+	up          bool
+	routes      []sinkRoute
+	rules       []sinkRule
+	linkRaw     []byte
+	foreignErr  error
 }
 
 type sinkRoute struct {
@@ -78,7 +79,17 @@ func readDNSClassSink(ctx context.Context, sink domain.DNSClassSink) (sinkState,
 			return state, ErrObservation
 		}
 		state.linkFound = true
-		state.dummy = links[0].LinkInfo.Kind == "dummy"
+		kind := links[0].LinkInfo.Kind
+		switch kind {
+		case "dummy":
+			state.ownedDevice = true
+		case "bridge":
+			owned, err := isEmptyUnaddressedBridge(ctx, sink.Device)
+			if err != nil {
+				return state, ErrObservation
+			}
+			state.ownedDevice = owned
+		}
 		state.up = slices.Contains(links[0].Flags, "UP")
 	}
 	routes, err := sinkIP(ctx, "-j", "-4", "route", "show", "table", strconv.FormatUint(uint64(sink.Table), 10))
@@ -127,15 +138,63 @@ func (r sinkRule) is(sink domain.DNSClassSink, mark, mask uint32) bool {
 	return ok1 && ok2 && r.Mark != "" && r.Priority == sink.Priority && r.Table == strconv.FormatUint(uint64(sink.Table), 10) && m == mark && k == mask
 }
 
-// ObserveDNSClassSink verifies the whole sink for the given marks: a dummy
-// device that is up, a table with only the default route to it, and one exact
-// rule per mark. Anything else at the sink priority is a foreign change.
+// isEmptyUnaddressedBridge reports whether dev is a bridge with zero slave
+// ports and no IPv4 addresses, so it is safe to treat as a product-owned sink
+// device without risking takeover or deletion of a foreign bridge (e.g. br-lan).
+func isEmptyUnaddressedBridge(ctx context.Context, dev string) (bool, error) {
+	portsRaw, err := sinkIP(ctx, "-j", "link", "show", "master", dev)
+	if err != nil {
+		return false, err
+	}
+	if len(bytes.TrimSpace(portsRaw)) != 0 {
+		var ports []json.RawMessage
+		if json.Unmarshal(portsRaw, &ports) != nil {
+			return false, ErrObservation
+		}
+		if len(ports) != 0 {
+			return false, nil
+		}
+	}
+	addrRaw, err := sinkIP(ctx, "-j", "-4", "addr", "show", "dev", dev)
+	if err != nil {
+		return false, err
+	}
+	if len(bytes.TrimSpace(addrRaw)) != 0 {
+		var addrs []struct {
+			AddrInfo []json.RawMessage `json:"addr_info"`
+		}
+		if json.Unmarshal(addrRaw, &addrs) != nil {
+			return false, ErrObservation
+		}
+		for _, a := range addrs {
+			if len(a.AddrInfo) != 0 {
+				return false, nil
+			}
+		}
+	}
+	return true, nil
+}
+
+func isUnsupportedLinkType(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "unknown device type") ||
+		strings.Contains(msg, "operation not supported") ||
+		strings.Contains(msg, "not supported")
+}
+
+// ObserveDNSClassSink verifies the whole sink for the given marks: an owned
+// sink device (dummy or empty unaddressed bridge) that is up, a table with only
+// the default route to it, and one exact rule per mark. Anything else at the
+// sink priority is a foreign change.
 func ObserveDNSClassSink(ctx context.Context, sink domain.DNSClassSink, marks []domain.DNSClassMarkRoute) error {
 	state, err := readDNSClassSink(ctx, sink)
 	if err != nil {
 		return err
 	}
-	if !state.linkFound || !state.dummy || !state.up || !state.routeOK(sink) {
+	if !state.linkFound || !state.ownedDevice || !state.up || !state.routeOK(sink) {
 		return ErrDNSClassSink
 	}
 	for _, mark := range marks {
@@ -160,7 +219,7 @@ func ApplyDNSClassSink(ctx context.Context, sink domain.DNSClassSink, marks []do
 	if err != nil {
 		return err
 	}
-	if state.linkFound && !state.dummy || len(state.routes) != 0 && !state.routeOK(sink) {
+	if state.linkFound && !state.ownedDevice || len(state.routes) != 0 && !state.routeOK(sink) {
 		return ErrDNSClassSink
 	}
 	var stale []sinkRule
@@ -197,6 +256,12 @@ func ApplyDNSClassSink(ctx context.Context, sink domain.DNSClassSink, marks []do
 	}
 	for _, step := range steps {
 		if _, err := sinkIP(ctx, step...); err != nil {
+			if len(step) == 5 && step[0] == "link" && step[1] == "add" && step[3] == "type" && step[4] == "dummy" && isUnsupportedLinkType(err) {
+				if _, fallbackErr := sinkIP(ctx, "link", "add", sink.Device, "type", "bridge", "stp_state", "0"); fallbackErr != nil {
+					return fallbackErr
+				}
+				continue
+			}
 			return err
 		}
 	}
@@ -204,8 +269,8 @@ func ApplyDNSClassSink(ctx context.Context, sink domain.DNSClassSink, marks []do
 }
 
 // RemoveDNSClassSink removes what ApplyDNSClassSink made, rules first so no
-// class mark selects a missing table. It never deletes a device that is not a
-// dummy, and is safe to repeat.
+// class mark selects a missing table. It never deletes a foreign device (nor a
+// bridge with ports or IPv4 addresses), and is safe to repeat.
 func RemoveDNSClassSink(ctx context.Context, sink domain.DNSClassSink, marks []domain.DNSClassMarkRoute) error {
 	state, err := readDNSClassSink(ctx, sink)
 	if err != nil {
@@ -225,7 +290,7 @@ func RemoveDNSClassSink(ctx context.Context, sink domain.DNSClassSink, marks []d
 		_, err := sinkIP(ctx, "-4", "route", "flush", "table", strconv.FormatUint(uint64(sink.Table), 10))
 		errs = append(errs, err)
 	}
-	if state.linkFound && state.dummy {
+	if state.linkFound && state.ownedDevice {
 		_, err := sinkIP(ctx, "link", "del", sink.Device)
 		errs = append(errs, err)
 	}

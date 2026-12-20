@@ -16,15 +16,24 @@ import (
 
 // fakeIP emulates the few `ip` commands the sink uses, over in-memory state.
 type fakeIP struct {
-	links  map[string]string // name -> kind
-	up     map[string]bool
-	routes map[string][]string // table -> "default dev X"
-	rules  []string            // "prio fwmark table"
-	log    []string
+	links       map[string]string // name -> kind
+	up          map[string]bool
+	bridgePorts map[string][]string // bridge name -> slave ports
+	ipv4Addrs   map[string][]string // name -> IPv4 addresses
+	routes      map[string][]string // table -> "default dev X"
+	rules       []string            // "prio fwmark table"
+	log         []string
+	dummyErr    error
 }
 
 func newFakeIP() *fakeIP {
-	return &fakeIP{links: map[string]string{}, up: map[string]bool{}, routes: map[string][]string{}}
+	return &fakeIP{
+		links:       map[string]string{},
+		up:          map[string]bool{},
+		bridgePorts: map[string][]string{},
+		ipv4Addrs:   map[string][]string{},
+		routes:      map[string][]string{},
+	}
 }
 
 func (f *fakeIP) run(_ context.Context, args ...string) ([]byte, error) {
@@ -41,6 +50,20 @@ func (f *fakeIP) run(_ context.Context, args ...string) ([]byte, error) {
 			flags += `,"UP"`
 		}
 		return fmt.Appendf(nil, `[{"ifname":%q,"flags":[%s],"linkinfo":{"info_kind":%q}}]`, name, flags, kind), nil
+	case strings.HasPrefix(line, "-j link show master "):
+		name := args[len(args)-1]
+		var out []string
+		for _, p := range f.bridgePorts[name] {
+			out = append(out, fmt.Sprintf(`{"ifname":%q}`, p))
+		}
+		return []byte("[" + strings.Join(out, ",") + "]"), nil
+	case strings.HasPrefix(line, "-j -4 addr show dev "):
+		name := args[len(args)-1]
+		var out []string
+		for _, a := range f.ipv4Addrs[name] {
+			out = append(out, fmt.Sprintf(`{"family":"inet","local":%q}`, a))
+		}
+		return fmt.Appendf(nil, `[{"ifname":%q,"addr_info":[%s]}]`, name, strings.Join(out, ",")), nil
 	case strings.HasPrefix(line, "-j -4 route show table "):
 		var out []string
 		for _, r := range f.routes[args[len(args)-1]] {
@@ -60,6 +83,9 @@ func (f *fakeIP) run(_ context.Context, args ...string) ([]byte, error) {
 	f.log = append(f.log, line)
 	switch {
 	case strings.HasPrefix(line, "link add "):
+		if args[4] == "dummy" && f.dummyErr != nil {
+			return nil, f.dummyErr
+		}
 		f.links[args[2]] = args[4]
 	case strings.HasPrefix(line, "link set ") && args[len(args)-1] == "up":
 		f.up[args[2]] = true
@@ -182,6 +208,81 @@ func TestRemoveDNSClassSinkLeavesNothingAndKeepsForeignDevices(t *testing.T) {
 	f.links["swysink"] = "veth"
 	if err := RemoveDNSClassSink(t.Context(), sink, nil); err != nil || f.links["swysink"] != "veth" {
 		t.Fatalf("a non-dummy device must never be deleted: %v", err)
+	}
+}
+
+func TestApplyDNSClassSinkFallsBackToEmptyBridgeWithoutDummy(t *testing.T) {
+	for _, errMsg := range []string{
+		"Error: Unknown device type.",
+		"RTNETLINK answers: Operation not supported",
+		"not supported",
+	} {
+		t.Run(errMsg, func(t *testing.T) {
+			f, sink, marks := sinkFixture(t)
+			f.dummyErr = errors.New(errMsg)
+
+			if err := ApplyDNSClassSink(t.Context(), sink, marks); err != nil {
+				t.Fatalf("apply with bridge fallback: %v", err)
+			}
+			want := []string{
+				"link add swysink type dummy",
+				"link add swysink type bridge stp_state 0",
+				"link set swysink up",
+				"-4 route replace default dev swysink table 200",
+				"-4 rule add priority 90 fwmark 0x40/0xff table 200",
+				"-4 rule add priority 90 fwmark 0x41/0xff table 200",
+			}
+			if !slices.Equal(f.log, want) {
+				t.Fatalf("unexpected fallback sequence:\ngot:  %v\nwant: %v", f.log, want)
+			}
+			if f.links["swysink"] != "bridge" {
+				t.Fatalf("expected bridge kind, got %q", f.links["swysink"])
+			}
+			// Idempotent re-apply and observe.
+			f.log = nil
+			if err := ObserveDNSClassSink(t.Context(), sink, marks); err != nil {
+				t.Fatalf("observe empty bridge sink: %v", err)
+			}
+			if err := ApplyDNSClassSink(t.Context(), sink, marks); err != nil || len(f.log) != 0 {
+				t.Fatalf("complete bridge sink must need no change: %v %v", err, f.log)
+			}
+			// Clean removal deletes the empty unaddressed bridge.
+			if err := RemoveDNSClassSink(t.Context(), sink, nil); err != nil {
+				t.Fatalf("remove empty bridge sink: %v", err)
+			}
+			if len(f.links) != 0 || len(f.routes) != 0 || len(f.rules) != 0 {
+				t.Fatalf("residue after removal: links=%v routes=%v rules=%v", f.links, f.routes, f.rules)
+			}
+		})
+	}
+}
+
+func TestDNSClassSinkRefusesForeignBridge(t *testing.T) {
+	for name, setup := range map[string]func(*fakeIP){
+		"bridge with slave port": func(f *fakeIP) {
+			f.links["swysink"] = "bridge"
+			f.up["swysink"] = true
+			f.bridgePorts["swysink"] = []string{"eth0"}
+		},
+		"bridge with IPv4 address": func(f *fakeIP) {
+			f.links["swysink"] = "bridge"
+			f.up["swysink"] = true
+			f.ipv4Addrs["swysink"] = []string{"192.168.1.1"}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, sink, marks := sinkFixture(t)
+			setup(f)
+			if err := ObserveDNSClassSink(t.Context(), sink, marks); !errors.Is(err, ErrDNSClassSink) {
+				t.Fatalf("observe must refuse %s: %v", name, err)
+			}
+			if err := ApplyDNSClassSink(t.Context(), sink, marks); !errors.Is(err, ErrDNSClassSink) {
+				t.Fatalf("apply must refuse %s: %v", name, err)
+			}
+			if err := RemoveDNSClassSink(t.Context(), sink, nil); err != nil || f.links["swysink"] != "bridge" {
+				t.Fatalf("remove must never delete %s: %v links=%v", name, err, f.links)
+			}
+		})
 	}
 }
 

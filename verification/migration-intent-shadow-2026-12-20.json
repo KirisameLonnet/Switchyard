@@ -3,7 +3,7 @@
   "task": "icsm-1573",
   "requirement": "icsm-1568",
   "baseSha": "4c9d4a4a",
-  "scope": "纯 Go 实现迁移意图生成与离线影子比对命令 `swy-bundle migrate`（支持新 2 设备拓扑与经典 4 设备拓扑），并通过 unit/race 测试与一次 OPNsense 只读导出脱敏回放验证。不包含生产写入、切换、报文级转发或性能结论。",
+  "scope": "纯 Go 实现迁移意图生成与离线影子比对命令 `swy-bundle migrate`（支持新 2 设备拓扑与经典 4 设备拓扑），并完成真实 `wrtdorm` 与 `opnsense` 双设备只读脱敏导出回放与 `compiler.AnalyzeIntentSnapshot` 核验。不包含生产写入、切换、报文级转发或性能结论。",
   "implementation": {
     "packages": [
       "internal/takeoverbundle/migrate.go",
@@ -18,32 +18,69 @@
       "two-node (wrtdorm 单站全控 + 下游透明三层受管 OPNsense；显式将 192.168.10.0/24 纳入 InternalDestinations 并配置经 192.168.1.10 的回程路由)",
       "four-node (保留经典 wrtdorm / opnsense / lxc110 / ct120 双站迁移模型)"
     ],
-    "intentValidation": "所有单元测试生成的 switchyard.intent.v1 JSON 均通过 compiler.AnalyzeIntentSnapshot 严格解码与 SHA-256 摘要校验。"
+    "intentValidation": "单元测试与真实双设备回放生成的 switchyard.intent.v1 JSON 均通过 compiler.AnalyzeIntentSnapshot 严格解码与 SHA-256 摘要校验（diagnostics=0）。",
+    "realExportRefinements": [
+      "按 wg/interfaces.txt 识别非 wg* 前缀 WireGuard 接口，避免归入 LANSubnets（仍保留于 InternalDestinations），并固定优先选择 wg* 作为默认 wgDevice。",
+      "解析非单播路由（blackhole/unreachable/prohibit）所在策略表及 fwmark unreachable 兜底规则，纳入 PolicyTables 与 notes，避免静默跳过。",
+      "解析 ctl/tun-controller-state.json 中 health.<if>.ok=false 状态，仅记录接口名与离线事实，不输出错误文本或 IP。"
+    ]
   },
   "tests": {
     "commands": [
-      "go test -race -v ./internal/takeoverbundle/... ./cmd/swy-bundle/...",
+      "gofmt -w internal/takeoverbundle/ cmd/swy-bundle/",
+      "go test -race -count=1 -v ./internal/takeoverbundle/... ./cmd/swy-bundle/...",
       "go vet ./internal/takeoverbundle/... ./cmd/swy-bundle/..."
     ],
     "result": "passed",
     "counts": {
-      "internal_takeoverbundle_passed": 12,
+      "internal_takeoverbundle_passed": 13,
       "cmd_swy_bundle_passed": 5,
       "go_vet_exit": 0
     },
     "coveredScenarios": [
       "two-node 合成拓扑：全一致、192.168.10.0/24 纳入 InternalDestinations 且经 192.168.1.10 回程、缺失下游回程检出 move 差异、未建模 PF anchor 检出 unknown、fwmark 表无静态前缀时显式记录 note",
       "two-node OPNsense 接口识别：存在更早出现的 transit 接口（10.10.10.0/30）时优先选择 (lan)/下游子网对应的 bridge0（192.168.10.0/24）",
+      "wrtdorm 真实导出结构回归：非 wg* 前缀 WireGuard 接口分类、blackhole 保护表（205）与 fwmark unreachable 兜底（pref=95）显式记录、ok=false 离线隧道（tun3）无泄露记录",
       "four-node 合成拓扑：自动识别四设备模型、生成合法 intent.json 与四份 shadow 配置、生成 LXC 110 对称回程元数据并调用 egressshadow.Compare 输出四节点报告",
       "partial two-node（仅 opnsense）：仍生成合法 intent.json 与 192.168.10.0/24 回程元数据，缺失的 wrtdorm 类别显式记为 unknown"
     ]
   },
   "liveReadOnlyExportCheck": {
-    "sshMethod": "ssh -o BatchMode=yes -o ConnectTimeout=5（零猜测、零交互、零修改）",
+    "sshMethod": "ssh -o BatchMode=yes -o ConnectTimeout=5（使用管理 IP 参数，零交互、零持久化修改）",
     "wrtdorm": {
-      "reachable": false,
-      "reason": "主机名无法解析（Could not resolve hostname wrtdorm），按约束未重试或猜测地址/凭据。",
-      "coverage": "synthetic-only"
+      "reachable": true,
+      "platform": "ImmortalWrt 24.10.4 (Linux 6.6.110)",
+      "exportMode": "SWY_EXPORT_DIR=/tmp sh -s（白名单只读脚本 swy-export-wrtdorm.sh）",
+      "stateUnchanged": true,
+      "commandsRc0": 40,
+      "commandsNonzero": 4,
+      "nonzeroExplanation": "3 个可选 UCI 包未安装（mosdns/sqm/wireless，rc=1）与 ss 命令不存在（rc=127，已由 netstat 覆盖）；refused=0、denied=0。",
+      "remoteTempCleaned": true,
+      "archiveSha256Match": true,
+      "hostChecks": {
+        "kmodDummyInstalled": false,
+        "swysinkFallback": "ApplyDNSClassSink 自动回退为空 bridge 接口（stp_state 0）",
+        "brLanDuplicateProtoBirdRoute": false,
+        "wg0DuplicateProtoBirdRoute": true
+      },
+      "storage": "原始包、本地映射表与脱敏包均保存在本机 0700 私有目录（文件 0600），不入库，不在仓库记录真实导出文件名、路径、主机名或非文档公网 IP。",
+      "redaction": {
+        "filesKept": 113,
+        "filesDropped": 0,
+        "replacedCounts": {
+          "ipv4": 47,
+          "mac": 17,
+          "term": 1,
+          "wgkey": 23
+        },
+        "secretScan": {
+          "filesScanned": 113,
+          "pemPrivateKeyHits": 0,
+          "unredactedSecretKvHits": 0,
+          "unredactedUrlUserinfoHits": 0,
+          "rawWgKeyHits": 0
+        }
+      }
     },
     "opnsense": {
       "reachable": true,
@@ -53,7 +90,7 @@
       "commandsRc0": 53,
       "commandsNonzero": 0,
       "remoteTempCleaned": true,
-      "storage": "原始包、本地映射表与脱敏包均保存在本机 0700 私有目录，不入库，不在仓库记录真实导出文件名或路径。",
+      "storage": "原始包、本地映射表与脱敏包均保存在本机 0700 私有目录，不入库，不在仓库记录真实导出文件名、路径、主机名或非文档公网 IP。",
       "redaction": {
         "filesKept": 94,
         "filesDropped": 1,
@@ -68,55 +105,148 @@
           "pemPrivateKeyHits": 0,
           "unredactedSecretKvHits": 0
         }
+      }
+    },
+    "dualDeviceMigrateShadowRun": {
+      "topology": "two-node",
+      "tenant": "lonnet",
+      "devicesProvided": 2,
+      "intentSha256": "09c4c452bd08ada353e58edd32e6dec7c357eb4414dd3f6f843108987af65142",
+      "intentValidation": {
+        "schemaVersion": "switchyard.intent.v1",
+        "analyzeOk": true,
+        "rules": 4,
+        "groups": 4,
+        "diagnostics": 0,
+        "groupMemberCounts": {
+          "internal-destinations": 5,
+          "wrtdorm-table-204-tun4": 256,
+          "wrtdorm-main-pppoe-wan": 256,
+          "wrtdorm-main-tun5": 2
+        }
       },
-      "migrateShadowRun": {
-        "topology": "two-node",
-        "intentSha256": "cc9bdaa483606cdf74d0066a1e6480ce276f106ab146f4afba647d4a82ccfb18",
-        "internalDestinations": [
-          "10.10.10.0/30",
-          "192.168.10.0/24"
-        ],
-        "returnRoutes": [
-          {
-            "node": "wrtdorm",
-            "prefix": "192.168.10.0/24",
-            "via": "192.168.1.10",
-            "device": "br-lan"
-          }
-        ],
-        "nodes": [
-          {
-            "node": "opnsense",
-            "bundleProvided": true,
-            "total": 1,
-            "consistent": 1,
-            "divergent": 0,
-            "unknown": 0,
-            "detail": "bridge0/default: actual=vtnet0, candidate=vtnet0（另通过 swy-bundle shadow 独立回放复核一致）"
-          },
-          {
-            "node": "wrtdorm",
-            "bundleProvided": false,
-            "total": 3,
-            "consistent": 0,
-            "divergent": 0,
-            "unknown": 3,
-            "reason": "bundle not provided for wrtdorm"
-          }
-        ],
-        "summary": {
-          "total": 4,
+      "internalDestinations": [
+        "10.0.0.0/24",
+        "10.0.233.0/24",
+        "10.10.10.0/30",
+        "192.168.1.0/24",
+        "192.168.10.0/24"
+      ],
+      "returnRoutes": [
+        {
+          "node": "wrtdorm",
+          "prefix": "192.168.10.0/24",
+          "via": "192.168.1.10",
+          "device": "br-lan"
+        }
+      ],
+      "nodes": [
+        {
+          "node": "wrtdorm",
+          "bundleProvided": true,
+          "defaultEgress": "tun1",
+          "lanDevice": "br-lan",
+          "lanSubnets": [
+            "192.168.1.0/24"
+          ],
+          "policyTables": [
+            "203",
+            "204",
+            "205",
+            "lan_full_tunnel",
+            "lingti_underlay",
+            "main",
+            "wg_public_return"
+          ],
+          "total": 7,
+          "consistent": 7,
+          "divergent": 0,
+          "unknown": 0,
+          "classes": [
+            "br-lan/default -> tun1 (consistent)",
+            "br-lan/downstream-opnsense-default -> tun1 (consistent)",
+            "br-lan/downstream-opnsense-return -> br-lan (consistent)",
+            "br-lan/wrtdorm-main-pppoe-wan-rule -> pppoe-wan (consistent)",
+            "br-lan/wrtdorm-main-tun5-rule -> tun5 (consistent)",
+            "br-lan/wrtdorm-table-204-tun4-rule -> tun4 (consistent)",
+            "wg0/default -> tun1 (consistent)"
+          ]
+        },
+        {
+          "node": "opnsense",
+          "bundleProvided": true,
+          "defaultEgress": "vtnet0",
+          "defaultGateway": "192.168.1.1",
+          "lanDevice": "bridge0",
+          "lanSubnets": [
+            "10.10.10.0/30",
+            "192.168.10.0/24"
+          ],
+          "pfRulesObserved": 78,
+          "total": 1,
           "consistent": 1,
           "divergent": 0,
-          "unknown": 3
+          "unknown": 0,
+          "classes": [
+            "bridge0/default -> vtnet0 (consistent)"
+          ]
         }
-      }
+      ],
+      "summary": {
+        "total": 8,
+        "consistent": 8,
+        "divergent": 0,
+        "unknown": 0
+      },
+      "warnings": [
+        "table 204 dev tun4 truncated to 256 of 350 prefixes in intent group wrtdorm-table-204-tun4",
+        "main table dev pppoe-wan truncated to 256 of 4019 prefixes in intent group"
+      ],
+      "nonStaticAndDynamicNotes": [
+        {
+          "category": "fwmark-dynamic",
+          "item": "pref=94 (0xca13 -> table 203)",
+          "reason": "无静态目的前缀，依赖运行期 resolver/nft mark 绑定"
+        },
+        {
+          "category": "fwmark-fail-closed",
+          "item": "pref=95 (0xca13 -> unreachable)",
+          "reason": "fwmark 失败关闭兜底，依赖运行期 resolver/nft mark 绑定"
+        },
+        {
+          "category": "non-unicast-guard-table",
+          "item": "pref=97 (table 205)",
+          "reason": "包含 350 条 blackhole 失败关闭保护路由，需在 Switchyard 侧通过固定 revision/sha256 的 DNS/域名组失败关闭语义绑定"
+        },
+        {
+          "category": "fwmark-dynamic",
+          "item": "pref=100 (0x51280 -> table wg_public_return)",
+          "reason": "无静态目的前缀，依赖运行期 nft mark 绑定"
+        },
+        {
+          "category": "intentionally-excluded",
+          "item": "pref=101 (0x1a117 -> table lingti_underlay)",
+          "reason": "Lingti 进程分流按 2026-12-17 裁定不迁移"
+        },
+        {
+          "category": "tunnel-offline-runtime",
+          "item": "tun3",
+          "reason": "导出时刻 ctl/tun-controller-state.json 记录 tun3 ok=false（运行期超时/离线）"
+        },
+        {
+          "category": "domain-whitelist-revision",
+          "item": "claude/whitelist",
+          "reason": "域名白名单 DNS 与流量同出口绑定在正式发布前需固定 DNS group revision/sha256"
+        }
+      ]
     }
   },
   "limitations": [
-    "wrtdorm 真机导出本轮未获取（直接 SSH 主机名不可解析），因此 wrtdorm 侧与完整双设备/四设备实网影子比对仍属 synthetic-only，待可达后补跑。",
     "离线影子比对仅依据导出规则与路由表做静态求值，不发送真实报文，不证明数据面吞吐、故障恢复或 DNS/流量严格同出口。",
-    "fwmark 表（若无静态目的前缀）及域名白名单（需固定 DNS group revision/sha256）在 switchyard.intent.v1 迁移草稿中仅记录说明，不伪造哈希或隐式直连。",
-    "脱敏阶段会按 *private* 规则丢弃 pf/tables/Private_Nets.txt；当前 OPNsense 规则下 bridge0/default 仍可由后续匹配规则判定为 vtnet0，但不代表所有依赖 Private_Nets 表的规则都已覆盖。"
+    "table 204（256/350）与 main pppoe-wan（256/4019）在 intent.json 迁移草稿中受单组 256 成员上限截断，已显式输出 warning；完整前缀导入须走规则源机制。",
+    "fwmark 表（pref=94/95/100/101）、table 205 blackhole 保护表及域名白名单（需固定 DNS group revision/sha256）在 switchyard.intent.v1 迁移草稿中仅记录说明，不伪造一致或隐式直连。",
+    "tun3 在导出时刻处于运行期不健康状态（ok=false）；经典 4 设备拓扑（含已退役的 lxc110/ct120）仅通过合成单测覆盖。",
+    "wrtdorm wg0 接口上同时存在 10.0.0.0/24 的 proto kernel 与 proto bird 路由，而 br-lan 上无重复 proto bird 直连路由。",
+    "OPNsense 脱敏阶段会按 *private* 规则丢弃 pf/tables/Private_Nets.txt；当前规则下 bridge0/default 仍可判定为 vtnet0，但不代表所有依赖 Private_Nets 表的规则都已覆盖。"
   ]
 }

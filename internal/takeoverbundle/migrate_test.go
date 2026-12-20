@@ -373,3 +373,93 @@ func TestBuildMigrationOPNsensePrefersLANBridgeOverTransit(t *testing.T) {
 		t.Fatalf("expected opnsense shadow class on bridge0 -> vtnet0, got %+v", cfg.Classes)
 	}
 }
+
+func TestBuildMigrationWRTDormWGInterfaceGuardTableAndUnhealthyTunnel(t *testing.T) {
+	wrt := &Bundle{
+		Base:    "swy-export-wrtdorm-redacted-20261220T000000Z",
+		ModTime: time.Unix(100, 0).UTC(),
+		Files: map[string][]byte{
+			"MANIFEST.txt":      []byte("role=wrtdorm state-unchanged=yes\n"),
+			"wg/interfaces.txt": []byte("wg0 peerlink0\n"),
+			"ip/addr4.txt": []byte(
+				"2: br-lan: <BROADCAST,MULTICAST,UP>\n" +
+					"    inet 192.168.1.1/24 brd 192.168.1.255 scope global br-lan\n" +
+					"3: peerlink0: <POINTOPOINT,NOARP,UP>\n" +
+					"    inet 10.200.0.2/24 scope global peerlink0\n" +
+					"4: wg0: <POINTOPOINT,NOARP,UP>\n" +
+					"    inet 10.0.0.1/24 scope global wg0\n",
+			),
+			"ip/rule4.txt": []byte(
+				"0:\tfrom all lookup local\n" +
+					"94:\tfrom all fwmark 0xca13 lookup 203\n" +
+					"95:\tfrom all fwmark 0xca13 unreachable\n" +
+					"96:\tfrom all lookup 204\n" +
+					"97:\tfrom all lookup 205\n" +
+					"32766:\tfrom all lookup main\n",
+			),
+			"ip/route4-all.txt": []byte(
+				"default dev tun1 proto bird metric 32\n" +
+					"192.168.1.0/24 dev br-lan proto kernel scope link src 192.168.1.1\n" +
+					"192.168.10.0/24 via 192.168.1.10 dev br-lan\n" +
+					"10.0.0.0/24 dev wg0 proto kernel scope link src 10.0.0.1\n" +
+					"10.200.0.0/24 dev peerlink0 proto kernel scope link src 10.200.0.2\n" +
+					"default dev tun4 table 203 scope link\n" +
+					"198.51.100.0/24 dev tun4 table 204 scope link\n" +
+					"blackhole 198.51.100.0/24 table 205 proto bird metric 32\n",
+			),
+			"ctl/tun-controller-state.json": []byte(
+				`{"health":{"tun1":{"ok":true,"ip":"198.18.0.1"},"tun3":{"ok":false,"error":"timeout 198.18.9.9"}}}`,
+			),
+			"nft/ruleset.json": []byte(`{"nftables":[]}`),
+		},
+	}
+	plan, err := BuildMigration(MigrationOptions{
+		Topology: TopologyTwoNode,
+		TenantID: "lonnet",
+		Bundles: map[string]*Bundle{
+			"wrtdorm":  wrt,
+			"opnsense": syntheticOPNsenseTwoNodeBundle(),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertValidIntentSnapshot(t, "lonnet", plan.IntentJSON, plan.IntentSHA256)
+
+	// peerlink0 must not pollute wrtdorm LANSubnets, yet remains in InternalDestinations.
+	wrtNode := plan.Nodes[0]
+	if len(wrtNode.LANSubnets) != 1 || wrtNode.LANSubnets[0] != "192.168.1.0/24" {
+		t.Fatalf("expected only br-lan subnet in LANSubnets, got %v", wrtNode.LANSubnets)
+	}
+	if !containsString(plan.InternalDestinations, "10.200.0.0/24") {
+		t.Fatalf("expected WG interface subnet 10.200.0.0/24 in InternalDestinations, got %v", plan.InternalDestinations)
+	}
+	if !containsString(wrtNode.PolicyTables, "205") {
+		t.Fatalf("expected non-unicast guard table 205 in PolicyTables, got %v", wrtNode.PolicyTables)
+	}
+
+	// wgDevice should remain wg0 deterministically even when peerlink0 appears earlier.
+	foundWG0 := false
+	for _, c := range plan.ShadowConfigs["wrtdorm"].Classes {
+		if c.Device == "wg0" {
+			foundWG0 = true
+		}
+	}
+	if !foundWG0 {
+		t.Fatalf("expected wg0 shadow class, got %+v", plan.ShadowConfigs["wrtdorm"].Classes)
+	}
+
+	joinedNotes := strings.Join(plan.Notes, "\n")
+	for _, want := range []string{
+		"pref=95 (0xca13 -> unreachable)",
+		"pref=97 (table 205) contains 1 non-unicast fail-closed guard routes",
+		"tunnel tun3 reported unhealthy (ok=false)",
+	} {
+		if !strings.Contains(joinedNotes, want) {
+			t.Errorf("expected note containing %q, got:\n%s", want, joinedNotes)
+		}
+	}
+	if strings.Contains(joinedNotes, "198.18.9.9") {
+		t.Errorf("unhealthy tunnel note leaked raw error text/IP:\n%s", joinedNotes)
+	}
+}

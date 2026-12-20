@@ -17150,69 +17150,45 @@ tasks:
       epoch: 2
   - id: icsm-1349
     title: 验收 OPNsense PF 保护窗口内的整机硬断电与持久存储故障恢复
-    status: ready
+    status: cancelled
     priority: medium
     intent: verify
     description: 在隔离 GNS3/QEMU（OPNsense 26.1 / FreeBSD 14.3 / UFS VirtIO writethrough）中，分别于 PF protect-ingress 保护窗口与上游 dependency-held 保护态注入整机硬断电及持久日志目录写满/只读故障；冷启动后验证 switchyard_gateway 仅恢复本批受管对象或显式报告 conflict，不伪造确认水位，并产出脱敏 verification 记录。
     source:
       - icsm-98
       - icsm-84
-    lifecycle: active
-    readiness: ready
-    claim:
-      by: switchyard-delivery-coordinator@swy-n4-n5-n8-docs#swy-n4-n5-n8-docs
-      host: gpu-desktop
-      worktree: swy-n4-n5-n8-docs
-      branch: swy-n4-n5-n8-docs
-      since: 2026-12-06T19:16:51.339Z
-      until: 2026-12-07T07:17:06.858Z
-      epoch: 2
+    lifecycle: cancelled
     notes: 按 Lonnet 授权总监裁定延后至交付后迭代，不追加当前交付门槛
     dependsOn:
       - icsm-1422
+    closeReason: 2026-12-20 按 Lonnet 明确裁定（过度防御、不再追加上线前检查门槛）取消（此前已延后），不伪造通过
   - id: icsm-1350
     title: 补充跨代次整库恢复保留 PF 退役标记的独立验证记录
-    status: ready
+    status: cancelled
     priority: medium
     intent: explore
     description: icsm-1316 已在隔离单测覆盖 route_takeover 保留 PF 退役标记与缺签名关闭逻辑，但尚无独立 GNS3 跨代次整库恢复验证记录（见 n5-coverage-audit.md §二）。需补充独立验证记录并回填 ICSM 证据。
     source:
       - icsm-1322
-    lifecycle: active
-    readiness: ready
-    claim:
-      by: switchyard-delivery-coordinator@swy-n4-n5-n8-docs#swy-n4-n5-n8-docs
-      host: gpu-desktop
-      worktree: swy-n4-n5-n8-docs
-      branch: swy-n4-n5-n8-docs
-      since: 2026-12-06T19:17:22.016Z
-      until: 2026-12-07T07:18:07.381Z
-      epoch: 3
+    lifecycle: cancelled
     notes: 按 Lonnet 授权总监裁定延后至交付后迭代，不追加当前交付门槛
     dependsOn:
       - icsm-1422
+    closeReason: 2026-12-20 按 Lonnet 明确裁定（过度防御、不再追加上线前检查门槛）取消（此前已延后），不伪造通过
   - id: icsm-1351
     title: 定量测量并评估高负载下 OpenWrt 阶段回报与 27s/30s 许可余量
-    status: ready
+    status: cancelled
     priority: medium
     intent: explore
     description: 引用 n5-coverage-audit.md §三：在 bd433a6/242b136 合入 OpenWrt 三阶段并发签报后，正常负载下 30s 就绪寿命相对 27s 撤下执行下限余量仅约 2s，12-06 GNS3 实测在宿主 load1 达 12–48 时 ImmortalWrt guest 仍出现 prepare-egress/protect-ingress 超窗。需在受控负载梯度（load1 ≈ 4/10/15/20）下采集 Measure、并发 finalize 与 3 次顺序 record RPC 分段耗时，评估是否需进一步优化上报链路或调整许可窗口。
     source:
       - icsm-92
       - icsm-84
-    lifecycle: active
-    readiness: ready
-    claim:
-      by: switchyard-delivery-coordinator@swy-n4-n5-n8-docs#swy-n4-n5-n8-docs
-      host: gpu-desktop
-      worktree: swy-n4-n5-n8-docs
-      branch: swy-n4-n5-n8-docs
-      since: 2026-12-06T19:18:21.815Z
-      until: 2026-12-07T07:18:35.773Z
-      epoch: 3
+    lifecycle: cancelled
     notes: 按 Lonnet 授权总监裁定延后至交付后迭代，不追加当前交付门槛
     dependsOn:
       - icsm-1422
+    closeReason: 2026-12-20 按 Lonnet 明确裁定（过度防御、不再追加上线前检查门槛）取消（此前已延后），不伪造通过
   - id: icsm-1361
     title: Survey mature/COTS alternatives before building 在仓库内版本化全量验收夹具以支持干净 checkout 复现
     status: done
@@ -17845,7 +17821,7 @@ tasks:
       epoch: 3
   - id: icsm-1428
     title: 复刻环境故障与重启全量演练
-    status: ready
+    status: cancelled
     priority: high
     intent: verify
     description: 同一最终构建 SHA 上演练：出口后端失效但 UP、抖动、全部失效、恢复防抖、手动上限；两站控制面单站整体失效、站间分区（存活侧可登录、改意图、切换，恢复后收敛并显示冲突）及控制面整体停止时转发不中断；PVE 整机关机再开（控制面晚于节点启动）与 wrtdorm 断电重启后规则自动恢复。逐场景记录 SHA、环境、步骤、流量结果、切换时间。验收按 icsm-1398。
@@ -17867,6 +17843,8 @@ tasks:
       - icsm-1540
       - icsm-1541
       - icsm-1565
+    lifecycle: cancelled
+    closeReason: 2026-12-20 按 Lonnet 明确裁定（过度防御、不再追加上线前检查门槛）取消；保留复刻脚本与基线证据 icsm-1613，不伪造通过
   - id: icsm-1429
     title: wrtdorm 同型硬件全量规则性能测量
     status: done
@@ -17891,7 +17869,7 @@ tasks:
       epoch: 1
   - id: icsm-1430
     title: 分步切换手册与一键回退
-    status: ready
+    status: cancelled
     priority: high
     intent: commit
     description: 编写并在复刻环境完整执行切换手册：影子运行→1–2 台设备试点→接管默认出口并停用 tun_controller→逐个下线 update_chnroutes.py、claude_dns_gate.py、白名单同步与 9092 面板；每步给出一键回到旧脚本的回退并实测。验收按 icsm-1400 的手册部分。
@@ -17900,6 +17878,8 @@ tasks:
     dependsOn:
       - icsm-1423
       - icsm-1428
+    lifecycle: cancelled
+    closeReason: 2026-12-20 按 Lonnet 明确裁定（过度防御、不再追加上线前检查门槛）取消；保留切换手册、三环境已验回滚脚本与证据 icsm-1614，不伪造通过
   - id: icsm-1431
     title: 现网分步接管宿舍与公司并下线旧脚本和面板
     status: ready
@@ -19638,9 +19618,8 @@ tasks:
       epoch: 2
   - id: icsm-1573
     title: 迁移意图生成与四设备离线影子比对
-    status: ready
-    lifecycle: open
-    readiness: ready
+    status: done
+    lifecycle: accepted
     priority: high
     intent: build
     description: 由真机只读导出生成 Switchyard 迁移意图（出口、候选顺序、上限、域名类、本机类、接入角色），对 wrtdorm、OPNsense、LXC 110、CT 120 的导出做离线影子比对，不一致与 unknown 逐项消除或解释；真实数据不入库，仓库只记统计与生成工具。
@@ -19650,11 +19629,18 @@ tasks:
       - icsm-1569
       - icsm-1570
       - icsm-1571
+    claim:
+      by: eb5b148e@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-20T16:34:37.907Z
+      until: 2026-12-21T04:35:07.393Z
+      epoch: 3
   - id: icsm-1574
     title: 复刻环境验证 Claude 域名类、UU 直连、全隧道客户端与公司域名表
-    status: ready
-    lifecycle: open
-    readiness: ready
+    status: done
+    lifecycle: accepted
     priority: high
     intent: verify
     description: 在按现网机制修正后的复刻环境中，以产品意图安装并探测：Claude 域名类有序候选与阻断（含 uk/anchor 顺序切换）、UU 域名直连、指定 LAN 客户端全隧道且全部候选不可用时阻断、公司 OPNsense 对同一域名类编译原生 PF 表。白名单类 DNS 同出口须在 OpenWrt 来宾机上端到端复验：真实 ActivatePolicy 与 ServeOpenWrtDNSGate、来宾机重启后 sink 重建、切换与全部不可用时抓包无泄漏（icsm-1570 只在 netns 证明）。
@@ -19665,6 +19651,14 @@ tasks:
       - icsm-1570
       - icsm-1571
       - icsm-1572
+    claim:
+      by: c9941916@scared-rat#scared-rat
+      host: gpu-desktop
+      worktree: scared-rat
+      branch: scared-rat
+      since: 2026-12-20T16:35:20.989Z
+      until: 2026-12-21T04:35:46.991Z
+      epoch: 3
   - id: icsm-1576
     title: Define verification method for requirement icsm-1399
     status: ready

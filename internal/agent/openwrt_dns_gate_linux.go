@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"switchyard/internal/compiler"
 	"switchyard/internal/dnsgate"
 	"switchyard/internal/domain"
 	"switchyard/internal/platform/openwrt"
@@ -50,7 +51,27 @@ func ServeOpenWrtDNSGate(ctx context.Context, listen netip.AddrPort) error {
 		return err
 	}
 	var failures dnsgate.FailureCounter
-	gate := dnsgate.Gate{Exchange: dnsgate.Exchange, Bind: openwrt.BindDNSClass,
+	gate := dnsgate.Gate{Exchange: dnsgate.Exchange,
+		Bind: func(binding domain.DNSClassUpstreamBinding, sink *domain.DNSClassSink) (dnsgate.ExchangeFunc, error) {
+			j, err := openNodeJournal(openWrtFW4JournalDir)
+			if err != nil {
+				return nil, err
+			}
+			r, err := readOpenWrtPolicyRecord(j)
+			j.close()
+			if err != nil || r.Phase != "verified" {
+				return nil, dnsgate.ErrUnverified
+			}
+			dns := r.Plan.Preparation.Candidate.Program.DNS
+			if dns == nil || dns.Gate == nil || dns.Gate.UpstreamSink == nil || sink == nil || *dns.Gate.UpstreamSink != *sink {
+				return nil, dnsgate.ErrUnverified
+			}
+			marks, err := compiler.OpenWrtDNSClassMarks(r.Plan.Preparation.Candidate.Program)
+			if err != nil {
+				return nil, err
+			}
+			return openwrt.BindDNSClassWithMarks(binding, sink, marks)
+		},
 		OnUpstreamFailure: func(_ context.Context, upstream netip.AddrPort, bound bool, err error) {
 			failures.Add()
 			slog.Warn("DNS gate upstream exchange failed", "upstream", upstream, "bound", bound, "total", failures.Count(), "error", err)
@@ -60,8 +81,8 @@ func ServeOpenWrtDNSGate(ctx context.Context, listen netip.AddrPort) error {
 		if err != nil {
 			return nil, err
 		}
-		defer j.close()
 		r, err := readOpenWrtPolicyRecord(j)
+		j.close()
 		if err != nil || r.Phase != "verified" {
 			return nil, dnsgate.ErrUnverified
 		}

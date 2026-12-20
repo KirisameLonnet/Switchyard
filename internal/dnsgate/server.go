@@ -13,7 +13,10 @@ import (
 	"golang.org/x/net/dns/dnsmessage"
 )
 
-const requestTimeout = 5 * time.Second
+const (
+	upstreamTimeout = 5 * time.Second
+	requestTimeout  = 15 * time.Second
+)
 
 // Exchange uses only the selected endpoint. Truncation retries over TCP at
 // that same address; failure never selects a different resolver or route.
@@ -28,7 +31,7 @@ func exchange(ctx context.Context, dialer *net.Dialer, endpoint netip.AddrPort, 
 			return nil, err
 		}
 		defer conn.Close()
-		deadline := time.Now().Add(requestTimeout)
+		deadline := time.Now().Add(upstreamTimeout)
 		if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 			deadline = d
 		}

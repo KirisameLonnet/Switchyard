@@ -68,7 +68,7 @@ func RenderOpenWrtPolicy(p domain.OpenWrtPolicyProgram) ([]byte, error) {
 	}
 	for i, route := range program.Routes {
 		if group, selected := SelectorOf(program, route); selected {
-			fmt.Fprintf(&out, "\t%s goto %s comment %q\n", openWrtPolicyPacket(route),
+			fmt.Fprintf(&out, "\t%s counter goto %s comment %q\n", openWrtPolicyPacket(route),
 				LinuxSelectorGroupName(group.ID), fmt.Sprintf("switchyard:%s:class:%d", p.Lease.LeaseID, i))
 			continue
 		}

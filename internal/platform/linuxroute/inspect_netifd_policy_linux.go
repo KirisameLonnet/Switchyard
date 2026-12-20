@@ -23,6 +23,15 @@ type NetifdReply struct {
 	SampleSource  netip.Addr
 }
 
+// NetifdOwnedSink identifies a product-owned DNS class sink interface and its
+// fwmark RPDB lookup rule so digest comparisons remain stable when the sink is
+// created or refreshed. Security checks always inspect unfiltered observations.
+type NetifdOwnedSink struct {
+	Device   string
+	Table    uint32
+	Priority uint32
+}
+
 type netifdPolicyState struct {
 	Rules         []inventory.LinuxRuleObservation
 	Forward       []inventory.LocalRoute
@@ -45,6 +54,14 @@ func InspectNetifdPolicy(ctx context.Context, program domain.LinuxRoutedProgram,
 // InspectNetifdPolicyReplies verifies compiled OpenWrt classes, including CIDR
 // sources and optional via-gateway return paths, in two coherent snapshots.
 func InspectNetifdPolicyReplies(ctx context.Context, program domain.LinuxRoutedProgram, device, inode uint64, replies []NetifdReply) (string, error) {
+	return InspectNetifdPolicyRepliesWithSinks(ctx, program, device, inode, replies, nil)
+}
+
+// InspectNetifdPolicyRepliesWithSinks verifies compiled OpenWrt classes against
+// the unfiltered kernel interfaces and RPDB rules, excluding only declared
+// product-owned sink interfaces and matching IPv4 fwmark lookup rules from the
+// hashed digest.
+func InspectNetifdPolicyRepliesWithSinks(ctx context.Context, program domain.LinuxRoutedProgram, device, inode uint64, replies []NetifdReply, ownedSinks []NetifdOwnedSink) (string, error) {
 	if ctx == nil || len(program.Routes) != len(replies) || !program.GuardNextHop {
 		return "", ErrScope
 	}
@@ -67,11 +84,11 @@ func InspectNetifdPolicyReplies(ctx context.Context, program domain.LinuxRoutedP
 	}
 	var state netifdPolicyState
 	err := inventory.ObserveStableLocalRouting(ctx, func() error {
-		first, err := inspectNetifdPolicySnapshot(ctx, program, device, inode, replies)
+		first, err := inspectNetifdPolicySnapshot(ctx, program, device, inode, replies, ownedSinks)
 		if err != nil {
 			return err
 		}
-		second, err := inspectNetifdPolicySnapshot(ctx, program, device, inode, replies)
+		second, err := inspectNetifdPolicySnapshot(ctx, program, device, inode, replies, ownedSinks)
 		if err != nil {
 			return err
 		}
@@ -92,7 +109,7 @@ func InspectNetifdPolicyReplies(ctx context.Context, program domain.LinuxRoutedP
 	return hex.EncodeToString(sum[:]), nil
 }
 
-func inspectNetifdPolicySnapshot(ctx context.Context, program domain.LinuxRoutedProgram, device, inode uint64, replies []NetifdReply) (netifdPolicyState, error) {
+func inspectNetifdPolicySnapshot(ctx context.Context, program domain.LinuxRoutedProgram, device, inode uint64, replies []NetifdReply, ownedSinks []NetifdOwnedSink) (netifdPolicyState, error) {
 	var empty netifdPolicyState
 	interfaces, err := inventory.ObserveLocalInterfaces(ctx)
 	if err != nil {
@@ -110,7 +127,8 @@ func inspectNetifdPolicySnapshot(ctx context.Context, program domain.LinuxRouted
 	if err != nil {
 		return empty, ErrNetifdPath
 	}
-	state := netifdPolicyState{Rules: rules.Rules, Interfaces: interfaces, Forward: []inventory.LocalRoute{}, Reply: []inventory.LocalRoute{}}
+	hashedInterfaces, hashedRules := filterNetifdPolicyStateForSinks(interfaces, rules.Rules, ownedSinks)
+	state := netifdPolicyState{Rules: hashedRules, Interfaces: hashedInterfaces, Forward: []inventory.LocalRoute{}, Reply: []inventory.LocalRoute{}}
 	for i, route := range program.Routes {
 		replySpec := replies[i]
 		if route.WireGuard != nil || route.DeviceRoute && !pointToPointDevice(route.Egress) {
@@ -195,4 +213,49 @@ func excludeIngressLocalRoutes(routes []inventory.LocalRoute, ingressIfIndex uin
 		filtered = append(filtered, route)
 	}
 	return filtered
+}
+
+func filterNetifdPolicyStateForSinks(interfaces []inventory.LocalInterfaceObservation, rules []inventory.LinuxRuleObservation, ownedSinks []NetifdOwnedSink) ([]inventory.LocalInterfaceObservation, []inventory.LinuxRuleObservation) {
+	if len(ownedSinks) == 0 {
+		return interfaces, rules
+	}
+	filteredInterfaces := make([]inventory.LocalInterfaceObservation, 0, len(interfaces))
+	for _, iface := range interfaces {
+		if isOwnedSinkInterface(iface.Name, ownedSinks) {
+			continue
+		}
+		filteredInterfaces = append(filteredInterfaces, iface)
+	}
+	filteredRules := make([]inventory.LinuxRuleObservation, 0, len(rules))
+	for _, rule := range rules {
+		if isOwnedSinkRule(rule, ownedSinks) {
+			continue
+		}
+		filteredRules = append(filteredRules, rule)
+	}
+	return filteredInterfaces, filteredRules
+}
+
+func isOwnedSinkInterface(name string, ownedSinks []NetifdOwnedSink) bool {
+	for _, sink := range ownedSinks {
+		if sink.Device != "" && name == sink.Device {
+			return true
+		}
+	}
+	return false
+}
+
+func isOwnedSinkRule(rule inventory.LinuxRuleObservation, ownedSinks []NetifdOwnedSink) bool {
+	if rule.Family != "ipv4" || rule.Action != "lookup" ||
+		rule.Priority == nil || rule.Table == nil ||
+		rule.MarkValue == nil || rule.MarkMask == nil ||
+		*rule.MarkValue == 0 || *rule.MarkMask == 0 {
+		return false
+	}
+	for _, sink := range ownedSinks {
+		if sink.Table != 0 && *rule.Priority == sink.Priority && *rule.Table == sink.Table {
+			return true
+		}
+	}
+	return false
 }

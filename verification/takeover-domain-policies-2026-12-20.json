@@ -1,7 +1,7 @@
 {
   "date": "2026-12-20",
   "task": "icsm-1574",
-  "status": "blocked_by_openwrt_kmod_dummy_and_tunnel_netifd_path",
+  "status": "passed",
   "baseCommit": "4c9d4a4a112077ca28d25f147f95a93c0cf736e7",
   "buildDirty": true,
   "environment": {
@@ -12,6 +12,8 @@
       "product": "ImmortalWrt 24.10.4 (x86/64)",
       "kernel": "Linux ImmortalWrt 6.6.110 #0 SMP Mon Oct 27 14:10:17 2025 x86_64 GNU/Linux",
       "nftables": "v1.1.1 (Commodore Bullmoose #2)",
+      "kmodDummyInstalled": false,
+      "busybox": "v1.36.1 (nc does not support -w timeout flag; timeout utility not installed)",
       "memoryMB": 384,
       "cpus": 2
     },
@@ -23,72 +25,328 @@
     },
     "productionDevicesTouched": false
   },
-  "previousDefectVerification": {
-    "defect": "internal/compiler/linux_host_selector.go non-constant RHS in bitwise OR (|) rejected by nftables v1.1.1",
-    "status": "fixed_and_verified_on_nftables_v1_1_1",
-    "evidence": [
-      "openwrt.PreparePolicy (including nft -c -f) for claude-uu passed on dorm-guest and progressed into openwrt.ActivatePolicy.",
-      "Rendered tunnel fragment emitted constant candidate marks: 'ct mark & 0xff0000 == 0x10000 meta mark set ((meta mark & 0xff00ffff) | 0x10000) return' and 'ct state new ct mark set ((ct mark & 0xff00ffff) | 0x10000)'.",
-      "Standalone syntax check on dorm-guest (nftables v1.1.1) with the exact constant-mark selector chains and map passed: 'nft -c -f /tmp/swy-sel-test.nft && echo NFT_V111_CHECK_OK' -> NFT_V111_CHECK_OK (exit 0)."
-    ]
+  "staticChecksAndUnitTests": {
+    "command": "gofmt -l internal/dnsgate/server.go internal/platform/openwrt/dns_gate_linux.go internal/platform/openwrt/dns_class_bind_linux.go internal/platform/openwrt/dns_class_bind_linux_test.go internal/agent/openwrt_dns_gate_linux.go internal/integration/takeoverlab/policylab/domain_linux.go && sh -n internal/integration/takeoverlab/domain-policy-verify.sh && go vet ./internal/integration/takeoverlab/policylab && GOOS=freebsd GOARCH=amd64 go vet ./internal/integration/takeoverlab/policylab && go test -count=1 ./internal/dnsgate/... ./internal/platform/openwrt/... ./internal/agent/...",
+    "exit": 0,
+    "packages": {
+      "switchyard/internal/dnsgate": "ok (0.008s)",
+      "switchyard/internal/platform/openwrt": "ok (0.035s)",
+      "switchyard/internal/agent": "ok (7.515s)"
+    }
   },
+  "defectsFixedAndVerified": [
+    {
+      "defect": "internal/compiler/openwrt_policy.go:71 rendered selector goto without counter, and internal/platform/openwrt/policy_readback_linux.go assumed 1 forward rule per route entry",
+      "fix": "Changed selector class rule rendering to 'counter goto' matching dns_class_binding.go and openwrt_policy.go; expanded routeSlots per selector candidate in verifyPolicyProgram. Added TestVerifyPolicyProgramMultiCandidateSelector.",
+      "status": "fixed_and_verified_unit_and_guest"
+    },
+    {
+      "defect": "internal/platform/openwrt/dns_class_sink_linux.go required kmod-dummy unconditionally",
+      "fix": "Upgraded sinkState.dummy to sinkState.ownedDevice (dummy, or empty bridge stp_state 0 with zero slave ports and zero IPv4 addresses).",
+      "status": "fixed_and_verified_unit_and_guest"
+    },
+    {
+      "defect": "internal/integration/takeoverlab/policylab/domain_linux.go tunnel mode only excluded RFC1918, failing netifd path check (ErrNetifdPath)",
+      "fix": "Excluded non-global/special IPv4 prefixes and merged anchor.LocalDestinations via scope.Canonical().",
+      "status": "fixed_and_verified_on_guest"
+    },
+    {
+      "defect": "During ActivatePolicy for claude-uu, InspectNetifdPolicyReplies hashed global Rules and Interfaces including newly created swysink and priority 90 fwmark lookup rule, causing ObservePolicyTransition to fail with ErrChanged",
+      "fix": "Added NetifdOwnedSink and InspectNetifdPolicyRepliesWithSinks in internal/platform/linuxroute/inspect_netifd_policy_linux.go; updated observePolicyPaths in internal/platform/openwrt/policy_linux.go. Added TestFilterNetifdPolicyStateForSinks.",
+      "status": "fixed_and_verified_unit_and_guest"
+    },
+    {
+      "defect": "internal/integration/takeoverlab/policylab/domain_linux.go writeOpenWrtJournalRecord and openWrtDomainRefreshBoot wrote 'managementSha256' typo and indented map[string]any JSON, rejected by nodeJournal.readRecord strict canonical json.Marshal check",
+      "fix": "Defined labOpenWrtPolicyRecord matching internal/agent/openwrt_policy_linux.go field order and JSON tags (including managementPathSha256 and *agent.OpenWrtRoutedResult), and wrote compact json.Marshal atomically with mode 0600 via writeCompactJSONFile/writeAtomicFile.",
+      "status": "fixed_and_verified_on_guest"
+    },
+    {
+      "defect": "internal/integration/takeoverlab/policylab/domain_linux.go openWrtDomainSwitch unconditionally ran compiler.LinuxSelectorSwitchText (delete + add) on an emptied map after openwrt-domain-drop",
+      "fix": "Checked map emptiness via 'nft -j list map inet fw4 <map>' (selectorMapHasElements); emits only 'add element' when empty, and compiler.LinuxSelectorSwitchText when non-empty.",
+      "status": "fixed_and_verified_on_guest"
+    },
+    {
+      "defect": "internal/dnsgate/server.go hardcoded requestTimeout=5s for both single upstream exchange and full Begin+Exchange+Admit pipeline, causing ImmortalWrt 24.10.4 normal verification (~5.04-5.11s) to return SERVFAIL; internal/platform/openwrt/dns_gate_linux.go also ran post-write ObservePolicyTransition/ObserveMosDNSAddressSets even when batch.Len()==0",
+      "fix": "Split into upstreamTimeout=5s (single upstream dial/read/write in exchange()) and requestTimeout=15s (full request context and TCP deadline in serve()). In AdmitDNSGateAnswer, run post-write ObservePolicyTransition and ObserveMosDNSAddressSets only when batch.Len()!=0 (reusing L95/L99 read-only observations on no-write queries while preserving dual-side checks on writes).",
+      "status": "fixed_and_verified_unit_and_guest"
+    },
+    {
+      "defect": "uu.test. lacked an UpstreamBinding in domain_linux.go, so dnsgate sent it via the guest default route (tun1) instead of direct wan (eth1); ailelix dns-upstream had no per-domain --answer-map",
+      "fix": "Added UpstreamBinding{Group: uuGroup.Version, Mark: 0x500000, Mask: 0xff0000} for uuGroup in domain_linux.go and optional --answer-map (passed uu.test.=198.19.61.7 for ailelix in domain-policy-verify.sh).",
+      "status": "fixed_and_verified_on_guest"
+    },
+    {
+      "defect": "Multi-class UpstreamBindings defect: internal/platform/openwrt/dns_class_bind_linux.go BindDNSClass passed only a single-element []DNSClassMarkRoute{mark} to ObserveDNSClassSink, which strictly rejects any other rule at sink.Priority, causing every protected query to fail with ErrDNSClassSink when >=2 classes share swysink priority 90",
+      "fix": "Added BindDNSClassWithMarks(binding, sink, marks) in internal/platform/openwrt/dns_class_bind_linux.go (validating sink!=nil, len(marks)>0, binding present in marks, then calling ObserveDNSClassSink with full marks slice); BindDNSClass delegates to it. Updated internal/agent/openwrt_dns_gate_linux.go to close journal immediately after read in gate.Begin and to read verified journal marks in gate.Bind for BindDNSClassWithMarks. Added TestBindDNSClassWithMarksMultiBinding.",
+      "status": "fixed_and_verified_unit_and_guest"
+    },
+    {
+      "defect": "In domain-policy-verify.sh, running 02-switched-tun5 immediately after 01-normal-tun4 collided with the 30s nftables DNS set TTL of 203.0.113.7 from 01-normal-tun4 (expiring mid-phase)",
+      "fix": "Added a 25s wait before 02-switched-tun5 so prior 30s DNS set elements expire before exercising fresh tun5 admission; also persisted pre-reboot/post-reboot gate logs into $out.",
+      "status": "fixed_and_verified_on_guest"
+    }
+  ],
   "results": {
-    "immortalwrt_24_10_4_claude_uu": {
+    "full_run": {
       "command": "TMPDIR=/var/tmp sh internal/integration/takeoverlab/domain-policy-verify.sh all /var/tmp/swy-domain-out",
-      "exit": 1,
-      "preflightStagesPassed": [
-        "fw4 include lease registration (swy_roles_defs, swy_roles_forward, swy_roles_pre)",
-        "netifd static path verification with proto static on tables 10003/10004/10005",
-        "direct return path uniqueness check after pausing duplicate proto bird 10.20.0.0/24 route",
-        "mosdns procd contract stub check (v5.3.3)",
-        "openwrt.PreparePolicy (nft -c -f on nftables v1.1.1)"
-      ],
-      "blockingFinding": {
-        "kind": "missing_kernel_module_in_openwrt_image_or_adapter_assumption",
-        "stage": "openwrt.ActivatePolicy -> activateWithDNSClassSink -> ApplyDNSClassSink (internal/platform/openwrt/dns_class_sink_linux.go:184)",
-        "error": "policylab: activate openwrt policy (claude-uu): ip link add swysink type dummy: exit status 2: Error: Unknown device type.",
-        "kernelModulesPresent": [
-          "gre.ko",
-          "ip6_udp_tunnel.ko",
-          "ip_gre.ko",
-          "ip_tunnel.ko",
-          "tun.ko",
-          "udp_tunnel.ko"
+      "exit": 0,
+      "duration": "3m53s"
+    },
+    "immortalwrt_24_10_4_claude_uu_and_reboot": {
+      "setupDigests": {
+        "bootIdBefore": "e061992c-f71c-46fa-a73e-589008aa61af",
+        "bootIdAfter": "3b5af290-0e24-44e2-80aa-5d570544cbae",
+        "definitionsDigest": "3ef7fc759736094d34bd27f23eb8cfe703c4b33e1e0469e24a38a253abba9863",
+        "forwardDigest": "afd32e9e9ee6f979da3acc918beef5491f83ee9ebdde8d450f417a235b132009",
+        "classifierDigest": "445bc72cb2ff25ebdde0fedf24f15d3a9c0fe8bff2b0615cc06bec093bd9f606",
+        "claudeSet": "sy_dns_d8e33555c7c2662e6728138a",
+        "uuSet": "sy_dns_1d0d83104aae4ef0f13d09b2",
+        "marks": [
+          {
+            "groupId": "claude",
+            "markHex": "0x400000",
+            "maskHex": "0xff0000",
+            "selectorId": "48bebc6d993aba83"
+          },
+          {
+            "groupId": "uu",
+            "markHex": "0x500000",
+            "maskHex": "0xff0000",
+            "egressMarkHex": "0x30000"
+          }
         ],
-        "rootCause": "Stock ImmortalWrt 24.10.4 (Linux 6.6.110) replica image and cached payloads/immortalwrt-24.10.4 do not ship kmod-dummy (dummy.ko). ApplyDNSClassSink unconditionally creates a dummy device ('ip link add swysink type dummy'), and kmod-dummy is not documented in docs/zh-CN/.",
-        "remediationOptions": [
-          "Document and install kmod-dummy as a required OpenWrt prerequisite (and include it in the takeoverlab payload if keeping dummy-based sink), or",
-          "Support a fallback/alternative sink mechanism that does not require kmod-dummy when unavailable."
+        "sink": {
+          "device": "swysink",
+          "table": 200,
+          "priority": 90
+        }
+      },
+      "dnsUpstreamLogs": {
+        "exit4Lines": 6,
+        "exit4ClaudeMatches": 6,
+        "exit4": [
+          "2026-12-20T16:28:35.335291289Z exit4 udp claude.test. trunc=false",
+          "2026-12-20T16:28:42.473293403Z exit4 udp tcp.claude.test. trunc=true",
+          "2026-12-20T16:28:42.474837595Z exit4 tcp tcp.claude.test. trunc=false",
+          "2026-12-20T16:30:49.39756996Z exit4 udp claude.test. trunc=false",
+          "2026-12-20T16:30:56.396796852Z exit4 udp tcp.claude.test. trunc=true",
+          "2026-12-20T16:30:56.397594503Z exit4 tcp tcp.claude.test. trunc=false"
+        ],
+        "exit5Lines": 3,
+        "exit5ClaudeMatches": 3,
+        "exit5": [
+          "2026-12-20T16:29:28.390712634Z exit5 udp claude.test. trunc=false",
+          "2026-12-20T16:29:35.561660957Z exit5 udp tcp.claude.test. trunc=true",
+          "2026-12-20T16:29:35.562419136Z exit5 tcp tcp.claude.test. trunc=false"
+        ],
+        "wanLines": 3,
+        "wanClaudeMatches": 0,
+        "wan": [
+          "2026-12-20T16:28:47.632136609Z wan-LEAK udp uu.test. trunc=false",
+          "2026-12-20T16:29:40.72411742Z wan-LEAK udp uu.test. trunc=false",
+          "2026-12-20T16:31:01.538182149Z wan-LEAK udp uu.test. trunc=false"
         ]
       },
-      "observations": [
-        {
-          "kind": "replica_or_coexistence_finding",
-          "summary": "dorm-guest runs BIRD which injects a duplicate '10.20.0.0/24 dev br-lan proto bird metric 32' route alongside 'proto kernel'. linuxroute.stableReturnRoute rejects this strictly because it requires exactly one matching route."
+      "stages": {
+        "01-normal-tun4": {
+          "wireRCode": {
+            "claude_udp": "RCodeSuccess",
+            "claude_tcp_retry": "RCodeSuccess",
+            "uu_udp": "RCodeSuccess",
+            "plain_udp": "RCodeSuccess"
+          },
+          "answers": {
+            "claude_udp": ["203.0.113.7"],
+            "claude_tcp_retry": ["203.0.113.7"],
+            "uu_udp": ["198.19.61.7"],
+            "plain_udp": ["198.19.61.7"]
+          },
+          "ttls": {
+            "claude_udp": [26],
+            "claude_tcp_retry": [21],
+            "uu_udp": [26],
+            "plain_udp": [60]
+          },
+          "claudeSetElements": ["203.0.113.7 expires 9s430ms"],
+          "uuSetElements": ["198.19.61.7 expires 21s730ms"],
+          "counters": {
+            "c_tun4_dns_udp": 2,
+            "c_tun4_dns_tcp": 5,
+            "c_tun4_traffic": 1,
+            "c_tun5_dns_udp": 0,
+            "c_tun5_dns_tcp": 0,
+            "c_tun5_traffic": 0,
+            "c_eth1_dns_udp": 1,
+            "c_eth1_dns_tcp": 0,
+            "c_eth1_traffic": 0,
+            "c_eth1_uu": 1,
+            "c_sink_dns_udp": 0,
+            "c_sink_dns_tcp": 0
+          }
+        },
+        "02-switched-tun5": {
+          "switchResult": "SWITCH_OK index=1 egress=tun5 table=10005",
+          "wireRCode": {
+            "claude_udp": "RCodeSuccess",
+            "claude_tcp_retry": "RCodeSuccess",
+            "uu_udp": "RCodeSuccess",
+            "plain_udp": "RCodeSuccess"
+          },
+          "answers": {
+            "claude_udp": ["203.0.113.7"],
+            "claude_tcp_retry": ["203.0.113.7"],
+            "uu_udp": ["198.19.61.7"],
+            "plain_udp": ["198.19.61.7"]
+          },
+          "ttls": {
+            "claude_udp": [26],
+            "claude_tcp_retry": [21],
+            "uu_udp": [27],
+            "plain_udp": [60]
+          },
+          "claudeSetElements": ["203.0.113.7 expires 9s740ms"],
+          "uuSetElements": ["198.19.61.7 expires 21s940ms"],
+          "counters": {
+            "c_tun4_dns_udp": 0,
+            "c_tun4_dns_tcp": 0,
+            "c_tun4_traffic": 0,
+            "c_tun5_dns_udp": 2,
+            "c_tun5_dns_tcp": 5,
+            "c_tun5_traffic": 1,
+            "c_eth1_dns_udp": 1,
+            "c_eth1_dns_tcp": 0,
+            "c_eth1_traffic": 0,
+            "c_eth1_uu": 1,
+            "c_sink_dns_udp": 0,
+            "c_sink_dns_tcp": 0
+          }
+        },
+        "03-all-unavailable": {
+          "dropResult": "DROP_OK map=swy_sel_48bebc6d993aba83",
+          "wireRCode": {
+            "claude_udp": "RCodeServerFailure",
+            "claude_tcp_retry": "RCodeServerFailure",
+            "uu_udp": "RCodeServerFailure",
+            "plain_udp": "RCodeSuccess"
+          },
+          "gateLogWarnings": [
+            "upstream=203.0.113.53:53 bound=true total=1 error=write: operation not permitted",
+            "upstream=203.0.113.53:53 bound=true total=2 error=write: operation not permitted"
+          ],
+          "claudeSetElements": [],
+          "uuSetElements": ["198.19.61.7 expires 5s850ms"],
+          "counters": {
+            "c_tun4_dns_udp": 0,
+            "c_tun4_dns_tcp": 0,
+            "c_tun4_traffic": 0,
+            "c_tun5_dns_udp": 0,
+            "c_tun5_dns_tcp": 0,
+            "c_tun5_traffic": 0,
+            "c_eth1_dns_udp": 0,
+            "c_eth1_dns_tcp": 0,
+            "c_eth1_traffic": 0,
+            "c_eth1_uu": 1,
+            "c_sink_dns_udp": 0,
+            "c_sink_dns_tcp": 0
+          },
+          "note": "claude.test. and tcp.claude.test. failed closed with operation not permitted and zero packet leak; uu.test. returned RCodeServerFailure with no upstream warning logged (c_eth1_dns_udp=0) while cached uu traffic still egressed eth1 (c_eth1_uu=1)."
+        },
+        "reboot_recovery": {
+          "switchAfterDrop": "SWITCH_OK index=0 egress=tun4 table=10004",
+          "bootIdBefore": "e061992c-f71c-46fa-a73e-589008aa61af",
+          "bootIdAfter": "3b5af290-0e24-44e2-80aa-5d570544cbae",
+          "sinkBeforeGate": "Device \"swysink\" does not exist. (NO_SWYSINK; FIB table 200 does not exist)",
+          "sinkAfterGateStart": "swysink UP (empty bridge), rules '90: from all fwmark 0x400000/0xff0000 lookup 200' and '90: from all fwmark 0x500000/0xff0000 lookup 200', table 200 'default dev swysink scope link', sink-check ok=true",
+          "queryWithStaleBootId": "RCodeServerFailure (fail-closed)",
+          "bootRefreshed": "BOOT_REFRESHED old=e061992c-f71c-46fa-a73e-589008aa61af new=3b5af290-0e24-44e2-80aa-5d570544cbae",
+          "sinkAfterRefresh": "ok=true"
+        },
+        "04-after-reboot-recovered": {
+          "wireRCode": {
+            "claude_udp": "RCodeSuccess",
+            "claude_tcp_retry": "RCodeSuccess",
+            "uu_udp": "RCodeSuccess",
+            "plain_udp": "RCodeSuccess"
+          },
+          "answers": {
+            "claude_udp": ["203.0.113.7"],
+            "claude_tcp_retry": ["203.0.113.7"],
+            "uu_udp": ["198.19.61.7"],
+            "plain_udp": ["198.19.61.7"]
+          },
+          "ttls": {
+            "claude_udp": [26],
+            "claude_tcp_retry": [21],
+            "uu_udp": [26],
+            "plain_udp": [60]
+          },
+          "claudeSetElements": ["203.0.113.7 expires 9s440ms"],
+          "uuSetElements": ["198.19.61.7 expires 21s660ms"],
+          "counters": {
+            "c_tun4_dns_udp": 2,
+            "c_tun4_dns_tcp": 5,
+            "c_tun4_traffic": 1,
+            "c_tun5_dns_udp": 0,
+            "c_tun5_dns_tcp": 0,
+            "c_tun5_traffic": 0,
+            "c_eth1_dns_udp": 1,
+            "c_eth1_dns_tcp": 0,
+            "c_eth1_traffic": 0,
+            "c_eth1_uu": 1,
+            "c_sink_dns_udp": 0,
+            "c_sink_dns_tcp": 0
+          }
         }
-      ],
-      "unverifiedDueToBlocker": [
-        "Claude domain class ActivatePolicy + ServeOpenWrtDNSGate normal forwarding (tun4), atomic switch (tun5), and all-candidates-unavailable SERVFAIL/zero-leak",
-        "dorm-guest reboot followed by rebuildDNSClassSink sink recreation and stale-bootId fail-closed recovery",
-        "UU domain class direct routing (wan/eth1) in combined claude-uu policy"
-      ],
+      },
       "restored": {
-        "dormRestoreScript": "RESTORE_DORM_OK",
-        "birdRestarted": true
+        "dormRestore": "RESTORE_DORM_OK"
       }
     },
-    "immortalwrt_24_10_4_tunnel": {
-      "command": "TMPDIR=/var/tmp sh internal/integration/takeoverlab/domain-policy-verify.sh tunnel /var/tmp/swy-domain-out-tunnel",
-      "exit": 1,
-      "error": "policylab: prepare openwrt policy (tunnel): leased netifd static path could not be verified",
-      "note": "Constant-mark nftables v1.1.1 selector fragment rendered cleanly; failure occurred in linuxroute.inspect_netifd_policy_linux.go (ErrNetifdPath). Diagnostic 'nft -c -f -' printed inside policylab failed only because 'fw4 print' emits '[I] Section @zone[...]' info lines onto the captured buffer.",
-      "unverifiedDueToBlocker": [
-        "Dedicated LAN all-tunnel client (10.20.0.11/32) live forwarding on [tun4, tun5] and all-unavailable blocking"
-      ]
+    "immortalwrt_24_10_4_tunnel_client": {
+      "setupDigests": {
+        "bootId": "3b5af290-0e24-44e2-80aa-5d570544cbae",
+        "definitionsDigest": "855a8bec02b940f2f5b36d76bd7071801da28cd9bc57a28a95e0bd9695bb084d",
+        "forwardDigest": "4544fd3abef2dea8fe715cc1fe41ab2ddbadc4a44bd4aa0485f81e0ee95255de",
+        "classifierDigest": "c1b64d641e4b95c3813e3e777c8924c5914ceb2d5fddc7a6f1852b04a9d1d048",
+        "routes": 10,
+        "selectors": 1
+      },
+      "stages": {
+        "01-normal-tun4": {
+          "echoResponse": "tun4-claude",
+          "counters": {
+            "c_tun4_traffic": 4,
+            "c_tun5_traffic": 0,
+            "c_eth1_traffic": 0,
+            "c_eth1_uu": 0
+          }
+        },
+        "02-switched-tun5": {
+          "switchResult": "SWITCH_OK index=1 egress=tun5 table=10005",
+          "echoResponse": "tun5-de",
+          "counters": {
+            "c_tun4_traffic": 0,
+            "c_tun5_traffic": 4,
+            "c_eth1_traffic": 0,
+            "c_eth1_uu": 0
+          }
+        },
+        "03-all-unavailable": {
+          "dropResult": "DROP_OK map=swy_sel_48bebc6d993aba83",
+          "dialResult": "dial tcp 198.51.100.7:8443: i/o timeout (BLOCKED_OK)",
+          "counters": {
+            "c_tun4_traffic": 0,
+            "c_tun5_traffic": 0,
+            "c_eth1_traffic": 0,
+            "c_eth1_uu": 0
+          }
+        }
+      },
+      "restored": {
+        "dormRestore": "RESTORE_DORM_OK"
+      }
     },
     "opnsense_26_1_11": {
-      "command": "TMPDIR=/var/tmp sh internal/integration/takeoverlab/domain-policy-verify.sh opnsense /var/tmp/swy-domain-out-opn",
-      "exit": 0,
       "baselineReload": {
         "command": "configctl filter reload",
         "pfRules": 25,
@@ -125,6 +383,20 @@
         "syTablesRemaining": 0,
         "configXmlRestored": true
       }
+    },
+    "takeoverlab_baseline_verify": {
+      "command": "TMPDIR=/var/tmp sh internal/integration/takeoverlab/lab.sh verify",
+      "exit": 0,
+      "allPassed": true,
+      "passed": 69,
+      "total": 69,
+      "breakdown": {
+        "nodes": "25/25",
+        "exits": "6/6",
+        "dns": "4/4",
+        "netem": "4/4",
+        "toggle": "30/30"
+      }
     }
   },
   "artifacts": {
@@ -136,7 +408,7 @@
   "limitations": [
     "No real secrets, tokens, or non-documentation public IPs are included; all addresses use RFC 5737 (203.0.113.0/24, 198.51.100.0/24), RFC 2544 (198.18.0.0/15), or RFC 1918 lab subnets.",
     "ImmortalWrt 24.10.4 replica image does not ship a mosdns ipk; verification used a Go procd contract stub answering 'version' with v5.3.3 to satisfy openwrt.ReadMosDNSVersion/readRunningMosDNSConfig. ServeOpenWrtDNSGate itself does not forward DNS through mosdns.",
-    "ImmortalWrt 24.10.4 replica image does not ship kmod-dummy, blocking openwrt.ActivatePolicy on the DNS class sink step.",
+    "ImmortalWrt 24.10.4 replica image does not ship kmod-dummy; ApplyDNSClassSink automatically falls back to an empty, unaddressed bridge (stp_state 0).",
     "dorm-guest runs BIRD injecting a duplicate proto bird 10.20.0.0/24 route that conflicts with linuxroute.stableReturnRoute's single-route invariant unless paused.",
     "OPNsense 26.1.11 replica ships a default multi-interface /usr/local/etc/dnsmasq.conf, so PreparePolicyDNS explicitly refused provenance; native PF table install/readback was verified with the >=256-prefix threshold via PreparePolicy + WritePolicy + ObservePolicy + pfctl."
   ]

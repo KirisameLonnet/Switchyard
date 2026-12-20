@@ -10,7 +10,7 @@
 - 节点上需已有专用 UCI 挂接。已声明卸载（offload）或活动 flowtable 的设备，`node-openwrt-inspect` 返回 `unsupported-capability`。
 - OpenWrt 使用独立的原生安装入口。携带旧版 OpenWrt 能力编码的新编译返回 `unsupported-capability`，历史制品可通过 `explain-plan` 复核。实际 OpenWrt 25.12.6 来宾中的 Linux 写入入口同样拒绝；原生 rpcd 超时实验还观察到同包独立编辑一并被撤销。证据：[OpenWrt 原生能力和回退边界验证](../../verification/openwrt-native-boundary-2026-11-25.json)
 - 签名安装需要独立权威为该作用域登记的 Ed25519 种子（`--sign-key`）。
-- 启用 DNS 白名单类时，`ApplyDNSClassSink` 需要创建 `dummy` 接口 `swysink`，设备须预装 `kmod-dummy`（否则 `ip link add swysink type dummy` 失败）。
+- 启用 DNS 白名单类时，`ApplyDNSClassSink` 优先创建 `dummy` 接口 `swysink`；当宿主内核不支持 `dummy`（返回 `Unknown device type`、`Operation not supported` 或 `Not supported`）时，自动回退创建空桥接（`ip link add swysink type bridge stp_state 0`），因此原生 OpenWrt/ImmortalWrt 无需额外安装 `kmod-dummy`。回读与卸载仅认领 `dummy` 或零从属端口且无 IPv4 地址的空 `bridge`，绝不接管或删除带端口/带地址的外部桥接（如 `br-lan`）。
 
 ## 安装原生组件
 

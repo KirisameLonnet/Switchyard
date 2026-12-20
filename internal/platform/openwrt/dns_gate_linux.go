@@ -148,13 +148,13 @@ func AdmitDNSGateAnswer(ctx context.Context, p PolicyPreparation, groups []domai
 		if err := cmd.Run(); err != nil {
 			return time.Time{}, err
 		}
-	}
-	if _, err := ObservePolicyTransition(ctx, p); err != nil {
-		return time.Time{}, err
-	}
-	sets, err = ObserveMosDNSAddressSets(ctx, plan, 1)
-	if err != nil {
-		return time.Time{}, err
+		if _, err := ObservePolicyTransition(ctx, p); err != nil {
+			return time.Time{}, err
+		}
+		sets, err = ObserveMosDNSAddressSets(ctx, plan, 1)
+		if err != nil {
+			return time.Time{}, err
+		}
 	}
 	for _, group := range groups {
 		for _, addr := range addresses {

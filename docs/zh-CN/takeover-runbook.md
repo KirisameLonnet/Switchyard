@@ -23,18 +23,22 @@
 
 1. 发布候选构建完成，`SHA256SUMS` 核对通过，记录 `BUILD-INFO.txt` 的构建 SHA。
 2. 确认故障/重启演练（`icsm-1428`）与近似性能测量（`icsm-1429`）结论已归档；`icsm-1425` 真机测量按 2026-12-17 决定不执行。
-3. 在 `wrtdorm` 与 `opnsense` 执行只读导出并确认 `MANIFEST.txt` 中 `state-unchanged=yes`：
+3. 在 `wrtdorm` 与 `opnsense` 执行只读导出并确认 `MANIFEST.txt` 中 `state-unchanged=yes`。SSH 连接统一使用管理 IP 参数而非依赖易失效的主机名解析（默认示例 `WRTDORM_ADDR=192.168.1.1`、`OPNSENSE_ADDR=192.168.10.1`，执行时可按现场实际管理路径覆盖）：
    ```sh
-   # wrtdorm
-   SWY_EXPORT_DIR=/tmp sh deploy/takeover-prep/export/swy-export-wrtdorm.sh
+   WRTDORM_ADDR=${WRTDORM_ADDR:-192.168.1.1}
+   OPNSENSE_ADDR=${OPNSENSE_ADDR:-192.168.10.1}
+   # wrtdorm（只读导出，执行后立即删除远端 /tmp 压缩包）
+   ssh -o BatchMode=yes -o ConnectTimeout=5 "root@${WRTDORM_ADDR}" 'SWY_EXPORT_DIR=/tmp sh -s' \
+     < deploy/takeover-prep/export/swy-export-wrtdorm.sh
    # opnsense（不放心 configctl 时加 SWY_EXPORT_NO_CONFIGCTL=1）
-   SWY_EXPORT_DIR=/tmp sh deploy/takeover-prep/export/swy-export-opnsense.sh
+   ssh -o BatchMode=yes -o ConnectTimeout=5 "root@${OPNSENSE_ADDR}" 'SWY_EXPORT_DIR=/tmp SWY_EXPORT_NO_CONFIGCTL=1 sh -s' \
+     < deploy/takeover-prep/export/swy-export-opnsense.sh
    ```
 4. 将回退锚点写入持久备份目录 `/var/backups/switchyard-rollback/`（目录结构与原绝对路径一致，供回滚脚本自动识别）：
    - `wrtdorm`：`/etc/tun-controller.json`、`/etc/tun-failover/ceiling`、`/etc/crontabs/root`、`/etc/dnsmasq.conf`、`/etc/config/dhcp`、`/etc/config/uhttpd`、`/etc/config/switchyard-node`。
    - `opnsense`：`/conf/config.xml`、`/usr/local/etc/pf.conf`、`/usr/local/etc/unbound.opnsense.d/*.conf`、`pfctl -t <表> -T show` 导出到 `pf/tables/<表>.txt`。
-5. 取回导出包、本机运行 `swy-bundle redact` 脱敏归档，并删除设备 `/tmp` 下的临时压缩包。
-6. 启用 OpenWrt DNS 白名单类前，核查 `wrtdorm` 已预装 `kmod-dummy`（`ApplyDNSClassSink` 需要创建 `dummy` 接口 `swysink`，否则 `ip link add swysink type dummy` 失败）；同时核查 `bird` 是否重复导出直连路由（如 `10.20.0.0/24 proto bird` 会触发 `stableReturnRoute` 唯一性拒绝）。
+5. 取回导出包（核对远端与本地 SHA-256 一致）、本机运行 `swy-bundle redact` 脱敏归档，并立即删除设备 `/tmp` 下的临时压缩包（确认无残留）。
+6. 启用 OpenWrt DNS 白名单类前，无需强制预装 `kmod-dummy`：`ApplyDNSClassSink` 在内核缺少 `dummy` 模块时自动回退为无成员空 `bridge` 接口 `swysink`（`stp_state 0`）。已核实 `wrtdorm` 当前未安装 `kmod-dummy` 且 `br-lan` 上无重复 `proto bird` 直连路由（若其他接口存在 `proto bird` 与 `proto kernel` 重复前缀，须在启用前确认不会触发 `stableReturnRoute` 唯一性拒绝）。
 
 ## 三、个人网络单站全控切换步骤（`wrtdorm` + 下游 `opnsense`）
 

@@ -473,31 +473,34 @@ type ifaceAddr struct {
 }
 
 type linuxFacts struct {
-	node            string
-	present         bool
-	rules           []parsedRule
-	tableDefaults   map[string]parsedRoute
-	tablePrefixes   map[string][]parsedRoute
-	defaultDev      string
-	defaultGW       string
-	lanDevice       string
-	lanSubnets      []netip.Prefix
-	lanGateway      netip.Addr
-	wgDevice        string
-	wgSubnets       []netip.Prefix
-	ifaces          []ifaceAddr
-	fullTunnelHosts []netip.Prefix
-	tableNames      map[string]string
-	notes           []string
+	node                  string
+	present               bool
+	rules                 []parsedRule
+	tableDefaults         map[string]parsedRoute
+	tablePrefixes         map[string][]parsedRoute
+	tableNonUnicastCounts map[string]int
+	defaultDev            string
+	defaultGW             string
+	lanDevice             string
+	lanSubnets            []netip.Prefix
+	lanGateway            netip.Addr
+	wgDevice              string
+	wgSubnets             []netip.Prefix
+	ifaces                []ifaceAddr
+	fullTunnelHosts       []netip.Prefix
+	unhealthyTunnels      []string
+	tableNames            map[string]string
+	notes                 []string
 }
 
 func parseLinuxBundle(b *Bundle, node string) linuxFacts {
 	facts := linuxFacts{
-		node:          node,
-		present:       b != nil,
-		tableDefaults: map[string]parsedRoute{},
-		tablePrefixes: map[string][]parsedRoute{},
-		tableNames:    map[string]string{},
+		node:                  node,
+		present:               b != nil,
+		tableDefaults:         map[string]parsedRoute{},
+		tablePrefixes:         map[string][]parsedRoute{},
+		tableNonUnicastCounts: map[string]int{},
+		tableNames:            map[string]string{},
 	}
 	if b == nil {
 		return facts
@@ -516,6 +519,13 @@ func parseLinuxBundle(b *Bundle, node string) linuxFacts {
 		}
 	}
 
+	wgSet := map[string]bool{}
+	if text, ok := b.Text("wg/interfaces.txt"); ok {
+		for _, name := range strings.Fields(text) {
+			wgSet[name] = true
+		}
+	}
+
 	if text, ok := b.Text("ip/addr4.txt"); ok {
 		facts.ifaces = parseIPAddr4(text)
 		for _, item := range facts.ifaces {
@@ -525,8 +535,8 @@ func parseLinuxBundle(b *Bundle, node string) linuxFacts {
 			}
 			netPrefix := item.prefix.Masked()
 			switch {
-			case strings.HasPrefix(name, "wg"):
-				if facts.wgDevice == "" {
+			case wgSet[name] || strings.HasPrefix(name, "wg"):
+				if facts.wgDevice == "" || (!strings.HasPrefix(facts.wgDevice, "wg") && strings.HasPrefix(name, "wg")) {
 					facts.wgDevice = name
 				}
 				facts.wgSubnets = append(facts.wgSubnets, netPrefix)
@@ -553,6 +563,12 @@ func parseLinuxBundle(b *Bundle, node string) linuxFacts {
 	if text, ok := b.Text("ip/route4-all.txt"); ok {
 		routes := parseIPRoutes4(text)
 		for _, r := range routes {
+			if r.kind == "blackhole" || r.kind == "unreachable" || r.kind == "prohibit" {
+				if r.table != "local" && r.table != "255" && r.dst.Bits() > 0 {
+					facts.tableNonUnicastCounts[r.table]++
+				}
+				continue
+			}
 			if r.kind != "unicast" || r.dev == "" {
 				continue
 			}
@@ -586,6 +602,22 @@ func parseLinuxBundle(b *Bundle, node string) linuxFacts {
 			token := strings.Fields(line)[0]
 			if p, err := parseMigrationPrefix(token); err == nil && p.Addr().Is4() {
 				facts.fullTunnelHosts = append(facts.fullTunnelHosts, p)
+			}
+		}
+	}
+
+	if text, ok := b.Text("ctl/tun-controller-state.json"); ok {
+		var state struct {
+			Health map[string]struct {
+				OK *bool `json:"ok"`
+			} `json:"health"`
+		}
+		if json.Unmarshal([]byte(text), &state) == nil {
+			for _, name := range sortedKeys(state.Health) {
+				entry := state.Health[name]
+				if entry.OK != nil && !*entry.OK {
+					facts.unhealthyTunnels = append(facts.unhealthyTunnels, name)
+				}
 			}
 		}
 	}
@@ -1119,6 +1151,10 @@ func buildIntentDocument(tenant string, mode TopologyMode, internal []netip.Pref
 	}
 	if sourceFacts.present {
 		for _, r := range sourceFacts.rules {
+			if (r.action == "unreachable" || r.action == "blackhole" || r.action == "prohibit") && r.hasMark {
+				plan.Notes = append(plan.Notes, fmt.Sprintf("%s fwmark rule pref=%d (0x%x -> %s) provides fail-closed fallback; requires resolver/nft mark binding in Switchyard", sourceFacts.node, r.pref, r.fwmark, r.action))
+				continue
+			}
 			if r.action != "lookup" || r.table == "local" || r.table == "255" || r.table == "default" || r.table == "253" {
 				continue
 			}
@@ -1136,6 +1172,8 @@ func buildIntentDocument(tenant string, mode TopologyMode, internal []netip.Pref
 				if len(prefixes) == 0 {
 					if r.hasMark {
 						plan.Notes = append(plan.Notes, fmt.Sprintf("%s fwmark rule pref=%d (0x%x -> table %s) has no static destination prefixes; requires resolver/nft mark binding in Switchyard", sourceFacts.node, r.pref, r.fwmark, r.table))
+					} else if n := sourceFacts.tableNonUnicastCounts[r.table]; n > 0 {
+						plan.Notes = append(plan.Notes, fmt.Sprintf("%s policy rule pref=%d (table %s) contains %d non-unicast fail-closed guard routes; requires DNS/domain fail-closed binding in Switchyard", sourceFacts.node, r.pref, r.table, n))
 					}
 					continue
 				}
@@ -1179,6 +1217,10 @@ func buildIntentDocument(tenant string, mode TopologyMode, internal []netip.Pref
 					addRule(groupID+"-rule", IntentMatch{DestinationGroups: []IntentGroupRef{{TenantID: tenant, GroupID: groupID}}}, dev)
 				}
 			}
+		}
+
+		for _, name := range sourceFacts.unhealthyTunnels {
+			plan.Notes = append(plan.Notes, fmt.Sprintf("%s tunnel %s reported unhealthy (ok=false) in ctl/tun-controller-state.json at export time", sourceFacts.node, name))
 		}
 	}
 
@@ -1295,6 +1337,11 @@ func buildLinuxSummary(node, role string, provided bool, f linuxFacts) NodeRoleS
 	}
 	tables := sortedKeys(f.tableDefaults)
 	for _, t := range sortedKeys(f.tablePrefixes) {
+		if !containsString(tables, t) {
+			tables = append(tables, t)
+		}
+	}
+	for _, t := range sortedKeys(f.tableNonUnicastCounts) {
 		if !containsString(tables, t) {
 			tables = append(tables, t)
 		}

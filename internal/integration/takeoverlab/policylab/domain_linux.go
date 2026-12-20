@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -113,6 +114,28 @@ func runMosDNSStub(args []string) error {
 func runDNSUpstream(f map[string]string) error {
 	listenAddr := defaultFlag(f, "listen", "0.0.0.0:53")
 	answerIP := netip.MustParseAddr(defaultFlag(f, "answer", domainClaudeAns)).As4()
+	answerMap := map[string][4]byte{}
+	if rawMap := strings.TrimSpace(f["answer-map"]); rawMap != "" {
+		for _, entry := range strings.Split(rawMap, ",") {
+			entry = strings.TrimSpace(entry)
+			if entry == "" {
+				continue
+			}
+			k, v, ok := strings.Cut(entry, "=")
+			if !ok {
+				return fmt.Errorf("invalid --answer-map entry %q", entry)
+			}
+			key := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(k), "."))
+			if key == "" {
+				return fmt.Errorf("empty domain in --answer-map entry %q", entry)
+			}
+			addr, err := netip.ParseAddr(strings.TrimSpace(v))
+			if err != nil || !addr.Is4() {
+				return fmt.Errorf("invalid IPv4 address in --answer-map entry %q", entry)
+			}
+			answerMap[key] = addr.As4()
+		}
+	}
 	truncPrefix := f["tcp-trunc-prefix"]
 	logPath := f["log"]
 	id := defaultFlag(f, "id", "upstream")
@@ -136,9 +159,13 @@ func runDNSUpstream(f map[string]string) error {
 		if trunc {
 			q.Truncated = true
 		} else if q.Questions[0].Type == dnsmessage.TypeA {
+			replyIP := answerIP
+			if mapped, ok := answerMap[strings.ToLower(strings.TrimSuffix(qname, "."))]; ok {
+				replyIP = mapped
+			}
 			q.Answers = []dnsmessage.Resource{{
 				Header: dnsmessage.ResourceHeader{Name: q.Questions[0].Name, Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET, TTL: 60},
-				Body:   &dnsmessage.AResource{A: answerIP},
+				Body:   &dnsmessage.AResource{A: replyIP},
 			}}
 		}
 		packed, err := q.Pack()
@@ -323,6 +350,51 @@ func hexDigest(label string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+func mergeNonOverlappingIPv4Prefixes(groups ...[]netip.Prefix) []netip.Prefix {
+	var all []netip.Prefix
+	for _, g := range groups {
+		for _, p := range g {
+			if p.IsValid() && p.Addr().Is4() {
+				all = append(all, p.Masked())
+			}
+		}
+	}
+	// Wider prefixes first so any narrower duplicate/subnet is dropped cleanly.
+	slices.SortFunc(all, func(a, b netip.Prefix) int {
+		if n := a.Bits() - b.Bits(); n != 0 {
+			return n
+		}
+		return a.Addr().Compare(b.Addr())
+	})
+	out := make([]netip.Prefix, 0, len(all))
+	for _, p := range all {
+		overlaps := false
+		for _, existing := range out {
+			if p.Overlaps(existing) {
+				overlaps = true
+				break
+			}
+		}
+		if !overlaps {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func stripFW4InfoLines(s string) string {
+	lines := strings.Split(s, "\n")
+	out := make([]string, 0, len(lines))
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "[I] ") || strings.HasPrefix(trimmed, "[!] ") {
+			continue
+		}
+		out = append(out, line)
+	}
+	return strings.Join(out, "\n")
+}
+
 func openWrtDomainSetup(f map[string]string) error {
 	mode := defaultFlag(f, "mode", "claude-uu")
 	statePath := defaultFlag(f, "state", domainDefaultState)
@@ -403,9 +475,10 @@ func openWrtDomainSetup(f map[string]string) error {
 			Upstream:          plainUp,
 			ProtectedUpstream: protUp,
 			Forwarders:        []netip.Addr{netip.MustParseAddr("127.0.0.1")},
-			UpstreamBindings: []domain.DNSClassUpstreamBinding{{
-				Group: claudeGroup.Version, Mark: 0x400000, Mask: 0xff0000,
-			}},
+			UpstreamBindings: []domain.DNSClassUpstreamBinding{
+				{Group: claudeGroup.Version, Mark: 0x400000, Mask: 0xff0000},
+				{Group: uuGroup.Version, Mark: 0x500000, Mask: 0xff0000},
+			},
 			UpstreamSink: sink,
 		}
 		dns := &domain.OpenWrtDNSPolicy{
@@ -448,10 +521,20 @@ func openWrtDomainSetup(f map[string]string) error {
 		setNames["claude"] = claudeSet
 		setNames["uu"] = uuSet
 	case "tunnel":
-		scope.InternalDestinations = []netip.Prefix{
+		scope.InternalDestinations = mergeNonOverlappingIPv4Prefixes([]netip.Prefix{
+			netip.MustParsePrefix("0.0.0.0/8"),
 			netip.MustParsePrefix("10.0.0.0/8"),
+			netip.MustParsePrefix("127.0.0.0/8"),
+			netip.MustParsePrefix("169.254.0.0/16"),
 			netip.MustParsePrefix("172.16.0.0/12"),
 			netip.MustParsePrefix("192.168.0.0/16"),
+			netip.MustParsePrefix("224.0.0.0/4"),
+			netip.MustParsePrefix("240.0.0.0/4"),
+		}, anchor.LocalDestinations)
+		var canonErr error
+		scope, canonErr = scope.Canonical()
+		if canonErr != nil {
+			return fmt.Errorf("canonical tunnel scope: %w", canonErr)
 		}
 		model.Scope = &scope
 		policy = domain.Policy{
@@ -486,7 +569,7 @@ func openWrtDomainSetup(f map[string]string) error {
 			if fw4Out, ferr := runCmd("/sbin/fw4", "", "print"); ferr == nil {
 				target := "include \"/etc/switchyard/fw4.d/swy_" + domainLeaseID + "_defs.nft\""
 				if strings.Contains(fw4Out, target) {
-					cand := strings.Replace(fw4Out, target, string(frag), 1)
+					cand := stripFW4InfoLines(strings.Replace(fw4Out, target, string(frag), 1))
 					if nft, nerr := findNFT(); nerr == nil {
 						if _, cerr := runCmd(nft, cand, "-c", "-f", "-"); cerr != nil {
 							fmt.Fprintf(os.Stderr, "--- NFT CHECK ERR ---\n%s\n--- END NFT CHECK ERR ---\n", cerr)
@@ -573,6 +656,20 @@ func openWrtDomainSetup(f map[string]string) error {
 	return nil
 }
 
+type labOpenWrtPolicyRecord struct {
+	Version             string                             `json:"schemaVersion"`
+	AuthorityID         string                             `json:"authorityId,omitempty"`
+	AuthorityGeneration uint64                             `json:"authorityGeneration,omitempty"`
+	Phase               string                             `json:"phase"`
+	Permit              domain.InitialBlockPermit          `json:"permit"`
+	Plan                compiler.OpenWrtPolicyCapabilities `json:"plan"`
+	Management          string                             `json:"managementPathSha256"`
+	BootID              string                             `json:"bootId"`
+	PreparedAt          time.Time                          `json:"preparedAt"`
+	Deadline            time.Time                          `json:"deadline"`
+	Result              *agent.OpenWrtRoutedResult         `json:"result,omitempty"`
+}
+
 func writeOpenWrtJournalRecord(state domainLabState, model compiler.OpenWrtPolicyModel, resolver *domain.OpenWrtDNSResolverProfile, preparedAt, deadline time.Time) error {
 	if err := os.MkdirAll(domainJournalDir, 0o700); err != nil {
 		return err
@@ -583,28 +680,36 @@ func writeOpenWrtJournalRecord(state domainLabState, model compiler.OpenWrtPolic
 		Preparation:   state.Preparation,
 		DNSResolver:   resolver,
 	}
-	result := map[string]any{
-		"operationId":      state.Permit.OperationID,
-		"planHash":         state.Permit.PlanHash,
-		"workId":           state.Permit.ReleaseWorkID,
-		"targetRevision":   state.Permit.TargetRevision,
-		"rules":            state.Result,
-		"routingSha256":    state.Preparation.RoutingDigest,
-		"replySha256":      state.Preparation.RoutingDigest,
-		"managementSha256": state.Management,
+	result := &agent.OpenWrtRoutedResult{
+		OperationID:      state.Permit.OperationID,
+		PlanHash:         state.Permit.PlanHash,
+		WorkID:           state.Permit.ReleaseWorkID,
+		TargetRevision:   state.Permit.TargetRevision,
+		Rules:            state.Result,
+		RoutingDigest:    state.Preparation.RoutingDigest,
+		ReplyDigest:      state.Preparation.RoutingDigest,
+		ManagementDigest: state.Management,
 	}
-	rec := map[string]any{
-		"schemaVersion":        "switchyard.openwrt-policy-journal.v2",
-		"phase":                "verified",
-		"permit":               state.Permit,
-		"plan":                 caps,
-		"managementPathSha256": state.Management,
-		"bootId":               state.BootID,
-		"preparedAt":           preparedAt,
-		"deadline":             deadline,
-		"result":               result,
+	rec := labOpenWrtPolicyRecord{
+		Version:    "switchyard.openwrt-policy-journal.v2",
+		Phase:      "verified",
+		Permit:     state.Permit,
+		Plan:       caps,
+		Management: state.Management,
+		BootID:     state.BootID,
+		PreparedAt: preparedAt,
+		Deadline:   deadline,
+		Result:     result,
 	}
-	return writeJSONFile(domainJournalFile, rec, 0o600)
+	return writeCompactJSONFile(domainJournalFile, rec, 0o600)
+}
+
+func writeCompactJSONFile(path string, v any, mode os.FileMode) error {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return writeAtomicFile(path, raw, mode)
 }
 
 func writeJSONFile(path string, v any, mode os.FileMode) error {
@@ -612,11 +717,19 @@ func writeJSONFile(path string, v any, mode os.FileMode) error {
 	if err != nil {
 		return err
 	}
+	return writeAtomicFile(path, raw, mode)
+}
+
+func writeAtomicFile(path string, raw []byte, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, raw, mode); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp, mode); err != nil {
+		_ = os.Remove(tmp)
 		return err
 	}
 	return os.Rename(tmp, path)
@@ -658,20 +771,60 @@ func openWrtDomainSwitch(f map[string]string) error {
 	if err != nil {
 		return err
 	}
-	text, err := compiler.LinuxSelectorSwitchText(state.Selectors[0], domain.SelectorPosition(idx))
-	if err != nil {
-		return err
+	selector := state.Selectors[0]
+	candidate, ok := selector.CandidateOf(domain.SelectorPosition(idx))
+	if !ok {
+		return compiler.ErrInvalidPlan
 	}
 	nft, err := findNFT()
 	if err != nil {
 		return err
 	}
+	mapName := compiler.LinuxSelectorMapName(selector.ID)
+	hasElem, err := selectorMapHasElements(nft, mapName)
+	if err != nil {
+		return err
+	}
+	var text []byte
+	if !hasElem {
+		text = fmt.Appendf(nil, "add element inet fw4 %s { %d : goto %s }\n",
+			mapName, compiler.LinuxSelectorKey, compiler.LinuxSelectorChainName(selector.ID, candidate.Position))
+	} else {
+		text, err = compiler.LinuxSelectorSwitchText(selector, domain.SelectorPosition(idx))
+		if err != nil {
+			return err
+		}
+	}
 	if _, err := runCmd(nft, string(text), "-f", "-"); err != nil {
 		return err
 	}
 	fmt.Printf("SWITCH_OK index=%d egress=%s table=%d\n", idx,
-		state.Selectors[0].Candidates[idx].EgressID, state.Selectors[0].Candidates[idx].Table)
+		candidate.EgressID, candidate.Table)
 	return nil
+}
+
+func selectorMapHasElements(nft, mapName string) (bool, error) {
+	out, err := runCmd(nft, "", "-j", "list", "map", "inet", "fw4", mapName)
+	if err != nil {
+		return false, err
+	}
+	var doc struct {
+		NFTables []struct {
+			Map *struct {
+				Name string            `json:"name"`
+				Elem []json.RawMessage `json:"elem"`
+			} `json:"map"`
+		} `json:"nftables"`
+	}
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		return false, fmt.Errorf("parse nft map %s: %w", mapName, err)
+	}
+	for _, item := range doc.NFTables {
+		if item.Map != nil && item.Map.Name == mapName {
+			return len(item.Map.Elem) > 0, nil
+		}
+	}
+	return false, fmt.Errorf("nft map %s not found in output", mapName)
 }
 
 func openWrtDomainDrop(f map[string]string) error {
@@ -829,19 +982,17 @@ func openWrtDomainRefreshBoot(f map[string]string) error {
 	if err != nil {
 		return err
 	}
-	var doc map[string]any
+	var doc labOpenWrtPolicyRecord
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return err
 	}
-	oldBoot := doc["bootId"]
+	oldBoot := doc.BootID
 	now := time.Now().UTC().Truncate(time.Second)
-	doc["bootId"] = bootID
-	doc["preparedAt"] = now
-	doc["deadline"] = now.Add(30 * time.Second)
-	if permit, ok := doc["permit"].(map[string]any); ok {
-		permit["expiresAt"] = now.Add(24 * time.Hour).Format(time.RFC3339)
-	}
-	if err := writeJSONFile(domainJournalFile, doc, 0o600); err != nil {
+	doc.BootID = bootID
+	doc.PreparedAt = now
+	doc.Deadline = now.Add(30 * time.Second)
+	doc.Permit.ExpiresAt = now.Add(24 * time.Hour).Format(time.RFC3339)
+	if err := writeCompactJSONFile(domainJournalFile, doc, 0o600); err != nil {
 		return err
 	}
 	fmt.Printf("BOOT_REFRESHED old=%v new=%s\n", oldBoot, bootID)

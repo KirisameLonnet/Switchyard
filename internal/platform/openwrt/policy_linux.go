@@ -241,7 +241,23 @@ func observePolicyPaths(ctx context.Context, candidate PolicyCandidate) (FW4Forw
 			return empty, "", errors.Join(ErrRoutedLease, err)
 		}
 	}
-	kernel, err := linuxroute.InspectNetifdPolicyReplies(ctx, candidate.Program.Routing, device, inode, replies)
+	var ownedSinks []linuxroute.NetifdOwnedSink
+	addOwnedSink := func(dns *domain.OpenWrtDNSPolicy) {
+		if dns == nil || dns.Gate == nil || dns.Gate.UpstreamSink == nil {
+			return
+		}
+		sink := linuxroute.NetifdOwnedSink{
+			Device:   dns.Gate.UpstreamSink.Device,
+			Table:    dns.Gate.UpstreamSink.Table,
+			Priority: dns.Gate.UpstreamSink.Priority,
+		}
+		if !slices.Contains(ownedSinks, sink) {
+			ownedSinks = append(ownedSinks, sink)
+		}
+	}
+	addOwnedSink(candidate.Program.DNS)
+	addOwnedSink(candidate.PreviousDNS)
+	kernel, err := linuxroute.InspectNetifdPolicyRepliesWithSinks(ctx, candidate.Program.Routing, device, inode, replies, ownedSinks)
 	if err != nil {
 		return empty, "", err
 	}

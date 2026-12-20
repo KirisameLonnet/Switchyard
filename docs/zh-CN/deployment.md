@@ -493,7 +493,7 @@ Switchyard 本身保留完整的两站复制能力（见上文“两站对等控
 - [serve-single-site.json](../../deploy/openwrt/examples/serve-single-site.json)：省略 `siteReplication`、`accountReplication` 与远程 `compiler`，`ory.whoami` 指向本机回环；`grpc.*` 绑定 `0.0.0.0:8444..8448`（须配合防火墙仅放行本机与受管 LAN），`nodeEnrollment.inventoryEndpoint` 填节点可达地址（例如 `wrtdorm` 的 LAN 地址，便于本机及下游受管 OPNsense 等节点接入）。
 - [backup-local.json](../../deploy/openwrt/examples/backup-local.json) 与 [pg-backup-local.env](../../deploy/openwrt/examples/pg-backup-local.env)：备份落在持久目录 `/srv/switchyard/backup/`（避免 tmpfs `/var` 重启丢失），不配置对端复制。
 - [egress-switch-openwrt.json](../../deploy/openwrt/examples/egress-switch-openwrt.json)：启用 `openWrtPolicy: true`，直接读取 `/etc/switchyard/fw4-journal/policy.json` 并驱动 `table inet fw4` 内的选择器；配合 `switchyard-node` 包新增的可选 procd 服务 `switchyard_dns_gate`（`START=24`，开机重建 DNS 兜底 sink）与 `switchyard_egress_switch`（`START=96`，接续 `switchyard` 启动出口探测与自动切换），通过 `/etc/config/switchyard-node` 启用。
-- 启用 OpenWrt DNS 白名单类时，`ApplyDNSClassSink` 需要创建 `dummy` 接口 `swysink`，设备须预装 `kmod-dummy`（否则 `ip link add swysink type dummy` 失败）。
+- 启用 OpenWrt DNS 白名单类时，`ApplyDNSClassSink` 优先创建 `dummy` 接口 `swysink`；若宿主不支持 `dummy`，自动回退创建空桥接（`ip link add swysink type bridge stp_state 0`），原生 OpenWrt/ImmortalWrt 无需额外安装 `kmod-dummy`。仅无从属端口且无 IPv4 地址的空 `bridge` 会被视为 Switchyard 自有 sink，外部桥接不会被接管或删除。
 
 `deploy/openwrt/etc/sysupgrade.conf` 已包含 `/usr/sbin/kratos`、`/usr/share/switchyard/web/`、`/etc/init.d/switchyard_fw4`、`switchyard_dns_gate`、`switchyard_egress_switch`、`/etc/config/switchyard-node` 与 `/etc/switchyard-node/`。
 
