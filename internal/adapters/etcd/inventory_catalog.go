@@ -123,16 +123,20 @@ func (s *Store) listInventoryCatalog(ctx context.Context, q domain.InventoryCata
 			if err != nil {
 				return empty, err
 			}
-			if record.CurrentCertificate != nil && !record.Disabled && record.Authority == s.IdentityAuthority() && !seen[record.Scope] {
-				view.Nodes = append(view.Nodes, record.Scope)
-				state := record.State(now)
-				if state == "connected" {
-					state = "registered"
+			if record.CurrentCertificate != nil && !record.Disabled && record.Authority == s.IdentityAuthority() {
+				if !seen[record.Scope] {
+					view.Nodes = append(view.Nodes, record.Scope)
+					seen[record.Scope] = true
 				}
-				view.NodeDetails[record.Scope] = domain.InventoryCatalogNodeDetails{
-					Alias: record.Spec.Alias, Platform: record.Spec.Platform, ConnectionState: state,
+				if _, exists := view.NodeDetails[record.Scope]; !exists {
+					state := record.State(now)
+					if state == "connected" {
+						state = "registered"
+					}
+					view.NodeDetails[record.Scope] = domain.InventoryCatalogNodeDetails{
+						Alias: record.Spec.Alias, Platform: record.Spec.Platform, ConnectionState: state,
+					}
 				}
-				seen[record.Scope] = true
 			}
 		}
 		view.Complete = true
