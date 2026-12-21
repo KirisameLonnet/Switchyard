@@ -85,15 +85,32 @@ func verifyDNSGateResolver(ctx context.Context, p PolicyPreparation) error {
 // journal lock. It checks native routing and ownership on both sides of the
 // atomic set update. A failed check must suppress the DNS answer.
 func AdmitDNSGateAnswer(ctx context.Context, p PolicyPreparation, groups []domain.DNSGroupVersion, addresses []netip.Addr) (time.Time, error) {
+	return admitDNSGateAnswer(ctx, p, groups, addresses, true)
+}
+
+// AdmitDNSGateAnswerVerified admits a DNS answer when the caller has already
+// verified the active policy transition for the current journal record. For
+// protected answers it still proves destination coverage, updates the kernel
+// nftables set atomically and reads back the admitted elements before release.
+func AdmitDNSGateAnswerVerified(ctx context.Context, p PolicyPreparation, groups []domain.DNSGroupVersion, addresses []netip.Addr) (time.Time, error) {
+	return admitDNSGateAnswer(ctx, p, groups, addresses, false)
+}
+
+func admitDNSGateAnswer(ctx context.Context, p PolicyPreparation, groups []domain.DNSGroupVersion, addresses []netip.Addr, verifyTransition bool) (time.Time, error) {
 	dns := p.Candidate.Program.DNS
 	if dns == nil || dns.Gate == nil || len(addresses) > 512 {
 		return time.Time{}, ErrMosDNSBinding
 	}
+	if !verifyTransition && len(groups) == 0 {
+		return time.Now().Add(time.Duration(dns.TimeoutSeconds) * time.Second), nil
+	}
 	if !dnsGateAddressesCovered(p.Candidate.Program, groups, addresses) {
 		return time.Time{}, ErrMosDNSBinding
 	}
-	if _, err := ObservePolicyTransition(ctx, p); err != nil {
-		return time.Time{}, err
+	if verifyTransition {
+		if _, err := ObservePolicyTransition(ctx, p); err != nil {
+			return time.Time{}, err
+		}
 	}
 	plan := dnsGateSetPlan(dns)
 	sets, err := ObserveMosDNSAddressSets(ctx, plan, 1)
@@ -148,8 +165,10 @@ func AdmitDNSGateAnswer(ctx context.Context, p PolicyPreparation, groups []domai
 		if err := cmd.Run(); err != nil {
 			return time.Time{}, err
 		}
-		if _, err := ObservePolicyTransition(ctx, p); err != nil {
-			return time.Time{}, err
+		if verifyTransition {
+			if _, err := ObservePolicyTransition(ctx, p); err != nil {
+				return time.Time{}, err
+			}
 		}
 		sets, err = ObserveMosDNSAddressSets(ctx, plan, 1)
 		if err != nil {
@@ -197,7 +216,27 @@ func dnsGateAddressesCovered(p domain.OpenWrtPolicyProgram, groups []domain.DNSG
 			set, _ := compiler.OpenWrtDNSSetIdentity(domain.DNSAddressSetKey{Resolver: p.DNS.Scope, Group: group, Family: family})
 			covered := false
 			for _, route := range program.Routes {
-				if route.DNSSet == set && route.Destination.BitLen() == addr.BitLen() && route.Destination.Compare(addr) <= 0 && route.LastDestination().Compare(addr) >= 0 {
+				if route.DNSSet != set {
+					continue
+				}
+				if route.DestinationSet != "" {
+					for _, aset := range program.AddressSets {
+						if aset.Name != route.DestinationSet {
+							continue
+						}
+						for _, prefix := range aset.Prefixes {
+							if prefix.Addr().BitLen() == addr.BitLen() && prefix.Contains(addr) {
+								covered = true
+								break
+							}
+						}
+					}
+					if covered {
+						break
+					}
+					continue
+				}
+				if route.Destination.BitLen() == addr.BitLen() && route.Destination.Compare(addr) <= 0 && route.LastDestination().Compare(addr) >= 0 {
 					covered = true
 					break
 				}

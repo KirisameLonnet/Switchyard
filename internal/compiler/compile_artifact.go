@@ -176,7 +176,7 @@ func CompileArtifact(tenant, version string, snapshots []domain.Snapshot) ([]byt
 // ValidateObservations checks the registered observation model and ownership
 // independently of which paths a future policy selects.
 func ValidateObservations(tenant, version string, snapshots []domain.Snapshot) error {
-	manifest, byKind, analysis, err := freezeCompileInputs(tenant, version, snapshots)
+	manifest, byKind, analysis, err := freezeCompilationSnapshots(tenant, version, snapshots)
 	if err != nil {
 		return err
 	}

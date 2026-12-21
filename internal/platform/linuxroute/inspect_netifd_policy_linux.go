@@ -149,8 +149,26 @@ func inspectNetifdPolicySnapshot(ctx context.Context, program domain.LinuxRouted
 		if !in.AdminUp || !out.AdminUp || !in.RunningFlag || !out.RunningFlag || in.IfIndex <= 0 || out.IfIndex <= 0 || in.IfIndex == out.IfIndex || in.MTU < int(route.MaxPacketBytes) || out.MTU < int(route.MaxPacketBytes) {
 			return empty, ErrScope
 		}
+		dstFirst, dstLast := route.Destination, route.LastDestination()
+		var setPrefixes []netip.Prefix
+		if route.DestinationSet != "" {
+			sample, ok := program.RouteDestinationSample(route)
+			if !ok {
+				return empty, ErrScope
+			}
+			dstFirst, dstLast = sample, sample
+			for _, aset := range program.AddressSets {
+				if aset.Name != route.DestinationSet || len(aset.Prefixes) == 0 {
+					continue
+				}
+				setPrefixes = aset.Prefixes
+				dstFirst = aset.Prefixes[0].Masked().Addr()
+				dstLast = domain.LastPrefixAddress(aset.Prefixes[len(aset.Prefixes)-1].Masked())
+				break
+			}
+		}
 		lease := Lease{Device: device, Inode: inode, Ingress: route.Ingress, Egress: route.Egress, Mark: route.Mark, Mask: route.Mask, Table: route.Table, LookupPriority: route.LookupPriority, TerminalPriority: route.TerminalPriority,
-			Packets: []Packet{{Source: sampleSource, Destination: route.Destination, Gateway: route.Gateway, DeviceRoute: route.DeviceRoute}}}
+			Packets: []Packet{{Source: sampleSource, Destination: dstFirst, Gateway: route.Gateway, DeviceRoute: route.DeviceRoute}}}
 		family := "ipv4"
 		if route.Source.Is6() {
 			family = "ipv6"
@@ -160,30 +178,38 @@ func inspectNetifdPolicySnapshot(ctx context.Context, program domain.LinuxRouted
 		}
 		packet := lease.Packets[0]
 		forward, ok := queryGatewayDefault(ctx, lease, packet, uint32(in.IfIndex), uint32(out.IfIndex), unix.RTPROT_STATIC)
-		if !ok || !stableGatewayRange(tables.Routes, route.Destination, route.LastDestination(), forward, unix.RTPROT_STATIC) {
+		stable := false
+		if ok {
+			if len(setPrefixes) != 0 {
+				stable = stableGatewayPrefixes(tables.Routes, setPrefixes, forward, unix.RTPROT_STATIC)
+			} else {
+				stable = stableGatewayRange(tables.Routes, dstFirst, dstLast, forward, unix.RTPROT_STATIC)
+			}
+		}
+		if !ok || !stable {
 			return empty, ErrNetifdPath
 		}
-		packet.Destination = route.LastDestination()
+		packet.Destination = dstLast
 		end, ok := queryGatewayDefault(ctx, lease, packet, uint32(in.IfIndex), uint32(out.IfIndex), unix.RTPROT_STATIC)
 		if !ok || !reflect.DeepEqual(forward, end) {
 			return empty, ErrNetifdPath
 		}
-		relevant, known := returnRulesForClass(rules.Rules, family, route.Destination, route.LastDestination(), route.Source, route.LastSource())
+		relevant, known := returnRulesForClass(rules.Rules, family, dstFirst, dstLast, route.Source, route.LastSource())
 		if !known || !returnRulesIndependentOfTransport(relevant, family, out.Name) {
 			return empty, ErrReturnPath
 		}
-		reply, ok := queryStagedReturn(ctx, route.Destination, sampleSource, in, out, unix.RT_TABLE_MAIN, replySpec.Gateway)
+		reply, ok := queryStagedReturn(ctx, dstFirst, sampleSource, in, out, unix.RT_TABLE_MAIN, replySpec.Gateway)
 		if !ok || reply.Destination != replySpec.Prefix || !reply.Destination.Contains(route.Source) || !reply.Destination.Contains(route.LastSource()) {
 			return empty, ErrReturnPath
 		}
 		returnRoutes := tables.Routes
 		if route.SourceLast.IsValid() && !replySpec.Gateway.IsValid() {
-			returnRoutes = excludeIngressLocalRoutes(tables.Routes, uint32(in.IfIndex))
+			returnRoutes = excludeIngressLocalRoutes(tables.Routes, uint32(in.IfIndex), reply)
 		}
 		if !stableReturnRoute(returnRoutes, relevant, route.Source, route.LastSource(), reply) {
 			return empty, ErrReturnPath
 		}
-		lastReply, ok := queryStagedReturn(ctx, route.LastDestination(), sampleSource, in, out, unix.RT_TABLE_MAIN, replySpec.Gateway)
+		lastReply, ok := queryStagedReturn(ctx, dstLast, sampleSource, in, out, unix.RT_TABLE_MAIN, replySpec.Gateway)
 		if !ok || !reflect.DeepEqual(reply, lastReply) {
 			return empty, ErrReturnPath
 		}
@@ -202,12 +228,21 @@ func inspectNetifdPolicySnapshot(ctx context.Context, program domain.LinuxRouted
 
 // excludeIngressLocalRoutes drops RT_TABLE_LOCAL entries bound to the managed
 // ingress interface itself (e.g. the router's own LAN address and subnet
-// broadcast) so a directly connected CIDR LAN can prove its return route while
-// still rejecting local entries on any other interface and all competing routes.
-func excludeIngressLocalRoutes(routes []inventory.LocalRoute, ingressIfIndex uint32) []inventory.LocalRoute {
+// broadcast) and redundant same-interface direct link routes inside the proven
+// direct reply subnet (e.g. WireGuard allowed-ip host routes or BIRD direct
+// duplicates on the same device), while still rejecting any route that could
+// divert return traffic to another interface, gateway, or non-unicast target.
+func excludeIngressLocalRoutes(routes []inventory.LocalRoute, ingressIfIndex uint32, selected inventory.LocalRoute) []inventory.LocalRoute {
 	filtered := make([]inventory.LocalRoute, 0, len(routes))
 	for _, route := range routes {
 		if route.Table == unix.RT_TABLE_LOCAL && route.OutputIfIndex == ingressIfIndex {
+			continue
+		}
+		if route.Table == selected.Table && route.Family == selected.Family && !route.Unsupported &&
+			route.Type == unix.RTN_UNICAST && !route.Gateway.IsValid() && route.Scope == unix.RT_SCOPE_LINK &&
+			route.OutputIfIndex == ingressIfIndex && selected.Destination.Contains(route.Destination.Addr()) &&
+			route.Destination.Bits() >= selected.Destination.Bits() &&
+			(route.Destination != selected.Destination || route.Protocol != selected.Protocol) {
 			continue
 		}
 		filtered = append(filtered, route)

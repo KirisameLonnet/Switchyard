@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"sync"
+	"syscall"
 	"time"
 
 	"golang.org/x/net/dns/dnsmessage"
@@ -53,6 +54,9 @@ func exchange(ctx context.Context, dialer *net.Dialer, endpoint netip.AddrPort, 
 	}
 	answer, err := query("udp")
 	if err != nil {
+		if errors.Is(err, syscall.ECONNREFUSED) {
+			return query("tcp")
+		}
 		return nil, err
 	}
 	var parsed dnsmessage.Message

@@ -4,6 +4,7 @@ package agent
 
 import (
 	"context"
+	"time"
 
 	"switchyard/internal/domain"
 	"switchyard/internal/platform/openwrt"
@@ -17,7 +18,9 @@ func ConfirmedOpenWrtPolicyProgram(planHash string) (domain.OpenWrtPolicyPrepara
 	if planHash == "" {
 		return empty, ErrEgressSwitchState
 	}
-	journal, err := openNodeJournal(openWrtFW4JournalDir)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	journal, err := openNodeJournalShared(ctx, openWrtFW4JournalDir)
 	if err != nil {
 		return empty, err
 	}

@@ -4,12 +4,14 @@ package agent
 
 import (
 	"bytes"
+	"context"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/google/uuid"
 	"golang.org/x/sys/unix"
@@ -40,7 +42,37 @@ func openNodeJournal(path string) (*nodeJournal, error) {
 	return journal, nil
 }
 
+// openNodeJournalShared opens a node journal under a shared advisory lock so
+// concurrent read-only consumers (such as the DNS gate) do not contend with
+// each other while still serializing behind exclusive apply/restore transitions.
+func openNodeJournalShared(ctx context.Context, path string) (*nodeJournal, error) {
+	journal, err := openNodeJournalSharedRaw(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	_, fenced, err := readRouteAuthorityFence(journal, nil)
+	if err != nil || fenced {
+		journal.close()
+		if err != nil {
+			return nil, err
+		}
+		return nil, ErrRouteAuthorityFenced
+	}
+	return journal, nil
+}
+
 func openNodeJournalRaw(path string) (*nodeJournal, error) {
+	return openNodeJournalLocked(context.Background(), path, unix.LOCK_EX, false)
+}
+
+func openNodeJournalSharedRaw(ctx context.Context, path string) (*nodeJournal, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return openNodeJournalLocked(ctx, path, unix.LOCK_SH, true)
+}
+
+func openNodeJournalLocked(ctx context.Context, path string, lockOp int, wait bool) (*nodeJournal, error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
 		return nil, ErrJournal
 	}
@@ -58,15 +90,31 @@ func openNodeJournalRaw(path string) (*nodeJournal, error) {
 		unix.Close(dir)
 		return nil, ErrJournal
 	}
-	if err := unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
-		lock.Close()
-		unix.Close(dir)
-		if errors.Is(err, unix.EWOULDBLOCK) {
+	for {
+		err = unix.Flock(int(lock.Fd()), lockOp|unix.LOCK_NB)
+		if err == nil {
+			return &nodeJournal{dir: dir, lock: lock}, nil
+		}
+		if !errors.Is(err, unix.EWOULDBLOCK) {
+			lock.Close()
+			unix.Close(dir)
+			return nil, ErrJournal
+		}
+		if !wait {
+			lock.Close()
+			unix.Close(dir)
 			return nil, ErrJournalBusy
 		}
-		return nil, ErrJournal
+		timer := time.NewTimer(5 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			lock.Close()
+			unix.Close(dir)
+			return nil, ErrJournalBusy
+		case <-timer.C:
+		}
 	}
-	return &nodeJournal{dir: dir, lock: lock}, nil
 }
 
 func openPrivateFile(dir int, name string, flags int) (*os.File, error) {
@@ -88,18 +136,26 @@ func (j *nodeJournal) close() {
 	unix.Close(j.dir)
 }
 
-func (j *nodeJournal) readRecord(name string, limit int64, out any) (bool, error) {
+func (j *nodeJournal) readRawRecord(name string, limit int64) ([]byte, bool, error) {
 	file, err := openPrivateFile(j.dir, name, unix.O_RDONLY)
 	if errors.Is(err, unix.ENOENT) {
-		return false, nil
+		return nil, false, nil
 	}
 	if err != nil {
-		return false, ErrJournal
+		return nil, false, ErrJournal
 	}
 	defer file.Close()
 	raw, err := io.ReadAll(io.LimitReader(file, limit+1))
 	if err != nil || len(raw) == 0 || int64(len(raw)) > limit {
-		return false, ErrJournal
+		return nil, false, ErrJournal
+	}
+	return raw, true, nil
+}
+
+func (j *nodeJournal) readRecord(name string, limit int64, out any) (bool, error) {
+	raw, found, err := j.readRawRecord(name, limit)
+	if err != nil || !found {
+		return found, err
 	}
 	if json.Unmarshal(raw, out) != nil {
 		return false, ErrJournal

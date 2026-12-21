@@ -331,7 +331,7 @@ func observePolicyPaths(ctx context.Context, program domain.OPNsensePolicyProgra
 	if jailErr != nil || strings.TrimSpace(jailed) != "0" {
 		return "", ErrPolicy
 	}
-	if os.Geteuid() != 0 || program.Model.SystemVersion != domain.OPNsenseScopedRuleVersion {
+	if os.Geteuid() != 0 || !domain.SupportedOPNsenseSystemVersion(program.Model.SystemVersion) {
 		return "", ErrPolicy
 	}
 	type link struct {

@@ -11,7 +11,7 @@ import (
 
 func validOPNsensePolicyScope(tenant string, model domain.OPNsensePolicyModel) bool {
 	return tenant == model.TenantID && validPlanID(model.NodeID) && validPlanID(model.NamespaceID) &&
-		model.SystemVersion == domain.OPNsenseScopedRuleVersion && model.Lease.Sequence > 0 && model.Lease.Sequence <= 990000 &&
+		domain.SupportedOPNsenseSystemVersion(model.SystemVersion) && model.Lease.Sequence > 0 && model.Lease.Sequence <= 990000 &&
 		(domain.OPNsenseRuleLease{UUID: model.Lease.AnchorUUID, Lease: model.Lease.ID}).Valid()
 }
 

@@ -28,7 +28,7 @@ func InstallNativeActions(ctx context.Context) error {
 	if err != nil || os.Geteuid() != 0 {
 		return ErrInventoryPlatform
 	}
-	if strings.TrimSpace(version) != "OPNsense 26.1.11_10 (amd64)" {
+	if !supportedOPNsenseBanner(version) {
 		return unsupportedOPNsensePlatform(version, "")
 	}
 	const scripts = "/usr/local/opnsense/scripts/Switchyard"

@@ -410,7 +410,7 @@ try {
     $privileged = PHP_SAPI === 'cli' && PHP_OS_FAMILY === 'BSD'
         && trim((string)shell_exec('/usr/bin/id -u')) === '0';
     $version = trim((string)shell_exec('/usr/local/sbin/opnsense-version'));
-    if (!$privileged || $version !== 'OPNsense 26.1.11_10 (amd64)') {
+    if (!$privileged || !in_array($version, ['OPNsense 26.1.11 (amd64)', 'OPNsense 26.1.11_10 (amd64)'], true)) {
         $result = ['status' => 'unsupported-platform'];
         // Only the read-only probe explains itself; the mutation paths keep
         // their exact reply shape.

@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -146,12 +145,31 @@ func parseMosDNSService(raw []byte) (mosDNSProcess, string, error) {
 	}
 	for _, instance := range services["mosdns"].Instances {
 		cmd := instance.Command
-		if instance.PID <= 1 || !instance.Running || len(cmd) < 4 || !validMosDNSExecutablePath(cmd[0]) || !slices.Equal(cmd[1:3], []string{"start", "-c"}) ||
-			len(cmd) != 4 && !slices.Equal(cmd[4:], []string{"-d", mosDNSConfigDirectory}) {
+		if instance.PID <= 1 || !instance.Running || len(cmd) < 4 || !validMosDNSExecutablePath(cmd[0]) || cmd[1] != "start" {
 			break
 		}
-		path, name := cmd[3], filepath.Base(cmd[3])
-		if path == filepath.Join(mosDNSConfigDirectory, name) && (strings.HasSuffix(name, ".yaml") || strings.HasSuffix(name, ".yml")) {
+		var cfgPath, dirPath string
+		switch {
+		case len(cmd) == 4 && cmd[2] == "-c":
+			cfgPath = cmd[3]
+		case len(cmd) == 6 && cmd[2] == "-c" && cmd[4] == "-d":
+			cfgPath, dirPath = cmd[3], cmd[5]
+		case len(cmd) == 6 && cmd[2] == "-d" && cmd[4] == "-c":
+			dirPath, cfgPath = cmd[3], cmd[5]
+		default:
+			break
+		}
+		if dirPath != "" && filepath.Clean(dirPath) != mosDNSConfigDirectory {
+			break
+		}
+		resolved := cfgPath
+		if !filepath.IsAbs(resolved) && dirPath != "" {
+			resolved = filepath.Join(filepath.Clean(dirPath), resolved)
+		} else {
+			resolved = filepath.Clean(resolved)
+		}
+		name := filepath.Base(resolved)
+		if resolved == filepath.Join(mosDNSConfigDirectory, name) && (strings.HasSuffix(name, ".yaml") || strings.HasSuffix(name, ".yml")) {
 			return instance, name, nil
 		}
 	}

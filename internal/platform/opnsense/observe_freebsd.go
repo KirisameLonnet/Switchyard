@@ -148,7 +148,7 @@ func (c *Capabilities) observeDNS(ctx context.Context) {
 
 func (c *Capabilities) observeModels(ctx context.Context) {
 	c.AutomationSearchScope, c.AutomationWriteScope = featureUnknown, featureUnknown
-	if c.SystemVersion == "26.1.11_10" {
+	if supportedOPNsenseVersion(c.SystemVersion) {
 		c.AutomationSearchScope = "mixed-rule-catalog"
 		c.AutomationWriteScope = "automation-model"
 		c.Diagnostics = append(c.Diagnostics, "automation-legacy-readonly")

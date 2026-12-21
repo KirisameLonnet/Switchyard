@@ -707,6 +707,11 @@ func MergeOPNsenseApprovedSelection(published domain.OPNsensePolicyProgram, rows
 			chosen[rule.SelectorID] = domain.SelectorPosition(*rule.CandidatePosition)
 		}
 	}
+	if anchorUUID := published.Model.Lease.AnchorUUID; anchorUUID != "" && !known[anchorUUID] {
+		if on, ok := enabled[anchorUUID]; ok && !on {
+			delete(enabled, anchorUUID)
+		}
+	}
 	if len(enabled) != len(known) {
 		return domain.OPNsensePolicyProgram{}, false
 	}

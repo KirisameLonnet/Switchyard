@@ -203,7 +203,7 @@ func readDnsmasqPFDeclarationsWithAliases(ctx context.Context, plan DnsmasqPFPla
 	kernel, kErr := query(ctx, "/bin/freebsd-version", "-k")
 	resolver, rErr := query(ctx, dnsmasqPFBinary, "--version")
 	installed, pkgErr := query(ctx, "/usr/local/sbin/pkg", "query", "%n:%v", "dnsmasq")
-	if pErr != nil || !ok || version != "26.1.11_10" || kErr != nil || strings.TrimSpace(kernel) != "14.3-RELEASE-p16" || rErr != nil ||
+	if pErr != nil || !ok || !supportedOPNsenseVersion(version) || kErr != nil || strings.TrimSpace(kernel) != "14.3-RELEASE-p16" || rErr != nil ||
 		pkgErr != nil || !pinnedDnsmasqPFVersion(installed, resolver) || tokenCapability(resolver, "Compile time options:", "ipset", "no-ipset") != featureAvailable ||
 		dnsmasqAliasModel() != featureAvailable {
 		return empty, fmt.Errorf("%w: unsupported native resolver build", ErrDnsmasqPF)

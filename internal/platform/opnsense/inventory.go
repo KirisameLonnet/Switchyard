@@ -15,6 +15,15 @@ import (
 var ErrInventory = errors.New("OPNsense native inventory configuration or running state is unavailable")
 var ErrInventoryPlatform = errors.New("unsupported-capability: native inventory requires OPNsense 26.1.11_10 / FreeBSD 14.3-RELEASE-p16 in the root jail")
 
+func supportedOPNsenseVersion(version string) bool {
+	return version == "26.1.11" || version == "26.1.11_10"
+}
+
+func supportedOPNsenseBanner(banner string) bool {
+	b := strings.TrimSpace(banner)
+	return b == "OPNsense 26.1.11 (amd64)" || b == "OPNsense 26.1.11_10 (amd64)"
+}
+
 // unsupportedOPNsensePlatform reports the exact detected release without
 // changing which releases are accepted.
 func unsupportedOPNsensePlatform(version, kernel string) error {

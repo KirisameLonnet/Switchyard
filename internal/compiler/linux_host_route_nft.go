@@ -184,7 +184,7 @@ func validRouteChain(chain domain.LinuxRouteChain) bool {
 func validRouteSelection(route domain.LinuxRouteSelection, table string) bool {
 	if route.DestinationSet != "" {
 		if route.Destination.IsValid() || route.DestinationLast.IsValid() || route.AddressIntervals ||
-			route.WireGuard != nil || route.WireGuardPrefix.IsValid() || route.DNSSet != "" ||
+			route.WireGuard != nil || route.WireGuardPrefix.IsValid() ||
 			!validRoutedAddressSetName(route.DestinationSet) {
 			return false
 		}
@@ -285,7 +285,7 @@ func validRoutedDNSSet(route domain.LinuxRouteSelection, table string) bool {
 		return true
 	}
 	prefix := "sy_dns4_"
-	if route.Destination.Is6() {
+	if route.Source.Is6() {
 		prefix = "sy_dns6_"
 	}
 	digest, found := strings.CutPrefix(route.DNSSet, prefix)
@@ -343,7 +343,7 @@ func routePacketSelectors(route domain.LinuxRouteSelection) []any {
 		expressions = append(expressions, routeAddressMatch(route.Destination, route.DestinationLast, "daddr"))
 	}
 	if route.DNSSet != "" {
-		expressions = append(expressions, routeMatch("==", routePayload(route.Destination, "daddr"), "@"+route.DNSSet))
+		expressions = append(expressions, routeMatch("==", routePayload(route.Source, "daddr"), "@"+route.DNSSet))
 	}
 	if route.Transport != nil {
 		transport := route.Transport

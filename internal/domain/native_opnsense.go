@@ -10,6 +10,12 @@ const (
 	OPNsenseScopedRuleVersion  = "26.1.11_10"
 )
 
+// SupportedOPNsenseSystemVersion accepts the validated OPNsense 26.1.11
+// release family (both base 26.1.11 and 26.1.11_10 on FreeBSD 14.3-RELEASE-p16).
+func SupportedOPNsenseSystemVersion(version string) bool {
+	return version == "26.1.11" || version == OPNsenseScopedRuleVersion
+}
+
 var (
 	opnsenseRuleUUID = regexp.MustCompile(`^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$`)
 	opnsenseLease    = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
@@ -79,7 +85,7 @@ func ValidOPNsenseRuleScope(uuid, lease, target string) bool {
 }
 
 func (e OPNsenseRuleEvidence) Valid() bool {
-	return e.SchemaVersion == OPNsenseRuleEvidenceSchema && e.SystemVersion == OPNsenseScopedRuleVersion &&
+	return e.SchemaVersion == OPNsenseRuleEvidenceSchema && SupportedOPNsenseSystemVersion(e.SystemVersion) &&
 		e.Rule.Valid() && e.PFRulePosition != 0 && proofDigest(e.PFRuleDigest) && proofDigest(e.PFRulesDigest)
 }
 

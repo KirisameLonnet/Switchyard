@@ -55,7 +55,7 @@ func ReadInventory(ctx context.Context, expectedJail uint32) (NativeInventory, e
 		return empty, ErrInventory
 	}
 	version, valid := systemVersion(rawVersion)
-	if !valid || version != "26.1.11_10" {
+	if !valid || !supportedOPNsenseVersion(version) {
 		return empty, unsupportedOPNsensePlatform(rawVersion, "")
 	}
 	kernel, err := query(ctx, "/bin/freebsd-version", "-k")

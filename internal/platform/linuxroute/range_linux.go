@@ -25,15 +25,35 @@ func stableBIRDRange(routes []inventory.LocalRoute, from, through netip.Addr, le
 }
 
 func stableGatewayRange(routes []inventory.LocalRoute, from, through netip.Addr, least inventory.LocalRoute, protocol uint8) bool {
+	return stableGatewayMatch(routes, from.BitLen(), least, protocol, func(dest netip.Prefix) bool {
+		return prefixIntersectsRange(dest, from, through)
+	})
+}
+
+func stableGatewayPrefixes(routes []inventory.LocalRoute, prefixes []netip.Prefix, least inventory.LocalRoute, protocol uint8) bool {
+	if len(prefixes) == 0 {
+		return false
+	}
+	return stableGatewayMatch(routes, prefixes[0].Addr().BitLen(), least, protocol, func(dest netip.Prefix) bool {
+		for _, p := range prefixes {
+			if p.Overlaps(dest) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+func stableGatewayMatch(routes []inventory.LocalRoute, bits int, least inventory.LocalRoute, protocol uint8, intersects func(netip.Prefix) bool) bool {
 	defaults := 0
 	for _, route := range routes {
 		if route.Family != least.Family || route.Table != least.Table && route.Table != unix.RT_TABLE_LOCAL {
 			continue
 		}
-		if !route.Destination.IsValid() || route.Destination.Addr().BitLen() != from.BitLen() {
+		if !route.Destination.IsValid() || route.Destination.Addr().BitLen() != bits {
 			return false
 		}
-		if !prefixIntersectsRange(route.Destination, from, through) {
+		if !intersects(route.Destination) {
 			continue
 		}
 		if route.Table == unix.RT_TABLE_LOCAL || route.Destination.Bits() != 0 || route.Unsupported ||

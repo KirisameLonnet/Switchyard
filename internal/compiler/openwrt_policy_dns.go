@@ -56,7 +56,8 @@ func ValidateOpenWrtDNSIntent(analysis domain.IntentAnalysis, model OpenWrtPolic
 		return ValidateDNSPolicyTarget(analysis, OpenWrtPolicyReleaseCompiler, model.NodeID)
 	}
 	dns := model.DNS
-	conditions, order, err := openWrtDNSConditions(analysis, model.NodeID)
+	mixed := dns.Gate != nil && len(dns.RuleOrder) == 0 && addressClassSetRequired(analysis.Resolved.Policy, len(model.Sources))
+	conditions, order, err := openWrtDNSConditionsFor(analysis, model.NodeID, mixed)
 	rules := openWrtDNSRuleGroups(dns)
 	if err != nil || !slices.Equal(dns.RuleOrder, order) || len(rules) != len(conditions) || dns.Scope.Node.TenantID != model.OwnerTenant {
 		return openWrtDNSProfileError(model.NodeID)
@@ -98,21 +99,34 @@ func validateOpenWrtDNSCapacity(dns *domain.OpenWrtDNSPolicy, capacity domain.Op
 }
 
 func openWrtDNSConditions(analysis domain.IntentAnalysis, node string) ([]domain.DNSRuleCondition, []string, error) {
+	return openWrtDNSConditionsFor(analysis, node, false)
+}
+
+func openWrtDNSConditionsFor(analysis domain.IntentAnalysis, node string, mixed bool) ([]domain.DNSRuleCondition, []string, error) {
 	policy := analysis.Resolved.Policy
 	rules, err := orderedPolicyRules(policy)
-	if err != nil || len(rules) == 0 || uint32(len(rules)) > domain.MaxOpenWrtDNSRules ||
-		len(rules) != len(analysis.DNSConditions) || policy.Default.Kind != domain.ActionBlock {
+	if err != nil || len(rules) == 0 || uint32(len(rules)) > domain.MaxOpenWrtDNSRules {
+		return nil, nil, openWrtDNSProfileError(node)
+	}
+	if mixed {
+		if len(analysis.DNSConditions) == 0 {
+			return nil, nil, openWrtDNSProfileError(node)
+		}
+	} else if len(rules) != len(analysis.DNSConditions) || policy.Default.Kind != domain.ActionBlock {
 		return nil, nil, openWrtDNSProfileError(node)
 	}
 	byRule := make(map[string]domain.DNSRuleCondition, len(rules))
 	for _, condition := range analysis.DNSConditions {
 		byRule[condition.RuleID] = condition
 	}
-	conditions := make([]domain.DNSRuleCondition, 0, len(rules))
-	order := make([]string, 0, len(rules))
+	conditions := make([]domain.DNSRuleCondition, 0, len(analysis.DNSConditions))
+	order := make([]string, 0, len(analysis.DNSConditions))
 	groups := make(map[domain.DNSGroupVersion]bool)
 	for _, rule := range rules {
-		condition := byRule[rule.ID]
+		condition, hasDNS := byRule[rule.ID]
+		if mixed && !hasDNS {
+			continue
+		}
 		if len(condition.Groups) != 1 || rule.Action.Kind != domain.ActionRoute ||
 			len(rule.Action.Alternatives)+1 > maxLinuxSelectorCandidates {
 			return nil, nil, openWrtDNSProfileError(node)
@@ -198,22 +212,36 @@ func OpenWrtEffectiveRouting(p domain.OpenWrtPolicyProgram) (domain.LinuxRoutedP
 		len(dns.ClientNetworks) == 0 || len(dns.ClientNetworks) > 64 || len(dns.Routes) == 0 || len(program.Routes) == 0 {
 		return domain.LinuxRoutedProgram{}, ErrInvalidPlan
 	}
-	networks := make(map[netip.Addr]bool, len(dns.ClientNetworks))
+	networks := make(map[netip.Prefix]bool, len(dns.ClientNetworks))
 	for _, network := range dns.ClientNetworks {
-		if !routeHost(network) || !network.Addr().IsGlobalUnicast() {
+		if !(routeHost(network) || routedUnicastPrefix(network)) || !network.Addr().IsGlobalUnicast() {
 			return domain.LinuxRoutedProgram{}, ErrInvalidPlan
 		}
-		networks[network.Addr()] = false
+		networks[network.Masked()] = false
 	}
 	if len(networks) != len(dns.ClientNetworks) {
 		return domain.LinuxRoutedProgram{}, ErrInvalidPlan
+	}
+	matchNetwork := func(src, srcLast netip.Addr) (netip.Prefix, bool) {
+		for p := range networks {
+			if p.Addr().BitLen() != src.BitLen() || p.Addr() != src {
+				continue
+			}
+			if !srcLast.IsValid() && routeHost(p) {
+				return p, true
+			}
+			if srcLast.IsValid() && !routeHost(p) && domain.LastPrefixAddress(p) == srcLast {
+				return p, true
+			}
+		}
+		return netip.Prefix{}, false
 	}
 	if len(dns.RuleOrder) != 0 {
 		if len(networks) != len(program.ManagedSources) {
 			return domain.LinuxRoutedProgram{}, ErrInvalidPlan
 		}
 		for _, source := range program.ManagedSources {
-			if _, found := networks[source.Source.Addr()]; !found || dns.Gate == nil && source.Interface != dns.IngressDevice || !routeHost(source.Source) {
+			if _, found := networks[source.Source.Masked()]; !found || dns.Gate == nil && source.Interface != dns.IngressDevice || !routeHost(source.Source) {
 				return domain.LinuxRoutedProgram{}, ErrInvalidPlan
 			}
 		}
@@ -239,14 +267,21 @@ func OpenWrtEffectiveRouting(p domain.OpenWrtPolicyProgram) (domain.LinuxRoutedP
 		route := &program.Routes[i]
 		key := [2]string{route.SubjectID, route.RuleID}
 		_, bound := bindings[key]
-		_, source := networks[route.Source]
-		if !bound || !source || dns.Gate == nil && route.Ingress != dns.IngressDevice || route.SourceLast.IsValid() || rank[route.RuleID] < previousRank {
+		matchedNet, source := matchNetwork(route.Source, route.SourceLast)
+		if !bound {
+			if dns.Gate != nil && len(dns.RuleOrder) == 0 && route.Ordered {
+				continue
+			}
+			return domain.LinuxRoutedProgram{}, ErrInvalidPlan
+		}
+		if !source || dns.Gate == nil && route.Ingress != dns.IngressDevice ||
+			(dns.Gate == nil && route.SourceLast.IsValid()) || rank[route.RuleID] < previousRank {
 			return domain.LinuxRoutedProgram{}, ErrInvalidPlan
 		}
 		previousRank = rank[route.RuleID]
-		bindings[key], networks[route.Source] = true, true
+		bindings[key], networks[matchedNet] = true, true
 		family := domain.PathIPv4
-		if route.Destination.Is6() {
+		if route.Source.Is6() {
 			family = domain.PathIPv6
 		}
 		route.DNSSet, _ = OpenWrtDNSSetIdentity(domain.DNSAddressSetKey{Resolver: dns.Scope, Group: rules[route.RuleID], Family: family})

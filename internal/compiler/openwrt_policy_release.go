@@ -77,7 +77,12 @@ func ValidOpenWrtPolicyPreparation(p domain.OpenWrtPolicyPreparation) bool {
 			return false
 		}
 		packet := n.Packets[0]
-		if packet.Source != r.Source || packet.Destination != r.Destination || packet.DestinationLast.Addr != r.DestinationLast || packet.Gateway != r.Gateway || packet.DeviceRoute != r.DeviceRoute {
+		destination, ok := c.Program.Routing.RouteDestinationSample(r)
+		sourceOK := !r.SourceLast.IsValid() && packet.Source == r.Source ||
+			r.SourceLast.IsValid() && packet.Source.IsValid() && packet.Source.BitLen() == r.Source.BitLen() &&
+				r.Source.Compare(packet.Source) <= 0 && packet.Source.Compare(r.LastSource()) <= 0
+		if !ok || !sourceOK || packet.Destination != destination || packet.DestinationLast.IsValid() != r.DestinationLast.IsValid() ||
+			packet.DestinationLast.IsValid() && packet.DestinationLast.Addr != r.DestinationLast || packet.Gateway != r.Gateway || packet.DeviceRoute != r.DeviceRoute {
 			return false
 		}
 		sections, reply := l.Path.IPv4, l.Path.Reply.IPv4
@@ -85,7 +90,8 @@ func ValidOpenWrtPolicyPreparation(p domain.OpenWrtPolicyPreparation) bool {
 			sections, reply = l.Path.IPv6, l.Path.Reply.IPv6
 		}
 		if sections == nil || (l.Path.IPv4 != nil) != r.Source.Is4() || (l.Path.IPv6 != nil) != r.Source.Is6() ||
-			!validPlanID(sections.Lookup) || !validPlanID(sections.Terminal) || !validPlanID(sections.Route) || !reply.IsValid() || reply != reply.Masked() || !reply.Contains(r.Source) {
+			!validPlanID(sections.Lookup) || !validPlanID(sections.Terminal) || !validPlanID(sections.Route) || !reply.IsValid() || reply != reply.Masked() ||
+			!reply.Contains(r.Source) || !reply.Contains(r.LastSource()) {
 			return false
 		}
 	}

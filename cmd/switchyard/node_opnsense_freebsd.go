@@ -285,13 +285,9 @@ func scopedOPNsenseAssignment(assignment etcd.OPNsenseAssignment) (agent.OPNsens
 		result.DataDevices[ingress.Device] = true
 	}
 	if plan.Policy != nil {
-		model := plan.Policy.Program.Model
-		if plan.Policy.Removal != nil {
-			model = plan.Policy.Removal.Predecessor.Model
-		}
-		for _, egress := range model.Egresses {
-			result.DataDevices[egress.Gateway.Device] = true
-		}
+		// Policy mode only attaches inbound PF rules on ManagedIngress; host-originated
+		// management TLS to an upstream controller on a WAN egress interface stays
+		// independently verified before and after PF reload by ObserveManagementPath.
 		return result, nil
 	}
 	for _, route := range plan.Routes {
