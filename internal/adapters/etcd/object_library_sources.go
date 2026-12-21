@@ -27,7 +27,7 @@ func (s *Store) RegisterObjectLibrarySources(ctx context.Context, raw []byte) er
 		return controller.ErrInvalidRequest
 	}
 	value, err := json.Marshal(registration)
-	if err != nil || len(value) > maxCompilationInputs {
+	if err != nil || len(value) > maxConfigRecord {
 		return controller.ErrInvalidRequest
 	}
 	resource := domain.ObjectLibraryResourceID(registration.TenantID, registration.LibraryID)
@@ -79,7 +79,7 @@ func decodeObjectLibrarySources(kv *mvccpb.KeyValue, tenant, library string) (do
 	if kv == nil {
 		return domain.ObjectLibrarySourcesRegistration{}, nil
 	}
-	if !durableAuthRecord(kv, maxCompilationInputs) {
+	if !durableAuthRecord(kv, maxConfigRecord) {
 		return domain.ObjectLibrarySourcesRegistration{}, controller.ErrOutcomeUnknown
 	}
 	registration, err := compiler.ParseObjectLibrarySources(kv.Value)

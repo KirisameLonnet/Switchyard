@@ -12,8 +12,8 @@ import (
 	"time"
 )
 
-const PolicyPreparationPayloadLimit = 512 << 10
-const PolicyPreparationCapabilityLimit = 192 << 10
+const PolicyPreparationPayloadLimit = 1 << 20
+const PolicyPreparationCapabilityLimit = 384 << 10
 const PolicyPreparationResolverForwarding = "resolver-forwarding-missing"
 const resolverForwardingDiagnosticLimit = 2048
 

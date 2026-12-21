@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
+	"log/slog"
 	"time"
 
 	v1 "switchyard/api/switchyard/v1"
@@ -98,6 +99,7 @@ func preparePolicyJob(ctx context.Context, job domain.PolicyPreparationJob, expi
 			return nil
 		}
 		if failure == "" && (len(data) == 0 || len(data) > domain.PolicyPreparationCapabilityLimit) {
+			slog.Warn("policy preparation capabilities exceed limit", "job", job.JobID, "resource", job.ResourceID, "bytes", len(data), "limit", domain.PolicyPreparationCapabilityLimit)
 			data, failure = nil, "unsupported-capability"
 		}
 	}

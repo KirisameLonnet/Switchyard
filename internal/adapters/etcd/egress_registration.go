@@ -201,7 +201,7 @@ func (s *Store) readEgressRegistration(ctx context.Context, scope controller.Ato
 
 func decodeEgressRegistration(row *mvccpb.KeyValue, scope controller.AtomicIntentRead) (egressRegistrationRecord, bool) {
 	var value egressRegistrationRecord
-	if !durableAuthRecord(row, maxCompilationInputs) || json.Unmarshal(row.Value, &value) != nil || !value.Record.Valid() || !sandboxNodeID(value.UpdatedBy) ||
+	if !durableAuthRecord(row, maxConfigRecord) || json.Unmarshal(row.Value, &value) != nil || !value.Record.Valid() || !sandboxNodeID(value.UpdatedBy) ||
 		!validDigest(value.CreateDigest) || value.Record.TenantID != scope.TenantID || value.Record.ResourceID != scope.ResourceID {
 		return value, false
 	}
@@ -214,7 +214,7 @@ func (s *Store) writeEgressRegistration(ctx context.Context, state egressRegistr
 		return controller.ErrInvalidRequest
 	}
 	encoded, err := json.Marshal(record)
-	if err != nil || len(encoded) > maxCompilationInputs {
+	if err != nil || len(encoded) > maxConfigRecord {
 		return controller.ErrInvalidRequest
 	}
 	version := inputGenerationKey(state.metadata, record.Record.Revision)

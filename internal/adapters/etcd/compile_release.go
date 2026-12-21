@@ -19,7 +19,8 @@ import (
 )
 
 const (
-	maxCompilationInputs = 256 << 10
+	maxCompilationInputs = 576 << 10
+	maxConfigRecord      = 256 << 10
 	maxReleaseArtifact   = 256 << 10
 )
 

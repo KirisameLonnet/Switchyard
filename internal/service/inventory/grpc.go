@@ -52,7 +52,7 @@ func NewObservedGRPCServer(service *Service, creds credentials.TransportCredenti
 	if !service.configured() || isNil(creds) || len(observers) > 1 || len(observers) == 1 && observers[0] == nil {
 		return nil, fmt.Errorf("configured inventory service and credentials are required")
 	}
-	options := []grpc.ServerOption{grpc.Creds(creds), grpc.MaxRecvMsgSize(InventoryEnvelopeLimit + 4096), grpc.MaxSendMsgSize(4 << 20), grpc.ForceServerCodec(subjectCodec{})}
+	options := []grpc.ServerOption{grpc.Creds(creds), grpc.MaxRecvMsgSize(max(InventoryEnvelopeLimit+4096, domain.PolicyPreparationPayloadLimit+8)), grpc.MaxSendMsgSize(4 << 20), grpc.ForceServerCodec(subjectCodec{})}
 	if interceptor != nil {
 		options = append(options, grpc.UnaryInterceptor(interceptor))
 	}
@@ -170,7 +170,7 @@ func (subjectCodec) Unmarshal(raw []byte, value any) error {
 		}
 		return proto.Unmarshal(raw, value.(proto.Message))
 	case *v1.ReportPolicyPreparationRequest:
-		if len(raw) > InventoryEnvelopeLimit || !validInventoryWire(raw, map[protowire.Number]protowire.Type{1: 2}) {
+		if len(raw) > domain.PolicyPreparationPayloadLimit+8 || !validInventoryWire(raw, map[protowire.Number]protowire.Type{1: 2}) {
 			return fmt.Errorf("invalid policy preparation result")
 		}
 		return proto.Unmarshal(raw, request)
