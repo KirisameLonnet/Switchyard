@@ -52,3 +52,48 @@ test('drawers without prior steps expose configuration and confirmation stages',
     assert.match(source, /title: '确认变更'/, file);
   }
 });
+
+test('client registration refresh helper only accepts identical device evidence under a newer observation', () => {
+  const { sameDiscoveredClientEvidence } = loadTypescript('src/components/client-registration-state.ts');
+  const base = {
+    freshness: 'INVENTORY_FRESHNESS_FRESH',
+    observation: {
+      tenantId: 'lonnet',
+      nodeId: 'node-1',
+      namespaceId: 'root',
+      ingressPointId: 'node',
+      sourceKind: 'INVENTORY_SOURCE_KIND_OPENWRT_NETIFD',
+      sourceKey: 'native',
+      observationSha256: 'a'.repeat(64),
+    },
+    interface: { interfaceId: 'iface-lan', nativeName: 'br-lan' },
+    candidate: {
+      candidateId: 'c'.repeat(64),
+      kind: 'lan',
+      localKey: '40:44:f7:6f:6f:42',
+      addresses: ['192.168.1.171/32'],
+      visibility: 'INVENTORY_VISIBILITY_INDIVIDUAL',
+      state: 'observed',
+    },
+  };
+  const refreshed = structuredClone(base);
+  refreshed.observation.observationSha256 = 'b'.repeat(64);
+  assert.equal(sameDiscoveredClientEvidence(base, refreshed), true);
+  assert.equal(sameDiscoveredClientEvidence(base, structuredClone(base)), false);
+  const changedIP = structuredClone(refreshed);
+  changedIP.candidate.addresses = ['192.168.1.172/32'];
+  assert.equal(sameDiscoveredClientEvidence(base, changedIP), false);
+  const alreadyRegistered = structuredClone(refreshed);
+  alreadyRegistered.registeredSubject = { subjectId: 'role-1' };
+  assert.equal(sameDiscoveredClientEvidence(base, alreadyRegistered), false);
+  const conflicted = structuredClone(refreshed);
+  conflicted.candidate.state = 'conflict';
+  assert.equal(sameDiscoveredClientEvidence(base, conflicted), false);
+});
+
+test('client registration drawer surfaces failure banners and never labels failed outcomes as primary complete', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/components/client-registration.tsx'), 'utf8');
+  assert.match(source, /sameDiscoveredClientEvidence/);
+  assert.match(source, /InlineStateBanner status=\{added > 0 \? 'partial_failed' : 'conflict'\}/);
+  assert.match(source, /failed \? <Button onClick=\{close\}>关闭并刷新<\/Button>/);
+});

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"switchyard/internal/domain"
@@ -107,5 +108,66 @@ func TestInventoryReporterDurableRetryAndInterfaceRetirement(t *testing.T) {
 	}
 	if _, err := r.ReportInventory(t.Context(), key, transport, collect); !errors.Is(err, ErrInventoryReporter) {
 		t.Fatalf("lost registry minted replacement identities: %v", err)
+	}
+}
+
+func TestInventoryReporterSkipsUnchangedRefreshWithinInterval(t *testing.T) {
+	_, key, _ := ed25519.GenerateKey(rand.Reader)
+	directory := t.TempDir()
+	if err := os.Chmod(directory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	r := InventoryReporter{
+		JournalDirectory: directory,
+		Scope: domain.InventoryObservationScope{
+			NodeRecoveryScope: domain.NodeRecoveryScope{TenantID: "tenant", NodeID: "node", NamespaceID: "namespace"},
+			IngressPointID:    "point",
+		},
+		Source:              domain.InventorySource{Kind: domain.InventoryLinuxNetlink, NativeKey: "native"},
+		AuthorityID:         "authority",
+		AuthorityEpoch:      "epoch",
+		AuthorityGeneration: 1,
+		MinRefreshInterval:  75 * time.Second,
+	}
+	census := NativeInventoryCensus{
+		BootID: uuid.NewString(),
+		Interfaces: []NativeInventoryInterface{{
+			Continuity: "kernel-object-a",
+			Interface:  domain.InventoryInterface{Identity: domain.InventoryInterfaceUncertain, NativeName: "lan0", AddressFamilies: []string{"ipv4"}, Link: domain.InventoryLinkUp, MTU: 1500},
+		}},
+	}
+	var remote domain.InventoryObservationCursor
+	records := 0
+	transport := InventoryReporterTransport{
+		Cursor: func(context.Context) (domain.InventoryObservationCursor, error) { return remote, nil },
+		Record: func(_ context.Context, proof domain.SignedInventoryObservation) error {
+			records++
+			copyProof := proof
+			remote = domain.InventoryObservationCursor{NodeBootID: proof.Observation.BootID, PreviousNodeBootID: proof.Observation.PreviousBootID, LastObservation: &copyProof}
+			return nil
+		},
+	}
+	collect := func(context.Context) (NativeInventoryCensus, error) { return census, nil }
+	first, err := r.ReportInventory(t.Context(), key, transport, collect)
+	if err != nil || records != 1 || first.Observation.Sequence != 1 {
+		t.Fatalf("initial report: %+v records=%d err=%v", first, records, err)
+	}
+	second, err := r.ReportInventory(t.Context(), key, transport, collect)
+	if err != nil || records != 1 || second.Observation.Sequence != 1 || second.Observation.ObservedAt != first.Observation.ObservedAt {
+		t.Fatalf("unchanged snapshot within refresh window must not rotate observation: seq=%d records=%d err=%v", second.Observation.Sequence, records, err)
+	}
+	// A real snapshot change must publish immediately even within MinRefreshInterval.
+	census.Interfaces[0].Interface.MTU = 1480
+	third, err := r.ReportInventory(t.Context(), key, transport, collect)
+	if err != nil || records != 2 || third.Observation.Sequence != 2 {
+		t.Fatalf("changed snapshot must publish immediately: seq=%d records=%d err=%v", third.Observation.Sequence, records, err)
+	}
+	// Once the remote observation ages past MinRefreshInterval, an unchanged snapshot refreshes.
+	aged := *remote.LastObservation
+	aged.Observation.ObservedAt = time.Now().UTC().Add(-80 * time.Second).Format(time.RFC3339Nano)
+	remote.LastObservation = &aged
+	fourth, err := r.ReportInventory(t.Context(), key, transport, collect)
+	if err != nil || records != 3 || fourth.Observation.Sequence != 3 {
+		t.Fatalf("expired refresh interval must publish heartbeat: seq=%d records=%d err=%v", fourth.Observation.Sequence, records, err)
 	}
 }

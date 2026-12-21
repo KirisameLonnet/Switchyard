@@ -4,10 +4,11 @@ import { InfoCircleOutlined } from '@ant-design/icons';
 import { Button, Collapse, Form, Input, Space, Steps } from 'antd';
 import { SyPopconfirm as Popconfirm } from './popup-motion';
 import { ControlError } from '../api/control';
-import { clientRegistrationRequest, registerDiscoveredClient, registeredRoleURL } from '../api/inventory';
+import { clientRegistrationRequest, readInventoryRows, registerDiscoveredClient, registeredRoleURL } from '../api/inventory';
 import type { DiscoveredClient, IngressSubject, RegisterClientRequest } from '../api/inventory';
 import { ACK_UNKNOWN_MESSAGE } from './ack-unknown';
-import { HashChip, InlineStateBanner } from './clear-track';
+import { HashChip, InlineStateBanner, StatusBadge } from './clear-track';
+import { sameDiscoveredClientEvidence } from './client-registration-state';
 
 type Entry = {
   client: DiscoveredClient;
@@ -35,6 +36,7 @@ export function ClientRegistration({ clients, onClose, onAccessLost, onConfigure
   useEffect(() => () => running.current?.abort(), []);
 
   const added = entries.filter(entry => entry.result === 'added').length;
+  const failed = entries.some(entry => entry.result === 'changed');
   const retry = entries.some(entry => entry.result === 'retry');
   const valid = entries.every(entry => {
     const name = entry.alias.trim();
@@ -53,20 +55,62 @@ export function ClientRegistration({ clients, onClose, onAccessLost, onConfigure
     setStep('result');
     try {
       const results = [...entries];
-      for (const [index, entry] of entries.entries()) {
+      let refreshedClients: DiscoveredClient[] | undefined;
+      const refreshRemaining = async (fromIndex: number): Promise<boolean> => {
+        const currentEntry = results[fromIndex];
+        const tenantId = currentEntry?.client.observation?.tenantId;
+        const nodeId = currentEntry?.client.observation?.nodeId;
+        if (!tenantId || !nodeId) return false;
+        const rows = await readInventoryRows({ kind: 'clients', tenantId, nodeId }, controller.signal);
+        if (controller.signal.aborted) return false;
+        refreshedClients = rows.flatMap(row => row.discoveredClient ? [row.discoveredClient] : []);
+        let updatedCurrent = false;
+        for (let i = fromIndex; i < results.length; i++) {
+          const item = results[i];
+          if (item.result === 'added' || item.result === 'changed') continue;
+          const fresh = refreshedClients.find(candidate => sameDiscoveredClientEvidence(item.client, candidate));
+          if (!fresh) continue;
+          results[i] = { ...item, client: fresh, request: clientRegistrationRequest(fresh, item.alias) };
+          if (i === fromIndex) updatedCurrent = true;
+        }
+        if (updatedCurrent) setEntries([...results]);
+        return updatedCurrent;
+      };
+      for (let index = 0; index < results.length; index++) {
+        let entry = results[index];
         if (entry.result === 'added' || entry.result === 'changed' || !entry.request) continue;
         let result: Entry['result'];
         let subject: IngressSubject | undefined;
-        try {
-          subject = await registerDiscoveredClient(entry.request, controller.signal);
-          result = 'added';
-        } catch (error) {
-          if (controller.signal.aborted) return;
-          if (error instanceof ControlError && [401, 403, 404].includes(error.status)) {
-            onAccessLost(error);
-            return;
+        let retriedOnRefresh = false;
+        while (true) {
+          try {
+            subject = await registerDiscoveredClient(entry.request!, controller.signal);
+            result = 'added';
+            break;
+          } catch (error) {
+            if (controller.signal.aborted) return;
+            if (error instanceof ControlError && [401, 403, 404].includes(error.status)) {
+              onAccessLost(error);
+              return;
+            }
+            if (!retriedOnRefresh && error instanceof ControlError && error.status === 409) {
+              retriedOnRefresh = true;
+              try {
+                if (await refreshRemaining(index)) {
+                  entry = results[index];
+                  continue;
+                }
+              } catch (refreshError) {
+                if (controller.signal.aborted) return;
+                if (refreshError instanceof ControlError && [401, 403, 404].includes(refreshError.status)) {
+                  onAccessLost(refreshError);
+                  return;
+                }
+              }
+            }
+            result = error instanceof ControlError && [400, 409, 412].includes(error.status) ? 'changed' : 'retry';
+            break;
           }
-          result = error instanceof ControlError && [400, 409, 412].includes(error.status) ? 'changed' : 'retry';
         }
         if (controller.signal.aborted) return;
         results[index] = { ...entry, result, subject };
@@ -88,7 +132,7 @@ export function ClientRegistration({ clients, onClose, onAccessLost, onConfigure
           <Button>放弃并关闭</Button>
         </Popconfirm>
         <Button type="primary" onClick={() => void save()}>重试本次提交</Button>
-      </> : entries.length === 1 && entries[0].subject ? <>
+      </> : failed ? <Button onClick={close}>关闭并刷新</Button> : entries.length === 1 && entries[0].subject ? <>
         <Button onClick={close}>完成</Button>
         {onConfigurePolicy
           ? <Button type="primary" onClick={() => onConfigurePolicy(entries[0].subject!, entries[0].client.candidate?.addresses?.[0])}>立即设置上网策略</Button>
@@ -115,11 +159,17 @@ export function ClientRegistration({ clients, onClose, onAccessLost, onConfigure
         </Form>
       </> : <>
         {retry && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">{ACK_UNKNOWN_MESSAGE}</InlineStateBanner>}
+        {!busy && failed && <InlineStateBanner status={added > 0 ? 'partial_failed' : 'conflict'}
+          title={added > 0 ? `有 ${entries.length - added} 台设备未登记成功` : '设备未登记成功'}>
+          节点采集记录已变化或设备状态已变更，未成功的设备未写入控制面，也不会产生审计日志。请关闭刷新列表核对后再试。
+        </InlineStateBanner>}
         <dl className="sy-detail-list">
           {entries.map(entry => <div key={entry.client.candidate?.candidateId}>
             <dt>{entry.alias.trim()}</dt>
             <dd>{entry.client.interface?.nativeName} · {entry.client.candidate?.addresses?.[0]}
-              {step === 'result' && <span>{entry.result === 'added' ? ' · 已登记' : entry.result === 'changed' ? ' · 设备记录已更新，请刷新后再试' : entry.result === 'retry' ? ' · 结果待确认' : ' · 等待登记'}</span>}
+              {step === 'result' && <> <StatusBadge
+                status={entry.result === 'added' ? 'confirmed' : entry.result === 'changed' ? 'conflict' : entry.result === 'retry' ? 'ack_unknown' : 'pending'}
+                label={entry.result === 'added' ? '已登记' : entry.result === 'changed' ? '未登记（设备记录已变化）' : entry.result === 'retry' ? '结果待确认' : '等待登记'} /></>}
               {entries.length > 1 && entry.subject && (onConfigurePolicy
                 ? <Button type="link" onClick={() => onConfigurePolicy(entry.subject!, entry.client.candidate?.addresses?.[0])}>设置上网策略</Button>
                 : <Button type="link" href={registeredRoleURL(entry.subject, entry.client.candidate?.addresses?.[0], true)}>设置上网策略</Button>)}
@@ -127,7 +177,7 @@ export function ClientRegistration({ clients, onClose, onAccessLost, onConfigure
           </div>)}
         </dl>
         {step === 'confirm' && <InlineStateBanner status="config_only" title="登记后可为这些设备设置策略，当前连接继续使用原有配置。" />}
-        {step === 'result' && !busy && <div role="status">已登记 {added} 台设备</div>}
+        {step === 'result' && !busy && <div role="status">已登记 {added} / {entries.length} 台设备</div>}
         {retry && <Collapse className="sy-technical" items={[{ key: 'requests', label: '技术详情', children: entries.filter(entry => entry.result === 'retry').map(entry =>
           <HashChip key={entry.request?.operationId} label="排障请求号" value={entry.request?.operationId ?? ''} />) }]} />}
       </>}

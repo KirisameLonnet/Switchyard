@@ -536,7 +536,8 @@ func (s *localEnrollmentState) publishInventory(ctx context.Context, directory s
 		return err
 	}
 	reporter := agent.InventoryReporter{JournalDirectory: directory, Scope: scope, Source: domain.InventorySource{Kind: source, NativeKey: "native"},
-		AuthorityID: credential.GetAuthorityId(), AuthorityEpoch: credential.GetAuthorityEpoch(), AuthorityGeneration: credential.GetAuthorityGeneration()}
+		AuthorityID: credential.GetAuthorityId(), AuthorityEpoch: credential.GetAuthorityEpoch(), AuthorityGeneration: credential.GetAuthorityGeneration(),
+		MinRefreshInterval: 75 * time.Second}
 	_, err = reporter.ReportInventory(ctx, ed25519.PrivateKey(s.ReceiptPrivateKey),
 		inventoryReportTransport(client, reporter, kind, ed25519.PrivateKey(s.ReceiptPrivateKey)), collect)
 	return err

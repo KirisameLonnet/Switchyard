@@ -65,6 +65,10 @@ type InventoryReporter struct {
 	AuthorityID         string
 	AuthorityEpoch      string
 	AuthorityGeneration uint64
+	// MinRefreshInterval, when positive, skips publishing a new signed
+	// observation while the remote observation is still from the same boot,
+	// authority, and identical snapshot hash within this interval.
+	MinRefreshInterval time.Duration
 }
 
 type InventoryReporterTransport struct {
@@ -215,6 +219,19 @@ func (r InventoryReporter) ReportInventory(ctx context.Context, key ed25519.Priv
 	}
 	if err != nil {
 		return empty, err
+	}
+	if r.MinRefreshInterval > 0 && remote.LastObservation != nil {
+		last := remote.LastObservation.Observation
+		if last.Scope == r.Scope && last.Source == r.Source &&
+			last.AuthorityID == r.AuthorityID && last.AuthorityEpoch == r.AuthorityEpoch &&
+			last.AuthorityGeneration == r.AuthorityGeneration && last.BootID == census.BootID &&
+			last.SnapshotHash == hash {
+			if observedAt, parseErr := time.Parse(time.RFC3339Nano, last.ObservedAt); parseErr == nil {
+				if age := time.Since(observedAt); age >= 0 && age < r.MinRefreshInterval {
+					return *remote.LastObservation, nil
+				}
+			}
+		}
 	}
 	observation := domain.InventoryObservation{SchemaVersion: domain.InventoryObservationVersion, AuthorityID: r.AuthorityID, AuthorityEpoch: r.AuthorityEpoch,
 		AuthorityGeneration: r.AuthorityGeneration, Scope: r.Scope, Source: r.Source, BootID: census.BootID, PreviousBootID: previous, Sequence: sequence,
