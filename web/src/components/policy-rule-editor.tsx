@@ -9,6 +9,7 @@ import { readInventoryRows } from '../api/inventory';
 import { listDevicePolicyEgresses } from '../api/device-policy';
 import { egressGroupKey, type EgressGroupOption } from '../api/object-selection-group';
 import { HashChip, InlineStateBanner } from './clear-track';
+import { PolicyConditionSummary } from './policy-condition-summary';
 export type RuleChoice = { value: string; label: string };
 export type DomainChoice = RuleChoice & { reference: DomainGroupReference };
 export type ServiceChoice = RuleChoice & { reference: ServiceGroupReference };
@@ -248,8 +249,8 @@ export function PolicyRuleEditor({ rule, defaultAction, prefill, tenantId, group
       </Form></div>}
         confirmation={candidate && <div className="sy-binding-confirm-main"><dl className="sy-detail-list">
         {!defaultAction && <>
-          <div><dt>来源</dt><dd>{candidate.match.negateSources ? '排除 ' : ''}{[...(candidate.match.sources ?? []), ...(candidate.match.sourceGroups ?? []).map(g => g.groupId)].join('、') || '不限'}</dd></div>
-          <div><dt>目的</dt><dd>{candidate.match.negateDestinations ? '排除 ' : ''}{[...(candidate.match.destinations ?? []), ...(candidate.match.destinationGroups ?? []).map(g => g.groupId)].join('、') || '不限'}</dd></div>
+          <div><dt>来源</dt><dd><PolicyConditionSummary negated={!!candidate.match.negateSources} negatedPrefix="text" items={[...(candidate.match.sources ?? []), ...(candidate.match.sourceGroups ?? []).map(g => g.groupId)]} /></dd></div>
+          <div><dt>目的</dt><dd><PolicyConditionSummary negated={!!candidate.match.negateDestinations} negatedPrefix="text" items={[...(candidate.match.destinations ?? []), ...(candidate.match.destinationGroups ?? []).map(g => g.groupId)]} /></dd></div>
           {!!candidate.match.destinationDomainGroups?.length && <div><dt>目的域名组</dt><dd>{candidate.match.destinationDomainGroups.map(ref =>
             domainChoices.find(choice => choice.value === domainGroupKey(ref))?.label ?? '域名组').join('、')}</dd></div>}
           {candidate.match.serviceGroup && <>
