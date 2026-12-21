@@ -133,9 +133,16 @@ func OpenWrtDNSPreparationModel(job domain.PolicyPreparationJob, baseline OpenWr
 			seen[source.SubjectID] = true
 		}
 	}
+	var additional []domain.DNSDomainGroup
+	if len(groups) > 1 {
+		additional = groups[1:]
+	}
+	if len(order) == 0 {
+		order = nil
+	}
 	model.DNS = &domain.OpenWrtDNSPolicy{Gate: profile.Gate, Scope: profile.Scope, IngressDevice: profile.IngressDevice, ResponseSequence: profile.ResponseSequence,
 		TimeoutSeconds: profile.TimeoutSeconds, ClientNetworks: networks, Group: groups[0], Routes: bindings,
-		AdditionalGroups: groups[1:], RuleOrder: order}
+		AdditionalGroups: additional, RuleOrder: order}
 	return model, ValidateOpenWrtDNSIntent(analysis, model)
 }
 

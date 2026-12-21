@@ -56,8 +56,11 @@ func runPolicyPreparationFollower(ctx context.Context, receiver v1.RoutedReceipt
 				}
 				if len(lastResult) != 0 {
 					report, cancel := context.WithTimeout(ctx, 6*time.Second)
-					_, _ = receiver.ReportPolicyPreparation(report, &v1.ReportPolicyPreparationRequest{SignedResult: lastResult})
+					_, err := receiver.ReportPolicyPreparation(report, &v1.ReportPolicyPreparationRequest{SignedResult: lastResult})
 					cancel()
+					if err != nil {
+						slog.Warn("report policy preparation failed", "job", job.JobID, "resource", resource, "error", err)
+					}
 				}
 			}
 		} else if err == nil {
