@@ -13,6 +13,7 @@ import type { components, paths } from '../api/schema.gen';
 import { ACK_UNKNOWN_MESSAGE } from './ack-unknown';
 import { InlineStateBanner } from './clear-track';
 import { EgressReferenceList, type EgressReferences } from './egress-references';
+import { sameConfirmedEgressInterfaceEvidence } from './interface-confirmation-state';
 
 type Schema = components['schemas'];
 type Registration = Schema['switchyard.v1.EgressRegistration'];
@@ -155,37 +156,80 @@ export function EgressRegistrationDrawer({ tenantId, selected, initialNodeId, re
     const signal = active.current?.signal;
     if (!signal || !review || saving.current || !editable) return;
     saving.current = true; setBusy(true); setProblem(undefined);
+    let activeReview = review;
+    let activeOperationId = operationId;
+    let activeRow = current;
     try {
-      if (selected && existing) {
-        const result = await client.POST('/v1/egress-registration:update', { body: {
-          tenantId, resourceId: selected.resourceId, expectedRevision: existing.revision!, ...review,
-        }, signal });
-        readResponse(result.data, result.response, tenantId, selected.resourceId, result.error);
-      } else if (review.name && review.selection) {
-        const result = await client.POST('/v1/egress-registrations', { body: {
-          tenantId, operationId, name: review.name, selection: review.selection,
-        }, signal });
-        readResponse(result.data, result.response, tenantId);
-      } else return;
-      if (!signal.aborted) onClose(true);
-    } catch (error) {
-      if (signal.aborted) return;
-      if (error instanceof EgressInUse) {
-        setReview(undefined); setSelectSource(false); setUnconfirmed(false); setProblem(error);
-        setReferences(undefined); setReferenceRefresh(value => value + 1);
-        return;
-      }
-      if (error instanceof ControlError && error.status === 409 && unconfirmed && selected && existing) {
+      for (let attempt = 0; ; attempt++) {
         try {
-          const result = await client.GET('/v1/egress-registration', { params: { query: { tenantId, resourceId: selected.resourceId } }, signal });
-          const actual = readResponse(result.data, result.response, tenantId, selected.resourceId);
-          const matchesPath = !review.selection || JSON.stringify(actual.selection?.pathIds?.slice().sort()) === JSON.stringify(review.selection.pathIds.slice().sort());
-          if (BigInt(actual.revision!) === BigInt(existing.revision!) + 1n && matchesPath &&
-              (review.archive ? actual.archived : actual.name === review.name)) { onClose(true); return; }
-        } catch (refreshError) { showError(refreshError); return; }
+          if (selected && existing) {
+            const result = await client.POST('/v1/egress-registration:update', { body: {
+              tenantId, resourceId: selected.resourceId, expectedRevision: existing.revision!, ...activeReview,
+            }, signal });
+            readResponse(result.data, result.response, tenantId, selected.resourceId, result.error);
+          } else if (activeReview.name && activeReview.selection) {
+            const result = await client.POST('/v1/egress-registrations', { body: {
+              tenantId, operationId: activeOperationId, name: activeReview.name, selection: activeReview.selection,
+            }, signal });
+            readResponse(result.data, result.response, tenantId);
+          } else return;
+          if (!signal.aborted) onClose(true);
+          return;
+        } catch (error) {
+          if (signal.aborted) return;
+          if (error instanceof EgressInUse) {
+            setReview(undefined); setSelectSource(false); setUnconfirmed(false); setProblem(error);
+            setReferences(undefined); setReferenceRefresh(value => value + 1);
+            return;
+          }
+          if (error instanceof ControlError && error.status === 409 && unconfirmed && selected && existing) {
+            try {
+              const result = await client.GET('/v1/egress-registration', { params: { query: { tenantId, resourceId: selected.resourceId } }, signal });
+              const actual = readResponse(result.data, result.response, tenantId, selected.resourceId);
+              const matchesPath = !activeReview.selection || JSON.stringify(actual.selection?.pathIds?.slice().sort()) === JSON.stringify(activeReview.selection.pathIds.slice().sort());
+              if (BigInt(actual.revision!) === BigInt(existing.revision!) + 1n && matchesPath &&
+                  (activeReview.archive ? actual.archived : actual.name === activeReview.name)) { onClose(true); return; }
+            } catch (refreshError) { showError(refreshError); return; }
+          }
+          if (!unconfirmed && attempt < 2 && error instanceof ControlError && error.status === 409 && activeReview.selection && activeRow) {
+            let freshRow: ObservedInterface | undefined;
+            try {
+              const rows = await readInventoryRows({
+                kind: 'interfaces',
+                tenantId,
+                nodeId: activeReview.selection.interface.nodeId,
+                namespaceId: activeReview.selection.interface.namespaceId,
+              }, signal);
+              if (signal.aborted) return;
+              freshRow = rows.flatMap(item => item.observedInterface ? [item.observedInterface] : [])
+                .find(candidate => sameConfirmedEgressInterfaceEvidence(activeRow!, candidate, activeReview.selection!.pathIds));
+            } catch (refreshError) {
+              if (signal.aborted) return;
+              if (refreshError instanceof ControlError && [401, 403, 404].includes(refreshError.status)) {
+                showError(refreshError);
+                return;
+              }
+            }
+            if (freshRow) {
+              activeReview = {
+                ...activeReview,
+                selection: { ...activeReview.selection, observationSha256: freshRow.observation!.observationSha256! },
+              };
+              if (!selected) {
+                activeOperationId = crypto.randomUUID();
+                setOperationId(activeOperationId);
+              }
+              activeRow = freshRow;
+              setReview(activeReview);
+              setInterfaces(prev => prev.map(row => keyFor(row) === keyFor(freshRow!) ? freshRow! : row));
+              continue;
+            }
+          }
+          showError(error);
+          setUnconfirmed(!(error instanceof ControlError) || error.status >= 500);
+          return;
+        }
       }
-      showError(error);
-      setUnconfirmed(!(error instanceof ControlError) || error.status >= 500);
     } finally { saving.current = false; if (!signal.aborted) setBusy(false); }
   }
 
