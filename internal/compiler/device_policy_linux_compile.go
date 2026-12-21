@@ -310,14 +310,22 @@ func recordUnavailableLinuxDeviceEgress(program *domain.LinuxRoutedProgram, exit
 func linuxDeviceRouteSelection(rule string, source domain.LinuxForwardBlock, span domain.LinuxAddressInterval, exit LinuxDevicePolicyEgress,
 	transport *domain.LinuxRoutedTransport, protocol *uint8, owned bool,
 ) (domain.LinuxRouteSelection, bool) {
-	slot := exit.Slot
 	canonical := source.Source.Masked()
+	return linuxDeviceRouteSelectionForSpan(rule, source, domain.LinuxAddressInterval{
+		First: canonical.Addr(), Last: domain.LastPrefixAddress(canonical),
+	}, span, exit, transport, protocol, owned)
+}
+
+func linuxDeviceRouteSelectionForSpan(rule string, source domain.LinuxForwardBlock, srcSpan, span domain.LinuxAddressInterval, exit LinuxDevicePolicyEgress,
+	transport *domain.LinuxRoutedTransport, protocol *uint8, owned bool,
+) (domain.LinuxRouteSelection, bool) {
+	slot := exit.Slot
 	var sourceLast netip.Addr
-	if canonical.Bits() < canonical.Addr().BitLen() {
-		sourceLast = domain.LastPrefixAddress(canonical)
+	if srcSpan.Last != srcSpan.First {
+		sourceLast = srcSpan.Last
 	}
 	route := domain.LinuxRouteSelection{SubjectID: source.SubjectID, RuleID: rule, EgressID: exit.ID, EgressLeaseID: exit.LeaseID,
-		Source: canonical.Addr(), SourceLast: sourceLast, Destination: span.First, Ingress: source.Interface, Egress: exit.Interface,
+		Source: srcSpan.First, SourceLast: sourceLast, Destination: span.First, Ingress: source.Interface, Egress: exit.Interface,
 		DeviceRoute: !exit.Gateway.IsValid() && exit.WireGuard == nil, Gateway: exit.Gateway,
 		WireGuard: exit.WireGuard, Mark: slot.Mark, Mask: slot.Mask, Table: slot.Table, LookupPriority: slot.LookupPriority,
 		TerminalPriority: slot.TerminalPriority, MaxPacketBytes: exit.MaxPacketBytes, Transport: transport, IPProtocol: protocol, MeshOwned: owned}
@@ -344,14 +352,22 @@ func linuxDeviceRouteSelection(rule string, source domain.LinuxForwardBlock, spa
 func linuxDeviceSetRouteSelection(rule string, source domain.LinuxForwardBlock, setName string, exit LinuxDevicePolicyEgress,
 	transport *domain.LinuxRoutedTransport, protocol *uint8, owned bool,
 ) (domain.LinuxRouteSelection, bool) {
-	slot := exit.Slot
 	canonical := source.Source.Masked()
+	return linuxDeviceSetRouteSelectionForSpan(rule, source, domain.LinuxAddressInterval{
+		First: canonical.Addr(), Last: domain.LastPrefixAddress(canonical),
+	}, setName, exit, transport, protocol, owned)
+}
+
+func linuxDeviceSetRouteSelectionForSpan(rule string, source domain.LinuxForwardBlock, srcSpan domain.LinuxAddressInterval, setName string, exit LinuxDevicePolicyEgress,
+	transport *domain.LinuxRoutedTransport, protocol *uint8, owned bool,
+) (domain.LinuxRouteSelection, bool) {
+	slot := exit.Slot
 	var sourceLast netip.Addr
-	if canonical.Bits() < canonical.Addr().BitLen() {
-		sourceLast = domain.LastPrefixAddress(canonical)
+	if srcSpan.Last != srcSpan.First {
+		sourceLast = srcSpan.Last
 	}
 	route := domain.LinuxRouteSelection{SubjectID: source.SubjectID, RuleID: rule, EgressID: exit.ID, EgressLeaseID: exit.LeaseID,
-		Source: canonical.Addr(), SourceLast: sourceLast, Ingress: source.Interface, Egress: exit.Interface,
+		Source: srcSpan.First, SourceLast: sourceLast, Ingress: source.Interface, Egress: exit.Interface,
 		DeviceRoute: !exit.Gateway.IsValid() && exit.WireGuard == nil, Gateway: exit.Gateway,
 		Mark: slot.Mark, Mask: slot.Mask, Table: slot.Table, LookupPriority: slot.LookupPriority,
 		TerminalPriority: slot.TerminalPriority, MaxPacketBytes: exit.MaxPacketBytes, Transport: transport, IPProtocol: protocol,

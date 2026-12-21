@@ -56,25 +56,27 @@ func validateDNSForRelease(analysis domain.IntentAnalysis, version string, capab
 	if version == OpenWrtPolicyReleaseCompiler {
 		var c OpenWrtPolicyCapabilities
 		if decodeCanonicalArtifact(capabilities.Content, &c) && c.SchemaVersion == OpenWrtPolicyCapabilitiesSchema {
+			profile := effectiveOpenWrtDNSResolverProfile(c)
+			mixed := profile != nil && profile.Gate != nil && addressClassSetRequired(analysis.Resolved.Policy, len(c.Model.Sources))
 			if analysis.OpenWrtDNSWithdrawn {
 				if c.Model.RemovalOf != "" && c.Model.DNS == nil && c.Preparation.Candidate.PreviousDNS != nil {
 					return nil
 				}
-				if c.Model.DNS != nil && c.DNSResolver != nil {
+				if c.Model.DNS != nil && profile != nil {
 					return requireOpenWrtDNSPreparation(c.Model.NodeID)
 				}
 			}
 			if c.Model.DNS != nil {
 				validation := ValidateOpenWrtDNSIntent(analysis, c.Model)
-				if validation != nil && c.DNSResolver != nil {
-					if _, _, err := openWrtDNSConditions(analysis, c.Model.NodeID); err == nil {
+				if validation != nil && profile != nil {
+					if _, _, err := openWrtDNSConditionsFor(analysis, c.Model.NodeID, mixed); err == nil {
 						return requireOpenWrtDNSPreparation(c.Model.NodeID)
 					}
 				}
 				return validation
 			}
-			if c.DNSResolver != nil && c.Model.RemovalOf == "" && len(analysis.DNSConditions) != 0 && validOpenWrtDNSResolverProfile(c.Model, c.DNSResolver) {
-				if _, _, err := openWrtDNSConditions(analysis, c.Model.NodeID); err != nil {
+			if profile != nil && c.Model.RemovalOf == "" && len(analysis.DNSConditions) != 0 && validOpenWrtDNSResolverProfile(c.Model, profile) {
+				if _, _, err := openWrtDNSConditionsFor(analysis, c.Model.NodeID, mixed); err != nil {
 					return err
 				}
 				return requireOpenWrtDNSPreparation(c.Model.NodeID)

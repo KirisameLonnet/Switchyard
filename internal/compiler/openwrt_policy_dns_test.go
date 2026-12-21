@@ -3,6 +3,7 @@ package compiler
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
@@ -258,5 +259,177 @@ func TestOpenWrtDNSCapacityRefusal(t *testing.T) {
 	}
 	if (domain.OpenWrtDNSCapacity{Rules: 64, Groups: 33}).Valid() {
 		t.Fatal("a group count above the compiler ceiling was accepted")
+	}
+}
+
+func TestOpenWrtMixedDNSCIDRNarrowedSourceAndFallbackProfile(t *testing.T) {
+	scope := domain.NodeRecoveryScope{TenantID: "lonnet", NodeID: "wrtdorm", NamespaceID: "root"}
+	group, err := NewDNSDomainMatcher(domain.DNSDomainGroup{
+		Version: domain.DNSGroupVersion{TenantID: scope.TenantID, LibraryID: "wrtdorm-dns-lib", GroupID: "claude", Revision: 1},
+		Include: []domain.DNSDomainPattern{{Kind: domain.DNSSuffix, Name: "anthropic.com"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	frozen := group.Group()
+	resolver := domain.DNSResolverScope{Node: scope, IngressPointID: "node", ResolverID: "dns-gate", Generation: 1}
+	gate := &domain.OpenWrtDNSGate{
+		Listen:            netip.MustParseAddrPort("127.0.0.1:5335"),
+		Upstream:          netip.MustParseAddrPort("127.0.0.1:5355"),
+		ProtectedUpstream: netip.MustParseAddrPort("127.0.0.1:5356"),
+		Forwarders:        []netip.Addr{netip.MustParseAddr("127.0.0.1")},
+	}
+	sources := []domain.LinuxForwardBlock{
+		{SubjectID: "dorm-lan", Interface: "br-lan", Source: netip.MustParsePrefix("192.168.1.0/24")},
+		{SubjectID: "pve-lan", Interface: "br-lan", Source: netip.MustParsePrefix("192.168.10.0/24")},
+		{SubjectID: "wg-clients", Interface: "wg0", Source: netip.MustParsePrefix("10.0.0.0/24")},
+	}
+	model := OpenWrtPolicyModel{
+		NodeID: scope.NodeID, NamespaceID: scope.NamespaceID, OwnerTenant: scope.TenantID,
+		Distribution: "ImmortalWrt", SystemVersion: "24.10.4", Target: "x86/64", NFTVersion: "1.1.1",
+		Lease:                domain.OpenWrtForwardLease{LeaseID: "personal_lan", NetworkInterface: "lan"},
+		ForwardingBaseDigest: strings.Repeat("a", 64), ClassifierBaseDigest: strings.Repeat("b", 64),
+		Sources: sources,
+		Egresses: []OpenWrtPolicyEgress{
+			{Family: domain.PathIPv4, ID: "direct", LeaseID: "policy_direct", Interface: "pppoe-wan", Mark: 1 << 24, Mask: 0xff000000, Table: 10001, LookupPriority: 70, TerminalPriority: 71, MaxPacketBytes: 1420},
+			{Family: domain.PathIPv4, ID: "tun2", LeaseID: "policy_tun2", Interface: "tun2", Mark: 2 << 24, Mask: 0xff000000, Table: 10002, LookupPriority: 72, TerminalPriority: 73, MaxPacketBytes: 1380},
+			{Family: domain.PathIPv4, ID: "tun1", LeaseID: "policy_tun1", Interface: "tun1", Mark: 3 << 24, Mask: 0xff000000, Table: 10003, LookupPriority: 74, TerminalPriority: 75, MaxPacketBytes: 1380},
+			{Family: domain.PathIPv4, ID: "claude", LeaseID: "policy_claude", Interface: "tun4", Mark: 4 << 24, Mask: 0xff000000, Table: 10007, LookupPriority: 82, TerminalPriority: 83, MaxPacketBytes: 1280},
+		},
+		DNS: &domain.OpenWrtDNSPolicy{
+			Gate: gate, Scope: resolver, IngressDevice: "br-lan", ResponseSequence: "response", TimeoutSeconds: 120,
+			ClientNetworks: []netip.Prefix{
+				netip.MustParsePrefix("192.168.1.0/24"),
+				netip.MustParsePrefix("192.168.10.0/24"),
+				netip.MustParsePrefix("10.0.0.0/24"),
+			},
+			Group: frozen,
+			Routes: []domain.LinuxDNSBinding{
+				{SubjectID: "dorm-lan", RuleID: "claude-protected", Group: frozen.Version},
+				{SubjectID: "pve-lan", RuleID: "claude-protected", Group: frozen.Version},
+				{SubjectID: "wg-clients", RuleID: "claude-protected", Group: frozen.Version},
+			},
+		},
+	}
+	// Non-adjacent /24s force the interval-set ordered compiler path (>256 prefixes).
+	directCIDRs := make([]netip.Prefix, 0, 260)
+	directJSON := make([]string, 0, 260)
+	for i := range 260 {
+		octet := i
+		base := "198.18"
+		if i >= 256 {
+			octet = i - 256
+			base = "198.19"
+		}
+		prefix := netip.MustParsePrefix(fmt.Sprintf("%s.%d.0/25", base, octet))
+		directCIDRs = append(directCIDRs, prefix)
+		directJSON = append(directJSON, prefix.String())
+	}
+	policy := domain.Policy{
+		Default: &domain.Action{Kind: domain.ActionRoute, Egress: "tun1", Alternatives: []string{"tun2", "direct"}},
+		Rules: []domain.Rule{
+			{ID: "claude-protected", Order: 10, Match: domain.Match{}, Action: domain.Action{Kind: domain.ActionRoute, Egress: "claude"}},
+			{ID: "switch2-jp", Order: 15, Match: domain.Match{Sources: []netip.Prefix{netip.MustParsePrefix("192.168.1.171/32")}}, Action: domain.Action{Kind: domain.ActionRoute, Egress: "tun2"}},
+			{ID: "direct-lists", Order: 20, Match: domain.Match{Destinations: directCIDRs}, Action: domain.Action{Kind: domain.ActionRoute, Egress: "direct"}},
+		},
+	}
+	program, err := CompileOpenWrtPolicyProgram(scope.TenantID, policy, model)
+	if err != nil {
+		t.Fatalf("compile mixed OpenWrt policy with narrowed host source: %v", err)
+	}
+	var hostRoutes []domain.LinuxRouteSelection
+	for _, route := range program.Routing.Routes {
+		if route.RuleID == "switch2-jp" {
+			hostRoutes = append(hostRoutes, route)
+		}
+	}
+	if len(hostRoutes) != 1 || hostRoutes[0].SubjectID != "dorm-lan" ||
+		hostRoutes[0].Source != netip.MustParseAddr("192.168.1.171") ||
+		hostRoutes[0].SourceLast.IsValid() || hostRoutes[0].EgressID != "tun2" {
+		t.Fatalf("expected exactly one narrowed switch2-jp route on dorm-lan: %+v", hostRoutes)
+	}
+	if len(program.Routing.AddressSets) == 0 {
+		t.Fatalf("expected direct-lists to compile to an interval set")
+	}
+	fragment, err := RenderOpenWrtPolicy(program)
+	if err != nil {
+		t.Fatalf("render fragment: %v", err)
+	}
+	text := string(fragment)
+	claudePos := strings.Index(text, `comment "switchyard:personal_lan:class:0"`)
+	narrowPos := strings.Index(text, "ip saddr 192.168.1.171")
+	directPos := strings.Index(text, `comment "switchyard:personal_lan:class:2"`)
+	if claudePos < 0 || narrowPos < 0 || directPos < 0 || !(claudePos < narrowPos && narrowPos < directPos) {
+		t.Fatalf("expected order claude-protected < switch2-jp < direct-lists in fragment:\n%s", text)
+	}
+	if !strings.Contains(text, "@sy_dns_") {
+		t.Fatalf("expected claude-protected DNS set in fragment:\n%s", text)
+	}
+
+	// Verify OpenWrtDNSPreparationReferences and OpenWrtDNSPreparationModel
+	// accept baseline.DNSResolver == nil when baseline.Model.DNS != nil.
+	baseline := OpenWrtPolicyCapabilities{SchemaVersion: OpenWrtPolicyCapabilitiesSchema, Model: model}
+	capRaw, _ := json.Marshal(baseline)
+	snapshot := func(kind domain.SnapshotKind, raw []byte) domain.Snapshot {
+		return domain.Snapshot{Kind: kind, Version: "v1", Digest: policyDigest(raw), Content: raw}
+	}
+	inputs := domain.CompilationInputs{
+		TenantID:     scope.TenantID,
+		Capabilities: snapshot(domain.SnapshotCapabilities, capRaw),
+		Sources:      snapshot(domain.SnapshotSources, []byte(`{"schemaVersion":"switchyard.compile-rule-sources.v1","tenantId":"lonnet","sources":[]}`)),
+	}
+	groupRef, _ := json.Marshal(frozen.Version)
+	destRaw, _ := json.Marshal(directJSON)
+	intentRaw, _ := json.Marshal(map[string]any{
+		"schemaVersion": "switchyard.intent.v1",
+		"tenantId":      scope.TenantID,
+		"defaultAction": map[string]any{"kind": "route", "egress": "tun1", "alternatives": []string{"tun2", "direct"}},
+		"addressGroups": []any{},
+		"rules": []any{
+			map[string]any{"id": "claude-protected", "order": 10, "match": json.RawMessage(`{"destinationDomainGroups":[` + string(groupRef) + `]}`), "action": map[string]string{"kind": "route", "egress": "claude"}},
+			map[string]any{"id": "switch2-jp", "order": 15, "match": map[string]any{"sources": []string{"192.168.1.171/32"}}, "action": map[string]string{"kind": "route", "egress": "tun2"}},
+			map[string]any{"id": "direct-lists", "order": 20, "match": json.RawMessage(`{"destinations":` + string(destRaw) + `}`), "action": map[string]string{"kind": "route", "egress": "direct"}},
+		},
+	})
+	refs, err := OpenWrtDNSPreparationReferences(inputs, intentRaw)
+	if err != nil || !slices.Equal(refs, []domain.DNSGroupVersion{frozen.Version}) {
+		t.Fatalf("expected DNS preparation refs with fallback profile: %v %v", refs, err)
+	}
+	job := domain.PolicyPreparationJob{Scope: scope, Baseline: inputs, Candidate: intentRaw, OpenWrtDNSGroup: &frozen}
+	if _, err := OpenWrtDNSPreparationModel(job, baseline); err != nil {
+		t.Fatalf("expected OpenWrtDNSPreparationModel to succeed with fallback profile and CIDR sources: %v", err)
+	}
+	// An unchanged DNS rule passes validateDNSForRelease (the switch2-jp rule
+	// change is caught later by compileOpenWrtPolicyRelease comparing compiled programs).
+	intentSnap := snapshot(domain.SnapshotIntent, intentRaw)
+	analysis, err := AnalyzePolicyDraftSnapshot(scope.TenantID, intentSnap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := validateDNSForRelease(analysis, OpenWrtPolicyReleaseCompiler, snapshot(domain.SnapshotCapabilities, capRaw)); err != nil {
+		t.Fatalf("expected unchanged mixed DNS rule to pass validateDNSForRelease, got: %v", err)
+	}
+	// Bumping the DNS group revision triggers native-preparation-required.
+	bumpedRaw := []byte(strings.Replace(string(intentRaw), `"revision":"1"`, `"revision":"2"`, 1))
+	bumpedAnalysis, err := AnalyzePolicyDraftSnapshot(scope.TenantID, snapshot(domain.SnapshotIntent, bumpedRaw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = validateDNSForRelease(bumpedAnalysis, OpenWrtPolicyReleaseCompiler, snapshot(domain.SnapshotCapabilities, capRaw))
+	var diag CompileDiagnostic
+	if !errors.As(err, &diag) || diag.Code != "native-preparation-required" {
+		t.Fatalf("expected native-preparation-required when DNS group revision changes, got: %v", err)
+	}
+
+	// Partial-overlap ActionBlock inside a CIDR role must still be rejected.
+	blockPolicy := domain.Policy{
+		Default: &domain.Action{Kind: domain.ActionRoute, Egress: "tun1"},
+		Rules: []domain.Rule{
+			{ID: "block-host", Order: 10, Match: domain.Match{Sources: []netip.Prefix{netip.MustParsePrefix("192.168.1.171/32")}}, Action: domain.Action{Kind: domain.ActionBlock}},
+			{ID: "direct-lists", Order: 20, Match: domain.Match{Destinations: directCIDRs}, Action: domain.Action{Kind: domain.ActionRoute, Egress: "direct"}},
+		},
+	}
+	if _, err := CompileOpenWrtPolicyProgram(scope.TenantID, blockPolicy, model); !errors.As(err, &diag) || diag.Code != "unsupported-capability" {
+		t.Fatalf("expected partial-overlap block rule to fail with unsupported-capability, got: %v", err)
 	}
 }

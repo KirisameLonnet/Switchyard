@@ -53,11 +53,12 @@ func addressClassPrefixCount(rules []domain.Rule) int {
 // transport predicates over either an interval set or a small explicit span
 // list. Classes are emitted in policy order.
 type orderedRuleClass struct {
-	ruleID    string
-	action    domain.Action
-	spans     []domain.LinuxAddressInterval
-	transport *domain.LinuxRoutedTransport
-	protocol  *uint8
+	ruleID      string
+	action      domain.Action
+	sourceSpans []domain.LinuxAddressInterval
+	spans       []domain.LinuxAddressInterval
+	transport   *domain.LinuxRoutedTransport
+	protocol    *uint8
 }
 
 // orderedRuleTransports expands one rule's protocol and port predicates into
@@ -130,13 +131,17 @@ func planOrderedRuleClasses(program *domain.LinuxRoutedProgram, source domain.Li
 	excluded := allowed
 	for _, rule := range rules {
 		match := rule.Match
-		admits, err := orderedRuleSourcePrefixAdmits(match, source.Source)
+		sourceSpans, fullSource, err := orderedRuleSourceSpans(match, source.Source)
 		if err != nil {
 			return nil, err
 		}
 		if rule.Action.Kind == domain.ActionBlock {
-			if !admits {
+			if !fullSource && len(sourceSpans) == 0 {
 				continue
+			}
+			if !fullSource {
+				return nil, hostRouteUnsupported("intent.rules."+rule.ID,
+					"a source predicate partially overlaps a CIDR role source")
 			}
 			if len(match.Protocols) != 0 || len(match.DestinationPorts) != 0 {
 				return nil, hostRouteUnsupported("intent.rules."+rule.ID,
@@ -149,7 +154,7 @@ func planOrderedRuleClasses(program *domain.LinuxRoutedProgram, source domain.Li
 			excluded = subtractAddressIntervals(excluded, claim)
 			continue
 		}
-		if !admits || rule.Action.Kind != domain.ActionRoute {
+		if (!fullSource && len(sourceSpans) == 0) || rule.Action.Kind != domain.ActionRoute {
 			continue
 		}
 		transports, err := orderedRuleTransports(match)
@@ -165,6 +170,10 @@ func planOrderedRuleClasses(program *domain.LinuxRoutedProgram, source domain.Li
 		}
 		if unreachable != nil {
 			if blocked := unreachable(rule.Action); len(blocked) != 0 {
+				if !fullSource {
+					return nil, hostRouteUnsupported("intent.rules."+rule.ID,
+						"an unreachable egress cannot partially overlap a CIDR role source")
+				}
 				// A rule the node cannot reach stays inside the managed
 				// block: its destination is removed from every later rule and
 				// from the default, so the internet-scope drop rule ends it.
@@ -182,6 +191,7 @@ func planOrderedRuleClasses(program *domain.LinuxRoutedProgram, source domain.Li
 				transport.ruleID = "default"
 			}
 			transport.action = rule.Action
+			transport.sourceSpans = sourceSpans
 			transport.spans = claim
 			classes = append(classes, transport)
 		}
@@ -223,6 +233,40 @@ func orderedRuleSourceAdmits(match domain.Match, host netip.Addr) (bool, error) 
 		return false, hostRouteUnsupported("intent.rules", "a negated source predicate lacks a prefix for the role address family")
 	}
 	return containsIP(match.Sources, host) != match.NegateSources, nil
+}
+
+// orderedRuleSourceSpans intersects (or subtracts, when negated) a rule's
+// source predicate against the role's source prefix. A full match returns
+// fullSource=true with nil spans; a narrowed match returns the exact intervals
+// inside the role prefix with fullSource=false.
+func orderedRuleSourceSpans(match domain.Match, source netip.Prefix) ([]domain.LinuxAddressInterval, bool, error) {
+	if len(match.Sources) == 0 {
+		return nil, true, nil
+	}
+	canonical := source.Masked()
+	if canonical.Bits() == canonical.Addr().BitLen() {
+		admits, err := orderedRuleSourceAdmits(match, canonical.Addr())
+		return nil, admits, err
+	}
+	if match.NegateSources && !hasFamily(match.Sources, canonical.Addr()) {
+		return nil, false, hostRouteUnsupported("intent.rules", "a negated source predicate lacks a prefix for the role address family")
+	}
+	role := []domain.LinuxAddressInterval{{First: canonical.Addr(), Last: domain.LastPrefixAddress(canonical)}}
+	matched := prefixAddressIntervals(match.Sources)
+	var selected []domain.LinuxAddressInterval
+	if match.NegateSources {
+		selected = subtractAddressIntervals(role, matched)
+	} else {
+		selected = intersectAddressIntervals(role, matched)
+	}
+	selected = normalizeAddressIntervals(selected)
+	if len(selected) == 0 {
+		return nil, false, nil
+	}
+	if len(selected) == 1 && selected[0] == role[0] {
+		return nil, true, nil
+	}
+	return selected, false, nil
 }
 
 // orderedRuleSourcePrefixAdmits reports whether a role's source prefix falls
@@ -370,31 +414,71 @@ func appendLinuxOrderedRoutes(program *domain.LinuxRoutedProgram, source domain.
 			continue
 		}
 		if set != "" {
-			route, ok := linuxDeviceSetRouteSelection(class.ruleID, source, set, exit, class.transport, class.protocol, owned)
-			if !ok {
-				return CompileDiagnostic{Code: "invalid-intent", Field: "intent.rules." + class.ruleID,
-					Details: "an ordered set selection failed native validation"}
-			}
-			if selects {
-				route.SelectorID = group.ID
-			}
-			route.Ordered = true
-			program.Routes = append(program.Routes, route)
-		} else {
-			for _, span := range class.spans {
-				route, ok := linuxDeviceRouteSelection(class.ruleID, source, span, exit, class.transport, class.protocol, owned)
+			if len(class.sourceSpans) == 0 {
+				route, ok := linuxDeviceSetRouteSelection(class.ruleID, source, set, exit, class.transport, class.protocol, owned)
 				if !ok {
-					continue
+					return CompileDiagnostic{Code: "invalid-intent", Field: "intent.rules." + class.ruleID,
+						Details: "an ordered set selection failed native validation"}
 				}
 				if selects {
 					route.SelectorID = group.ID
 				}
 				route.Ordered = true
 				program.Routes = append(program.Routes, route)
+				if len(program.Routes) > maxHostRoutePairs {
+					return ErrPolicyClassLimit
+				}
+			} else {
+				for _, srcSpan := range class.sourceSpans {
+					route, ok := linuxDeviceSetRouteSelectionForSpan(class.ruleID, source, srcSpan, set, exit, class.transport, class.protocol, owned)
+					if !ok {
+						return CompileDiagnostic{Code: "invalid-intent", Field: "intent.rules." + class.ruleID,
+							Details: "an ordered set selection failed native validation"}
+					}
+					if selects {
+						route.SelectorID = group.ID
+					}
+					route.Ordered = true
+					program.Routes = append(program.Routes, route)
+					if len(program.Routes) > maxHostRoutePairs {
+						return ErrPolicyClassLimit
+					}
+				}
 			}
-		}
-		if len(program.Routes) > maxHostRoutePairs {
-			return ErrPolicyClassLimit
+		} else {
+			if len(class.sourceSpans) == 0 {
+				for _, span := range class.spans {
+					route, ok := linuxDeviceRouteSelection(class.ruleID, source, span, exit, class.transport, class.protocol, owned)
+					if !ok {
+						continue
+					}
+					if selects {
+						route.SelectorID = group.ID
+					}
+					route.Ordered = true
+					program.Routes = append(program.Routes, route)
+					if len(program.Routes) > maxHostRoutePairs {
+						return ErrPolicyClassLimit
+					}
+				}
+			} else {
+				for _, srcSpan := range class.sourceSpans {
+					for _, span := range class.spans {
+						route, ok := linuxDeviceRouteSelectionForSpan(class.ruleID, source, srcSpan, span, exit, class.transport, class.protocol, owned)
+						if !ok {
+							continue
+						}
+						if selects {
+							route.SelectorID = group.ID
+						}
+						route.Ordered = true
+						program.Routes = append(program.Routes, route)
+						if len(program.Routes) > maxHostRoutePairs {
+							return ErrPolicyClassLimit
+						}
+					}
+				}
+			}
 		}
 	}
 	return nil

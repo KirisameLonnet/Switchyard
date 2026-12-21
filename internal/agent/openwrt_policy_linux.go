@@ -403,7 +403,7 @@ func observeOpenWrtPolicyHealth(ctx context.Context, r openWrtPolicyRecord) (str
 // ObserveConfirmedOpenWrtPolicy compares the installed journal, current
 // native state, and the exact previously acknowledged installation.
 func ObserveConfirmedOpenWrtPolicy(ctx context.Context, management openwrt.ManagementPath, installed domain.OpenWrtRoutedInstallation) error {
-	j, err := openNodeJournal(openWrtFW4JournalDir)
+	j, err := openNodeJournalShared(ctx, openWrtFW4JournalDir)
 	if err != nil {
 		return err
 	}
@@ -415,7 +415,7 @@ func ObserveConfirmedOpenWrtPolicy(ctx context.Context, management openwrt.Manag
 	if record.Phase != "verified" || record.Permit != installed.Permit {
 		return ErrOpenWrtOperation
 	}
-	rules, err := openwrt.ObservePolicyTransition(ctx, record.Plan.Preparation)
+	rules, err := openwrt.ObservePolicyRuntime(ctx, record.Plan.Preparation)
 	if err != nil {
 		return err
 	}

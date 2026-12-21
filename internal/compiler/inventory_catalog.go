@@ -116,10 +116,14 @@ func InventoryEgressCatalog(tenant, version string, snapshots []domain.Snapshot)
 	for _, terminal := range openwrt {
 		for _, e := range terminal.Model.Egresses {
 			family := "ipv4"
-			if e.Gateway.Is6() {
+			if e.FamilyBits() == 128 {
 				family = "ipv6"
 			}
-			result = append(result, domain.InventoryEgressCandidate{EgressID: e.ID, NodeID: terminal.Model.NodeID, NamespaceID: terminal.Model.NamespaceID, Platform: "openwrt", NativeInterface: e.Interface, Gateway: e.Gateway.String(), Family: family, LeaseID: e.LeaseID, Availability: "unknown", PolicySelectable: true})
+			gateway := ""
+			if e.Gateway.IsValid() {
+				gateway = e.Gateway.String()
+			}
+			result = append(result, domain.InventoryEgressCandidate{EgressID: e.ID, NodeID: terminal.Model.NodeID, NamespaceID: terminal.Model.NamespaceID, Platform: "openwrt", NativeInterface: e.Interface, Gateway: gateway, Family: family, LeaseID: e.LeaseID, Availability: "unknown", PolicySelectable: true})
 		}
 	}
 

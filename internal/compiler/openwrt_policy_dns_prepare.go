@@ -18,6 +18,22 @@ func OpenWrtDNSPolicyDisplayName(inputs domain.CompilationInputs) string {
 	return "OpenWrt 域名分流"
 }
 
+func effectiveOpenWrtDNSResolverProfile(baseline OpenWrtPolicyCapabilities) *domain.OpenWrtDNSResolverProfile {
+	if baseline.DNSResolver != nil {
+		return baseline.DNSResolver
+	}
+	if dns := baseline.Model.DNS; dns != nil && dns.Gate != nil {
+		return &domain.OpenWrtDNSResolverProfile{
+			Gate:             dns.Gate,
+			Scope:            dns.Scope,
+			IngressDevice:    dns.IngressDevice,
+			ResponseSequence: dns.ResponseSequence,
+			TimeoutSeconds:   dns.TimeoutSeconds,
+		}
+	}
+	return nil
+}
+
 func validOpenWrtDNSResolverProfile(model OpenWrtPolicyModel, profile *domain.OpenWrtDNSResolverProfile) bool {
 	if profile == nil {
 		return true
@@ -28,7 +44,9 @@ func validOpenWrtDNSResolverProfile(model OpenWrtPolicyModel, profile *domain.Op
 		profile.TimeoutSeconds == 0 || profile.TimeoutSeconds > 86400 ||
 		(len(model.Sources) == 0) != (model.RemovalOf != "") || len(model.Sources) > 64 ||
 		slices.ContainsFunc(model.Sources, func(source domain.LinuxForwardBlock) bool {
-			return profile.Gate == nil && source.Interface != profile.IngressDevice || !routeHost(source.Source) || !source.Source.Addr().IsGlobalUnicast()
+			return profile.Gate == nil && source.Interface != profile.IngressDevice ||
+				!(routeHost(source.Source) || profile.Gate != nil && routedUnicastPrefix(source.Source)) ||
+				!source.Source.Addr().IsGlobalUnicast()
 		}) {
 		return false
 	}
@@ -38,7 +56,11 @@ func validOpenWrtDNSResolverProfile(model OpenWrtPolicyModel, profile *domain.Op
 
 func OpenWrtDNSPreparationReferences(inputs domain.CompilationInputs, candidate []byte) ([]domain.DNSGroupVersion, error) {
 	var baseline OpenWrtPolicyCapabilities
-	if !decodeCanonicalArtifact(inputs.Capabilities.Content, &baseline) || baseline.DNSResolver == nil || baseline.Model.RemovalOf != "" {
+	if !decodeCanonicalArtifact(inputs.Capabilities.Content, &baseline) || baseline.Model.RemovalOf != "" {
+		return nil, nil
+	}
+	profile := effectiveOpenWrtDNSResolverProfile(baseline)
+	if profile == nil {
 		return nil, nil
 	}
 	analysis, err := preparationDraftAnalysis(inputs, candidate, 0)
@@ -48,8 +70,9 @@ func OpenWrtDNSPreparationReferences(inputs domain.CompilationInputs, candidate 
 	if len(analysis.DNSConditions) == 0 {
 		return nil, nil
 	}
-	conditions, _, err := openWrtDNSConditions(analysis, baseline.Model.NodeID)
-	if err != nil || !validOpenWrtDNSResolverProfile(baseline.Model, baseline.DNSResolver) {
+	mixed := profile.Gate != nil && addressClassSetRequired(analysis.Resolved.Policy, len(baseline.Model.Sources))
+	conditions, _, err := openWrtDNSConditionsFor(analysis, baseline.Model.NodeID, mixed)
+	if err != nil || !validOpenWrtDNSResolverProfile(baseline.Model, profile) {
 		return nil, openWrtDNSProfileError(baseline.Model.NodeID)
 	}
 	var groups []domain.DNSGroupVersion
@@ -66,7 +89,7 @@ func OpenWrtDNSPreparationModel(job domain.PolicyPreparationJob, baseline OpenWr
 	if job.OpenWrtDNSGroup == nil && model.DNS == nil {
 		return model, nil
 	}
-	profile := baseline.DNSResolver
+	profile := effectiveOpenWrtDNSResolverProfile(baseline)
 	analysis, err := preparationDraftAnalysis(job.Baseline, job.Candidate, job.BaseRevision)
 	if err != nil {
 		return OpenWrtPolicyModel{}, err
@@ -85,7 +108,8 @@ func OpenWrtDNSPreparationModel(job domain.PolicyPreparationJob, baseline OpenWr
 	if job.OpenWrtDNSGroup == nil {
 		return OpenWrtPolicyModel{}, openWrtDNSProfileError(model.NodeID)
 	}
-	conditions, order, err := openWrtDNSConditions(analysis, model.NodeID)
+	mixed := profile != nil && profile.Gate != nil && addressClassSetRequired(analysis.Resolved.Policy, len(model.Sources))
+	conditions, order, err := openWrtDNSConditionsFor(analysis, model.NodeID, mixed)
 	if err != nil || profile == nil || model.RemovalOf != "" ||
 		!validOpenWrtDNSResolverProfile(model, profile) || profile.Scope.Node != job.Scope {
 		return OpenWrtPolicyModel{}, openWrtDNSProfileError(model.NodeID)
