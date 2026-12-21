@@ -28,7 +28,7 @@ func NewHTTPHandler(origin string, service *Service) (http.Handler, error) {
 	if service == nil || nilValue(service.auth) || nilValue(service.query) || service.slots == nil {
 		return nil, fmt.Errorf("configured preview service is required")
 	}
-	server := khttp.NewServer()
+	server := khttp.NewServer(khttp.Timeout(15 * time.Second))
 	server.Route("/").POST("/v1/intent:preview", func(ctx khttp.Context) error {
 		r := ctx.Request()
 		if r == nil || r.URL == nil || r.URL.RawQuery != "" || r.URL.ForceQuery || r.Body == nil || r.ContentLength > MaxHTTPBody || r.Header.Get("Content-Encoding") != "" {

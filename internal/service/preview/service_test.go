@@ -355,3 +355,49 @@ func TestInvalidConstructorAndCancellation(t *testing.T) {
 		t.Fatal("insecure HTTP configuration accepted")
 	}
 }
+
+func TestHTTPHandlerPreviewTimeoutBudget(t *testing.T) {
+	result := previewFixture(t)
+	var gotBudget time.Duration
+	var hasDeadline bool
+	service, err := New(&testAuth{principal: inventory.Principal{ID: "operator"}}, queryFunc(func(ctx context.Context, _ controller.PreviewIntentRequest) (controller.PreviewIntentResult, error) {
+		var deadline time.Time
+		deadline, hasDeadline = ctx.Deadline()
+		if hasDeadline {
+			gotBudget = time.Until(deadline)
+		}
+		return result, nil
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewUnstartedServer(nil)
+	origin := "https://" + server.Listener.Addr().String()
+	handler, err := NewHTTPHandler(origin, service)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.Config.Handler = handler
+	server.StartTLS()
+	defer server.Close()
+	body := `{"tenantId":"tenant","resourceId":"resource","expectedRevision":"7","candidate":"` + base64.StdEncoding.EncodeToString([]byte(candidateFixture)) + `"}`
+	req, err := http.NewRequest(http.MethodPost, server.URL+"/v1/intent:preview", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", origin)
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	resp, err := server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d", resp.StatusCode)
+	}
+	if !hasDeadline || gotBudget <= 5*time.Second {
+		t.Fatalf("expected preview HTTP context deadline > 5s, got hasDeadline=%t budget=%v", hasDeadline, gotBudget)
+	}
+}
