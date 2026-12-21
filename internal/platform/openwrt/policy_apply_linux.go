@@ -206,6 +206,20 @@ func RestorePolicy(ctx context.Context, p PolicyPreparation) error {
 // ObservePolicyTransition repeats native path and rule checks for the exact
 // frozen installation; it does not repair an external change.
 func ObservePolicyTransition(ctx context.Context, p PolicyPreparation) (FW4RoutedInstallationObservation, error) {
+	return observePolicyState(ctx, p, true)
+}
+
+// ObservePolicyRuntime verifies an already-installed policy at runtime for
+// long-lived daemons (DNS gate, egress switch, watch). It re-proves all live
+// fw4/nft rules, DNS bindings, UCI declarations, RPDB rules, forward/return
+// FIB routes, and interface status/MTU without failing solely because a
+// dynamic interface (such as tun* on proxy restart or pppoe-wan on redial)
+// received a new ephemeral kernel ifindex.
+func ObservePolicyRuntime(ctx context.Context, p PolicyPreparation) (FW4RoutedInstallationObservation, error) {
+	return observePolicyState(ctx, p, false)
+}
+
+func observePolicyState(ctx context.Context, p PolicyPreparation, requireExactRoutingDigest bool) (FW4RoutedInstallationObservation, error) {
 	var empty FW4RoutedInstallationObservation
 	if !validPolicyPreparation(p) {
 		return empty, ErrFW4RoutedPlan
@@ -214,7 +228,7 @@ func ObservePolicyTransition(ctx context.Context, p PolicyPreparation) (FW4Route
 	if err != nil {
 		return empty, err
 	}
-	if err := observePreparedPolicyRouting(ctx, p); err != nil {
+	if err := observePreparedPolicyRoutingMode(ctx, p, requireExactRoutingDigest); err != nil {
 		return empty, err
 	}
 	if result.ForwardJumpDigest != p.Expected.JumpDigest || result.ClassifierJumpDigest != p.ClassifierJumpDigest {
@@ -227,11 +241,15 @@ func ObservePolicyTransition(ctx context.Context, p PolicyPreparation) (FW4Route
 }
 
 func observePreparedPolicyRouting(ctx context.Context, p PolicyPreparation) error {
+	return observePreparedPolicyRoutingMode(ctx, p, true)
+}
+
+func observePreparedPolicyRoutingMode(ctx context.Context, p PolicyPreparation, requireExactDigest bool) error {
 	native, digest, err := observePolicyPaths(ctx, p.Candidate)
 	if err != nil {
 		return fmt.Errorf("installed routing evidence: %w", errors.Join(ErrChanged, err))
 	}
-	if digest != p.RoutingDigest {
+	if requireExactDigest && digest != p.RoutingDigest {
 		return fmt.Errorf("installed forward and return routes: %w", ErrChanged)
 	}
 	if native.Native.NetworkConfigDigest != p.Expected.NetworkDigest || native.Native.FirewallConfigDigest != p.Expected.FirewallDigest {

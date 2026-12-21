@@ -5,6 +5,7 @@ package agent
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"log/slog"
 	"net/netip"
 	"slices"
@@ -20,12 +21,15 @@ import (
 const (
 	dnsGateVerifyTTL     = 45 * time.Second
 	dnsGateRefreshPeriod = 15 * time.Second
+	dnsGateRetryPeriod   = 2 * time.Second
 )
 
 type dnsGateVerifier struct {
 	mu           sync.Mutex
-	verifyMu     sync.Mutex
 	admitMu      sync.Mutex
+	parentCtx    context.Context
+	inFlight     chan struct{}
+	lastErr      error
 	valid        bool
 	permit       domain.InitialBlockPermit
 	bootID       string
@@ -61,6 +65,12 @@ func (v *dnsGateVerifier) readPolicyRecord(j *nodeJournal) (openWrtPolicyRecord,
 	return rec, nil
 }
 
+func (v *dnsGateVerifier) isValid() bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.valid && time.Since(v.verifiedAt) < dnsGateVerifyTTL
+}
+
 func (v *dnsGateVerifier) check(ctx context.Context, r openWrtPolicyRecord) error {
 	if r.Result == nil {
 		return dnsgate.ErrUnverified
@@ -75,34 +85,67 @@ func (v *dnsGateVerifier) check(ctx context.Context, r openWrtPolicyRecord) erro
 	return v.refresh(ctx, r, false)
 }
 
-func (v *dnsGateVerifier) refresh(ctx context.Context, r openWrtPolicyRecord, force bool) error {
+// refresh deduplicates concurrent policy checks into a single in-flight
+// verification running under the server's detached parent context so expiring
+// per-request deadlines cannot cancel or starve recovery.
+func (v *dnsGateVerifier) refresh(waitCtx context.Context, r openWrtPolicyRecord, force bool) error {
 	if r.Result == nil {
 		return dnsgate.ErrUnverified
 	}
-	v.verifyMu.Lock()
-	defer v.verifyMu.Unlock()
 	v.mu.Lock()
 	if !force && v.valid && time.Since(v.verifiedAt) < dnsGateRefreshPeriod &&
 		v.permit == r.Permit && v.bootID == r.BootID && v.result == *r.Result {
 		v.mu.Unlock()
 		return nil
 	}
-	v.mu.Unlock()
-	checkCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	defer cancel()
-	_, err := openwrt.ObservePolicyTransition(checkCtx, r.Plan.Preparation)
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	if err != nil {
-		v.valid = false
-		return err
+	ch := v.inFlight
+	if ch == nil {
+		ch = make(chan struct{})
+		v.inFlight = ch
+		baseCtx := v.parentCtx
+		if baseCtx == nil {
+			baseCtx = context.Background()
+		}
+		go func() {
+			checkCtx, cancel := context.WithTimeout(baseCtx, 20*time.Second)
+			_, err := openwrt.ObservePolicyRuntime(checkCtx, r.Plan.Preparation)
+			cancel()
+			v.mu.Lock()
+			v.lastErr = err
+			if err != nil {
+				// A transient double-read race (e.g. nft set element added while
+				// observing) does not invalidate an otherwise fresh verification;
+				// real policy/binding/lease errors still fail closed immediately,
+				// and persistent failures expire at dnsGateVerifyTTL.
+				transient := errors.Is(err, openwrt.ErrChanged) || errors.Is(err, openwrt.ErrObservation)
+				if !transient || !v.valid || time.Since(v.verifiedAt) >= dnsGateVerifyTTL {
+					v.valid = false
+				}
+			} else {
+				v.valid = true
+				v.permit = r.Permit
+				v.bootID = r.BootID
+				v.result = *r.Result
+				v.verifiedAt = time.Now()
+			}
+			v.inFlight = nil
+			close(ch)
+			v.mu.Unlock()
+		}()
 	}
-	v.valid = true
-	v.permit = r.Permit
-	v.bootID = r.BootID
-	v.result = *r.Result
-	v.verifiedAt = time.Now()
-	return nil
+	v.mu.Unlock()
+	select {
+	case <-ch:
+		v.mu.Lock()
+		err := v.lastErr
+		if err == nil && !(v.valid && v.permit == r.Permit && v.bootID == r.BootID && v.result == *r.Result) {
+			err = dnsgate.ErrUnverified
+		}
+		v.mu.Unlock()
+		return err
+	case <-waitCtx.Done():
+		return waitCtx.Err()
+	}
 }
 
 type openWrtDNSGateSession struct {
@@ -155,7 +198,7 @@ func ServeOpenWrtDNSGate(ctx context.Context, listen netip.AddrPort) error {
 	if err := rebuildDNSClassSink(ctx, listen); err != nil {
 		return err
 	}
-	verifier := &dnsGateVerifier{}
+	verifier := &dnsGateVerifier{parentCtx: ctx}
 	warmVerify := func() {
 		openCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		j, err := openNodeJournalShared(openCtx, openWrtFW4JournalDir)
@@ -178,15 +221,18 @@ func ServeOpenWrtDNSGate(ctx context.Context, listen netip.AddrPort) error {
 		}
 	}
 	go func() {
-		warmVerify()
-		ticker := time.NewTicker(dnsGateRefreshPeriod)
-		defer ticker.Stop()
 		for {
+			warmVerify()
+			delay := dnsGateRefreshPeriod
+			if !verifier.isValid() {
+				delay = dnsGateRetryPeriod
+			}
+			timer := time.NewTimer(delay)
 			select {
 			case <-ctx.Done():
+				timer.Stop()
 				return
-			case <-ticker.C:
-				warmVerify()
+			case <-timer.C:
 			}
 		}
 	}()

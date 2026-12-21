@@ -39,7 +39,7 @@ func SetPolicySelector(ctx context.Context, nftPath string, p domain.OpenWrtPoli
 	if !ok {
 		return ErrPolicySelector
 	}
-	if _, err := ObservePolicyTransition(ctx, p); err != nil {
+	if _, err := ObservePolicyRuntime(ctx, p); err != nil {
 		return err
 	}
 	entries, ok := compiler.LinuxSelectorElement(group, position, program.Prerouting.Table)
@@ -76,7 +76,7 @@ func RestorePolicySelector(ctx context.Context, nftPath string, p domain.OpenWrt
 	if current, present, err := ReadPolicySelector(ctx, nftPath, program, groupID); err == nil && present && current == position {
 		return nil
 	}
-	if _, err := ObservePolicyTransition(ctx, p); err != nil {
+	if _, err := ObservePolicyRuntime(ctx, p); err != nil {
 		return err
 	}
 	entries, ok := compiler.LinuxSelectorElement(group, candidate.Position, program.Prerouting.Table)
@@ -109,7 +109,7 @@ func BlockPolicySelector(ctx context.Context, nftPath string, p domain.OpenWrtPo
 	if err := verifyPolicySelectorEmpty(ctx, nftPath, program, group); err == nil {
 		return nil
 	}
-	if _, err := ObservePolicyTransition(ctx, p); err != nil {
+	if _, err := ObservePolicyRuntime(ctx, p); err != nil {
 		return err
 	}
 	batch, err := json.Marshal(selectorBatch{Nftables: []map[string]any{{

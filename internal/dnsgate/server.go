@@ -59,6 +59,9 @@ func exchange(ctx context.Context, dialer *net.Dialer, endpoint netip.AddrPort, 
 		}
 		return nil, err
 	}
+	if len(answer) >= 12 && answer[2]&0x02 != 0 {
+		return query("tcp")
+	}
 	var parsed dnsmessage.Message
 	if parsed.Unpack(answer) != nil {
 		return nil, ErrUnverified

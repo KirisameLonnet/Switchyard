@@ -381,7 +381,7 @@ func observeOpenWrtPolicyHealth(ctx context.Context, r openWrtPolicyRecord) (str
 	}
 	check, stop := context.WithTimeout(ctx, 12*time.Second)
 	defer stop()
-	rules, err := openwrt.ObservePolicyTransition(check, r.Plan.Preparation)
+	rules, err := openwrt.ObservePolicyRuntime(check, r.Plan.Preparation)
 	j, lockErr := openNodeJournal(openWrtFW4JournalDir)
 	if lockErr != nil {
 		return "", lockErr
