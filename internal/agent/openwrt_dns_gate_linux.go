@@ -28,6 +28,7 @@ type dnsGateVerifier struct {
 	mu           sync.Mutex
 	admitMu      sync.Mutex
 	parentCtx    context.Context
+	observe      func(context.Context, openwrt.PolicyPreparation) (openwrt.FW4RoutedInstallationObservation, error)
 	inFlight     chan struct{}
 	lastErr      error
 	valid        bool
@@ -106,10 +107,17 @@ func (v *dnsGateVerifier) refresh(waitCtx context.Context, r openWrtPolicyRecord
 		if baseCtx == nil {
 			baseCtx = context.Background()
 		}
+		observe := v.observe
+		if observe == nil {
+			observe = openwrt.ObservePolicyRuntime
+		}
 		go func() {
 			checkCtx, cancel := context.WithTimeout(baseCtx, 20*time.Second)
-			_, err := openwrt.ObservePolicyRuntime(checkCtx, r.Plan.Preparation)
+			rules, err := observe(checkCtx, r.Plan.Preparation)
 			cancel()
+			if err == nil && rules != r.Result.Rules {
+				err = openwrt.ErrFW4RoutedReadback
+			}
 			v.mu.Lock()
 			v.lastErr = err
 			if err != nil {
@@ -212,8 +220,8 @@ func ServeOpenWrtDNSGate(ctx context.Context, listen netip.AddrPort) error {
 		if err != nil || r.Phase != "verified" || r.Result == nil {
 			return
 		}
-		boot, err := openWrtBootID()
-		if err != nil || r.BootID != boot {
+		dns := r.Plan.Preparation.Candidate.Program.DNS
+		if dns == nil || dns.Gate == nil || dns.Gate.Listen != listen {
 			return
 		}
 		if err := verifier.refresh(ctx, r, true); err != nil {
@@ -274,10 +282,6 @@ func ServeOpenWrtDNSGate(ctx context.Context, listen netip.AddrPort) error {
 		r, err := verifier.readPolicyRecord(j)
 		j.close()
 		if err != nil || r.Phase != "verified" {
-			return nil, dnsgate.ErrUnverified
-		}
-		boot, err := openWrtBootID()
-		if err != nil || r.BootID != boot {
 			return nil, dnsgate.ErrUnverified
 		}
 		dns := r.Plan.Preparation.Candidate.Program.DNS

@@ -81,6 +81,14 @@ func TestEgressSwitchConfigAcceptsSiteAndPin(t *testing.T) {
 	if !readNodeEgressSwitchConfig(writeEgressSwitchConfig(t, config), &parsed) {
 		t.Fatal("an omitted directive was refused")
 	}
+	// OpenWrt policy mode allows an empty planHash (without offline pins) so
+	// node-egress-switch-watch follows the currently confirmed fw4 journal.
+	config["openWrtPolicy"] = true
+	config["planHash"] = ""
+	var openWrtParsed nodeEgressSwitchConfig
+	if !readNodeEgressSwitchConfig(writeEgressSwitchConfig(t, config), &openWrtParsed) {
+		t.Fatal("openWrtPolicy with empty planHash was refused")
+	}
 }
 
 func TestEgressSwitchConfigRefusesUnusablePolicy(t *testing.T) {
@@ -108,6 +116,15 @@ func TestEgressSwitchConfigRefusesUnusablePolicy(t *testing.T) {
 			c["routedExecutor"] = map[string]any{"journalDirectory": "/var/lib/switchyard/node-journal"}
 		},
 		"nftPath without openwrt": func(c map[string]any) { c["nftPath"] = "/usr/sbin/nft" },
+		"empty planHash without openwrt": func(c map[string]any) {
+			c["planHash"] = ""
+		},
+		"empty planHash with offline pin": func(c map[string]any) {
+			c["openWrtPolicy"] = true
+			c["planHash"] = ""
+			c["pins"] = []map[string]any{{"groupId": "0123456789abcdef", "position": 1,
+				"planHash": "", "issuedAt": "2026-12-10T00:00:00Z"}}
+		},
 	}
 	for name, mutate := range cases {
 		config := egressSwitchConfigFixture()

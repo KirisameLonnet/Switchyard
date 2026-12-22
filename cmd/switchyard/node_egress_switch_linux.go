@@ -133,8 +133,9 @@ func readNodeEgressSwitchConfig(path string, config *nodeEgressSwitchConfig) boo
 	// The switching policy is per group, with a site default for the rest. A
 	// group configured with an unusable directive is refused at startup rather
 	// than failing every round; a group with no entry is not an error.
+	validPlanHash := len(config.PlanHash) == 64 || (config.OpenWrtPolicy && config.PlanHash == "" && len(config.Pins) == 0)
 	if config.Scope.TenantID == "" || config.Scope.NodeID == "" || config.Scope.NamespaceID == "" ||
-		len(config.PlanHash) != 64 || config.Interval < 100*time.Millisecond ||
+		!validPlanHash || config.Interval < 100*time.Millisecond ||
 		config.ProbeMark == 0 || config.ProbeMark == config.EgressMark || len(config.Probes) == 0 ||
 		config.Journal == "" || config.SigningKey == "" {
 		return false
@@ -247,6 +248,7 @@ type nodeEgressSwitchWatch struct {
 	startupErr       error
 	conflicts        map[string]domain.SignedEgressSwitchConflict
 	conflictsMu      sync.Mutex
+	followActivePlan bool
 }
 
 func newNodeEgressSwitchWatch(config nodeEgressSwitchConfig, out io.Writer) (*nodeEgressSwitchWatch, error) {
@@ -259,14 +261,17 @@ func newNodeEgressSwitchWatch(config nodeEgressSwitchConfig, out io.Writer) (*no
 		return nil, err
 	}
 	var (
-		program   domain.LinuxRoutedProgram
-		dataplane agent.SelectorDataplane
+		program          domain.LinuxRoutedProgram
+		dataplane        agent.SelectorDataplane
+		followActivePlan bool
 	)
 	if config.OpenWrtPolicy {
-		preparation, err := agent.ConfirmedOpenWrtPolicyProgram(config.PlanHash)
+		followActivePlan = config.PlanHash == ""
+		activeHash, preparation, err := agent.ConfirmedOpenWrtPolicyProgramForScope(config.Scope, config.PlanHash)
 		if err != nil {
 			return nil, errors.New("no confirmed OpenWrt policy for this plan")
 		}
+		config.PlanHash = activeHash
 		program = preparation.Candidate.Program.Routing
 		if len(program.Selectors) == 0 {
 			return nil, errors.New("the confirmed OpenWrt policy has no local selector")
@@ -305,7 +310,8 @@ func newNodeEgressSwitchWatch(config nodeEgressSwitchConfig, out io.Writer) (*no
 	}
 	issued, startupErr := engine.LoadEgressSwitchDirectives(config.PlanHash)
 	watch := &nodeEgressSwitchWatch{config: config, probes: probes, engine: engine, program: program, key: key,
-		receiver: receiver, client: client, out: json.NewEncoder(out), issued: issued, startupErr: startupErr}
+		receiver: receiver, client: client, out: json.NewEncoder(out), issued: issued, startupErr: startupErr,
+		followActivePlan: followActivePlan}
 	watch.send = watch.record
 	// Control plane switches are operational events: the operator sees which
 	// site the node claims from and why it moved.
@@ -353,6 +359,12 @@ func (w *nodeEgressSwitchWatch) run(ctx context.Context) error {
 	workers.Go(func() { w.claimDirectives(ctx) })
 	workers.Go(func() { w.reportRecords(ctx) })
 	for ctx.Err() == nil {
+		if w.followActivePlan {
+			if activeHash, _, err := agent.ConfirmedOpenWrtPolicyProgramForScope(w.config.Scope, ""); err == nil && activeHash != w.config.PlanHash {
+				w.encode(map[string]string{"state": "policy-plan-changed", "from": w.config.PlanHash, "to": activeHash})
+				return nil
+			}
+		}
 		now := time.Now()
 		w.probes.probe(ctx, w.config.Scope.TenantID, machine, now)
 		health := make(map[string]domain.EgressHealthState)

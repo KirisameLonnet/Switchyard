@@ -5,6 +5,7 @@ package agent
 import (
 	"context"
 	"net/netip"
+	"time"
 
 	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
@@ -25,7 +26,9 @@ func ensureDNSClassSink(ctx context.Context, program domain.OpenWrtPolicyProgram
 // rebuildDNSClassSink reads the verified record, if any, and recreates its
 // sink. With no verified installation there is nothing to rebuild.
 func rebuildDNSClassSink(ctx context.Context, listen netip.AddrPort) error {
-	j, err := openNodeJournal(openWrtFW4JournalDir)
+	openCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	j, err := openNodeJournalShared(openCtx, openWrtFW4JournalDir)
+	cancel()
 	if err != nil {
 		return nil
 	}

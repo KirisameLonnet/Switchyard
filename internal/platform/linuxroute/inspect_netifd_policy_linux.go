@@ -116,8 +116,12 @@ func inspectNetifdPolicySnapshot(ctx context.Context, program domain.LinuxRouted
 		return empty, ErrScope
 	}
 	byName := map[string]inventory.LocalInterfaceObservation{}
+	nonLoopbackIfs := map[uint32]bool{}
 	for _, iface := range interfaces {
 		byName[iface.Name] = iface
+		if iface.Name != "lo" && iface.IfIndex > 0 {
+			nonLoopbackIfs[uint32(iface.IfIndex)] = true
+		}
 	}
 	rules, err := inventory.ObserveLocalRules(ctx)
 	if err != nil {
@@ -181,9 +185,9 @@ func inspectNetifdPolicySnapshot(ctx context.Context, program domain.LinuxRouted
 		stable := false
 		if ok {
 			if len(setPrefixes) != 0 {
-				stable = stableGatewayPrefixes(tables.Routes, setPrefixes, forward, unix.RTPROT_STATIC)
+				stable = stableGatewayPrefixes(tables.Routes, setPrefixes, forward, unix.RTPROT_STATIC, nonLoopbackIfs)
 			} else {
-				stable = stableGatewayRange(tables.Routes, dstFirst, dstLast, forward, unix.RTPROT_STATIC)
+				stable = stableGatewayRangeWithLocalIfs(tables.Routes, dstFirst, dstLast, forward, unix.RTPROT_STATIC, nonLoopbackIfs)
 			}
 		}
 		if !ok || !stable {
