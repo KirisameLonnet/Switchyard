@@ -24,7 +24,7 @@ import (
 )
 
 const maxConcurrent = 8
-const MaxResponseBytes = 4 << 20
+const MaxResponseBytes = 8 << 20
 
 // Query must authorize and revalidate the exact baseline and actor before
 // returning; an error must carry a zero result. It must not mutate data while
@@ -149,6 +149,7 @@ func (s *Service) preview(ctx context.Context, in *v1.PreviewIntentRequest) (*v1
 		return nil, unavailable()
 	}
 	if !withinBudget(diff, MaxResponseBytes) {
+		logPreviewRejection(ctx, "PREVIEW_UNAVAILABLE", "response-budget-exceeded", scope, "")
 		return nil, unavailable()
 	}
 	output, err := mapResult(in.TenantId, in.ResourceId, result)
@@ -157,6 +158,7 @@ func (s *Service) preview(ctx context.Context, in *v1.PreviewIntentRequest) (*v1
 	}
 	output.PlanHash = result.PlanHash
 	if proto.Size(output) > MaxResponseBytes {
+		logPreviewRejection(ctx, "PREVIEW_UNAVAILABLE", "response-size-exceeded", scope, "")
 		return nil, unavailable()
 	}
 	return output, nil

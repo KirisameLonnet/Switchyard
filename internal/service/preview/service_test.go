@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -179,7 +180,7 @@ func TestPreviewRejectsForgedResultAndOutputOverflow(t *testing.T) {
 			r.Difference.Rules[0].After.AddressSources.Sources[0].GroupSources[0].TenantID = "other"
 		},
 		func(r *controller.PreviewIntentResult) {
-			r.Difference.BaselineOrder = append(r.Difference.BaselineOrder, strings.Repeat("x", 1<<20))
+			r.Difference.BaselineOrder = append(r.Difference.BaselineOrder, strings.Repeat("x", MaxResponseBytes/4))
 		},
 	} {
 		s, _, _, request := fixture(t)
@@ -399,5 +400,36 @@ func TestHTTPHandlerPreviewTimeoutBudget(t *testing.T) {
 	}
 	if !hasDeadline || gotBudget <= 5*time.Second {
 		t.Fatalf("expected preview HTTP context deadline > 5s, got hasDeadline=%t budget=%v", hasDeadline, gotBudget)
+	}
+}
+
+func TestWithinBudgetAllowsLargeMirroredAddressGroupDiff(t *testing.T) {
+	prefixes := make([]netip.Prefix, 0, 4000)
+	sources := make([]domain.PolicyAddressSource, 0, 4000)
+	for i := 0; i < 4000; i++ {
+		p := netip.PrefixFrom(netip.AddrFrom4([4]byte{1, byte(i >> 8), byte(i & 0xff), 0}), 24)
+		prefixes = append(prefixes, p)
+		sources = append(sources, domain.PolicyAddressSource{
+			Prefix: p,
+			GroupSources: []domain.AddressGroupSource{{
+				TenantID: "lonnet",
+				Path:     []domain.AddressGroupStep{{GroupID: "中国大陆IP", MemberID: "prefix:" + p.String()}},
+			}},
+		})
+	}
+	view := &compiler.ResolvedRuleView{
+		Rule:           domain.Rule{ID: "direct-lists", Match: domain.Match{Destinations: prefixes}, Action: domain.Action{Kind: domain.ActionRoute, Egress: "direct"}},
+		AddressSources: domain.RuleAddressSources{RuleID: "direct-lists", Destinations: sources},
+	}
+	diff := compiler.ResolvedRuleDiff{
+		TenantID:         "lonnet",
+		Baseline:         domain.SnapshotRef{Digest: strings.Repeat("a", 64)},
+		Candidate:        domain.SnapshotRef{Digest: strings.Repeat("b", 64)},
+		BaselineDefault:  domain.Action{Kind: domain.ActionRoute, Egress: "tun1"},
+		CandidateDefault: domain.Action{Kind: domain.ActionRoute, Egress: "tun1"},
+		Rules:            []compiler.ResolvedRuleChange{{RuleID: "direct-lists", Kind: compiler.RuleChanged, Before: view, After: view}},
+	}
+	if !withinBudget(diff, MaxResponseBytes) {
+		t.Fatal("4000-prefix mirrored group diff exceeded preview response budget")
 	}
 }
