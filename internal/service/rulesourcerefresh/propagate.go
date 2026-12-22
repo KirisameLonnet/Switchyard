@@ -234,6 +234,11 @@ func (s *Service) Propagate(ctx context.Context, target Target, source domain.IP
 		if err != nil {
 			return result, err
 		}
+		if syncer, ok := s.publisher.(interface {
+			SyncPolicyDraft(context.Context, FollowingPolicy, []byte, string)
+		}); ok && policy.DraftRevision != 0 && (policy.PublishedRevision == 0 || policy.DraftDigest == policy.PublishedDigest) {
+			syncer.SyncPolicyDraft(ctx, policy, rewritten[index], s.actor)
+		}
 		result.Policies = append(result.Policies, PropagatedPolicy{ResourceID: policy.ResourceID, Revision: published.Revision,
 			WorkID: published.WorkID})
 	}

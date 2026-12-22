@@ -91,7 +91,7 @@ func (s *Scheduler) cycle(ctx context.Context) {
 		if !due(record, target, now) {
 			continue
 		}
-		iteration, cancel := context.WithTimeout(ctx, min(target.Interval, 30*time.Second))
+		iteration, cancel := context.WithTimeout(ctx, min(target.Interval, 90*time.Second))
 		_, err = s.service.Refresh(iteration, target)
 		cancel()
 		if err != nil && !errors.Is(err, ErrFetchRejected) && !errors.Is(err, ErrSourceUnregistered) {

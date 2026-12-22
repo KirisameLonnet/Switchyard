@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -10,13 +12,16 @@ import (
 	"net/url"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/adapters/rulesource"
+	"switchyard/internal/auth/authorizer"
 	"switchyard/internal/compiler"
+	"switchyard/internal/controller"
 	"switchyard/internal/domain"
 	"switchyard/internal/service/rulesourcerefresh"
 )
@@ -374,4 +379,90 @@ func runConfirmRuleSource(args []string) error {
 	return json.NewEncoder(os.Stdout).Encode(struct {
 		Generation uint64 `json:"generation"`
 	}{generation})
+}
+
+func newRuleSourceRefreshPreparer(store *etcd.Store, authz *authorizer.Authorizer) func(context.Context, controller.PreviewIntentRequest) error {
+	return func(ctx context.Context, request controller.PreviewIntentRequest) error {
+		if store == nil || authz == nil {
+			return controller.ErrServiceNotConfigured
+		}
+		grant, err := authz.AuthorizeCommit(ctx, request.ActorID, request.TenantID, request.ResourceID)
+		if err != nil {
+			return err
+		}
+		fence, err := controller.AuthorizeFenceUse(grant.Fence, grant.Epoch, domain.AuthUseRequest{
+			TenantID: request.TenantID, ResourceID: request.ResourceID,
+			ActorID: request.ActorID, Operation: controller.CommitIntentOperation,
+		}, grant.Decision)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(request.Candidate)
+		opSum := sha256.Sum256([]byte("switchyard.rule-source-prep.v1\x00" + request.TenantID + "\x00" +
+			request.ResourceID + "\x00" + strconv.FormatUint(request.ExpectedRevision, 10) + "\x00" + hex.EncodeToString(sum[:])))
+		operationID := "prep-" + hex.EncodeToString(opSum[:])
+		commit := controller.AtomicCommit{
+			TenantID: request.TenantID, ResourceID: request.ResourceID, ActorID: request.ActorID,
+			ExpectedRevision: request.ExpectedRevision, Content: request.Candidate, AuthorizationFence: fence,
+		}
+		view, err := store.StartPolicyPreparation(ctx, commit, operationID)
+		if err != nil {
+			return err
+		}
+		ticker := time.NewTicker(2 * time.Second)
+		defer ticker.Stop()
+		for {
+			switch view.State {
+			case "ready":
+				return nil
+			case "failed":
+				return fmt.Errorf("native policy preparation failed: %s", view.FailureCode)
+			case "expired":
+				return errors.New("native policy preparation expired")
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-ticker.C:
+			}
+			view, err = store.GetPolicyPreparation(ctx, commit, view.JobID)
+			if err != nil {
+				return err
+			}
+		}
+	}
+}
+
+func newRuleSourceRefreshDraftSyncer(store *etcd.Store, authz *authorizer.Authorizer) func(context.Context, rulesourcerefresh.FollowingPolicy, []byte, string) error {
+	return func(ctx context.Context, policy rulesourcerefresh.FollowingPolicy, content []byte, actor string) error {
+		if store == nil || authz == nil || policy.DraftRevision == 0 || len(content) == 0 {
+			return nil
+		}
+		// Tenant ID is carried inside the canonical intent JSON.
+		var doc struct {
+			TenantID string `json:"tenantId"`
+		}
+		if json.Unmarshal(content, &doc) != nil || doc.TenantID == "" {
+			return nil
+		}
+		grant, err := authz.AuthorizeCommit(ctx, actor, doc.TenantID, policy.ResourceID)
+		if err != nil {
+			return err
+		}
+		fence, err := controller.AuthorizeFenceUse(grant.Fence, grant.Epoch, domain.AuthUseRequest{
+			TenantID: doc.TenantID, ResourceID: policy.ResourceID,
+			ActorID: actor, Operation: controller.CommitIntentOperation,
+		}, grant.Decision)
+		if err != nil {
+			return err
+		}
+		_, err = store.UpdatePolicyPackageDraft(ctx, actor, fence, domain.PolicyPackageUpdate{
+			TenantID:         doc.TenantID,
+			ResourceID:       policy.ResourceID,
+			ExpectedRevision: policy.DraftRevision,
+			ExpectedDigest:   policy.DraftDigest,
+			Draft:            content,
+		}, controller.CurrentIntentRecord{})
+		return err
+	}
 }

@@ -716,7 +716,12 @@ func runServe(args []string) error {
 	coordinator := startRoutedCoordinator(ctx, store, c.RoutedCoordinator, mode == componentAll)
 	var refreshPublisher *rulesourcerefresh.CommitPublisher
 	if c.RuleSourceRefresh != nil && c.RuleSourceRefresh.ServiceActor != "" {
-		refreshPublisher = &rulesourcerefresh.CommitPublisher{Previewer: previewController, Commits: commitService}
+		refreshPublisher = &rulesourcerefresh.CommitPublisher{
+			Previewer: previewController,
+			Commits:   commitService,
+			Preparer:  newRuleSourceRefreshPreparer(store, authz),
+			SyncDraft: newRuleSourceRefreshDraftSyncer(store, authz),
+		}
 	}
 	var refresher *sync.WaitGroup
 	if c.RuleSourceRefresh != nil && mode == componentAll {

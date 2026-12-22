@@ -78,13 +78,9 @@ func RepinFollowingPolicy(tenant, library string, revision uint64, digest string
 			service["revision"], service["sha256"] = strconv.FormatUint(revision, 10), digest
 			changed = true
 		}
-		if groups, ok := match["destinationDomainGroups"].([]any); ok {
-			for _, raw := range groups {
-				if err := repin(raw); err != nil {
-					return nil, err
-				}
-			}
-		}
+		// DNS domain groups carry their own per-group revision and digest,
+		// independent of ObjectLibraryIntent revisions, so leave them pinned
+		// as authored.
 	}
 	groups, ok := document["addressGroups"].([]any)
 	if !ok {

@@ -95,3 +95,37 @@ func TestRepinFollowingPolicyRejectsUnrelatedDraft(t *testing.T) {
 		t.Fatal("invalid digest accepted")
 	}
 }
+
+func TestRepinFollowingPolicyPreservesDNSDomainGroupPins(t *testing.T) {
+	library := testLibrary(t)
+	dnsDigest := digestOf("dns-group-v1")
+	draft := []byte(`{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-a","defaultAction":{"kind":"block"},
+		"addressGroups":[{"tenantId":"tenant-a","id":"chnroutes-group","members":[{"id":"prefix:1.0.1.0/24","prefix":"1.0.1.0/24"}]}],
+		"rules":[
+			{"id":"dns","order":1,"match":{"destinationDomainGroups":[{"tenantId":"tenant-a","libraryId":"regional","groupId":"domain-group-a","revision":"1","sha256":"` + dnsDigest + `"}]},"action":{"kind":"route","egress":"` + registeredEgress(t) + `"}},
+			{"id":"chnroutes","order":2,"match":{"destinationGroups":[{"tenantId":"tenant-a","groupId":"chnroutes-group"}]},"action":{"kind":"route","egress":"` + registeredEgress(t) + `"}}
+		]}`)
+	refreshed := []netip.Prefix{netip.MustParsePrefix("1.0.1.0/24"), netip.MustParsePrefix("1.0.16.0/20")}
+	raw, err := RepinFollowingPolicy("tenant-a", "regional", 7, digestOf("seven"), &library, map[string][]netip.Prefix{"chnroutes-group": refreshed}, draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document struct {
+		Rules []struct {
+			Match struct {
+				DestinationDomainGroups []struct {
+					Revision string `json:"revision"`
+					Digest   string `json:"sha256"`
+				} `json:"destinationDomainGroups"`
+			} `json:"match"`
+		} `json:"rules"`
+	}
+	if err := json.Unmarshal(raw, &document); err != nil {
+		t.Fatal(err)
+	}
+	if len(document.Rules) != 2 || len(document.Rules[0].Match.DestinationDomainGroups) != 1 ||
+		document.Rules[0].Match.DestinationDomainGroups[0].Revision != "1" ||
+		document.Rules[0].Match.DestinationDomainGroups[0].Digest != dnsDigest {
+		t.Fatalf("DNS domain group pin was unexpectedly rewritten: %+v", document.Rules[0].Match.DestinationDomainGroups)
+	}
+}
