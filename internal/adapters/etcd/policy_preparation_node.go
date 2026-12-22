@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"math"
 	"time"
 
@@ -143,10 +144,12 @@ func (s *Store) reportPolicyPreparation(ctx context.Context, proof domain.Signed
 	}
 	if report.FailureCode == "" && job.OpenWrtMesh != nil {
 		if !compiler.ValidateOpenWrtMeshPreparation(job, report.Capabilities) {
+			slog.Warn("policy preparation result rejected", "job", job.JobID, "resource", job.ResourceID, "node", job.Scope.NodeID, "stage", "validate-openwrt-mesh")
 			return domain.ErrPolicyPreparation
 		}
 	} else if report.FailureCode == "" && job.OPNsenseMesh != nil {
 		if !compiler.ValidateOPNsenseMeshPreparation(job, report.Capabilities) {
+			slog.Warn("policy preparation result rejected", "job", job.JobID, "resource", job.ResourceID, "node", job.Scope.NodeID, "stage", "validate-opnsense-mesh")
 			return domain.ErrPolicyPreparation
 		}
 	} else if report.FailureCode == "" {
@@ -154,6 +157,7 @@ func (s *Store) reportPolicyPreparation(ctx context.Context, proof domain.Signed
 		if len(job.DevicePolicy) != 0 {
 			projection, err := compiler.DecodeDevicePolicyPreparation(job)
 			if err != nil {
+				slog.Warn("policy preparation result rejected", "job", job.JobID, "resource", job.ResourceID, "node", job.Scope.NodeID, "stage", "decode-device-policy", "error", err)
 				return err
 			}
 			continuation = projection.OPNsense != nil && projection.OPNsense.Continuation != nil
@@ -161,15 +165,18 @@ func (s *Store) reportPolicyPreparation(ctx context.Context, proof domain.Signed
 		if continuation {
 			_, verificationPins, err := s.makePFContinuationPublication(ctx, jobScope(record), job, proof)
 			if err != nil {
+				slog.Warn("policy preparation result rejected", "job", job.JobID, "resource", job.ResourceID, "node", job.Scope.NodeID, "stage", "pf-continuation", "error", err)
 				return err
 			}
 			issuerPins = append(issuerPins, verificationPins...)
 		} else {
 			prepared, err := compilationInputsFromPreparation(job, proof)
 			if err != nil {
+				slog.Warn("policy preparation result rejected", "job", job.JobID, "resource", job.ResourceID, "node", job.Scope.NodeID, "stage", "validate-capabilities", "error", err)
 				return err
 			}
 			if _, _, err := s.compileRelease(ctx, prepared, job.BaseRevision+1, job.Candidate, job.OperationID); err != nil {
+				slog.Warn("policy preparation result rejected", "job", job.JobID, "resource", job.ResourceID, "node", job.Scope.NodeID, "stage", "compile-release", "error", err)
 				return domain.ErrPolicyPreparation
 			}
 		}

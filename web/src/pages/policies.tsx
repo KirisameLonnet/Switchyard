@@ -18,6 +18,8 @@ import { getBindings, roleSubject } from '../api/role-binding';
 import { ConsoleLayout } from '../components/console-layout';
 import { ResourceSelect } from '../components/resource-select';
 import { PolicyRuleEditor, type DomainChoice, type RuleChoice, type ServiceChoice } from '../components/policy-rule-editor';
+import { PolicyConditionSummary } from '../components/policy-condition-summary';
+import { formatConditionSummary } from '../components/policy-condition-summary-state';
 import { PolicyHistory } from '../components/policy-history';
 import { ACK_UNKNOWN_MESSAGE } from '../components/ack-unknown';
 import { HashChip, InlineStateBanner, PlanHashFooter, SemanticDiffCard, type PlanState, type RuleMove } from '../components/clear-track';
@@ -28,7 +30,6 @@ import { PolicyApplyDevice } from '../components/policy-apply-device';
 type Reviewed = { preview: Preview; candidate: Candidate; requestId: string; baseline: CurrentIntent; draft: Intent };
 type PackageAction = { mode: 'create' | 'copy' | 'rename' | 'archive'; name: string; operationId: string; confirm?: boolean };
 const sorted = (rules: Rule[]) => [...rules].sort((a, b) => a.order - b.order);
-const condition = (values?: string[], groups?: { groupId: string }[]) => [...(values ?? []), ...(groups ?? []).map(g => g.groupId)].join('、') || '不限';
 
 export default function PoliciesPage() {
   const directory = useConsoleDirectory();
@@ -420,11 +421,8 @@ export default function PoliciesPage() {
           onRow={(r, index) => ({ 'data-sy-row-index': index, draggable: editable && !locked, onDragStart: () => { drag.current = r.id; }, onDragOver: e => e.preventDefault(), onDrop: e => { e.preventDefault(); if (drag.current) moveRule(drag.current, rules.findIndex(x => x.id === r.id) - rules.findIndex(x => x.id === drag.current)); drag.current = undefined; } })}
           columns={[
             { title: '顺序', key: 'order', width: 64, render: (_, r, i) => i + 1 },
-            { title: '来源', key: 'source', render: (_, r) => <>{r.match.negateSources === true && <span className="sy-neg" aria-label="取反">¬</span>}{condition(r.match.sources, r.match.sourceGroups)}</> },
-            { title: '目的', key: 'destination', render: (_, r) => <>{r.match.negateDestinations === true && <span className="sy-neg" aria-label="取反">¬</span>}{r.match.destinationDomainGroups?.length ?
-              [...(r.match.destinations ?? []), ...(r.match.destinationGroups ?? []).map(group => group.groupId),
-                ...r.match.destinationDomainGroups.map(ref => domains.find(choice => choice.value === domainGroupKey(ref))?.label || '域名组')].join('、') :
-              condition(r.match.destinations, r.match.destinationGroups)}</> },
+            { title: '来源', key: 'source', render: (_, r) => <PolicyConditionSummary items={[...(r.match.sources ?? []), ...(r.match.sourceGroups ?? []).map(g => g.groupId)]} negated={r.match.negateSources === true} /> },
+            { title: '目的', key: 'destination', render: (_, r) => <PolicyConditionSummary items={[...(r.match.destinations ?? []), ...(r.match.destinationGroups ?? []).map(group => group.groupId), ...(r.match.destinationDomainGroups ?? []).map(ref => domains.find(choice => choice.value === domainGroupKey(ref))?.label || '域名组')]} negated={r.match.negateDestinations === true} /> },
             { title: '处理方式', key: 'action', render: (_, r) => r.action.kind === 'block' ? '阻断' : exits.find(e => e.value === r.action.egress)?.label || actionText(r.action) },
             { title: '附加条件', key: 'preserved', render: (_, r) => {
               const n = Object.keys(r.match).filter(k => !['sources', 'destinations', 'sourceGroups', 'destinationGroups', 'serviceGroup'].includes(k)).length;
@@ -536,7 +534,7 @@ export default function PoliciesPage() {
 function Difference({ preview }: { preview: Preview }) {
   const diff = preview.difference, impact = diff?.policyImpact, witness = impact?.firstChange;
   const before = diff?.baselineOrder ?? [], after = diff?.candidateOrder ?? [];
-  const moves: RuleMove[] = (diff?.rules ?? []).map(change => ({ ruleId: change.ruleId!, op: change.kind === 'added' ? 'added' : change.kind === 'removed' ? 'removed' : 'modified', summary: `${change.after?.action?.kind === 'block' || change.before?.action?.kind === 'block' ? '阻断规则' : '转发规则'} · ${change.after?.match?.sources?.join('、') || change.before?.match?.sources?.join('、') || '不限来源'}` }));
+  const moves: RuleMove[] = (diff?.rules ?? []).map(change => ({ ruleId: change.ruleId!, op: change.kind === 'added' ? 'added' : change.kind === 'removed' ? 'removed' : 'modified', summary: `${change.after?.action?.kind === 'block' || change.before?.action?.kind === 'block' ? '阻断规则' : '转发规则'} · ${formatConditionSummary(change.after?.match?.sources ?? change.before?.match?.sources ?? [], '不限来源')}` }));
   after.forEach((id, index) => { const old = before.indexOf(id); if (old >= 0 && old !== index && !moves.some(m => m.ruleId === id)) moves.push({ ruleId: id, op: old > index ? 'up' : 'down', from: old + 1, to: index + 1, summary: `第 ${old + 1} 条规则移至第 ${index + 1} 条` }); });
   const outcome = (v: NonNullable<typeof witness>['baseline']) => {
     return v?.action ? { action: v.action.kind === 'block' ? '阻断' : '转发', egress: v.action.egress, fallback: v.action.alternatives?.join(' / ') } : null;

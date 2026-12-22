@@ -156,6 +156,7 @@ func (w *openWrtFollower) preparePolicy(ctx context.Context, job domain.PolicyPr
 	paths := slices.Concat(w.config.PreparationLeases, baseline.Preparation.Candidate.Paths)
 	model, err := compiler.OpenWrtDNSPreparationModel(job, baseline)
 	if err != nil {
+		slog.Warn("OpenWrt DNS preparation model rejected", "job", job.JobID, "node", job.Scope.NodeID, "error", err)
 		return nil, "unsupported-capability"
 	}
 	prepared, err := agent.PrepareOpenWrtPolicyCandidate(ctx, resolved, model, paths, baseline.Model.DNS)

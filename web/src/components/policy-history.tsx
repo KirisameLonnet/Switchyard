@@ -6,6 +6,7 @@ import { ControlError, controlMessage, getIntent, listWork, type CurrentIntent, 
 import { domainGroupKey } from '../api/domain-groups';
 import { portRangeText } from '../api/service-group';
 import { HashChip, InlineStateBanner } from './clear-track';
+import { PolicyConditionSummary } from './policy-condition-summary';
 import { protocolLabel, type DomainChoice, type RuleChoice } from './policy-rule-editor';
 
 type Choice = { from?: string; to: string };
@@ -114,8 +115,8 @@ export function PolicyHistory({ scope, name, exits, domains, canReadWork, onClos
     const ports = (match.serviceGroup?.definition.destinationPorts ?? match.destinationPorts ?? []).map(portRangeText);
     return <div>
       <strong>{item.position}. {action(item.rule.action)}</strong>
-      {!!source.length && <div>来源{match.negateSources ? '排除' : ''} {source.join('、')}</div>}
-      {!!destinations.length && <div>目的{match.negateDestinations ? '排除' : ''} {destinations.join('、')}</div>}
+      {!!source.length && <div>来源{match.negateSources ? '排除' : ''} <PolicyConditionSummary items={source} /></div>}
+      {!!destinations.length && <div>目的{match.negateDestinations ? '排除' : ''} <PolicyConditionSummary items={destinations} /></div>}
       {match.serviceGroup && <div>{match.serviceGroup.definition.name} · 版本 {match.serviceGroup.revision}</div>}
       {!!protocols.length && <div>协议{match.negateProtocols ? '排除' : ''} {protocols.join('、')}</div>}
       {!!ports.length && <div>端口{match.negateDestinationPorts ? '排除' : ''} {ports.join('、')}</div>}

@@ -40,7 +40,7 @@ func (s *Store) LookupObjectLibrarySources(ctx context.Context, request controll
 		}
 		return empty, controller.ErrIntentNotFound
 	}
-	if !durableAuthRecord(rows[2], maxCompilationInputs) {
+	if !durableAuthRecord(rows[2], maxConfigRecord) {
 		return empty, controller.ErrOutcomeUnknown
 	}
 	registration, err := compiler.ParseObjectLibrarySources(rows[2].Value)

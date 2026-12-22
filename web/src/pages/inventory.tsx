@@ -12,6 +12,7 @@ import { nodeLabel } from '../api/resource-label';
 import { ConsoleLayout } from '../components/console-layout';
 import { BindingWorkbench } from '../components/binding-workbench';
 import { DiscoveredClients } from '../components/discovered-clients';
+import { sameObservedInterfaceIdentity } from '../components/interface-confirmation-state';
 import { NodeEnrollment } from '../components/node-enrollment';
 import { NativePolicyImport } from '../components/native-policy-import';
 import { NodeRetirement } from '../components/node-retirement';
@@ -369,19 +370,54 @@ export default function InventoryPage() {
     if (!consent || !result) return;
     const original = consent, previous = result;
     const { controller, current } = nextRequest(); setBusy('confirm');
+    let activeRow = original.row;
+    let activeRequest = original.request;
     try {
-      const saved = await confirmInterface(original.request, controller.signal);
-      if (current !== sequence.current) return;
-      setConsent(undefined); setSelected(undefined);
-      setNotice('已保存接口确认');
-      setConfirmedNodeId(original.request.nodeId);
-      await load(previous.query);
-    } catch (error) {
-      if (current !== sequence.current) return;
-      const rejected = error instanceof ControlError && [400, 401, 403, 409, 412].includes(error.status);
-      if (error instanceof ControlError && [401, 403].includes(error.status)) {
-        setConsent(undefined); setResult(undefined); setSelected(undefined); setProblem(error);
-      } else { setConsent({ ...original, problem: error, state: rejected ? 'failed' : 'unknown' }); }
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await confirmInterface(activeRequest, controller.signal);
+          if (current !== sequence.current) return;
+          setConsent(undefined); setSelected(undefined);
+          setNotice('已保存接口确认');
+          setConfirmedNodeId(original.request.nodeId);
+          await load(previous.query);
+          return;
+        } catch (error) {
+          if (current !== sequence.current) return;
+          if (original.state === 'review' && attempt < 2 && error instanceof ControlError && error.status === 409) {
+            let freshRow: ObservedInterface | undefined;
+            try {
+              const rows = await readInventoryRows({
+                kind: 'interfaces',
+                tenantId: activeRequest.tenantId,
+                nodeId: activeRequest.nodeId,
+                namespaceId: activeRequest.namespaceId,
+              }, controller.signal);
+              if (current !== sequence.current) return;
+              freshRow = rows.flatMap(item => item.observedInterface ? [item.observedInterface] : [])
+                .find(candidate => sameObservedInterfaceIdentity(activeRow, candidate));
+            } catch (refreshError) {
+              if (current !== sequence.current) return;
+              if (refreshError instanceof ControlError && [401, 403].includes(refreshError.status)) {
+                setConsent(undefined); setResult(undefined); setSelected(undefined); setProblem(refreshError);
+                return;
+              }
+            }
+            if (freshRow) {
+              const nextReq = confirmationRequest(freshRow, crypto.randomUUID());
+              activeRow = freshRow; activeRequest = nextReq;
+              setSelected(prev => prev?.interface?.interfaceId === freshRow.interface?.interfaceId ? freshRow : prev);
+              setConsent({ row: freshRow, request: nextReq, state: 'review' });
+              continue;
+            }
+          }
+          const rejected = error instanceof ControlError && [400, 401, 403, 409, 412].includes(error.status);
+          if (error instanceof ControlError && [401, 403].includes(error.status)) {
+            setConsent(undefined); setResult(undefined); setSelected(undefined); setProblem(error);
+          } else { setConsent({ row: activeRow, request: activeRequest, problem: error, state: rejected ? 'failed' : 'unknown' }); }
+          return;
+        }
+      }
     } finally { if (current === sequence.current) setBusy(undefined); }
   }
 
@@ -670,7 +706,14 @@ export default function InventoryPage() {
       </div>}
     </SyDrawer>
     <Modal rootClassName="sy-motion-modal" title="确认接口对应关系" open={!!consent} closable={busy !== 'confirm' && consent?.state !== 'unknown'} maskClosable={false}
-      cancelButtonProps={{ disabled: busy === 'confirm' || consent?.state === 'unknown' }} cancelText="取消" onCancel={() => setConsent(undefined)}
+      cancelButtonProps={{ disabled: busy === 'confirm' || consent?.state === 'unknown' }} cancelText="取消" onCancel={() => {
+        const failed = consent?.state === 'failed';
+        setConsent(undefined);
+        if (failed && result) {
+          setSelected(undefined);
+          void load(result.query);
+        }
+      }}
       okText={consent?.state === 'unknown' ? '重试本次确认' : '确认并保存'} okButtonProps={{ disabled: consent?.state === 'failed' }} confirmLoading={busy === 'confirm'} onOk={commitConfirmation}>
       {consent && <div className="sy-binding-flow">
         <dl className="sy-detail-list">
@@ -680,7 +723,7 @@ export default function InventoryPage() {
         </dl>
         <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden /><span>确认后，系统才会信任此接口标识，允许将其登记为稳定出口或用于设备策略绑定。此操作仅记录接口对应关系，不会修改路由器配置；接口重建、重启或版本变化后需重新确认。</span></div>
         {consent.state === 'unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">网络可能中断，本次确认也许已经生效。重试会沿用原请求，不会重复确认。</InlineStateBanner>}
-        {consent.problem !== undefined && <InlineStateBanner status="unknown" title={inventoryMessage(consent.problem)} />}
+        {consent.problem !== undefined && <InlineStateBanner status="unknown" title={consent.problem instanceof ControlError && consent.problem.status === 409 ? '接口采集信息已变化，请关闭并核对最新状态后再确认。' : inventoryMessage(consent.problem)} />}
         <Collapse className="sy-binding-details" size="small" items={[{ key: 'technical', label: '技术详情', children: <Descriptions column={1} size="small" items={[{ key: 'id', label: '接口 ID', children: <HashChip value={consent.request.interfaceId} label="接口 ID" /> }]} /> }]} />
       </div>}
     </Modal>

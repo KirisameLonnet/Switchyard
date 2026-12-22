@@ -433,3 +433,274 @@ func TestOpenWrtMixedDNSCIDRNarrowedSourceAndFallbackProfile(t *testing.T) {
 		t.Fatalf("expected partial-overlap block rule to fail with unsupported-capability, got: %v", err)
 	}
 }
+
+func TestValidatePolicyPreparationOpenWrtDNSGroupRoundTrip(t *testing.T) {
+	snapshot := func(kind domain.SnapshotKind, raw []byte) domain.Snapshot {
+		return domain.Snapshot{Kind: kind, Version: "v1", Digest: policyDigest(raw), Content: raw}
+	}
+	makePreparation := func(t *testing.T, model OpenWrtPolicyModel, program domain.OpenWrtPolicyProgram, previousDNS *domain.OpenWrtDNSPolicy, leases []domain.OpenWrtPolicyRouteLease, original []byte) domain.OpenWrtPolicyPreparation {
+		t.Helper()
+		candidate, err := BuildOpenWrtPolicyCandidateUsingLeases(program, 4, 4026531840, leases)
+		if err != nil {
+			t.Fatalf("build candidate: %v", err)
+		}
+		candidate.PreviousDNS = previousDNS
+		fragment, err := RenderOpenWrtPolicy(program)
+		if err != nil {
+			t.Fatalf("render fragment: %v", err)
+		}
+		return domain.OpenWrtPolicyPreparation{
+			SchemaVersion:              "switchyard.openwrt-policy-preparation.v2",
+			OriginalDefinitions:        original,
+			PriorForwardDigest:         strings.Repeat("c", 64),
+			PriorClassifierDigest:      strings.Repeat("d", 64),
+			Expected:                   domain.OpenWrtForwardBlockPrior{L3Device: "br-lan", NetworkDigest: strings.Repeat("e", 64), FirewallDigest: strings.Repeat("f", 64), DefinitionsDigest: policyDigest(original), JumpDigest: strings.Repeat("1", 64), ActiveChainDigest: model.ForwardingBaseDigest},
+			ClassifierJumpDigest:       strings.Repeat("2", 64),
+			ClassifierDigest:           model.ClassifierBaseDigest,
+			RoutingDigest:              strings.Repeat("3", 64),
+			CandidateDefinitionsDigest: policyDigest(fragment),
+			CandidateFW4Digest:         strings.Repeat("4", 64),
+			Candidate:                  candidate,
+			DNS:                        &domain.OpenWrtDNSPreparation{ConfigFilename: "config.yaml", ConfigDigest: strings.Repeat("6", 64), OriginalDigest: strings.Repeat("7", 64), CandidateDigest: strings.Repeat("8", 64)},
+		}
+	}
+	makeLease := func(lease domain.OpenWrtForwardLease, egress OpenWrtPolicyEgress, source netip.Addr, reply netip.Prefix, ingress string) domain.OpenWrtPolicyRouteLease {
+		return domain.OpenWrtPolicyRouteLease{
+			IngressNetwork: "lan",
+			Path: domain.OpenWrtNativeRouteLease{
+				Forward:       lease,
+				EgressNetwork: egress.ID,
+				IPv4:          &domain.OpenWrtPathSections{Lookup: "lookup", Terminal: "terminal", Route: "route"},
+				Reply:         &domain.OpenWrtReplyPrefixes{IPv4: reply},
+				Native: domain.NativeRouteLease{
+					Device: 4, Inode: 4026531840, Ingress: ingress, Egress: egress.Interface,
+					Mark: egress.Mark, Mask: egress.Mask, Table: egress.Table,
+					LookupPriority: egress.LookupPriority, TerminalPriority: egress.TerminalPriority,
+					Packets: []domain.NativeRoutePacket{{Source: source, Destination: netip.MustParseAddr("203.0.113.1"), Gateway: egress.Gateway, DeviceRoute: !egress.Gateway.IsValid()}},
+				},
+			},
+		}
+	}
+
+	t.Run("single DNS group with gate and large address list", func(t *testing.T) {
+		scope := domain.NodeRecoveryScope{TenantID: "lonnet", NodeID: "wrtdorm", NamespaceID: "root"}
+		matcher, err := NewDNSDomainMatcher(domain.DNSDomainGroup{
+			Version: domain.DNSGroupVersion{TenantID: scope.TenantID, LibraryID: "wrtdorm-dns-lib", GroupID: "claude-protected", Revision: 1},
+			Include: []domain.DNSDomainPattern{{Kind: domain.DNSSuffix, Name: "anthropic.com"}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		frozen := matcher.Group()
+		frozenWithEmptyExclude := frozen
+		frozenWithEmptyExclude.Exclude = []domain.DNSDomainPattern{}
+		resolver := domain.DNSResolverScope{Node: scope, IngressPointID: "lan", ResolverID: "wrtdorm-dns", Generation: 1}
+		gate := &domain.OpenWrtDNSGate{
+			Listen:            netip.MustParseAddrPort("127.0.0.1:5335"),
+			Upstream:          netip.MustParseAddrPort("127.0.0.1:5355"),
+			ProtectedUpstream: netip.MustParseAddrPort("127.0.0.1:5356"),
+			Forwarders:        []netip.Addr{netip.MustParseAddr("127.0.0.1")},
+		}
+		sources := []domain.LinuxForwardBlock{
+			{SubjectID: "dorm-lan", Interface: "br-lan", Source: netip.MustParsePrefix("192.168.1.0/24")},
+		}
+		egresses := []OpenWrtPolicyEgress{
+			{Family: domain.PathIPv4, ID: "direct", LeaseID: "policy_direct", Interface: "pppoe-wan", Mark: 1 << 24, Mask: 0xff000000, Table: 10001, LookupPriority: 70, TerminalPriority: 71, MaxPacketBytes: 1420},
+			{Family: domain.PathIPv4, ID: "tun2", LeaseID: "policy_tun2", Interface: "tun2", Mark: 2 << 24, Mask: 0xff000000, Table: 10002, LookupPriority: 72, TerminalPriority: 73, MaxPacketBytes: 1380},
+			{Family: domain.PathIPv4, ID: "tun1", LeaseID: "policy_tun1", Interface: "tun1", Mark: 3 << 24, Mask: 0xff000000, Table: 10003, LookupPriority: 74, TerminalPriority: 75, MaxPacketBytes: 1380},
+			{Family: domain.PathIPv4, ID: "claude", LeaseID: "policy_claude", Interface: "tun4", Mark: 4 << 24, Mask: 0xff000000, Table: 10007, LookupPriority: 82, TerminalPriority: 83, MaxPacketBytes: 1280},
+		}
+		lease := domain.OpenWrtForwardLease{LeaseID: "personal_lan", NetworkInterface: "lan"}
+		oldModel := OpenWrtPolicyModel{
+			NodeID: scope.NodeID, NamespaceID: scope.NamespaceID, OwnerTenant: scope.TenantID,
+			Distribution: "ImmortalWrt", SystemVersion: "24.10.4", Target: "x86/64", NFTVersion: "1.1.1",
+			Lease: lease, ForwardingBaseDigest: strings.Repeat("a", 64), ClassifierBaseDigest: strings.Repeat("b", 64),
+			Sources: sources, Egresses: egresses,
+			DNS: &domain.OpenWrtDNSPolicy{
+				Gate: gate, Scope: resolver, IngressDevice: "br-lan", ResponseSequence: "main_sequence", TimeoutSeconds: 3600,
+				ClientNetworks: []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")},
+				Group:          frozen,
+				Routes:         []domain.LinuxDNSBinding{{SubjectID: "dorm-lan", RuleID: "claude-protected", Group: frozen.Version}},
+			},
+		}
+		directJSON := make([]string, 0, 260)
+		for i := range 260 {
+			octet := i
+			base := "198.18"
+			if i >= 256 {
+				octet = i - 256
+				base = "198.19"
+			}
+			directJSON = append(directJSON, fmt.Sprintf("%s.%d.0/25", base, octet))
+		}
+		groupRef, _ := json.Marshal(frozen.Version)
+		destRaw, _ := json.Marshal(directJSON)
+		intentRaw, _ := json.Marshal(map[string]any{
+			"schemaVersion": "switchyard.intent.v1",
+			"tenantId":      scope.TenantID,
+			"defaultAction": map[string]any{"kind": "route", "egress": "tun1", "alternatives": []string{"tun2", "direct"}},
+			"addressGroups": []any{},
+			"rules": []any{
+				map[string]any{"id": "claude-protected", "order": 10, "match": json.RawMessage(`{"destinationDomainGroups":[` + string(groupRef) + `]}`), "action": map[string]string{"kind": "route", "egress": "claude"}},
+				map[string]any{"id": "direct-lists", "order": 20, "match": json.RawMessage(`{"destinations":` + string(destRaw) + `}`), "action": map[string]string{"kind": "route", "egress": "direct"}},
+				map[string]any{"id": "switch2-jp", "order": 30, "match": map[string]any{"sources": []string{"192.168.1.171/32"}, "destinations": []string{"203.0.113.0/24"}}, "action": map[string]string{"kind": "route", "egress": "tun2"}},
+			},
+		})
+		oldCaps := OpenWrtPolicyCapabilities{SchemaVersion: OpenWrtPolicyCapabilitiesSchema, Model: oldModel}
+		oldCapRaw, _ := json.Marshal(oldCaps)
+		var decodedOld OpenWrtPolicyCapabilities
+		if err := json.Unmarshal(oldCapRaw, &decodedOld); err != nil {
+			t.Fatal(err)
+		}
+		inputs := domain.CompilationInputs{
+			TenantID:     scope.TenantID,
+			Capabilities: snapshot(domain.SnapshotCapabilities, oldCapRaw),
+			Sources:      snapshot(domain.SnapshotSources, []byte(`{"schemaVersion":"switchyard.compile-rule-sources.v1","tenantId":"lonnet","sources":[]}`)),
+		}
+		job := domain.PolicyPreparationJob{
+			Scope: scope, BaseRevision: 1, Baseline: inputs, Candidate: intentRaw,
+			OpenWrtDNSGroup: &frozenWithEmptyExclude,
+		}
+		preparedModel, err := OpenWrtDNSPreparationModel(job, decodedOld)
+		if err != nil {
+			t.Fatalf("OpenWrtDNSPreparationModel: %v", err)
+		}
+		resolved, err := ResolvePreparationIntent(job)
+		if err != nil {
+			t.Fatalf("ResolvePreparationIntent: %v", err)
+		}
+		program, err := CompileOpenWrtPolicyProgram(scope.TenantID, resolved.Policy, preparedModel)
+		if err != nil {
+			t.Fatalf("CompileOpenWrtPolicyProgram: %v", err)
+		}
+		var leases []domain.OpenWrtPolicyRouteLease
+		for _, egress := range egresses {
+			leases = append(leases, makeLease(lease, egress, netip.MustParseAddr("192.168.1.171"), netip.MustParsePrefix("192.168.1.0/24"), "br-lan"))
+		}
+		prep := makePreparation(t, preparedModel, program, decodedOld.Model.DNS, leases, []byte("chain swy_personal_lan {}\n"))
+		nextRaw, err := json.Marshal(OpenWrtPolicyCapabilities{
+			SchemaVersion: OpenWrtPolicyCapabilitiesSchema,
+			Model:         preparedModel,
+			Preparation:   prep,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ValidatePolicyPreparation(job, nextRaw) {
+			t.Fatal("ValidatePolicyPreparation rejected valid single-DNS-group OpenWrt capabilities after JSON round-trip")
+		}
+		inventory := []byte(`{"schemaVersion":"switchyard.compile-inventory.v1","complete":true,"ingress":[{"tenantId":"lonnet","subjectId":"dorm-lan","nodeId":"wrtdorm","namespaceId":"root","interface":"br-lan","sources":["192.168.1.0/24"]}]}`)
+		snapshots := []domain.Snapshot{
+			snapshot(domain.SnapshotIntent, intentRaw),
+			snapshot(domain.SnapshotInventory, inventory),
+			snapshot(domain.SnapshotCapabilities, nextRaw),
+			inputs.Sources,
+		}
+		artifact, planHash, err := CompileArtifact(scope.TenantID, OpenWrtPolicyReleaseCompiler, snapshots)
+		if err != nil || len(artifact) == 0 || planHash == "" {
+			t.Fatalf("CompileArtifact failed for single-DNS-group round-tripped capabilities: %v (hash=%q)", err, planHash)
+		}
+	})
+
+	t.Run("two DNS groups round-trip", func(t *testing.T) {
+		scope := domain.NodeRecoveryScope{TenantID: "lonnet", NodeID: "wrtdorm", NamespaceID: "root"}
+		makeGroup := func(id string) domain.DNSDomainGroup {
+			t.Helper()
+			group, err := NewDNSDomainMatcher(domain.DNSDomainGroup{
+				Version: domain.DNSGroupVersion{TenantID: scope.TenantID, LibraryID: "wrtdorm-dns-lib", GroupID: id, Revision: 1},
+				Include: []domain.DNSDomainPattern{{Kind: domain.DNSSuffix, Name: id + ".test"}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return group.Group()
+		}
+		first, second := makeGroup("first"), makeGroup("second")
+		resolver := domain.DNSResolverScope{Node: scope, IngressPointID: "lan", ResolverID: "wrtdorm-dns", Generation: 1}
+		gate := &domain.OpenWrtDNSGate{
+			Listen:            netip.MustParseAddrPort("127.0.0.1:5335"),
+			Upstream:          netip.MustParseAddrPort("127.0.0.1:5355"),
+			ProtectedUpstream: netip.MustParseAddrPort("127.0.0.1:5356"),
+			Forwarders:        []netip.Addr{netip.MustParseAddr("127.0.0.1")},
+		}
+		lease := domain.OpenWrtForwardLease{LeaseID: "personal_lan", NetworkInterface: "lan"}
+		sources := []domain.LinuxForwardBlock{{SubjectID: "client", Interface: "br-lan", Source: netip.MustParsePrefix("192.168.1.42/32")}}
+		egresses := []OpenWrtPolicyEgress{
+			{Family: domain.PathIPv4, ID: "tun1", LeaseID: "policy_tun1", Interface: "tun1", Mark: 1 << 24, Mask: 0xff000000, Table: 10001, LookupPriority: 70, TerminalPriority: 71, MaxPacketBytes: 1380},
+			{Family: domain.PathIPv4, ID: "tun2", LeaseID: "policy_tun2", Interface: "tun2", Mark: 2 << 24, Mask: 0xff000000, Table: 10002, LookupPriority: 72, TerminalPriority: 73, MaxPacketBytes: 1380},
+		}
+		firstRef, _ := json.Marshal(first.Version)
+		secondRef, _ := json.Marshal(second.Version)
+		intentRaw, _ := json.Marshal(map[string]any{
+			"schemaVersion": "switchyard.intent.v1",
+			"tenantId":      scope.TenantID,
+			"defaultAction": map[string]string{"kind": "block"},
+			"addressGroups": []any{},
+			"rules": []any{
+				map[string]any{"id": "first", "order": 10, "match": json.RawMessage(`{"destinations":["203.0.113.20/32"],"destinationDomainGroups":[` + string(firstRef) + `]}`), "action": map[string]string{"kind": "route", "egress": "tun1"}},
+				map[string]any{"id": "second", "order": 20, "match": json.RawMessage(`{"destinations":["203.0.113.20/32"],"destinationDomainGroups":[` + string(secondRef) + `]}`), "action": map[string]string{"kind": "route", "egress": "tun2"}},
+			},
+		})
+		oldModel := OpenWrtPolicyModel{
+			NodeID: scope.NodeID, NamespaceID: scope.NamespaceID, OwnerTenant: scope.TenantID,
+			Distribution: "ImmortalWrt", SystemVersion: "24.10.4", Target: "x86/64", NFTVersion: "1.1.1",
+			Lease: lease, ForwardingBaseDigest: strings.Repeat("a", 64), ClassifierBaseDigest: strings.Repeat("b", 64),
+			Sources: sources, Egresses: egresses,
+		}
+		profile := &domain.OpenWrtDNSResolverProfile{Gate: gate, Scope: resolver, IngressDevice: "br-lan", ResponseSequence: "main_sequence", TimeoutSeconds: 3600}
+		oldCapRaw, _ := json.Marshal(OpenWrtPolicyCapabilities{SchemaVersion: OpenWrtPolicyCapabilitiesSchema, Model: oldModel, DNSResolver: profile})
+		var decodedOld OpenWrtPolicyCapabilities
+		if err := json.Unmarshal(oldCapRaw, &decodedOld); err != nil {
+			t.Fatal(err)
+		}
+		inputs := domain.CompilationInputs{
+			TenantID:     scope.TenantID,
+			Capabilities: snapshot(domain.SnapshotCapabilities, oldCapRaw),
+			Sources:      snapshot(domain.SnapshotSources, []byte(`{"schemaVersion":"switchyard.compile-rule-sources.v1","tenantId":"lonnet","sources":[]}`)),
+		}
+		job := domain.PolicyPreparationJob{
+			Scope: scope, Baseline: inputs, Candidate: intentRaw,
+			OpenWrtDNSGroup: &first, OpenWrtDNSAdditionalGroups: []domain.DNSDomainGroup{second},
+		}
+		preparedModel, err := OpenWrtDNSPreparationModel(job, decodedOld)
+		if err != nil {
+			t.Fatalf("OpenWrtDNSPreparationModel: %v", err)
+		}
+		resolved, err := ResolvePreparationIntent(job)
+		if err != nil {
+			t.Fatalf("ResolvePreparationIntent: %v", err)
+		}
+		program, err := CompileOpenWrtPolicyProgram(scope.TenantID, resolved.Policy, preparedModel)
+		if err != nil {
+			t.Fatalf("CompileOpenWrtPolicyProgram: %v", err)
+		}
+		var leases []domain.OpenWrtPolicyRouteLease
+		for _, egress := range egresses {
+			leases = append(leases, makeLease(lease, egress, netip.MustParseAddr("192.168.1.42"), netip.MustParsePrefix("192.168.1.0/24"), "br-lan"))
+		}
+		prep := makePreparation(t, preparedModel, program, nil, leases, []byte("chain swy_personal_lan {}\n"))
+		nextRaw, err := json.Marshal(OpenWrtPolicyCapabilities{
+			SchemaVersion: OpenWrtPolicyCapabilitiesSchema,
+			Model:         preparedModel,
+			Preparation:   prep,
+			DNSResolver:   profile,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ValidatePolicyPreparation(job, nextRaw) {
+			t.Fatal("ValidatePolicyPreparation rejected valid two-DNS-group OpenWrt capabilities after JSON round-trip")
+		}
+		inventory := []byte(`{"schemaVersion":"switchyard.compile-inventory.v1","complete":true,"ingress":[{"tenantId":"lonnet","subjectId":"client","nodeId":"wrtdorm","namespaceId":"root","interface":"br-lan","sources":["192.168.1.42/32"]}]}`)
+		snapshots := []domain.Snapshot{
+			snapshot(domain.SnapshotIntent, intentRaw),
+			snapshot(domain.SnapshotInventory, inventory),
+			snapshot(domain.SnapshotCapabilities, nextRaw),
+			inputs.Sources,
+		}
+		artifact, planHash, err := CompileArtifact(scope.TenantID, OpenWrtPolicyReleaseCompiler, snapshots)
+		if err != nil || len(artifact) == 0 || planHash == "" {
+			t.Fatalf("CompileArtifact failed for two-DNS-group round-tripped capabilities: %v (hash=%q)", err, planHash)
+		}
+	})
+}

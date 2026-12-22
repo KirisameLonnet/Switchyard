@@ -119,8 +119,70 @@ func readObservation(ctx context.Context) (Observation, error) {
 	if err != nil || !bytes.Contains(active, []byte("table inet fw4 {")) {
 		return Observation{}, ErrObservation
 	}
-	result.FW4GeneratedDigest, result.FW4ActiveDigest = observationDigest(generated), observationDigest(active)
+	result.FW4GeneratedDigest, result.FW4ActiveDigest = observationDigest(generated), observationDigest(normalizeFW4ActiveTable(active))
 	return result, nil
+}
+
+// normalizeFW4ActiveTable drops only runtime IP elements inside Switchyard's
+// own dynamic DNS sets (comment "switchyard:dns-set:..."). Set declarations,
+// timeouts, sizes, comments, static sy_set_* sets, operator sets, and all
+// chains/rules stay verbatim so any real ruleset change still fails ErrChanged.
+func normalizeFW4ActiveTable(raw []byte) []byte {
+	if !bytes.Contains(raw, []byte("\tset sy_dns_")) || !bytes.Contains(raw, []byte("\t\tcomment \"switchyard:dns-set:")) {
+		return raw
+	}
+	lines := bytes.SplitAfter(raw, []byte("\n"))
+	var out []byte
+	for i := 0; i < len(lines); {
+		trimmed := bytes.TrimSuffix(lines[i], []byte("\n"))
+		if !bytes.HasPrefix(trimmed, []byte("\tset sy_dns_")) || !bytes.HasSuffix(trimmed, []byte(" {")) {
+			out = append(out, lines[i]...)
+			i++
+			continue
+		}
+		end := -1
+		owned := false
+		for j := i + 1; j < len(lines); j++ {
+			line := lines[j]
+			if bytes.HasPrefix(line, []byte("\t\tcomment \"switchyard:dns-set:")) {
+				owned = true
+			}
+			if bytes.Equal(bytes.TrimSuffix(line, []byte("\n")), []byte("\t}")) {
+				end = j
+				break
+			}
+		}
+		if end < 0 || !owned {
+			stop := len(lines)
+			if end >= 0 {
+				stop = end + 1
+			}
+			for j := i; j < stop; j++ {
+				out = append(out, lines[j]...)
+			}
+			i = stop
+			continue
+		}
+		skippingElements := false
+		for j := i; j <= end; j++ {
+			line := lines[j]
+			if skippingElements {
+				if bytes.ContainsRune(line, '}') {
+					skippingElements = false
+				}
+				continue
+			}
+			if bytes.HasPrefix(line, []byte("\t\telements = {")) {
+				if !bytes.ContainsRune(line, '}') {
+					skippingElements = true
+				}
+				continue
+			}
+			out = append(out, line...)
+		}
+		i = end + 1
+	}
+	return out
 }
 
 func readSupportedRelease(ctx context.Context) (boardRelease, error) {
