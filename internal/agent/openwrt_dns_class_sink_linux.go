@@ -4,6 +4,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"net/netip"
 	"time"
 
@@ -14,7 +15,7 @@ import (
 
 // ensureDNSClassSink rebuilds the sink of the verified installation. The sink is
 // created with ip and does not survive a reboot, so the gate calls this before
-// it listens: no class-marked socket can exist before the sink does.
+// it listens. Every class-marked socket reads the sink back before it opens.
 func ensureDNSClassSink(ctx context.Context, program domain.OpenWrtPolicyProgram) error {
 	marks, err := compiler.OpenWrtDNSClassMarks(program)
 	if err != nil || len(marks) == 0 {
@@ -23,18 +24,25 @@ func ensureDNSClassSink(ctx context.Context, program domain.OpenWrtPolicyProgram
 	return openwrt.ApplyDNSClassSink(ctx, *program.DNS.Gate.UpstreamSink, marks)
 }
 
+// errDNSClassSinkPending reports that the installation could not be determined
+// yet, so the rebuild has to be tried again.
+var errDNSClassSinkPending = errors.New("DNS class sink rebuild waits for a settled installation")
+
 // rebuildDNSClassSink reads the verified record, if any, and recreates its
-// sink. With no verified installation there is nothing to rebuild.
-func rebuildDNSClassSink(ctx context.Context, listen netip.AddrPort) error {
+// sink. It returns nil only when the sink exists or nothing is installed.
+func rebuildDNSClassSink(ctx context.Context, journal string, listen netip.AddrPort) error {
 	openCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	j, err := openNodeJournalShared(openCtx, openWrtFW4JournalDir)
+	j, err := openNodeJournalShared(openCtx, journal)
 	cancel()
 	if err != nil {
-		return nil
+		return errDNSClassSinkPending
 	}
 	defer j.close()
 	record, err := readOpenWrtPolicyRecord(j)
-	if err != nil || record.Phase != "verified" {
+	if err != nil || record.Phase != "" && record.Phase != "restored" && record.Phase != "verified" {
+		return errDNSClassSinkPending
+	}
+	if record.Phase != "verified" {
 		return nil
 	}
 	program := record.Plan.Preparation.Candidate.Program

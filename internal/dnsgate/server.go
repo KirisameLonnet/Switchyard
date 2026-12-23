@@ -19,6 +19,15 @@ const (
 	requestTimeout  = 15 * time.Second
 )
 
+// serveLimits bounds the server. Queries and connections are counted apart so
+// that idle TCP clients cannot consume the capacity which answers queries.
+type serveLimits struct {
+	queries, connections int
+	idle, write          time.Duration
+}
+
+var defaultLimits = serveLimits{queries: 64, connections: 128, idle: 10 * time.Second, write: 5 * time.Second}
+
 // Exchange uses only the selected endpoint. Truncation retries over TCP at
 // that same address; failure never selects a different resolver or route.
 func Exchange(ctx context.Context, endpoint netip.AddrPort, request []byte) ([]byte, error) {
@@ -62,12 +71,8 @@ func exchange(ctx context.Context, dialer *net.Dialer, endpoint netip.AddrPort, 
 	if len(answer) >= 12 && answer[2]&0x02 != 0 {
 		return query("tcp")
 	}
-	var parsed dnsmessage.Message
-	if parsed.Unpack(answer) != nil {
+	if _, err := parseResponse(answer); err != nil {
 		return nil, ErrUnverified
-	}
-	if parsed.Truncated {
-		return query("tcp")
 	}
 	return answer, nil
 }
@@ -91,9 +96,58 @@ func Serve(ctx context.Context, endpoint netip.AddrPort, gate Gate) error {
 }
 
 func serve(ctx context.Context, udp *net.UDPConn, tcp net.Listener, gate Gate) error {
+	return serveWith(ctx, udp, tcp, gate, defaultLimits)
+}
+
+func serveWith(parent context.Context, udp *net.UDPConn, tcp net.Listener, gate Gate, limits serveLimits) error {
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
 	var wg sync.WaitGroup
-	sem := make(chan struct{}, 64)
+	// queries is held only while Gate.Answer runs.
+	queries := make(chan struct{}, limits.queries)
+	gate.protected = make(chan struct{}, max(1, limits.queries/2))
+	connections := make(chan struct{}, limits.connections)
 	errs := make(chan error, 2)
+	answer := func(client netip.Addr, raw []byte) []byte {
+		defer func() { <-queries }()
+		request, done := context.WithTimeout(ctx, requestTimeout)
+		defer done()
+		return gate.Answer(request, client, raw)
+	}
+	// Bounded overload fails closed; it never bypasses the gate.
+	overloaded := func(raw []byte) []byte {
+		gate.reject(ctx, ReasonOverload, nil)
+		var request dnsmessage.Message
+		if request.Unpack(raw) != nil {
+			request = dnsmessage.Message{}
+		}
+		return failure(raw, request, dnsmessage.RCodeServerFailure)
+	}
+	serveTCP := func(conn net.Conn) {
+		peer, err := netip.ParseAddrPort(conn.RemoteAddr().String())
+		if err != nil {
+			return
+		}
+		for ctx.Err() == nil {
+			if conn.SetReadDeadline(time.Now().Add(limits.idle)) != nil {
+				return
+			}
+			raw, err := readFrame(conn)
+			if err != nil {
+				return
+			}
+			var reply []byte
+			select {
+			case queries <- struct{}{}:
+				reply = answer(peer.Addr().Unmap(), raw)
+			default:
+				reply = overloaded(raw)
+			}
+			if conn.SetWriteDeadline(time.Now().Add(limits.write)) != nil || writeFrame(conn, reply) != nil {
+				return
+			}
+		}
+	}
 	go func() { <-ctx.Done(); udp.Close(); tcp.Close() }()
 	go func() {
 		for {
@@ -104,26 +158,15 @@ func serve(ctx context.Context, udp *net.UDPConn, tcp net.Listener, gate Gate) e
 				return
 			}
 			select {
-			case sem <- struct{}{}:
+			case queries <- struct{}{}:
 				wg.Add(1)
 				go func() {
 					defer wg.Done()
-					defer func() { <-sem }()
-					request, cancel := context.WithTimeout(ctx, requestTimeout)
-					defer cancel()
-					answer := gate.Answer(request, peer.Addr().Unmap(), buf[:n])
-					if len(answer) > 512 {
-						var msg dnsmessage.Message
-						if msg.Unpack(answer) == nil {
-							msg.Truncated = true
-							msg.Answers, msg.Authorities, msg.Additionals = nil, nil, nil
-							answer, _ = msg.Pack()
-						}
-					}
-					udp.WriteToUDPAddrPort(answer, peer)
+					reply := answer(peer.Addr().Unmap(), buf[:n])
+					udp.WriteToUDPAddrPort(udpResponse(buf[:n], reply), peer)
 				}()
-			default: // Bounded overload fails closed; it never bypasses the gate.
-				udp.WriteToUDPAddrPort(failure(buf[:n], dnsmessage.Message{}, dnsmessage.RCodeServerFailure), peer)
+			default:
+				udp.WriteToUDPAddrPort(overloaded(buf[:n]), peer)
 			}
 		}
 	}()
@@ -135,46 +178,30 @@ func serve(ctx context.Context, udp *net.UDPConn, tcp net.Listener, gate Gate) e
 				return
 			}
 			select {
-			case sem <- struct{}{}:
+			case connections <- struct{}{}:
 				wg.Add(1)
 				go func() {
 					defer wg.Done()
-					defer func() { <-sem }()
+					defer func() { <-connections }()
 					defer conn.Close()
 					stop := context.AfterFunc(ctx, func() { conn.Close() })
 					defer stop()
-					peer, err := netip.ParseAddrPort(conn.RemoteAddr().String())
-					if err != nil {
-						return
-					}
-					for ctx.Err() == nil {
-						if conn.SetDeadline(time.Now().Add(requestTimeout)) != nil {
-							return
-						}
-						raw, err := readFrame(conn)
-						if err != nil {
-							return
-						}
-						request, cancel := context.WithTimeout(ctx, requestTimeout)
-						answer := gate.Answer(request, peer.Addr().Unmap(), raw)
-						cancel()
-						if writeFrame(conn, answer) != nil {
-							return
-						}
-					}
+					serveTCP(conn)
 				}()
 			default:
+				gate.reject(ctx, ReasonTCPLimit, nil)
 				conn.Close()
 			}
 		}
 	}()
 	err := <-errs
+	cancel() // Also releases connections when a listener fails on its own.
 	udp.Close()
 	tcp.Close()
 	<-errs // No new workers can start after both accept loops exit.
 	wg.Wait()
-	if ctx.Err() != nil {
-		return ctx.Err()
+	if parent.Err() != nil {
+		return parent.Err()
 	}
 	return err
 }

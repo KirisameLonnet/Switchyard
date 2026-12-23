@@ -17,8 +17,14 @@ import (
 
 var ErrUnverified = errors.New("DNS answer lacks current policy or native routing evidence")
 
+// Session answers one query. Policy only classifies names and selects
+// endpoints; it needs no proof of the installed state. Verify proves that state
+// before a protected query leaves the node, and Admit proves it again and
+// installs the addresses before a protected answer is released. Ordinary names
+// use neither, so an unconfirmed state never stops them.
 type Session interface {
 	Policy() domain.OpenWrtDNSPolicy
+	Verify(context.Context) error
 	Admit(context.Context, []domain.DNSGroupVersion, []netip.Addr) (time.Time, error)
 	Close()
 }
@@ -33,25 +39,44 @@ type Gate struct {
 	// OnUpstreamFailure observes every failed upstream exchange: the endpoint, whether
 	// the socket was bound, and the cause. It must not block.
 	OnUpstreamFailure func(ctx context.Context, upstream netip.AddrPort, bound bool, err error)
+	// OnReject observes every other refusal, including overload in Serve; an
+	// upstream failure is reported only above. err may be nil and never carries
+	// the queried names. It must not block.
+	OnReject func(ctx context.Context, reason Reason, err error)
+	// protected bounds concurrent protected queries below the server's query
+	// capacity, so that slow verification or a dead egress cannot use up the
+	// slots of ordinary names. Serve sets it; nil means unbounded.
+	protected chan struct{}
 }
+
+// Service binding records carry address hints that the gate does not admit.
+const (
+	typeSVCB  dnsmessage.Type = 64
+	typeHTTPS dnsmessage.Type = 65
+)
 
 func (g Gate) Answer(ctx context.Context, client netip.Addr, raw []byte) []byte {
 	var request dnsmessage.Message
 	if request.Unpack(raw) != nil || request.Response || request.OpCode != 0 || len(request.Questions) != 1 ||
 		request.Questions[0].Class != dnsmessage.ClassINET || len(request.Answers)+len(request.Authorities) != 0 {
+		g.reject(ctx, ReasonRequestInvalid, nil)
 		return failure(raw, request, dnsmessage.RCodeFormatError)
 	}
-	if g.Begin == nil || g.Exchange == nil {
+	servfail := func(reason Reason, err error) []byte {
+		g.reject(ctx, reason, err)
 		return failure(raw, request, dnsmessage.RCodeServerFailure)
+	}
+	if g.Begin == nil || g.Exchange == nil {
+		return servfail(ReasonMisconfigured, nil)
 	}
 	s, err := g.Begin(ctx, client)
 	if err != nil {
-		return failure(raw, request, dnsmessage.RCodeServerFailure)
+		return servfail(rejectionReason(err, ReasonBegin), err)
 	}
 	defer s.Close()
 	policy := s.Policy()
 	if policy.Gate == nil {
-		return failure(raw, request, dnsmessage.RCodeServerFailure)
+		return servfail(ReasonBeginPolicy, nil)
 	}
 	match := func(names []string) ([]domain.DNSGroupVersion, error) {
 		var groups []domain.DNSGroupVersion
@@ -79,15 +104,34 @@ func (g Gate) Answer(ctx context.Context, client netip.Addr, raw []byte) []byte 
 	question := request.Questions[0]
 	groups, err := match([]string{question.Name.String()})
 	if err != nil {
-		return failure(raw, request, dnsmessage.RCodeServerFailure)
+		return servfail(ReasonMatch, nil)
 	}
-	protected := len(groups) != 0
+	protected, verified := len(groups) != 0, false
 	var response dnsmessage.Message
 	var responseWire []byte
 	var addresses []netip.Addr
 	for attempt := 0; attempt < 2; attempt++ {
 		upstream := policy.Gate.Upstream
 		if protected {
+			// An empty answer gives no address away and makes clients use A/AAAA.
+			if question.Type == typeSVCB || question.Type == typeHTTPS {
+				return failure(raw, request, dnsmessage.RCodeSuccess)
+			}
+			if !verified {
+				if g.protected != nil {
+					select {
+					case g.protected <- struct{}{}:
+						defer func() { <-g.protected }()
+					default:
+						return servfail(ReasonOverload, nil)
+					}
+				}
+				// The query itself must not leave by an unconfirmed egress.
+				if err := s.Verify(ctx); err != nil {
+					return servfail(rejectionReason(err, ReasonVerify), err)
+				}
+				verified = true
+			}
 			upstream = policy.Gate.ProtectedUpstream
 		}
 		exchange, bound, err := g.exchangeFor(policy.Gate, protected, groups)
@@ -98,18 +142,20 @@ func (g Gate) Answer(ctx context.Context, client netip.Addr, raw []byte) []byte 
 		responseWire = answer
 		if err != nil {
 			g.upstreamFailed(ctx, upstream, bound, err)
-		}
-		if err != nil || response.Unpack(answer) != nil || !response.Response || response.Truncated || response.ID != request.ID || response.OpCode != request.OpCode ||
-			len(response.Questions) != 1 || !sameQuestion(question, response.Questions[0]) {
 			return failure(raw, request, dnsmessage.RCodeServerFailure)
+		}
+		response, err = parseResponse(answer)
+		if err != nil || !response.Response || response.Truncated || response.ID != request.ID || response.OpCode != request.OpCode ||
+			len(response.Questions) != 1 || !sameQuestion(question, response.Questions[0]) {
+			return servfail(ReasonResponseInvalid, err)
 		}
 		names, records, addrs, err := answerChain(question.Name.String(), response.Answers)
 		if err != nil {
-			return failure(raw, request, dnsmessage.RCodeServerFailure)
+			return servfail(ReasonAnswerChain, err)
 		}
 		groups, err = match(names)
 		if err != nil {
-			return failure(raw, request, dnsmessage.RCodeServerFailure)
+			return servfail(ReasonMatch, nil)
 		}
 		// A CNAME into a protected group is re-resolved by its explicitly
 		// selected recursive endpoint before any answer can be released.
@@ -118,40 +164,38 @@ func (g Gate) Answer(ctx context.Context, client netip.Addr, raw []byte) []byte 
 			continue
 		}
 		if protected && len(groups) == 0 {
-			return failure(raw, request, dnsmessage.RCodeServerFailure)
+			return servfail(ReasonAliasUnprotect, nil)
 		}
 		addresses = addrs
 		if protected {
 			if question.Type != dnsmessage.TypeA && question.Type != dnsmessage.TypeAAAA && question.Type != dnsmessage.TypeCNAME {
-				return failure(raw, request, dnsmessage.RCodeServerFailure)
+				return servfail(ReasonProtectedType, nil)
 			}
 			response.Answers = records
-			response.Authorities, response.Additionals = nil, nil
+			response.Authorities, response.Additionals = nil, replyOPT(request)
 			response.AuthenticData = false // TTL changes are not DNSSEC proofs.
 		}
 		break
 	}
-	// Even negative/unprotected answers require the same installed generation
-	// to remain valid. The adapter sees an empty mutation for those cases.
-	expires, err := s.Admit(ctx, groups, addresses)
-	if err != nil || ctx.Err() != nil {
-		return failure(raw, request, dnsmessage.RCodeServerFailure)
-	}
 	if !protected {
 		return responseWire
 	}
-	if protected {
-		remaining := time.Until(expires) / time.Second
-		if remaining < 1 {
-			return failure(raw, request, dnsmessage.RCodeServerFailure)
-		}
-		for i := range response.Answers {
-			response.Answers[i].Header.TTL = min(response.Answers[i].Header.TTL, uint32(remaining))
-		}
+	// Negative protected answers also require the same installed generation to
+	// remain valid; the adapter sees an empty mutation for them.
+	expires, err := s.Admit(ctx, groups, addresses)
+	if err != nil || ctx.Err() != nil {
+		return servfail(ReasonAdmit, errors.Join(err, ctx.Err()))
+	}
+	remaining := time.Until(expires) / time.Second
+	if remaining < 1 {
+		return servfail(ReasonExpired, nil)
+	}
+	for i := range response.Answers {
+		response.Answers[i].Header.TTL = min(response.Answers[i].Header.TTL, uint32(remaining))
 	}
 	packed, err := response.Pack()
 	if err != nil {
-		return failure(raw, request, dnsmessage.RCodeServerFailure)
+		return servfail(ReasonPack, err)
 	}
 	return packed
 }
@@ -238,6 +282,7 @@ func answerChain(query string, answers []dnsmessage.Resource) ([]string, []dnsme
 	return names, records, addresses, nil
 }
 
+// failure builds a reply without answers: a refusal, or an empty success.
 func failure(raw []byte, request dnsmessage.Message, code dnsmessage.RCode) []byte {
 	id := request.ID
 	if len(raw) >= 2 {
@@ -247,6 +292,7 @@ func failure(raw []byte, request dnsmessage.Message, code dnsmessage.RCode) []by
 	if len(request.Questions) == 1 {
 		response.Questions = request.Questions
 	}
+	response.Additionals = replyOPT(request)
 	packed, _ := response.Pack()
 	return packed
 }

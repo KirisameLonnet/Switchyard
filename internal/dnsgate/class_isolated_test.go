@@ -37,6 +37,7 @@ import (
 type testSession struct{ policy domain.OpenWrtDNSPolicy }
 
 func (s *testSession) Policy() domain.OpenWrtDNSPolicy { return s.policy }
+func (s *testSession) Verify(context.Context) error    { return nil }
 func (s *testSession) Close()                          {}
 func (s *testSession) Admit(context.Context, []domain.DNSGroupVersion, []netip.Addr) (time.Time, error) {
 	return time.Now().Add(30 * time.Second), nil
