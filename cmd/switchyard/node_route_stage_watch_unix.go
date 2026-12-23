@@ -63,7 +63,15 @@ type nodeStageEvent struct {
 	LocalPolicy    string                   `json:"localPolicy,omitempty"`
 	permit         *domain.RouteStagePermit
 	reason         string
+	denied         bool
+	// reported is when this state was last written out. It is bookkeeping for
+	// the reminder and never part of the state comparison.
+	reported time.Time
 }
+
+// routeStageReminderInterval bounds how long an unchanged unavailable stage
+// stays silent.
+const routeStageReminderInterval = 30 * time.Minute
 
 // nodeStageOfflineRestore marks a normal post-recovery report whose native
 // state was reinstalled by the boot-time offline restore.
@@ -154,6 +162,7 @@ func followNodeRouteStages(ctx context.Context, receiver v1.RoutedReceiptService
 	encoder := json.NewEncoder(out)
 	last := make(map[domain.NativeStage]nodeStageEvent, len(config.handlers))
 	var previousFallback codes.Code
+	var denied time.Duration
 	var replay nodeStageFailureReplay
 	for ctx.Err() == nil {
 		if err := followNodeRouteStagePass(ctx, receiver, config, key, last, encoder, &replay); err != nil {
@@ -163,7 +172,7 @@ func followNodeRouteStages(ctx context.Context, receiver v1.RoutedReceiptService
 			if replay.wait(ctx) {
 				continue
 			}
-			waitNodeRouteStage(ctx, receiver, config.scope, last, &previousFallback, routeStagePollInterval)
+			waitNodeRouteStage(ctx, receiver, config.scope, last, &previousFallback, &denied, routeStagePollInterval)
 			continue
 		}
 		select {
@@ -237,13 +246,17 @@ func followNodeRouteStagePass(ctx context.Context, receiver v1.RoutedReceiptServ
 		comparable := event
 		comparable.OfflineRestore = nil
 		comparable.permit = nil
-		if comparable != last[handler.stage] {
+		previous := last[handler.stage]
+		reported := previous.reported
+		previous.reported = time.Time{}
+		if comparable != previous || event.State == "unavailable" && time.Since(reported) >= routeStageReminderInterval {
 			if event.State == "unavailable" && event.reason != "" {
 				log.Printf("route stage unavailable: platform=%s stage=%s operation=%s reason=%s", config.platform, event.Stage, event.OperationID, event.reason)
 			}
 			if err := encoder.Encode(event); err != nil {
 				return err
 			}
+			comparable.reported = time.Now()
 			last[handler.stage] = comparable
 		}
 		if !replay.retryAt.IsZero() {
@@ -279,6 +292,7 @@ func followNodeRouteStage(ctx context.Context, receiver v1.RoutedReceiptServiceC
 	}
 	if err != nil {
 		event.reason = err.Error()
+		event.denied = status.Code(err) == codes.PermissionDenied
 		if status.Code(err) == codes.NotFound {
 			event.State = "awaiting-permit"
 		}

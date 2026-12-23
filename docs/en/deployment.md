@@ -335,6 +335,42 @@ To upgrade the control plane:
 `switchyard serve --config FILE` runs everything in one process by default; specifying `--component api`, `compiler`, or `coordinator` lets each be scaled independently. The API uses the configured mTLS compile endpoint, the compiler process handles only pinned inputs, and the coordinator uses explicit tenant resource scopes.
 Evidence: [real split-runtime integration test](../../verification/operations-split-runtime-2026-12-01.json)
 
+### etcd data directory on OpenWrt
+
+etcd ignores every other flag when started with `--config-file`, so only the YAML decides where the data is. A new [procd deployment](../../deploy/openwrt/etc/init.d/switchyard) **must** set `data-dir` in both files: `/srv/switchyard/etcd-intent` and `/srv/switchyard/etcd-recovery`. The templates' `/var/lib/switchyard/...` paths are for systemd; `/var` on OpenWrt is held in memory and is lost on reboot. The UCI `main` option `data_dir` does not move etcd data.
+
+Without `data-dir` the data is in `/<name>.etcd` (`<name>` is the member name in the YAML); the service still starts and warns in `logread -e switchyard`. If `data-dir` holds no data while `/<name>.etcd` does, the script refuses to start that instance.
+
+To migrate an existing deployment (the control plane of this site is down meanwhile; `/<name>.etcd` is not listed in `sysupgrade.conf`, so migrate before a firmware upgrade). Run it for each of the two clusters with its own endpoints, certificates and directory; `NAME` is the YAML `name`:
+
+1. With the service running, take a snapshot and record the revision:
+
+   ```sh
+   etcdctl --endpoints=ENDPOINTS --cacert=CA --cert=CERT --key=KEY snapshot save /srv/switchyard/before-move-intent.db
+   etcdctl --endpoints=ENDPOINTS --cacert=CA --cert=CERT --key=KEY endpoint status -w fields
+   ```
+
+2. Stop the service and back up the YAML:
+
+   ```sh
+   /etc/init.d/switchyard stop
+   pidof etcd   # expect no output
+   cp -p /etc/switchyard/etcd-intent.yaml /etc/switchyard/etcd-intent.yaml.before-move
+   ```
+
+3. Move the directory. An older script may have created an empty target; remove it first or `mv` puts the data inside it. If `rmdir` fails because it is not empty, stop and find out why. Check that the file system of `/srv/switchyard` has enough space.
+
+   ```sh
+   [ ! -e /srv/switchyard/etcd-intent ] || rmdir /srv/switchyard/etcd-intent
+   mkdir -p /srv/switchyard
+   mv /NAME.etcd /srv/switchyard/etcd-intent
+   ```
+
+4. Set `data-dir: /srv/switchyard/etcd-intent` in the YAML, then run `/etc/init.d/switchyard start` and check `logread -e switchyard`.
+5. Compare `endpoint status -w fields` and `member list` with step 1: the member ID is unchanged and `Revision` is not lower. A revision near 1 means an empty database started; roll back at once.
+
+Rollback: stop the service, `mv /srv/switchyard/etcd-intent /NAME.etcd`, restore the YAML backup, start, and check the revision. If the directory is damaged, [restore the step 1 snapshot](backup.md#restoring-from-a-snapshot).
+
 ## Observability
 
 `probeListen` serves `/livez`, `/readyz`, and `/metrics`; OTLP is configured through the standard `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`.
