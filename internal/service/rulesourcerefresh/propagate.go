@@ -166,10 +166,19 @@ func (s *Service) Propagate(ctx context.Context, target Target, source domain.IP
 	if err != nil {
 		return result, err
 	}
+	// Finish draft syncs which failed earlier, before any early return.
+	draftRevisions := make([]uint64, len(policies))
+	for index := range policies {
+		draftRevisions[index] = policies[index].DraftRevision
+		s.retryDraftSync(ctx, target.TenantID, &policies[index])
+	}
 	rewritten := make([][]byte, len(policies))
 	pending := make([]bool, len(policies))
 	for index, policy := range policies {
 		candidate, err := compiler.RepinFollowingPolicy(target.TenantID, target.LibraryID, reference.Revision, reference.Digest, &library, mirrored, policy.Draft)
+		if errors.Is(err, compiler.ErrFollowingPolicyUnaffected) {
+			continue
+		}
 		if err != nil {
 			return result, err
 		}
@@ -217,7 +226,7 @@ func (s *Service) Propagate(ctx context.Context, target Target, source domain.IP
 		if expected == 0 {
 			precondition = controller.CreateIfAbsent
 		}
-		requestID := propagationRequestID(target, source, policy.DraftRevision)
+		requestID := propagationRequestID(target, source, draftRevisions[index])
 		policyPreview, err := s.publisher.Preview(ctx, controller.PreviewIntentRequest{
 			TenantID: target.TenantID, ResourceID: policy.ResourceID, ActorID: s.actor,
 			ExpectedRevision: expected, CreateIfAbsent: expected == 0, Candidate: rewritten[index],
@@ -234,11 +243,7 @@ func (s *Service) Propagate(ctx context.Context, target Target, source domain.IP
 		if err != nil {
 			return result, err
 		}
-		if syncer, ok := s.publisher.(interface {
-			SyncPolicyDraft(context.Context, FollowingPolicy, []byte, string)
-		}); ok && policy.DraftRevision != 0 && (policy.PublishedRevision == 0 || policy.DraftDigest == policy.PublishedDigest) {
-			syncer.SyncPolicyDraft(ctx, policy, rewritten[index], s.actor)
-		}
+		s.syncPublishedDraft(ctx, target.TenantID, policy, rewritten[index])
 		result.Policies = append(result.Policies, PropagatedPolicy{ResourceID: policy.ResourceID, Revision: published.Revision,
 			WorkID: published.WorkID})
 	}

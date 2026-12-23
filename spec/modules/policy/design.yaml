@@ -106,7 +106,7 @@ designDescriptions:
 
           正式 serve 的 bindingCoordinator 明确列出 tenantId 与角色派生 resourceId，最多 32 个唯一资源。协调器从完整已发布 Work 恢复目标，恰有当前目标的精确原生确认时停止签发；当前许可有效而未确认时等待；同一目标未确认且过期时只递增 nodeFence、操作号及 90 秒期限。续签固定 schema、全部作用域、目标 Work/修订、PlanHash、制品摘要、编译代次、权威和已确认原生前序；不得借续签改变意图、基线或前序。续签事务仍固定新鲜来源/确认及占用，已确认尝试不被替换。多个副本从同一角色、Work、独立代次和 fence 派生相同操作号，CAS 竞争后重新读取当前持久记录收敛；签发结果不冒充安装结果。
 
-          节点发现和上报通过生成协议 RoutedReceiptService 的 CurrentRoleBinding、RecordRoleBindingReceipt，沿用 grpc.work 的 mTLS 及 routedReceiptNodes 已固定的证书到 tenant/node/namespace 映射。发现请求只有 resourceId，其他作用域来自证书；返回最后分配的规范许可及 recorded（该次历史原回执已持久化），不授予原生执行，也不表示当前健康。实际执行仍经节点只读独立权威和作用域输入验证。发现核对 current、不可变操作、签名原回执及 confirmed 水位；未知、缺历史或矛盾不是待安装。接收端拒绝外层重复/未知 wire、超限 16 KiB 签名消息、非规范 JSON 和跨节点回执；失权证书不能通过人类读取权限替代节点登记。
+          节点发现和上报通过生成协议 RoutedReceiptService 的 CurrentRoleBinding、RecordRoleBindingReceipt，沿用 grpc.work 的 mTLS 及 routedReceiptNodes 已固定的证书到 tenant/node/namespace 映射。启用节点注册时，已在该映射登记作用域的节点也可使用其当前有效的注册证书，由注册权威核对证书摘要、连接状态和作用域；证书自动轮换后不需要改登记，凭注册记录放行时，被替换、过期或已退役的证书拒绝。登记中固定的指纹另行生效，直到证书过期或从登记中移除；退役或禁用使用固定指纹的节点时须同时移除该指纹。未登记的作用域不能凭注册证书获得权限。发现请求只有 resourceId，其他作用域来自证书；返回最后分配的规范许可及 recorded（该次历史原回执已持久化），不授予原生执行，也不表示当前健康。实际执行仍经节点只读独立权威和作用域输入验证。发现核对 current、不可变操作、签名原回执及 confirmed 水位；未知、缺历史或矛盾不是待安装。接收端拒绝外层重复/未知 wire、超限 16 KiB 签名消息、非规范 JSON 和跨节点回执；失权证书不能通过人类读取权限替代节点登记。
 
           node-binding-watch 使用私有 authority、resourceId、signingKey、receipt、nftPath、lease 和 journalDir 持续领取并执行绑定。它先重放持久原回执，再发现当前分配，未确认结果只使用既有受控安装器。回执响应未知时保留相同原件，重启后也不把已过期许可当新执行授权；已存在的签名历史可以精确重放。原生前序已确认而新尝试尚未上报时，精确目标续签可核对原基线或已安装的目标并签署新尝试；节点持久 fence 拒绝旧尝试，已安装目标不重复替换。日志的 receipt-confirmed 只表示持久安装确认，既有连接和路径可用性不能由周期发现证明；原生读回使用下述独立观察流程。
 

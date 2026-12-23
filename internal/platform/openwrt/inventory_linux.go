@@ -66,7 +66,7 @@ func ReadInventory(ctx context.Context) (NativeInventory, error) {
 		return empty, err
 	}
 	if before != after {
-		return empty, ErrChanged
+		return empty, ErrObservationRace
 	}
 	return NativeInventory{SchemaVersion: "switchyard.openwrt-inventory.v1", Distribution: release.Distribution, Version: release.Version, Revision: release.Revision, NetworkConfigDigest: after, Interfaces: interfaces}, nil
 }

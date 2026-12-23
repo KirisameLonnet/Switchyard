@@ -45,7 +45,7 @@ func ObservePolicyAnchor(ctx context.Context, lease domain.OpenWrtForwardLease) 
 	}
 	generated, err := nativeQuery(ctx, "/sbin/fw4", "print")
 	if err != nil || observationDigest(generated) != forward.Native.FW4GeneratedDigest {
-		return empty, errors.Join(ErrChanged, err)
+		return empty, changedBetweenReads(err)
 	}
 	classifier, err := observeFW4Classifier(ctx, forward.Chain, lease.LeaseID, string(generated))
 	if err != nil {
@@ -127,11 +127,11 @@ func PreparePolicy(ctx context.Context, candidate PolicyCandidate) (PolicyPrepar
 	}
 	after, latestPaths, err := observePolicyPaths(ctx, candidate)
 	if err != nil || !reflect.DeepEqual(before, after) || paths != latestPaths {
-		return empty, errors.Join(ErrChanged, err)
+		return empty, changedBetweenReads(err)
 	}
 	latest, err := observeFW4Classifier(ctx, after.Chain, candidate.Program.Lease.LeaseID, string(generated))
 	if err != nil || classifier != latest {
-		return empty, errors.Join(ErrChanged, err)
+		return empty, changedBetweenReads(err)
 	}
 	return PolicyPreparation{SchemaVersion: PolicyPreparationVersion, Candidate: candidate, Expected: priorFW4BlockState(after),
 		ClassifierJumpDigest: classifier.JumpDigest, ClassifierDigest: classifier.ActiveDigest, RoutingDigest: paths,
@@ -263,7 +263,7 @@ func observePolicyPaths(ctx context.Context, candidate PolicyCandidate) (FW4Forw
 	}
 	after, err := ObserveFW4ForwardLease(ctx, candidate.Program.Lease)
 	if err != nil || !reflect.DeepEqual(before, after) {
-		return empty, "", errors.Join(ErrChanged, err)
+		return empty, "", changedBetweenReads(err)
 	}
 	raw, err := json.Marshal(struct {
 		Declarations map[string][]byte

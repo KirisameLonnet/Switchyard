@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/netip"
 	"testing"
 
@@ -127,5 +128,23 @@ func TestRepinFollowingPolicyPreservesDNSDomainGroupPins(t *testing.T) {
 		document.Rules[0].Match.DestinationDomainGroups[0].Revision != "1" ||
 		document.Rules[0].Match.DestinationDomainGroups[0].Digest != dnsDigest {
 		t.Fatalf("DNS domain group pin was unexpectedly rewritten: %+v", document.Rules[0].Match.DestinationDomainGroups)
+	}
+}
+
+func TestRepinFollowingPolicyReportsUnaffectedFollowers(t *testing.T) {
+	library := testLibrary(t)
+	dns := []byte(`{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-a","defaultAction":{"kind":"block"},"addressGroups":[],
+		"rules":[{"id":"dns","order":1,"match":{"destinationDomainGroups":[{"tenantId":"tenant-a","libraryId":"regional","groupId":"domains","revision":"1","sha256":"` +
+		digestOf("domains") + `"}]},"action":{"kind":"block"}}]}`)
+	// Mirrors a rule-source group of the library which this refresh did not change.
+	otherSource := []byte(`{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-a","defaultAction":{"kind":"block"},
+		"addressGroups":[{"tenantId":"tenant-a","id":"chnroutes-group","members":[]}],"rules":[]}`)
+	for _, draft := range [][]byte{dns, otherSource} {
+		if _, err := RepinFollowingPolicy("tenant-a", "regional", 2, digestOf("two"), &library, nil, draft); !errors.Is(err, ErrFollowingPolicyUnaffected) {
+			t.Fatalf("valid follower: %v", err)
+		}
+	}
+	if _, err := RepinFollowingPolicy("tenant-a", "elsewhere", 2, digestOf("two"), nil, nil, dns); !errors.Is(err, domain.ErrPolicyPackageInvalid) {
+		t.Fatalf("draft not using the library: %v", err)
 	}
 }

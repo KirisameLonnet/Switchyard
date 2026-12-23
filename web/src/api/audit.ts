@@ -6,6 +6,8 @@ export type AuditFilters = {
   tenantId: string; resourceId?: string; nodeId?: string; subjectId?: string; policyResourceId?: string; actorId?: string;
   result?: 'AUDIT_RESULT_COMMITTED' | 'AUDIT_RESULT_REJECTED' | 'AUDIT_RESULT_UNKNOWN'; from?: string; to?: string;
 };
+// Server ceiling: controller.MaxAuditPageSize. Larger requests are rejected.
+export const AUDIT_PAGE_SIZE = 4;
 const client = createClient<paths>({ fetch: request => fetch(request, { credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: AbortSignal.any([request.signal, AbortSignal.timeout(12000)]) }) });
 
 export async function getWorkAudit(scope: Scope, work: WorkSummary, signal: AbortSignal): Promise<AuditEvent> {
@@ -17,7 +19,7 @@ export async function getWorkAudit(scope: Scope, work: WorkSummary, signal: Abor
 }
 
 export async function listAudit(scope: AuditFilters, signal: AbortSignal, pageToken?: string) {
-  const { data, response } = await client.GET('/v1/audit/events', { signal, params: { query: { ...scope, pageSize: 4, pageToken } } });
+  const { data, response } = await client.GET('/v1/audit/events', { signal, params: { query: { ...scope, pageSize: AUDIT_PAGE_SIZE, pageToken } } });
   requireSuccess(response);
   if (!data || data.events?.some(e => e.tenantId !== scope.tenantId || scope.resourceId && e.resourceId !== scope.resourceId || !e.resourceId || !e.eventId)) throw new Error('Invalid audit scope');
   return { events: data.events ?? [], nextPageToken: data.nextPageToken || undefined };

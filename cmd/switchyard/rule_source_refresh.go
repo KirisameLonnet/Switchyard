@@ -405,7 +405,7 @@ func newRuleSourceRefreshPreparer(store *etcd.Store, authz *authorizer.Authorize
 			TenantID: request.TenantID, ResourceID: request.ResourceID, ActorID: request.ActorID,
 			ExpectedRevision: request.ExpectedRevision, Content: request.Candidate, AuthorizationFence: fence,
 		}
-		view, err := store.StartPolicyPreparation(ctx, commit, operationID)
+		view, err := store.StartAutomatedPolicyPreparation(ctx, commit, operationID)
 		if err != nil {
 			return err
 		}

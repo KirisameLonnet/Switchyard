@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -75,5 +76,42 @@ func TestConsoleServesOnlyDeclaredPWAAssets(t *testing.T) {
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/subjects", nil))
 	if !strings.Contains(response.Header().Get("Content-Security-Policy"), "manifest-src 'self';") {
 		t.Fatal("console CSP does not allow its own manifest")
+	}
+}
+
+func TestConsoleServesEveryDeclaredWebRoute(t *testing.T) {
+	config, err := os.ReadFile("../../web/.umirc.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	declared := regexp.MustCompile(`\bpath:`).FindAll(config, -1)
+	routes := regexp.MustCompile(`\bpath:\s*['"]([^'"]*)['"]`).FindAllSubmatch(config, -1)
+	if len(routes) == 0 || len(routes) != len(declared) {
+		t.Fatalf("parsed %d of %d declared routes", len(routes), len(declared))
+	}
+	directory := t.TempDir()
+	const entry = "console entry"
+	if err := os.WriteFile(filepath.Join(directory, "index.html"), []byte(entry), 0600); err != nil {
+		t.Fatal(err)
+	}
+	handler, err := openConsole(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(handler.close)
+	for _, route := range routes {
+		path := string(route[1])
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		if response.Code != http.StatusOK || response.Body.String() != entry || response.Header().Get("Content-Type") != "text/html; charset=utf-8" {
+			t.Errorf("%s: got %d and %q", path, response.Code, response.Body.String())
+		}
+	}
+	for _, path := range []string{"/unknown", "/site-conflicts/unknown", "/egress-health/unknown"} {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		if response.Code != http.StatusNotFound {
+			t.Errorf("%s: got %d, expected 404", path, response.Code)
+		}
 	}
 }

@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"strings"
+	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -40,6 +42,7 @@ type RoutedReceiptService struct {
 	auth          inventory.Authenticator
 	writer        RoutedReceiptWriter
 	principals    map[string]domain.NodeRecoveryScope
+	enrolledNodes EnrolledCertificateLookup
 	enrolledStage func(context.Context) (domain.NodeRecoveryScope, RoutedReceiptWriter, error)
 	staticStage   func(context.Context, domain.NodeRecoveryScope) (RoutedReceiptWriter, error)
 	// switchDirectives is the optional operator directive authority.
@@ -50,6 +53,17 @@ type RoutedReceiptService struct {
 // dependencies. Configure it once, before registering the receipt service.
 func (s *RoutedReceiptService) WithStagedDependencies(resolve func(context.Context, domain.NodeRecoveryScope) (RoutedReceiptWriter, error)) {
 	s.staticStage = resolve
+}
+
+// EnrolledCertificateLookup resolves the node enrollment whose current
+// certificate has this SHA-256 digest.
+type EnrolledCertificateLookup func(context.Context, string) (domain.NodeEnrollment, error)
+
+// WithEnrolledNodes additionally accepts the current enrolled certificate of a
+// node whose scope is configured here, so that certificate rotation needs no
+// configuration change. Configure it once, before registering the service.
+func (s *RoutedReceiptService) WithEnrolledNodes(lookup EnrolledCertificateLookup) {
+	s.enrolledNodes = lookup
 }
 
 func NewRoutedReceiptService(auth inventory.Authenticator, writer RoutedReceiptWriter, principals []RoutedReceiptPrincipal) (*RoutedReceiptService, error) {
@@ -320,11 +334,30 @@ func (s *RoutedReceiptService) nodeScope(ctx context.Context) (domain.NodeRecove
 	if err != nil {
 		return domain.NodeRecoveryScope{}, status.Error(codes.Unauthenticated, "node certificate required")
 	}
-	scope, permitted := s.principals[principal.ID]
-	if !permitted {
-		return scope, status.Error(codes.PermissionDenied, "node receipt scope is not authorized")
+	if scope, permitted := s.principals[principal.ID]; permitted {
+		return scope, nil
 	}
-	return scope, nil
+	denied := status.Error(codes.PermissionDenied, "node receipt scope is not authorized")
+	digest, known := strings.CutPrefix(principal.ID, "mtls:v1:")
+	if !known || s.enrolledNodes == nil {
+		return domain.NodeRecoveryScope{}, denied
+	}
+	record, err := s.enrolledNodes(ctx, digest)
+	if errors.Is(err, domain.ErrNodeEnrollmentDenied) {
+		return domain.NodeRecoveryScope{}, denied
+	}
+	if err != nil {
+		return domain.NodeRecoveryScope{}, status.Error(codes.Unavailable, "node enrollment authority is unavailable")
+	}
+	if record.State(time.Now()) != "connected" || record.CurrentCertificate.SHA256() != digest {
+		return domain.NodeRecoveryScope{}, denied
+	}
+	for _, scope := range s.principals {
+		if scope == record.Scope {
+			return scope, nil
+		}
+	}
+	return domain.NodeRecoveryScope{}, denied
 }
 
 func decodeRoutedObservation(raw []byte, out any) bool {

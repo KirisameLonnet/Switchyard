@@ -55,7 +55,7 @@ func observeRoutedChains(ctx context.Context, lease domain.OpenWrtForwardLease) 
 	}
 	generated, err := nativeQuery(ctx, "/sbin/fw4", "print")
 	if err != nil || observationDigest(generated) != before.Native.FW4GeneratedDigest {
-		return empty, errors.Join(ErrChanged, err)
+		return empty, changedBetweenReads(err)
 	}
 	classifier, err := observeFW4Classifier(ctx, before.Chain, lease.LeaseID, string(generated))
 	if err != nil {
@@ -64,7 +64,7 @@ func observeRoutedChains(ctx context.Context, lease domain.OpenWrtForwardLease) 
 	read := func(name, digest string) (fw4ChainDump, string, error) {
 		raw, err := readActiveFW4Chain(ctx, name)
 		if err != nil || observationDigest(raw) != digest {
-			return fw4ChainDump{}, "", errors.Join(ErrChanged, err)
+			return fw4ChainDump{}, "", changedBetweenReads(err)
 		}
 		return parseManagedFW4Chain(raw, name)
 	}
@@ -78,11 +78,11 @@ func observeRoutedChains(ctx context.Context, lease domain.OpenWrtForwardLease) 
 	}
 	after, err := ObserveFW4ForwardLease(ctx, lease)
 	if err != nil || !reflect.DeepEqual(before, after) {
-		return empty, errors.Join(ErrChanged, err)
+		return empty, changedBetweenReads(err)
 	}
 	latest, err := observeFW4Classifier(ctx, after.Chain, lease.LeaseID, string(generated))
 	if err != nil || latest != classifier {
-		return empty, errors.Join(ErrChanged, err)
+		return empty, changedBetweenReads(err)
 	}
 	return routedChains{ingress: after.Network.L3Device, forward: forward, classifier: classification,
 		result: FW4RoutedInstallationObservation{ForwardDigest: forwardingDigest, ClassifierDigest: classificationDigest,

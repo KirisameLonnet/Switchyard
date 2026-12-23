@@ -222,6 +222,8 @@ Receiver config fields:
 
 Work binds the client certificate scope through `routedReceiptNodes`. Work shows confirmation after the exact signature is recorded, and two replicas can confirm a retry of the same receipt. Once a routed receipt is confirmed, the revision and digest corresponding to the signature can be read.
 
+For a node registered with `node-enroll`, set `enrollmentDirectory` (its enrollment state directory, e.g. `/etc/switchyard-node`) instead of `clientCertFile` and `clientKeyFile`: the rotated certificate is picked up without a restart. A `routedReceiptNodes` scope also accepts that node's current enrolled certificate, so the digest does not need updating after rotation. Replaced static certificate files are reloaded too; a warning is logged when a static certificate has less than 48 hours left, or an enrolled one less than 12 hours (its rotation keeps failing). Upgrade order: the controller first (with `nodeEnrollment` enabled and the node's scope in `routedReceiptNodes`), then the node binary, then the node configuration; an older node binary rejects this field and does not start. When retiring or disabling a node, also remove its pinned digest from `routedReceiptNodes`.
+
 Evidence: [OpenWrt signed Work receipt acceptance](../../verification/openwrt-fw4-work-receipt-2026-11-26.json)
 
 ## Resident service and continuous reconciliation

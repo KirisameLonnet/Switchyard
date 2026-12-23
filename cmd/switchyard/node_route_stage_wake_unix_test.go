@@ -51,7 +51,7 @@ func TestNodeWakeLogsAndUsesPollAfterDisconnectOrOldController(t *testing.T) {
 			}}
 			for range 2 {
 				start := time.Now()
-				waitNodeRouteStage(t.Context(), client, domain.NodeRecoveryScope{}, nil, &previous, poll)
+				waitNodeRouteStage(t.Context(), client, domain.NodeRecoveryScope{}, nil, &previous, new(time.Duration), poll)
 				if previous != code || time.Since(start) < poll {
 					t.Fatalf("wait did not fall back to the polling interval: %v", previous)
 				}
@@ -75,7 +75,7 @@ func TestNodeWakeCarriesSeenOperationsAndReturnsImmediately(t *testing.T) {
 	start := time.Now()
 	waitNodeRouteStage(t.Context(), client, domain.NodeRecoveryScope{NodeID: "pf"}, map[domain.NativeStage]nodeStageEvent{
 		domain.ProtectIngress: {OperationID: "p"}, domain.ActivateIngress: {OperationID: "a"},
-	}, &previous, 5*time.Second)
+	}, &previous, new(time.Duration), 5*time.Second)
 	if time.Since(start) >= time.Second {
 		t.Fatal("notification did not wake the executor ahead of the poll")
 	}

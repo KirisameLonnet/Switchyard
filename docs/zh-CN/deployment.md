@@ -447,12 +447,12 @@ switchyard confirm-rule-source --config PRIVATE_FILE --source TENANT/LIBRARY/SOU
 
 1. 安装 `switchyard` 与 `etcd` 二进制到 `/usr/sbin`，把 [init.d/switchyard](../../deploy/openwrt/etc/init.d/switchyard) 放到 `/etc/init.d/switchyard` 并设为 `0755`，把 [config/switchyard](../../deploy/openwrt/etc/config/switchyard) 放到 `/etc/config/switchyard`。
 
-2. 生成 `/etc/switchyard/etcd-intent.yaml`、`/etc/switchyard/etcd-recovery.yaml` 和 `/etc/switchyard/serve.json`。procd 脚本会用 `--data-dir` 覆盖 etcd 配置中的数据目录，实际位置是：
+2. 生成 `/etc/switchyard/etcd-intent.yaml`、`/etc/switchyard/etcd-recovery.yaml` 和 `/etc/switchyard/serve.json`。etcd 使用 `--config-file` 时忽略其它命令行参数，数据目录只由 YAML 决定，新部署**必须**在两份 YAML 中写 `data-dir`：
 
-   - `/srv/switchyard/etcd-intent`
-   - `/srv/switchyard/etcd-recovery`
+   - `data-dir: /srv/switchyard/etcd-intent`
+   - `data-dir: /srv/switchyard/etcd-recovery`
 
-   这些目录由脚本以 `0700` 创建，`data_dir` 可在 UCI 的 `main` 段修改。运行态目录 `/var/run/switchyard` 和日志目录 `/var/log/switchyard` 每次开机重建。`nodeEnrollment.inventoryEndpoint` 填节点能到达的清单监听地址：wrtdorm 本机节点用 `127.0.0.1:8448`，其它节点用路由器在接入网中的地址。
+   配置模板中的 `/var/lib/switchyard/...` 是 systemd 部署的路径，OpenWrt 的 `/var` 在内存中，重启即丢，必须改掉。YAML 没有 `data-dir` 时数据落在 `/<name>.etcd`（`<name>` 为 YAML 的成员名），脚本照常启动并在 `logread -e switchyard` 中告警；`data-dir` 指向的目录没有数据而 `/<name>.etcd` 有数据时，脚本拒绝启动该实例，按[迁移 etcd 数据目录](#迁移-openwrt-的-etcd-数据目录)处理。UCI `main` 段的 `data_dir` 不决定 etcd 数据位置。运行态目录 `/var/run/switchyard` 和日志目录 `/var/log/switchyard` 每次开机重建。`nodeEnrollment.inventoryEndpoint` 填节点能到达的清单监听地址：wrtdorm 本机节点用 `127.0.0.1:8448`，其它节点用路由器在接入网中的地址。
 
 3. 宿舍运行本机 PostgreSQL 18 和 Kratos。PostgreSQL 18 在 musl 上的获取与安装见[下节](#wrtdorm-上的-postgresql-18)。把官方 Kratos 二进制与 `kratos.yml` 放到持久目录，数据库 DSN 指向本机 PostgreSQL，HTTPS 监听器绑定 `127.0.0.1:4433` 或 `[::1]:4433`，admin socket 放在 `/run/switchyard-kratos/admin.sock`。`serve.json` 的 `ory.whoami` 使用该本机地址，`ory.caPem` 信任 Kratos 证书。UCI 的 `config dependency 'postgres'` 与 `'kratos'` 把两者交给同一个 procd 服务，设 `enabled '1'`、`command` 与 `user` 后按 etcd → PostgreSQL → Kratos → `serve` 的顺序启动；也可由其它方式管理，`serve` 在它们未就绪时重试。
 
@@ -485,6 +485,44 @@ switchyard confirm-rule-source --config PRIVATE_FILE --source TENANT/LIBRARY/SOU
    shellcheck /etc/init.d/switchyard
    sh -n /etc/init.d/switchyard
    ```
+
+#### 迁移 OpenWrt 的 etcd 数据目录
+
+用于数据仍在 `/<name>.etcd` 的已有部署。该位置不在 `sysupgrade.conf` 中，固件升级前应先迁移。两套 etcd 分别执行；以下以意图库为例，`NAME` 为 YAML 中的 `name`，恢复库改用自己的端点、证书和目录。迁移期间本站控制面停机。
+
+1. 服务运行时做快照并记录 revision，快照放到不同于两个数据目录的位置：
+
+   ```sh
+   etcdctl --endpoints=ENDPOINTS --cacert=CA --cert=CERT --key=KEY snapshot save /srv/switchyard/before-move-intent.db
+   etcdctl --endpoints=ENDPOINTS --cacert=CA --cert=CERT --key=KEY endpoint status -w fields
+   ```
+
+2. 停服务并备份 YAML：
+
+   ```sh
+   /etc/init.d/switchyard stop
+   pidof etcd   # 应无输出
+   cp -p /etc/switchyard/etcd-intent.yaml /etc/switchyard/etcd-intent.yaml.before-move
+   ```
+
+3. 移动目录。旧脚本可能已建了空的目标目录，必须先删掉，否则 `mv` 会把数据放进它的子目录；`rmdir` 因目录非空而失败时停下来查明内容，不要强删。确认 `/srv/switchyard` 所在文件系统空间足够。
+
+   ```sh
+   [ ! -e /srv/switchyard/etcd-intent ] || rmdir /srv/switchyard/etcd-intent
+   mkdir -p /srv/switchyard
+   mv /NAME.etcd /srv/switchyard/etcd-intent
+   ```
+
+4. 在 YAML 中加入 `data-dir: /srv/switchyard/etcd-intent`（已有 `data-dir` 则改它），然后启动：
+
+   ```sh
+   /etc/init.d/switchyard start
+   logread -e switchyard
+   ```
+
+5. 用第 1 步的 `endpoint status -w fields` 和 `member list` 核对：成员 ID 不变，`Revision` 不小于记录值。`Revision` 很小或为 1 说明启动了空库，立即回退。
+
+回退：`/etc/init.d/switchyard stop`，执行 `mv /srv/switchyard/etcd-intent /NAME.etcd`，用备份恢复 YAML，再启动并核对 revision。原目录损坏时，按[两站互备](backup.md#从快照恢复一站并重新加入站间复制)用第 1 步的快照恢复。
 
 #### 单站一体机模板（OpenWrt）
 

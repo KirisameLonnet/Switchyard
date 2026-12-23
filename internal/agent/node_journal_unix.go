@@ -72,18 +72,37 @@ func openNodeJournalSharedRaw(ctx context.Context, path string) (*nodeJournal, e
 	return openNodeJournalLocked(ctx, path, unix.LOCK_SH, true)
 }
 
-func openNodeJournalLocked(ctx context.Context, path string, lockOp int, wait bool) (*nodeJournal, error) {
+// peekNodeJournal opens the journal for reading without its lock. Records are
+// replaced by rename, so each read is one complete record, but it may already be
+// superseded: a peek never proves the installed state and must not be written.
+func peekNodeJournal(path string) (*nodeJournal, error) {
+	dir, err := openJournalDir(path)
+	if err != nil {
+		return nil, err
+	}
+	return &nodeJournal{dir: dir}, nil
+}
+
+func openJournalDir(path string) (int, error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
-		return nil, ErrJournal
+		return -1, ErrJournal
 	}
 	dir, err := unix.Open(path, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, ErrJournal
+		return -1, ErrJournal
 	}
 	var info unix.Stat_t
 	if unix.Fstat(dir, &info) != nil || info.Uid != uint32(os.Geteuid()) || info.Mode&0077 != 0 {
 		unix.Close(dir)
-		return nil, ErrJournal
+		return -1, ErrJournal
+	}
+	return dir, nil
+}
+
+func openNodeJournalLocked(ctx context.Context, path string, lockOp int, wait bool) (*nodeJournal, error) {
+	dir, err := openJournalDir(path)
+	if err != nil {
+		return nil, err
 	}
 	lock, err := openPrivateFile(dir, ".lock", unix.O_RDWR|unix.O_CREAT)
 	if err != nil {
@@ -132,7 +151,9 @@ func openPrivateFile(dir int, name string, flags int) (*os.File, error) {
 }
 
 func (j *nodeJournal) close() {
-	j.lock.Close()
+	if j.lock != nil {
+		j.lock.Close()
+	}
 	unix.Close(j.dir)
 }
 
@@ -157,14 +178,21 @@ func (j *nodeJournal) readRecord(name string, limit int64, out any) (bool, error
 	if err != nil || !found {
 		return found, err
 	}
+	if err := decodeJournalRecord(raw, out); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func decodeJournalRecord(raw []byte, out any) error {
 	if json.Unmarshal(raw, out) != nil {
-		return false, ErrJournal
+		return ErrJournal
 	}
 	canonical, err := json.Marshal(out)
 	if err != nil || !bytes.Equal(raw, canonical) {
-		return false, ErrJournal
+		return ErrJournal
 	}
-	return true, nil
+	return nil
 }
 
 func (j *nodeJournal) writeRecord(target string, limit int, record any) error {

@@ -42,7 +42,7 @@ func PrepareFW4ForwardBlock(ctx context.Context, plan domain.OpenWrtForwardBlock
 	}
 	raw, err := nativeQuery(ctx, "/sbin/fw4", "print")
 	if err != nil || observationDigest(raw) != current.Native.FW4GeneratedDigest {
-		return empty, ErrChanged
+		return empty, changedBetweenReads(err)
 	}
 	candidate, ok := substituteFW4Definitions(raw, fragment, current.Chain)
 	if !ok {
@@ -53,7 +53,7 @@ func PrepareFW4ForwardBlock(ctx context.Context, plan domain.OpenWrtForwardBlock
 	}
 	fresh, err := ObserveFW4ForwardLease(ctx, plan.Lease)
 	if err != nil || !reflect.DeepEqual(current, fresh) {
-		return empty, errors.Join(ErrChanged, err)
+		return empty, changedBetweenReads(err)
 	}
 	return FW4BlockPreparation{SchemaVersion: domain.OpenWrtForwardBlockVersion, Observed: current,
 		CandidateDefinitionsDigest: observationDigest(fragment), CandidateFW4Digest: observationDigest(candidate)}, nil

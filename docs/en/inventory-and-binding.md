@@ -231,6 +231,8 @@ Automatic installation explicitly lists up to 32 `tenantId` / `resourceId` entri
 switchyard node-binding-watch --config NODE_CONFIG
 ```
 
+A registered node can set `enrollmentDirectory` in `receipt` to follow certificate rotation; see [Linux nodes](platform-linux.md#node-routed-watch).
+
 The private config contains `authority`, `resourceId`, `signingKey`, `receipt` (the existing mTLS node receiver format), `nftPath`, `lease` and `journalDir`.
 
 - The etcd runtime credential reads only its own assignment, the binding releases and inputs it references, registered roles, and its own source/confirmation/occupancy and the writer mirror;

@@ -76,6 +76,8 @@ type Service struct {
 	// actor is the control-plane service identity. It must hold the ordinary
 	// commit and read grants for the library and each following policy.
 	actor string
+	// drafts remembers failed draft syncs for later cycles of this process.
+	drafts *pendingDrafts
 }
 
 // WithPropagation enables the end-to-end publish chain. It reports no error
@@ -86,6 +88,7 @@ func (s *Service) WithPropagation(follow FollowStore, publisher Publisher, actor
 	}
 	configured := *s
 	configured.follow, configured.publisher, configured.actor = follow, publisher, actor
+	configured.drafts = &pendingDrafts{}
 	return &configured, nil
 }
 
@@ -126,7 +129,7 @@ func (s *Service) Refresh(ctx context.Context, target Target) (domain.RuleSource
 		record.LastAttempt = &domain.RuleSourceRefreshAttempt{At: s.stamp().Format(time.RFC3339), Outcome: domain.RuleSourceRefreshRejected,
 			Fault: domain.RuleSourceFaultUnregistered, SourceURL: recordedURL(target.URL)}
 		observability.Event("rule-source-refresh", domain.RuleSourceRefreshRejected)
-		if saveErr := s.store.SaveRuleSourceRefresh(ctx, record, revision); saveErr != nil {
+		if saveErr := s.save(ctx, record, revision); saveErr != nil {
 			return record, saveErr
 		}
 		return record, ErrSourceUnregistered
@@ -165,7 +168,7 @@ func (s *Service) Refresh(ctx context.Context, target Target) (domain.RuleSource
 			record.LastAttempt = &domain.RuleSourceRefreshAttempt{At: now.Format(time.RFC3339), Outcome: domain.RuleSourceRefreshPublished,
 				SourceURL: recordedURL(target.URL), Sha256: fetched.UpstreamDigest, Prefixes: len(fetched.Prefixes), Diff: &diff}
 			record.Propagation = propagationPointer(propagation)
-			if err := s.store.SaveRuleSourceRefresh(ctx, record, revision); err != nil {
+			if err := s.save(ctx, record, revision); err != nil {
 				return empty, err
 			}
 			observability.Event("rule-source-refresh", domain.RuleSourceRefreshPublished)
@@ -175,7 +178,7 @@ func (s *Service) Refresh(ctx context.Context, target Target) (domain.RuleSource
 			record.LastAttempt = &domain.RuleSourceRefreshAttempt{At: now.Format(time.RFC3339), Outcome: domain.RuleSourceRefreshRejected,
 				Fault: domain.RuleSourceFaultPropagation, SourceURL: recordedURL(target.URL), Sha256: fetched.UpstreamDigest,
 				Prefixes: len(fetched.Prefixes), Diff: &diff}
-			if err := s.store.SaveRuleSourceRefresh(ctx, record, revision); err != nil {
+			if err := s.save(ctx, record, revision); err != nil {
 				return record, err
 			}
 			observability.Event("rule-source-refresh", domain.RuleSourceRefreshRejected)
@@ -183,7 +186,7 @@ func (s *Service) Refresh(ctx context.Context, target Target) (domain.RuleSource
 		}
 		record.LastAttempt = &domain.RuleSourceRefreshAttempt{At: now.Format(time.RFC3339), Outcome: domain.RuleSourceRefreshUnchanged,
 			SourceURL: recordedURL(target.URL), Sha256: fetched.UpstreamDigest, Prefixes: len(fetched.Prefixes)}
-		if err := s.store.SaveRuleSourceRefresh(ctx, record, revision); err != nil {
+		if err := s.save(ctx, record, revision); err != nil {
 			return empty, err
 		}
 		observability.Event("rule-source-refresh", domain.RuleSourceRefreshUnchanged)
@@ -193,7 +196,7 @@ func (s *Service) Refresh(ctx context.Context, target Target) (domain.RuleSource
 		record.LastAttempt = &domain.RuleSourceRefreshAttempt{At: now.Format(time.RFC3339), Outcome: domain.RuleSourceRefreshPending,
 			SourceURL: recordedURL(target.URL), Sha256: fetched.UpstreamDigest, Prefixes: len(fetched.Prefixes), Diff: &diff}
 		record.Candidate = &domain.RuleSourceRefreshCandidate{Source: fetched, Diff: diff, StagedAt: now.Format(time.RFC3339)}
-		if err := s.store.SaveRuleSourceRefresh(ctx, record, revision); err != nil {
+		if err := s.save(ctx, record, revision); err != nil {
 			return empty, err
 		}
 		observability.Event("rule-source-refresh", domain.RuleSourceRefreshPending)
@@ -215,7 +218,7 @@ func (s *Service) Refresh(ctx context.Context, target Target) (domain.RuleSource
 		record.LastAttempt = &domain.RuleSourceRefreshAttempt{At: now.Format(time.RFC3339), Outcome: domain.RuleSourceRefreshRejected,
 			Fault: domain.RuleSourceFaultPropagation, SourceURL: recordedURL(target.URL), Sha256: fetched.UpstreamDigest,
 			Prefixes: len(fetched.Prefixes), Generation: generation, Diff: &diff}
-		if saveErr := s.store.SaveRuleSourceRefresh(ctx, record, revision); saveErr != nil {
+		if saveErr := s.save(ctx, record, revision); saveErr != nil {
 			return record, saveErr
 		}
 		observability.Event("rule-source-refresh", domain.RuleSourceRefreshRejected)
@@ -225,7 +228,7 @@ func (s *Service) Refresh(ctx context.Context, target Target) (domain.RuleSource
 		SourceURL: recordedURL(target.URL), Sha256: fetched.UpstreamDigest, Prefixes: len(fetched.Prefixes), Generation: generation, Diff: &diff}
 	record.Candidate = nil
 	record.Propagation = propagationPointer(propagation)
-	if err := s.store.SaveRuleSourceRefresh(ctx, record, revision); err != nil {
+	if err := s.save(ctx, record, revision); err != nil {
 		return empty, err
 	}
 	observability.Event("rule-source-refresh", domain.RuleSourceRefreshPublished)
@@ -263,7 +266,7 @@ func recordedURL(rawURL string) string {
 func (s *Service) recordRejection(ctx context.Context, record domain.RuleSourceRefreshRecord, revision int64, target Target, fault string, now time.Time) (domain.RuleSourceRefreshRecord, error) {
 	record.LastAttempt = &domain.RuleSourceRefreshAttempt{At: now.Format(time.RFC3339), Outcome: domain.RuleSourceRefreshRejected,
 		Fault: fault, SourceURL: recordedURL(target.URL)}
-	if err := s.store.SaveRuleSourceRefresh(ctx, record, revision); err != nil {
+	if err := s.save(ctx, record, revision); err != nil {
 		return record, err
 	}
 	observability.Event("rule-source-refresh", domain.RuleSourceRefreshRejected)
@@ -315,7 +318,7 @@ func (s *Service) Confirm(ctx context.Context, scope domain.RuleSourceRefreshSco
 		record.Propagation = propagationPointer(propagation)
 		record.LastAttempt = &domain.RuleSourceRefreshAttempt{At: s.stamp().Format(time.RFC3339), Outcome: domain.RuleSourceRefreshRejected,
 			Fault: domain.RuleSourceFaultPropagation, Sha256: digest, Prefixes: len(candidate.Prefixes), Generation: generation, Diff: &diff}
-		if saveErr := s.store.SaveRuleSourceRefresh(ctx, record, revision); saveErr != nil {
+		if saveErr := s.save(ctx, record, revision); saveErr != nil {
 			return 0, saveErr
 		}
 		observability.Event("rule-source-refresh", domain.RuleSourceRefreshRejected)
@@ -325,11 +328,20 @@ func (s *Service) Confirm(ctx context.Context, scope domain.RuleSourceRefreshSco
 		Sha256: digest, Prefixes: len(candidate.Prefixes), Generation: generation, Diff: &diff}
 	record.Propagation = propagationPointer(propagation)
 	record.Candidate = nil
-	if err := s.store.SaveRuleSourceRefresh(ctx, record, revision); err != nil {
+	if err := s.save(ctx, record, revision); err != nil {
 		return 0, err
 	}
 	observability.Event("rule-source-refresh", domain.RuleSourceRefreshPublished)
 	return generation, nil
+}
+
+// save records an outcome even when the attempt used up its deadline, for
+// example while waiting for a node preflight. An unrecorded attempt stays due
+// and would be repeated on every poll instead of on the target's interval.
+func (s *Service) save(ctx context.Context, record domain.RuleSourceRefreshRecord, revision int64) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	return s.store.SaveRuleSourceRefresh(ctx, record, revision)
 }
 
 func (s *Service) stamp() time.Time {

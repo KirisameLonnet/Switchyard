@@ -216,7 +216,31 @@ func ObservePolicyTransition(ctx context.Context, p PolicyPreparation) (FW4Route
 // dynamic interface (such as tun* on proxy restart or pppoe-wan on redial)
 // received a new ephemeral kernel ifindex.
 func ObservePolicyRuntime(ctx context.Context, p PolicyPreparation) (FW4RoutedInstallationObservation, error) {
-	return observePolicyState(ctx, p, false)
+	var result FW4RoutedInstallationObservation
+	if ctx == nil || !validPolicyPreparation(p) {
+		return result, ErrFW4RoutedPlan
+	}
+	err := retryObservation(ctx, func() error {
+		return observeBetweenSnapshots(ctx, p.Candidate.Program.Lease, func(shared context.Context) (err error) {
+			result, err = observePolicyState(shared, p, false)
+			return err
+		})
+	})
+	if err != nil {
+		return FW4RoutedInstallationObservation{}, err
+	}
+	return result, nil
+}
+
+// retryObservation allows one more complete attempt when something moved while
+// it was being read. A retry only succeeds if the whole new state verifies, so
+// this never relaxes what is accepted.
+func retryObservation(ctx context.Context, observe func() error) error {
+	err := observe()
+	if err != nil && ctx.Err() == nil && IsObservationRace(err) {
+		return observe()
+	}
+	return err
 }
 
 func observePolicyState(ctx context.Context, p PolicyPreparation, requireExactRoutingDigest bool) (FW4RoutedInstallationObservation, error) {
@@ -309,7 +333,7 @@ func observeStagedPolicyBaseline(ctx context.Context, p PolicyPreparation, ancho
 	// exactly the same candidate bytes against the current full fw4 rules.
 	generated, err := nativeQuery(ctx, "/sbin/fw4", "print")
 	if err != nil || observationDigest(generated) != anchor.Forward.Native.FW4GeneratedDigest {
-		return "", errors.Join(ErrChanged, err)
+		return "", changedBetweenReads(err)
 	}
 	fragment, err := compiler.RenderOpenWrtPolicy(program)
 	rules, ok := substituteFW4Definitions(generated, fragment, anchor.Forward.Chain)

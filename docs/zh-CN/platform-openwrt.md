@@ -225,6 +225,8 @@ switchyard node-openwrt-report --routed --config FILE --receipt FILE
 
 Work 通过 `routedReceiptNodes` 绑定客户端证书作用域。Work 在精确签名收录后显示确认，两个副本可确认同一回执的重试。路由回执确认后，可读取签名对应的修订和摘要。
 
+已用 `node-enroll` 注册的节点推荐改配 `enrollmentDirectory`（注册状态目录，如 `/etc/switchyard-node`），删去 `clientCertFile` 和 `clientKeyFile`：证书轮换后自动使用新证书，无需重启。`routedReceiptNodes` 的同一作用域同时接受该节点当前有效的注册证书，轮换后不用改指纹。静态证书文件替换后也会自动重新读取；静态证书剩余不足 48 小时、注册证书剩余不足 12 小时（说明自动轮换一直失败）时记录告警。升级顺序：先升级控制器（需启用 `nodeEnrollment`，且 `routedReceiptNodes` 中有该节点的作用域），再升级节点程序，最后改节点配置；旧节点程序不认识这个字段，会拒绝启动。退役或禁用节点时，同时从 `routedReceiptNodes` 移除它的固定指纹。
+
 证据：[OpenWrt 签名 Work 回执验收](../../verification/openwrt-fw4-work-receipt-2026-11-26.json)
 
 ## 常驻服务与持续核对
@@ -293,6 +295,6 @@ procd 服务持续核对已确认策略的网桥绑定、受管声明和活动�
 switchyard node-openwrt-dns-gate --listen 127.0.0.1:5335
 ```
 
-节点同时监听 UDP/TCP，实际监听地址必须匹配安装记录。没有已验证安装、来源未登记、路由/配置变化或集合读验失败时返回 SERVFAIL。保护域名的 HTTPS/SVCB 查询目前也返回 SERVFAIL；A/AAAA/CNAME 支持地址门控及 TTL 上限。该命令不配置 dnsmasq 转发、不更改现有递归服务、不管理代理进程。正式接管旧门控前需要按授权变更流程配置 DNS 入口并退出旧写入者；不能仅启动此进程就删除 Python 链路。
+节点同时监听 UDP/TCP，实际监听地址必须匹配安装记录。普通域名直接解析，不受策略核验影响。受保护域名在策略正在安装、路由/配置变化或集合读验失败时返回 SERVFAIL；没有安装记录或来源未登记时，所有查询都返回 SERVFAIL。保护域名的 HTTPS/SVCB 查询返回空的成功应答，客户端会改用 A/AAAA；A/AAAA/CNAME 支持地址门控及 TTL 上限。该命令不配置 dnsmasq 转发、不更改现有递归服务、不管理代理进程。正式接管旧门控前需要按授权变更流程配置 DNS 入口并退出旧写入者；不能仅启动此进程就删除 Python 链路。
 
 mosdns 原生绑定依据运行实例核验，可使用 `/usr/local/bin/` 下的自定义程序，支持通过合同校验的 5.3.x 补丁构建。未知主次版本不会静默接受。

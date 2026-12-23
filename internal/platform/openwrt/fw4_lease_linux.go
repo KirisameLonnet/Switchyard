@@ -53,7 +53,7 @@ func ObserveFW4ForwardLease(ctx context.Context, lease domain.OpenWrtForwardLeas
 		return empty, err
 	}
 	if !reflect.DeepEqual(first, second) {
-		return empty, ErrChanged
+		return empty, ErrObservationRace
 	}
 	return second, nil
 }

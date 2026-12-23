@@ -50,7 +50,7 @@ func PrepareFW4Routed(ctx context.Context, candidate FW4RoutedCandidate) (domain
 	}
 	generated, err := nativeQuery(ctx, "/sbin/fw4", "print")
 	if err != nil || observationDigest(generated) != before.Forward.Native.FW4GeneratedDigest {
-		return empty, errors.Join(ErrChanged, err)
+		return empty, changedBetweenReads(err)
 	}
 	classifier, err := observeFW4Classifier(ctx, before.Forward.Chain, lease.Forward.LeaseID, string(generated))
 	if err != nil {
@@ -65,11 +65,11 @@ func PrepareFW4Routed(ctx context.Context, candidate FW4RoutedCandidate) (domain
 	}
 	after, err := ObserveRoutedLease(ctx, lease)
 	if err != nil || !reflect.DeepEqual(before, after) {
-		return empty, errors.Join(ErrChanged, err)
+		return empty, changedBetweenReads(err)
 	}
 	latestClassifier, err := observeFW4Classifier(ctx, after.Forward.Chain, lease.Forward.LeaseID, string(generated))
 	if err != nil || classifier != latestClassifier {
-		return empty, errors.Join(ErrChanged, err)
+		return empty, changedBetweenReads(err)
 	}
 	return domain.OpenWrtRoutedPreparation{SchemaVersion: domain.OpenWrtRoutedProgramVersion, Program: p, Expected: priorFW4BlockState(before.Forward),
 		PathDigest: before.PathDigest, RoutingDigest: before.RoutingDigest, ReplyDigest: before.ReplyDigest,

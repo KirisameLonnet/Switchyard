@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"strings"
 	"time"
 
 	"go.etcd.io/etcd/api/v3/mvccpb"
@@ -89,6 +90,8 @@ type policyPreparationSpec struct {
 	openWrt    *domain.OpenWrtMeshPreparation
 	pf         *domain.OPNsenseMeshPreparation
 	pins       []clientv3.Cmp
+	// superseded is a terminal job which the new attempt replaces.
+	superseded *mvccpb.KeyValue
 }
 
 func (spec policyPreparationSpec) matches(job domain.PolicyPreparationJob) bool {
@@ -122,7 +125,12 @@ func (s *Store) startPolicyPreparation(ctx context.Context, r controller.AtomicC
 	}
 	slot := oneWorkListRow(reads[1])
 	now := time.Now()
-	if slot != nil {
+	supersededID := ""
+	if spec.superseded != nil {
+		supersededID = strings.TrimPrefix(string(spec.superseded.Key), prefix+"jobs/")
+	}
+	// A superseded job is already terminal, even if its lease still runs.
+	if slot != nil && (supersededID == "" || string(slot.Value) != supersededID) {
 		id := string(slot.Value)
 		if !durableAuthRecord(slot, 64) || !validDigest(id) {
 			return empty, controller.ErrOutcomeUnknown
@@ -232,6 +240,10 @@ func (s *Store) startPolicyPreparation(ctx context.Context, r controller.AtomicC
 	writes := []clientv3.Op{clientv3.OpPut(jobKey, string(value)), clientv3.OpPut(slotKey, jobID)}
 	if !job.IsMesh() {
 		writes = append(writes, clientv3.OpPut(preparationCandidateKey(keys, r.ActorID, r.Content), jobID))
+	}
+	if old := spec.superseded; old != nil {
+		pins = append(pins, recordCondition(string(old.Key), old))
+		writes = append(writes, clientv3.OpDelete(string(old.Key)), clientv3.OpDelete(prefix+"results/"+supersededID))
 	}
 	result, err := s.txn(ctx).If(uniqueDevicePolicyGuards(append(pins, head))...).Then(writes...).Commit()
 	if err != nil {

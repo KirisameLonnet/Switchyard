@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"time"
 
 	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
@@ -106,4 +107,26 @@ func (s *Store) servedEnrollmentForCertificate(ctx context.Context, certDigest s
 		return domain.NodeEnrollment{}, nil, err
 	}
 	return s.servedEnrollment(ctx, record, checks)
+}
+
+// LookupServedNodeCertificate returns the enrollment whose current certificate
+// this is, provided the node is connected and served by this site's authority.
+// It is evaluated for each node RPC.
+func (s *Store) LookupServedNodeCertificate(ctx context.Context, certDigest string) (domain.NodeEnrollment, error) {
+	record, checks, err := s.servedEnrollmentForCertificate(ctx, certDigest)
+	if err != nil {
+		return domain.NodeEnrollment{}, err
+	}
+	if record.Authority != s.IdentityAuthority() || record.State(time.Now()) != "connected" ||
+		record.CurrentCertificate.SHA256() != certDigest {
+		return domain.NodeEnrollment{}, domain.ErrNodeEnrollmentDenied
+	}
+	reply, err := s.txn(ctx).If(checks...).Then(clientv3.OpGet(nodeCertificateKey(s.root, certDigest))).Commit()
+	if err != nil {
+		return domain.NodeEnrollment{}, err
+	}
+	if !reply.Succeeded {
+		return domain.NodeEnrollment{}, domain.ErrNodeEnrollmentDenied
+	}
+	return record, nil
 }

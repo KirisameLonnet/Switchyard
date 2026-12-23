@@ -18,6 +18,8 @@ import (
 	"strings"
 	"time"
 
+	"switchyard/internal/inventory"
+	"switchyard/internal/platform/linuxroute"
 	"switchyard/internal/platform/shadowmode"
 )
 
@@ -27,6 +29,47 @@ var ErrObservation = errors.New("OpenWrt native declaration or active state coul
 var ErrPlatform = errors.New("unsupported-capability: expected OpenWrt 25.12.6 or ImmortalWrt 24.10.4 x86/64")
 var ErrPending = errors.New("OpenWrt has staged native network or firewall edits")
 var ErrChanged = errors.New("OpenWrt native declaration or active state changed while observed")
+
+// ErrObservationRace marks only a disagreement between two reads taken inside
+// one observation. It still matches ErrChanged; drift from recorded evidence
+// must never use it.
+var ErrObservationRace = fmt.Errorf("%w: two reads within one observation differ", ErrChanged)
+
+// IsObservationRace reports whether err consists of nothing but an observation
+// race, optionally wrapped in ErrChanged. A joined drift error makes it false.
+// The kernel routing readers have their own names for the same event: two reads
+// that differ, or a change notification during the read.
+func IsObservationRace(err error) bool {
+	if err == ErrObservationRace || err == linuxroute.ErrDrift || err == inventory.ErrLocalRoutingChanged {
+		return true
+	}
+	switch wrapped := err.(type) {
+	case interface{ Unwrap() []error }:
+		found := false
+		for _, child := range wrapped.Unwrap() {
+			if child == ErrChanged {
+				continue
+			}
+			if !IsObservationRace(child) {
+				return false
+			}
+			found = true
+		}
+		return found
+	case interface{ Unwrap() error }:
+		return IsObservationRace(wrapped.Unwrap())
+	}
+	return false
+}
+
+// changedBetweenReads classifies a failed second read: a clean disagreement is
+// a race, while a failing read keeps its own cause.
+func changedBetweenReads(err error) error {
+	if err != nil {
+		return errors.Join(ErrChanged, err)
+	}
+	return ErrObservationRace
+}
 
 type Observation struct {
 	SchemaVersion        string             `json:"schemaVersion"`
@@ -77,7 +120,7 @@ func Observe(ctx context.Context) (Observation, error) {
 		return Observation{}, err
 	}
 	if !reflect.DeepEqual(first, second) {
-		return Observation{}, ErrChanged
+		return Observation{}, ErrObservationRace
 	}
 	return second, nil
 }
@@ -312,6 +355,25 @@ func nativeWriteQuery(ctx context.Context, path string, args ...string) ([]byte,
 }
 
 func nativeQuery(ctx context.Context, path string, args ...string) ([]byte, error) {
+	snapshot, _ := ctx.Value(nativeSnapshotKey{}).(*nativeSnapshot)
+	if snapshot == nil {
+		return nativeExec(ctx, path, args...)
+	}
+	key := strings.Join(append([]string{path}, args...), "\x00")
+	if raw, found := snapshot.replies[key]; found {
+		return bytes.Clone(raw), nil
+	}
+	raw, err := nativeExec(ctx, path, args...)
+	if err == nil && !snapshot.frozen {
+		snapshot.replies[key] = bytes.Clone(raw)
+	}
+	return raw, err
+}
+
+// nativeExec is replaced only by tests.
+var nativeExec = execNativeQuery
+
+func execNativeQuery(ctx context.Context, path string, args ...string) ([]byte, error) {
 	output := new(boundedObservation)
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Dir = "/"

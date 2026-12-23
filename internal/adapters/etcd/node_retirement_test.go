@@ -79,6 +79,9 @@ func TestNodeRetirementDisablesOnlyExactUnusedEnrollment(t *testing.T) {
 	if err := f.store.RetireNode(f.ctx, request, actor, fence); err != nil {
 		t.Fatalf("retire unused enrollment: %v", err)
 	}
+	if _, err := f.store.LookupServedNodeCertificate(f.ctx, first.CurrentCertificate.SHA256()); !errors.Is(err, domain.ErrNodeEnrollmentDenied) {
+		t.Fatalf("retired node still served: %v", err)
+	}
 	if _, err := f.store.LookupEnrolledNodeCertificate(f.ctx, first.CurrentCertificate.SHA256()); !errors.Is(err, domain.ErrNodeEnrollmentDenied) {
 		t.Fatalf("retired certificate remained admitted: %v", err)
 	}

@@ -9,7 +9,6 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/backoff"
-	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/metadata"
 
 	"go.opentelemetry.io/otel/propagation"
@@ -18,11 +17,16 @@ import (
 )
 
 type nodeReceiptEndpoint struct {
-	Address    string `json:"address"`
-	CAPEM      string `json:"caPem"`
-	CertFile   string `json:"clientCertFile"`
-	KeyFile    string `json:"clientKeyFile"`
-	ServerName string `json:"tlsServerName,omitempty"`
+	Address  string `json:"address"`
+	CAPEM    string `json:"caPem"`
+	CertFile string `json:"clientCertFile"`
+	KeyFile  string `json:"clientKeyFile"`
+	// EnrollmentDirectory is the node enrollment state directory. When set the
+	// current enrolled certificate is read from it on every TLS handshake, so
+	// rotation by node-enrollment-agent needs no restart. It excludes
+	// clientCertFile and clientKeyFile.
+	EnrollmentDirectory string `json:"enrollmentDirectory,omitempty"`
+	ServerName          string `json:"tlsServerName,omitempty"`
 	// Addresses is the ordered control plane list of a two-site deployment:
 	// the node's own site first, the peer after it. Each is host:port, where
 	// host is a loopback or private address or a name, and TLS verifies it as
@@ -80,14 +84,13 @@ func openNodeReceiptConnection(config nodeReceiptEndpoint) (*nodeControlSwitch, 
 	if err != nil {
 		return nil, err
 	}
-	transport, err := etcdClientTLS(serveETCD{CAPEM: config.CAPEM, CertFile: config.CertFile, KeyFile: config.KeyFile})
+	transport, source, err := nodeReceiptTLS(config)
 	if err != nil {
 		return nil, errors.New("invalid routed receipt service credentials")
 	}
-	transport.ServerName = config.ServerName
 	targets := make([]controlTarget, 0, len(addresses))
 	for _, address := range addresses {
-		connection, err := grpc.NewClient("passthrough:///"+address, grpc.WithTransportCredentials(credentials.NewTLS(transport.Clone())),
+		connection, err := grpc.NewClient("passthrough:///"+address, grpc.WithTransportCredentials(newNodeCredentials(transport, source)),
 			grpc.WithUnaryInterceptor(injectNodeTrace), grpc.WithConnectParams(grpc.ConnectParams{
 				Backoff:           backoff.Config{BaseDelay: time.Second, Multiplier: 1.6, Jitter: 0.2, MaxDelay: 10 * time.Second},
 				MinConnectTimeout: 3 * time.Second,
