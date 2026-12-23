@@ -44,11 +44,11 @@ func previewWithPreparation(ctx context.Context, preview func(context.Context, c
 	return preview(ctx, request)
 }
 
-func (p CommitPublisher) SyncPolicyDraft(ctx context.Context, policy FollowingPolicy, content []byte, actor string) {
+func (p CommitPublisher) SyncPolicyDraft(ctx context.Context, policy FollowingPolicy, content []byte, actor string) error {
 	if p.SyncDraft == nil {
-		return
+		return nil
 	}
-	_ = p.SyncDraft(ctx, policy, content, actor)
+	return p.SyncDraft(ctx, policy, content, actor)
 }
 
 func (p CommitPublisher) SubmitPolicy(ctx context.Context, request controller.CommitRequest) (controller.CommitResult, error) {

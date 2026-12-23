@@ -3,11 +3,18 @@ package compiler
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/netip"
+	"slices"
 	"strconv"
 
 	"switchyard/internal/domain"
 )
+
+// ErrFollowingPolicyUnaffected reports a valid following policy which uses the
+// library only through content that carries its own pins (DNS domain groups) or
+// through another rule source's mirrored group, so there is nothing to rewrite.
+var ErrFollowingPolicyUnaffected = errors.New("following policy needs no re-pin")
 
 // RepinFollowingPolicy rewrites a saved policy draft so every reference to the
 // advanced library carries its new revision and digest, and every address
@@ -51,6 +58,8 @@ func RepinFollowingPolicy(tenant, library string, revision uint64, digest string
 	if !ok {
 		return nil, domain.ErrPolicyPackageInvalid
 	}
+	// unaffected marks a use of the library which this rewrite leaves as is.
+	unaffected := false
 	for _, raw := range rules {
 		rule, ok := raw.(map[string]any)
 		if !ok {
@@ -81,6 +90,12 @@ func RepinFollowingPolicy(tenant, library string, revision uint64, digest string
 		// DNS domain groups carry their own per-group revision and digest,
 		// independent of ObjectLibraryIntent revisions, so leave them pinned
 		// as authored.
+		domains, _ := match["destinationDomainGroups"].([]any)
+		for _, value := range domains {
+			if group, ok := value.(map[string]any); ok && group["tenantId"] == tenant && group["libraryId"] == library {
+				unaffected = true
+			}
+		}
 	}
 	groups, ok := document["addressGroups"].([]any)
 	if !ok {
@@ -95,6 +110,9 @@ func RepinFollowingPolicy(tenant, library string, revision uint64, digest string
 		id, _ := group["id"].(string)
 		prefixes, found := mirrored[id]
 		if !found {
+			if libraryIntent != nil && slices.ContainsFunc(libraryIntent.RuleSources, func(row domain.LibraryRuleSource) bool { return row.GroupID == id }) {
+				unaffected = true
+			}
 			continue
 		}
 		members := make([]any, 0, len(prefixes))
@@ -108,6 +126,9 @@ func RepinFollowingPolicy(tenant, library string, revision uint64, digest string
 	}
 	document["addressGroups"] = groups
 	if !changed && mirroredGroups == 0 {
+		if unaffected {
+			return nil, ErrFollowingPolicyUnaffected
+		}
 		return nil, domain.ErrPolicyPackageInvalid
 	}
 	raw, err := json.Marshal(document)
