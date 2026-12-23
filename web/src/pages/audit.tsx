@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, DatePicker, Select, Table } from 'antd';
 import { useConsoleDirectory } from '../api/console-directory';
-import { auditAction, auditActor, auditResult, listAudit, type AuditEvent, type AuditFilters } from '../api/audit';
+import { AUDIT_PAGE_SIZE, auditAction, auditActor, auditResult, listAudit, type AuditEvent, type AuditFilters } from '../api/audit';
 import { ControlError, controlMessage, logout } from '../api/control';
 import { readInventoryRows } from '../api/inventory';
 import { resourceLabel } from '../api/resource-label';
@@ -111,7 +111,7 @@ export default function AuditPage() {
           { title: '对象', key: 'resource', render: (_, event) => resourceName(event) },
           { title: '结果', key: 'result', render: (_, event) => <StatusBadge status={event.result === 'AUDIT_RESULT_COMMITTED' ? 'confirmed' : event.result === 'AUDIT_RESULT_REJECTED' ? 'forbidden' : 'unknown'} label={auditResult(event)} /> },
         ]} />
-      {page && <CursorPager pageSize={4} pageSizeOptions={[4]} onPageSize={() => {}} sortHint={`本页 ${page.events.length} 条`}
+      {page && <CursorPager pageSize={AUDIT_PAGE_SIZE} pageSizeOptions={[AUDIT_PAGE_SIZE]} onPageSize={() => {}} sortHint={`本页 ${page.events.length} 条`}
         hasPrev={!busy && cursors.length > 0} hasNext={!busy && !!page.nextPageToken} onPrev={() => void load(filters, cursors.at(-1), cursors.slice(0, -1))}
         onNext={() => void load(filters, page.nextPageToken, [...cursors, token])} />}
     </div>

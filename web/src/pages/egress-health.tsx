@@ -42,14 +42,13 @@ export default function EgressHealthPage() {
   const canManage = directory.resources.some(r => r.resourceId === directory.tenantId && r.operations.includes('manage-tenant'));
   const rows = (view?.nodes ?? []).flatMap(node => (node.namespaces ?? []).flatMap(namespace =>
     (namespace.groups ?? []).map(group => ({ node, namespace, group }))));
-  return <ConsoleLayout page="egresses" directory={directory} context={['出口健康']} onLogout={() => void logout().then(() => location.assign('/login')).catch(setProblem)}>
+  return <ConsoleLayout page="egress-health" directory={directory} context={['出口健康']} onLogout={() => void logout().then(() => location.assign('/login')).catch(setProblem)}>
     <h1>出口健康</h1>
     {problem !== undefined && <InlineStateBanner status={problem instanceof ControlError && problem.status === 403 ? 'forbidden' : 'unknown'} title={controlMessage(problem)} />}
     {view && !view.complete && <InlineStateBanner status="unknown" title="部分节点暂时无法读取，未列出的节点不代表健康。" />}
     <div className="sy-surface">
       <div className="sy-toolbar sy-role-filters">
         <Button onClick={() => void refresh()}>刷新</Button>
-        <Typography.Text type="secondary">出口健康来自节点自身的探测与切换记录；固定与上限按版本失效，不改变策略。</Typography.Text>
       </div>
       <Table className="sy-table" size="small" rowKey={row => `${row.node.nodeId}:${row.namespace.namespaceId}:${row.group.groupKey}`} pagination={false}
         dataSource={rows} loading={directory.loading}
@@ -61,7 +60,7 @@ export default function EgressHealthPage() {
             ? <Tag color="red">已阻断</Tag>
             : <Typography.Text>{groupEgressLabel(row.group, row.group.effectiveEgressId) || '尚未上报'}</Typography.Text> },
           { title: '最近上报', key: 'observed', render: (_, row) => <Space size={4} wrap>
-            <Typography.Text>{row.group.lastObservedAt || '尚未上报'}</Typography.Text>
+            <Typography.Text>{observedText(row.group.lastObservedAt)}</Typography.Text>
             {row.group.evidenceGap ? <Tag color="gold">证据不连续</Tag> : null}
           </Space> },
           { title: '健康', key: 'health', render: (_, row) => <HealthCells group={row.group} /> },
@@ -75,6 +74,11 @@ export default function EgressHealthPage() {
     <SyDrawerPresence>{selected && <GroupDirectiveDrawer selected={selected} editable={canManage} onClose={() => { setSelected(undefined); void refresh(); }}
       onProblem={error => { if (error instanceof ControlError && error.status === 401) location.replace('/login'); else setProblem(error); }} />}</SyDrawerPresence>
   </ConsoleLayout>;
+}
+
+function observedText(value?: string) {
+  const time = new Date(value ?? '');
+  return Number.isNaN(time.getTime()) ? '尚未上报' : time.toLocaleString('zh-CN', { hour12: false });
 }
 
 function HealthCells({ group }: { group: HealthGroup }) {
@@ -126,7 +130,7 @@ function GroupDirectiveDrawer({ selected, editable, onClose, onProblem }: Drawer
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
       <Descriptions size="small" column={1} bordered>
         <Descriptions.Item label="当前出口">{group.blocked ? '已阻断' : groupEgressLabel(group, group.effectiveEgressId) || '尚未上报'}</Descriptions.Item>
-        <Descriptions.Item label="最近上报">{group.lastObservedAt || '尚未上报'}{group.evidenceGap ? '（证据不连续）' : ''}</Descriptions.Item>
+        <Descriptions.Item label="最近上报">{observedText(group.lastObservedAt)}{group.evidenceGap ? '（证据不连续）' : ''}</Descriptions.Item>
         <Descriptions.Item label="切换方式">{mode}</Descriptions.Item>
         <Descriptions.Item label="候选出口">{group.egresses?.map(egress => egress.alias || egress.egressId).join('、') || '无'}</Descriptions.Item>
       </Descriptions>

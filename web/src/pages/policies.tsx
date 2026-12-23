@@ -358,8 +358,8 @@ export default function PoliciesPage() {
   const registeredExits = registeredEgresses(directory.resources)
     .filter(row => row.operations.includes('intent.get-current'))
     .map(row => ({ value: row.egressId!, label: row.alias || '未命名出口' }));
-  const actionText = (action: Rule['action']) => action.kind === 'block' ? '阻断' :
-    ([...exits, ...registeredExits].find(exit => exit.value === action.egress)?.label || '出口暂不可用');
+  const exitText = (id?: string) => [...exits, ...registeredExits].find(exit => exit.value === id)?.label || '出口暂不可用';
+  const actionText = (action: Rule['action']) => action.kind === 'block' ? '阻断' : exitText(action.egress);
   const preparedRules = prepared ? matchPreparedRules(rules, prepared.source) : [];
   const preparedEgressId = prepared?.egressId;
   const preparedEgressLabel = preparedEgressId ? [...exits, ...registeredExits].find(exit => exit.value === preparedEgressId)?.label || preparedEgressId : undefined;
@@ -518,7 +518,7 @@ export default function PoliciesPage() {
                 <div><dt>变更后</dt><dd>{reviewed.draft.rules.flatMap(rule => rule.match.destinationDomainGroups ?? [])
                   .map(ref => domains.find(group => group.value === domainGroupKey(ref))?.label ?? `版本 ${ref.revision}`).join('、')}</dd></div>
               </dl>}
-            <Difference preview={reviewed.preview} />
+            <Difference preview={reviewed.preview} exitText={exitText} />
           </> : <dl className="sy-detail-list">
             <div><dt>策略包</dt><dd>{savedPackage?.name}</dd></div>
             <div><dt>默认动作</dt><dd>{actionText(reviewed.draft.defaultAction)}</dd></div>
@@ -531,13 +531,13 @@ export default function PoliciesPage() {
     </SyDrawer>
   </ConsoleLayout>;
 }
-function Difference({ preview }: { preview: Preview }) {
+function Difference({ preview, exitText }: { preview: Preview; exitText: (id?: string) => string }) {
   const diff = preview.difference, impact = diff?.policyImpact, witness = impact?.firstChange;
   const before = diff?.baselineOrder ?? [], after = diff?.candidateOrder ?? [];
   const moves: RuleMove[] = (diff?.rules ?? []).map(change => ({ ruleId: change.ruleId!, op: change.kind === 'added' ? 'added' : change.kind === 'removed' ? 'removed' : 'modified', summary: `${change.after?.action?.kind === 'block' || change.before?.action?.kind === 'block' ? '阻断规则' : '转发规则'} · ${formatConditionSummary(change.after?.match?.sources ?? change.before?.match?.sources ?? [], '不限来源')}` }));
   after.forEach((id, index) => { const old = before.indexOf(id); if (old >= 0 && old !== index && !moves.some(m => m.ruleId === id)) moves.push({ ruleId: id, op: old > index ? 'up' : 'down', from: old + 1, to: index + 1, summary: `第 ${old + 1} 条规则移至第 ${index + 1} 条` }); });
   const outcome = (v: NonNullable<typeof witness>['baseline']) => {
-    return v?.action ? { action: v.action.kind === 'block' ? '阻断' : '转发', egress: v.action.egress, fallback: v.action.alternatives?.join(' / ') } : null;
+    return v?.action ? { action: v.action.kind === 'block' ? '阻断' : '转发', egress: v.action.egress && exitText(v.action.egress), fallback: v.action.alternatives?.map(exitText).join(' / ') } : null;
   };
   return <><SemanticDiffCard moves={moves} flows={witness ? [{ src: witness.source!, dst: witness.destination!, proto: ({ 1: 'ICMP', 6: 'TCP', 17: 'UDP', 58: 'ICMPv6' } as Record<number, string>)[witness.protocol!] || `协议 ${witness.protocol}`, port: witness.destinationPort === undefined ? undefined : String(witness.destinationPort), before: outcome(witness.baseline), after: outcome(witness.candidate) }] : []} verdict={impact?.status === 'complete' ? { kind: 'ok' } : { kind: 'undecidable', reason: impact?.status === 'limit-exceeded' ? '流量比较超过计算上限' : '部分条件无法判定' }} />{impact?.status === 'complete' && !witness && <div className="sy-binding-impact"><InfoCircleOutlined /><span>本次修改不会改变现有流量的转发或阻断结果。</span></div>}{diff?.defaultChanged && <div className="sy-binding-impact"><InfoCircleOutlined /><span>默认处理方式已变化。</span></div>}</>;
 }

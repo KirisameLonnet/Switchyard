@@ -63,7 +63,7 @@ func (h *consoleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	switch r.URL.Path {
-	case "/", "/login", "/subjects", "/nodes", "/policies", "/installations", "/objects", "/egresses", "/audit", "/settings":
+	case "/", "/login", "/subjects", "/nodes", "/policies", "/installations", "/objects", "/egresses", "/egress-health", "/audit", "/site-conflicts", "/site-conflicts/detail", "/settings":
 		w.Header().Set("Cache-Control", "no-store")
 		entry, err := readConsoleEntry(h.root)
 		if err != nil {
