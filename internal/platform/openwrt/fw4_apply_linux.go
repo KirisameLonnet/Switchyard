@@ -67,7 +67,7 @@ func PrepareFW4BlockChange(ctx context.Context, plan domain.OpenWrtForwardBlockP
 	}
 	raw, err := readActiveFW4Chain(ctx, chain)
 	if err != nil || observationDigest(raw) != prepared.Observed.ActiveChainDigest {
-		return empty, errors.Join(ErrChanged, err)
+		return empty, changedBetweenReads(err)
 	}
 	_, active, err := parseManagedFW4Chain(raw, chain)
 	if err != nil {
@@ -142,7 +142,7 @@ func ObserveInstalledFW4Block(ctx context.Context, plan domain.OpenWrtForwardBlo
 	}
 	raw, err := readActiveFW4Chain(ctx, current.Chain)
 	if err != nil || observationDigest(raw) != current.ActiveChainDigest {
-		return empty, errors.Join(ErrChanged, err)
+		return empty, changedBetweenReads(err)
 	}
 	dump, _, err := parseManagedFW4Chain(raw, current.Chain)
 	if err != nil || !matchesFW4BlockPlan(dump, plan) {

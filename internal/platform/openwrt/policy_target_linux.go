@@ -31,7 +31,7 @@ func ObserveBlankPolicyTarget(ctx context.Context, lease domain.OpenWrtForwardLe
 	}
 	if chains.result.DefinitionsDigest != anchor.Forward.DefinitionsDigest || chains.result.ForwardJumpDigest != anchor.Forward.JumpDigest ||
 		chains.result.ClassifierJumpDigest != anchor.ClassifierJumpDigest {
-		return empty, "", ErrChanged
+		return empty, "", ErrObservationRace
 	}
 	if len(chains.forward.Entries) != 2 || len(chains.classifier.Entries) != 2 {
 		return empty, "", fmt.Errorf("%w: leased chains contain active rules", ErrPolicyTargetOccupied)

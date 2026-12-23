@@ -178,7 +178,7 @@ func readFW4RegistrationBaseline(ctx context.Context, draft FW4Registration) (FW
 	}
 	generated, err := nativeQuery(ctx, "/sbin/fw4", "print")
 	if err != nil || observationDigest(generated) != native.FW4GeneratedDigest {
-		return empty, nil, errors.Join(ErrChanged, err)
+		return empty, nil, changedBetweenReads(err)
 	}
 	candidate, err := buildFW4RegistrationCandidate(generated, draft.Includes)
 	if err != nil {

@@ -32,7 +32,7 @@ func ObserveFW4Registration(ctx context.Context, prepared FW4Registration) (comp
 	}
 	second, err := readInstalledFW4Registration(ctx, prepared)
 	if err != nil || !reflect.DeepEqual(first, second) {
-		return empty, errors.Join(ErrChanged, err)
+		return empty, changedBetweenReads(err)
 	}
 	scope := prepared.Request.Scope
 	return compiler.OpenWrtForwardCapabilities{Schema: compiler.OpenWrtForwardCapabilitiesSchema,
@@ -59,7 +59,7 @@ func readInstalledFW4Registration(ctx context.Context, prepared FW4Registration)
 	}
 	generated, err := nativeQuery(ctx, "/sbin/fw4", "print")
 	if err != nil || observationDigest(generated) != observed.Native.FW4GeneratedDigest {
-		return empty, errors.Join(ErrChanged, err)
+		return empty, changedBetweenReads(err)
 	}
 	baseline, err := removeFW4RegistrationIncludes(generated, prepared.Includes)
 	if err != nil || observationDigest(baseline) != prepared.Before.GeneratedDigest {
