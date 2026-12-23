@@ -174,6 +174,8 @@ Reports an installation. Replace `--receipt` with `--readiness` to report the cu
 
 The Work mTLS listener binds the client certificate digest to the exact scope through `routedReceiptNodes`, and then performs independent signature and permit checks. If a successful ACK is lost, retry exactly with the original signature against another formal replica.
 
+For a node registered with `node-enroll`, set `enrollmentDirectory` (its enrollment state directory, e.g. `/conf/switchyard-node`) instead of `clientCertFile` and `clientKeyFile`: the rotated certificate is picked up without a restart. A `routedReceiptNodes` scope also accepts that node's current enrolled certificate, so the digest does not need updating after rotation. Replaced static certificate files are reloaded too; a warning is logged when a static certificate has less than 48 hours left, or an enrolled one less than 12 hours (its rotation keeps failing). Upgrade order: the controller first (with `nodeEnrollment` enabled and the node's scope in `routedReceiptNodes`), then the node binary, then the node configuration; an older node binary rejects this field and does not start. When retiring or disabling a node, also remove its pinned digest from `routedReceiptNodes`.
+
 Evidence: [OPNsense native Work mTLS reporting acceptance](../../verification/opnsense-work-report-2026-11-26.json) · [Real ACK loss and retry acceptance](../../verification/opnsense-work-ack-loss-2026-11-30.json)
 
 ## Resident service and continuous reconciliation

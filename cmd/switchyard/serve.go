@@ -603,6 +603,7 @@ func runServe(args []string) error {
 			return fmt.Errorf("routed receipt service: %w", receiptErr)
 		}
 		if enrollment != nil {
+			receipts.WithEnrolledNodes(store.LookupServedNodeCertificate)
 			receipts.WithStagedDependencies(func(ctx context.Context, scope domain.NodeRecoveryScope) (work.RoutedReceiptWriter, error) {
 				return store.StaticRouteStageStore(ctx, scope)
 			})
@@ -610,7 +611,10 @@ func runServe(args []string) error {
 		if egressIssuer != nil {
 			receipts.WithEgressSwitchDirectives(egressIssuer)
 		}
-		workGRPC, err = work.NewGRPCServerWithReceipts(workService, receipts, serverCreds, observability.GRPC)
+		// Configured nodes may present their rotated enrollment certificate.
+		// Work reads still require grants and receipts a configured scope.
+		workGRPC, err = work.NewGRPCServerWithReceipts(workService, receipts,
+			nodeServerCredentials(serverCreds, serverTLS, clientRoots, enrollmentCA), observability.GRPC)
 	}
 	if err != nil {
 		return fmt.Errorf("work gRPC server: %w", err)
@@ -639,16 +643,7 @@ func runServe(args []string) error {
 			}
 			observers = append(observers, observer)
 		}
-		inventoryCreds := serverCreds
-		if enrollmentCA != nil {
-			inventoryRoots := clientRoots.Clone()
-			inventoryRoots.AddCert(enrollmentCA)
-			inventoryCreds = credentials.NewTLS(&tls.Config{
-				MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{serverTLS},
-				ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: inventoryRoots,
-			})
-		}
-		inventoryGRPC, err := inventory.NewObservedGRPCServer(inventoryService, inventoryCreds, observability.GRPC, observers...)
+		inventoryGRPC, err := inventory.NewObservedGRPCServer(inventoryService, nodeServerCredentials(serverCreds, serverTLS, clientRoots, enrollmentCA), observability.GRPC, observers...)
 		if err != nil {
 			return fmt.Errorf("inventory gRPC server: %w", err)
 		}
@@ -775,6 +770,22 @@ func runServe(args []string) error {
 	replicationMonitor.Wait()
 	projector.Wait()
 	return err
+}
+
+// nodeServerCredentials is used by the listeners that serve nodes: they also
+// trust the enrollment CA, when node enrollment is configured.
+func nodeServerCredentials(base credentials.TransportCredentials, server tls.Certificate, clientRoots *x509.CertPool,
+	enrollmentCA *x509.Certificate,
+) credentials.TransportCredentials {
+	if enrollmentCA == nil {
+		return base
+	}
+	roots := clientRoots.Clone()
+	roots.AddCert(enrollmentCA)
+	return credentials.NewTLS(&tls.Config{
+		MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{server},
+		ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: roots,
+	})
 }
 
 func drainControlGRPC(ctx context.Context, servers []grpcServer) {

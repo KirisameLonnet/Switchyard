@@ -231,6 +231,8 @@ switchyard record-binding-receipt --config AUTHORITY_CONFIG --receipt RECEIPT_FI
 switchyard node-binding-watch --config NODE_CONFIG
 ```
 
+已注册节点在 `receipt` 中使用 `enrollmentDirectory`，可跟随注册证书轮换，见 [Linux 节点](platform-linux.md#node-routed-watch)。
+
 私有配置包含 `authority`、`resourceId`、`signingKey`、`receipt`（现有 mTLS 节点接收端格式）、`nftPath`、`lease` 和 `journalDir`。
 
 - etcd 运行凭据只读自身分配、所引用的绑定发布/输入、已登记角色及自身来源/确认/占用和 writer 镜像；

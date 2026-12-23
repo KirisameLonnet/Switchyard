@@ -174,6 +174,8 @@ switchyard node-opnsense-report --config RECEIVER_FILE --receipt FILE
 
 Work mTLS 监听通过 `routedReceiptNodes` 将客户端证书摘要绑定到精确作用域，再进行独立签名与许可核对。成功 ACK 丢失后，用原签名向另一个正式副本精确重试。
 
+已用 `node-enroll` 注册的节点推荐改配 `enrollmentDirectory`（注册状态目录，如 `/conf/switchyard-node`），删去 `clientCertFile` 和 `clientKeyFile`：证书轮换后自动使用新证书，无需重启。`routedReceiptNodes` 的同一作用域同时接受该节点当前有效的注册证书，轮换后不用改指纹。静态证书文件替换后也会自动重新读取；静态证书剩余不足 48 小时、注册证书剩余不足 12 小时（说明自动轮换一直失败）时记录告警。升级顺序：先升级控制器（需启用 `nodeEnrollment`，且 `routedReceiptNodes` 中有该节点的作用域），再升级节点程序，最后改节点配置；旧节点程序不认识这个字段，会拒绝启动。退役或禁用节点时，同时从 `routedReceiptNodes` 移除它的固定指纹。
+
 证据：[OPNsense 原生 Work mTLS 上报验收](../../verification/opnsense-work-report-2026-11-26.json) · [真实 ACK 丢失与重试验收](../../verification/opnsense-work-ack-loss-2026-11-30.json)
 
 ## 常驻服务与持续核对

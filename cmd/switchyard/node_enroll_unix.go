@@ -325,6 +325,30 @@ func loadEnrollmentState(dir string) (localEnrollmentState, error) {
 	return state, nil
 }
 
+// loadEnrollmentCertificate reads the current transport certificate without
+// taking the directory lock: the agent replaces identity.json atomically, so a
+// reader sees either the previous or the next complete credential.
+func loadEnrollmentCertificate(directory string) (tls.Certificate, error) {
+	info, err := os.Lstat(directory)
+	if err != nil || !filepath.IsAbs(directory) || !info.IsDir() || info.Mode().Perm() != 0700 {
+		return tls.Certificate{}, errors.New("node state directory must be absolute and private")
+	}
+	state, err := loadEnrollmentState(directory)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	defer func() {
+		clear(state.TLSPrivateKey)
+		clear(state.NextTLSPrivateKey)
+		clear(state.ReceiptPrivateKey)
+	}()
+	credential := &v1.NodeCredential{}
+	if protojson.Unmarshal(state.Credential, credential) != nil || len(state.TLSPrivateKey) != ed25519.PrivateKeySize {
+		return tls.Certificate{}, errors.New("node credential is missing or inconsistent")
+	}
+	return state.transportCertificate(credential, state.TLSPrivateKey)
+}
+
 func saveEnrollmentState(dir string, state localEnrollmentState) error {
 	f, err := os.CreateTemp(dir, ".identity-")
 	if err != nil {

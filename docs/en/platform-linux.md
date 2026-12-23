@@ -102,6 +102,7 @@ Evidence: [isolated signing and recording acceptance](../../verification/routed-
 - The configuration reuses the installer's `authority`, native `leases`, `journalDirectory`, `nftPath` and `returnTable`.
 - `scope`, `egressLeases` and `signingKey` constrain the scope.
 - `receipt` configures the formal Work gRPC `address`, `caPem`, `clientCertFile` and `clientKeyFile`.
+- For a node registered with `node-enroll`, set `enrollmentDirectory` (its enrollment state directory, e.g. `/etc/switchyard-node`) instead of `clientCertFile` and `clientKeyFile`: the rotated certificate is picked up without a restart. A `routedReceiptNodes` scope also accepts that node's current enrolled certificate, so the digest does not need updating after rotation. Replaced static certificate files are reloaded too; a warning is logged when a static certificate has less than 48 hours left, or an enrolled one less than 12 hours (its rotation keeps failing). Upgrade order: the controller first (with `nodeEnrollment` enabled and the node's scope in `routedReceiptNodes`), then the node binary, then the node configuration; an older node binary rejects this field and does not start. When retiring or disabling a node, also remove its pinned digest from `routedReceiptNodes`.
 - The node discovers permits with read-only access, installs automatically and persists the signed receipt first. After a permit expires, the recorded history can still be verified with the original signature.
 - Once the formal receiver confirms, the node prints a `confirmed` event.
 

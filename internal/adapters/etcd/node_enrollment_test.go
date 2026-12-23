@@ -152,6 +152,12 @@ func testNodeEnrollmentGrantsSignedInventoryAndRotates(t *testing.T, platform do
 	if _, err := f.store.LookupEnrolledNodeCertificate(f.ctx, second.CurrentCertificate.SHA256()); err != nil {
 		t.Fatalf("new certificate not admitted: %v", err)
 	}
+	if _, err := f.store.LookupServedNodeCertificate(f.ctx, fingerprint); !errors.Is(err, domain.ErrNodeEnrollmentDenied) {
+		t.Fatalf("old certificate still served: %v", err)
+	}
+	if got, err := f.store.LookupServedNodeCertificate(f.ctx, second.CurrentCertificate.SHA256()); err != nil || got.Scope != first.Scope {
+		t.Fatalf("rotated certificate not served: %v", err)
+	}
 	if err := f.store.RecordEnrolledInventoryObservation(f.ctx, fingerprint, proof); !errors.Is(err, domain.ErrNodeEnrollmentDenied) {
 		t.Fatalf("old certificate replayed native observation: %v", err)
 	}

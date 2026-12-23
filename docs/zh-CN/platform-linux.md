@@ -102,6 +102,7 @@ switchyard node-routed-apply --config NODE_CONFIG     # 安装或更新该节点
 - 配置复用安装入口的 `authority`、原生 `leases`、`journalDirectory`、`nftPath` 和 `returnTable`。
 - 使用 `scope`、`egressLeases` 与 `signingKey` 约束作用域。
 - 在 `receipt` 配置正式 Work gRPC 的 `address`、`caPem`、`clientCertFile` 和 `clientKeyFile`。
+- 已用 `node-enroll` 注册的节点推荐改配 `enrollmentDirectory`（注册状态目录，如 `/etc/switchyard-node`），删去 `clientCertFile` 和 `clientKeyFile`：证书轮换后自动使用新证书，无需重启。`routedReceiptNodes` 的同一作用域同时接受该节点当前有效的注册证书，轮换后不用改指纹。静态证书文件替换后也会自动重新读取；静态证书剩余不足 48 小时、注册证书剩余不足 12 小时（说明自动轮换一直失败）时记录告警。升级顺序：先升级控制器（需启用 `nodeEnrollment`，且 `routedReceiptNodes` 中有该节点的作用域），再升级节点程序，最后改节点配置；旧节点程序不认识这个字段，会拒绝启动。退役或禁用节点时，同时从 `routedReceiptNodes` 移除它的固定指纹。
 - 节点以只读权限发现许可，自动安装并先持久保存签名回执。许可过期后可用原签名核实已收录的历史。
 - 由正式接收端确认后，节点输出 `confirmed` 事件。
 
