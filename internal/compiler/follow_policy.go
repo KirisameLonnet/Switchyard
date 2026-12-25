@@ -12,8 +12,9 @@ import (
 )
 
 // ErrFollowingPolicyUnaffected reports a valid following policy which uses the
-// library only through content that carries its own pins (DNS domain groups) or
-// through another rule source's mirrored group, so there is nothing to rewrite.
+// library only through content that carries its own pins (DNS domain groups and
+// linked address groups) or through another rule source's mirrored group, so
+// there is nothing to rewrite.
 var ErrFollowingPolicyUnaffected = errors.New("following policy needs no re-pin")
 
 // RepinFollowingPolicy rewrites a saved policy draft so every reference to the
@@ -106,6 +107,13 @@ func RepinFollowingPolicy(tenant, library string, revision uint64, digest string
 		group, ok := raw.(map[string]any)
 		if !ok {
 			return nil, domain.ErrPolicyPackageInvalid
+		}
+		// A group linked to a library stays pinned as authored.
+		if pin, linked := group["library"].(map[string]any); linked {
+			if pin["tenantId"] == tenant && pin["libraryId"] == library {
+				unaffected = true
+			}
+			continue
 		}
 		id, _ := group["id"].(string)
 		prefixes, found := mirrored[id]

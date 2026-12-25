@@ -24,12 +24,18 @@ export type Rule = {
   };
   action: { kind: 'block' | 'route'; egress?: string; alternatives?: string[]; egressGroup?: EgressGroupReference };
 };
+export type AddressGroup = {
+  tenantId: string;
+  id: string;
+  library?: { tenantId: string; libraryId: string; revision: string; sha256: string };
+  members: { id: string; prefix?: string; group?: { tenantId: string; groupId: string } }[];
+};
 export type Intent = {
   schemaVersion: 'switchyard.intent.v1';
   tenantId: string;
   defaultAction: Rule['action'];
   rules: Rule[];
-  addressGroups: unknown[];
+  addressGroups: AddressGroup[];
   openWrtDnsWithdrawn?: boolean;
 };
 export type CurrentIntent = Scope & {
@@ -185,6 +191,11 @@ function intentShape(value: unknown, tenant: string): value is Intent {
       !Array.isArray(value.rules) || !Array.isArray(value.addressGroups) || !validAction(value.defaultAction)) return false;
   if (value.openWrtDnsWithdrawn !== undefined && typeof value.openWrtDnsWithdrawn !== 'boolean') return false;
   if (value.openWrtDnsWithdrawn && (value.rules.length || value.addressGroups.length || value.defaultAction.kind !== 'block')) return false;
+  if (value.addressGroups.some(group => !record(group) || group.tenantId !== tenant || typeof group.id !== 'string' || !group.id ||
+      group.library !== undefined && (!record(group.library) || group.library.tenantId !== tenant || typeof group.library.libraryId !== 'string' ||
+        typeof group.library.revision !== 'string' || !revision.test(group.library.revision) || typeof group.library.sha256 !== 'string' || !digest.test(group.library.sha256)) ||
+      !Array.isArray(group.members) || group.members.some(member => !record(member) || typeof member.id !== 'string' ||
+        (typeof member.prefix === 'string') === (record(member.group) && typeof member.group.groupId === 'string')))) return false;
   const ids = new Set<string>();
   const orders = new Set<number>();
   for (const item of value.rules) {

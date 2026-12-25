@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -98,6 +99,9 @@ func TestObjectLibraryAuthorityPreviewCommitReplayAndCAS(t *testing.T) {
 		AddressGroups: []domain.LibraryAddressGroup{{ID: "manually-authored", Members: []domain.LibraryAddressMember{{ID: "prefix-a", Prefix: &prefix}}}},
 		RuleSources:   []domain.LibraryRuleSource{{SourceID: pin.SourceID, GroupID: pin.GroupID, UpstreamVersion: pin.UpstreamVersion, UpstreamDigest: pin.UpstreamDigest}},
 		ServiceGroups: []domain.LibraryServiceGroup{service}}
+	manual, mirrored := "manually-authored", "imported"
+	library.AddressGroups = append(library.AddressGroups, domain.LibraryAddressGroup{ID: "composite", Members: []domain.LibraryAddressMember{
+		{ID: "a", GroupID: &manual}, {ID: "b", GroupID: &mirrored}}})
 	previewRequest := controller.PreviewIntentRequest{TenantID: f.scope.TenantID, ResourceID: resourceA, ActorID: "owner-a", CreateIfAbsent: true, Candidate: encode(library)}
 	if _, err := first.PreviewObjectLibrary(f.ctx, previewRequest); !errors.Is(err, controller.ErrPlanConflict) {
 		t.Fatalf("unregistered sources became implicitly empty: %v", err)
@@ -182,6 +186,44 @@ func TestObjectLibraryAuthorityPreviewCommitReplayAndCAS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Linked address groups must equal the pinned library version.
+	linked := func(revision uint64, digest, prefixValue string, members []string, withChildren bool) []byte {
+		pin := domain.PolicyLibraryPin{TenantID: f.scope.TenantID, LibraryID: libraryA, Revision: revision, Digest: digest}
+		rows := map[string]any{
+			"a": map[string]any{"id": "a", "group": map[string]string{"tenantId": f.scope.TenantID, "groupId": manual}},
+			"b": map[string]any{"id": "b", "group": map[string]string{"tenantId": f.scope.TenantID, "groupId": mirrored}},
+		}
+		ordered := []any{}
+		for _, id := range members {
+			ordered = append(ordered, rows[id])
+		}
+		groups := []any{map[string]any{"tenantId": f.scope.TenantID, "id": "composite", "library": pin, "members": ordered}}
+		if withChildren {
+			groups = append(groups,
+				map[string]any{"tenantId": f.scope.TenantID, "id": manual, "library": pin, "members": []any{map[string]any{"id": "prefix-a", "prefix": prefixValue}}},
+				map[string]any{"tenantId": f.scope.TenantID, "id": mirrored, "members": []any{map[string]any{"id": "m", "prefix": "192.0.2.0/24"}}})
+		}
+		return encode(map[string]any{"schemaVersion": compiler.IntentSnapshotSchemaVersion, "tenantId": f.scope.TenantID,
+			"defaultAction": map[string]string{"kind": "block"}, "addressGroups": groups, "rules": []any{}})
+	}
+	for name, tc := range map[string]struct {
+		content []byte
+		valid   bool
+	}{
+		"reordered members": {linked(current.Revision, current.Digest, prefix.String(), []string{"b", "a"}, true), true},
+		"changed prefix":    {linked(current.Revision, current.Digest, "198.18.0.0/24", []string{"a", "b"}, true), false},
+		"removed member":    {linked(current.Revision, current.Digest, prefix.String(), []string{"a"}, true), false},
+		"missing nested":    {linked(current.Revision, current.Digest, prefix.String(), []string{"a", "b"}, false), false},
+		"wrong digest":      {linked(current.Revision, strings.Repeat("a", 64), prefix.String(), []string{"a", "b"}, true), false},
+		"wrong revision":    {linked(current.Revision+1, current.Digest, prefix.String(), []string{"a", "b"}, true), false},
+	} {
+		commit := policyCommit
+		commit.Content = tc.content
+		guards, err := f.store.pinPolicyLibraryGroups(f.ctx, commit)
+		if tc.valid && (err != nil || len(guards) != 1) || !tc.valid && !errors.Is(err, domain.ErrPolicyPackageInvalid) {
+			t.Fatalf("%s: %d guards, %v", name, len(guards), err)
+		}
+	}
 	forged := groupRef
 	forged.Definition.DestinationPorts = []domain.LibraryServicePort{{First: 22, Last: 22}}
 	if _, err := f.store.ReservePolicyPackageDraft(f.ctx, policyCommit.ActorID, policyCommit.AuthorizationFence, policyCreate, candidate(forged)); !errors.Is(err, domain.ErrPolicyPackageInvalid) {
@@ -243,7 +285,7 @@ func TestObjectLibraryAuthorityPreviewCommitReplayAndCAS(t *testing.T) {
 	if _, err := second.PreviewObjectLibrary(f.ctx, otherPreview); !errors.Is(err, controller.ErrPlanRejected) {
 		t.Fatalf("second tenant inherited the first source: %v", err)
 	}
-	other.RuleSources = []domain.LibraryRuleSource{}
+	other.RuleSources, other.AddressGroups = []domain.LibraryRuleSource{}, library.AddressGroups[:1]
 	otherPreview.Candidate = encode(other)
 	otherPlan, err := second.PreviewObjectLibrary(f.ctx, otherPreview)
 	if err != nil {

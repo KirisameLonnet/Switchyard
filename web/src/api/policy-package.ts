@@ -26,7 +26,7 @@ async function readPackage(data: Package | undefined, tenantId: string, resource
   const intent = data.draftJson && data.draftSha256 ? await decodeIntent(tenantId, data.draftJson, data.draftSha256) : undefined;
   if (revision !== '0' && !intent) throw new Error('Missing saved draft');
   return { resourceId: data.resourceId, name: data.name ?? '', revision, publishedRevision, archived: data.archived === true,
-    intent, sha256: data.draftSha256 };
+    intent, sha256: data.draftSha256, followObjectLibrary: data.followObjectLibrary || undefined };
 }
 
 export async function getPolicyPackage(scope: Scope, signal?: AbortSignal) {

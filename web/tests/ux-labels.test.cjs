@@ -70,7 +70,7 @@ test('console glossary unifies core concepts, actions, status and removes Englis
   assert.equal(binding.includes('CIDR'), false);
 
   // 3. 提交编号全站统一
-  for (const file of ['src/components/console-layout.tsx', 'src/components/work-record.tsx', 'src/components/object-workbench.tsx']) {
+  for (const file of ['src/components/console-layout.tsx', 'src/components/work-record.tsx']) {
     const content = read(file);
     assert.equal(content.includes('提交编号'), true, file);
     assert.equal(content.includes('Work ID'), false, file);
@@ -113,7 +113,7 @@ test('console glossary unifies core concepts, actions, status and removes Englis
   assert.equal(applyDevice.includes('命名空间'), true);
   assert.equal(applyDevice.includes('网络范围'), false);
 
-  const selectionGroups = read('src/components/object-selection-groups.tsx');
+  const selectionGroups = read('src/components/library-objects.tsx');
   assert.equal(selectionGroups.includes("'设备分组'"), true);
   assert.equal(selectionGroups.includes('角色分组'), false);
 

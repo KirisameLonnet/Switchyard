@@ -28,8 +28,8 @@ function loadTsxModule(relative) {
     if (name === 'react/jsx-runtime') {
       return { jsx: () => null, jsxs: () => null, Fragment: Symbol.for('react.fragment') };
     }
-    if (name === '../components/object-workbench') {
-      return loadTsxModule('src/components/object-workbench.tsx');
+    if (name === '../components/library-objects') {
+      return loadTsxModule('src/components/library-objects.tsx');
     }
     return stub;
   };
@@ -120,45 +120,21 @@ test('inventory pure helpers cover first-use detection, namespace visibility, ba
   assert.match(interfacesNsFiltered.description, /guest/);
 });
 
-test('objects & object-workbench helpers cover empty states and section discoverability', () => {
-  const {
-    OBJECT_LIBRARY_SECTIONS,
-    normalizeObjectWorkbenchFocus,
-  } = loadTsxModule('src/components/object-workbench.tsx');
+test('object library sections are direct tabs and the empty state offers the next step', () => {
+  const { LIBRARY_SECTIONS, librarySection } = loadTsxModule('src/components/library-objects.tsx');
   const { describeObjectsEmptyState } = loadTsxModule('src/pages/objects.tsx');
+  assert.deepEqual(LIBRARY_SECTIONS.map(item => item.label), ['地址组', '域名组', '服务组', '设备分组', '出口分组', '外部规则源']);
+  assert.equal(librarySection('roleGroups'), 'roleGroups');
+  assert.equal(librarySection('unknown'), 'address');
+  assert.equal(librarySection(null), 'address');
 
-  // 1. 四个对象分类完整暴露
-  assert.deepEqual(
-    OBJECT_LIBRARY_SECTIONS.map(item => item.key),
-    ['address', 'sources', 'roleGroups', 'egressGroups'],
-  );
-  assert.deepEqual(
-    OBJECT_LIBRARY_SECTIONS.map(item => item.label),
-    ['地址组', '外部地址源', '设备分组', '出口分组'],
-  );
-
-  // 2. 分区聚焦规范化
-  assert.equal(normalizeObjectWorkbenchFocus('address', 'roleGroups'), 'roleGroups');
-  assert.equal(normalizeObjectWorkbenchFocus('address', 'egressGroups'), 'egressGroups');
-  assert.equal(normalizeObjectWorkbenchFocus('address', 'sources'), 'sources');
-  assert.equal(normalizeObjectWorkbenchFocus('address', 'unknown'), 'address');
-  assert.equal(normalizeObjectWorkbenchFocus('service', 'roleGroups'), 'address');
-
-  // 3. 空态区分搜索、可创建、无权限
-  const searchEmpty = describeObjectsEmptyState({ search: 'office', canCreate: true });
-  assert.equal(searchEmpty.action?.kind, 'clear-search');
-  assert.match(searchEmpty.description, /office/);
-
-  const creatableEmpty = describeObjectsEmptyState({ search: '', canCreate: true });
-  assert.equal(creatableEmpty.action?.kind, 'create');
-  assert.equal(creatableEmpty.action?.label, '新建对象库');
-  assert.match(creatableEmpty.description, /设备分组/);
-  assert.match(creatableEmpty.description, /出口分组/);
-  assert.match(creatableEmpty.description, /外部地址源/);
-
-  const readonlyEmpty = describeObjectsEmptyState({ search: '', canCreate: false });
-  assert.equal(readonlyEmpty.action, undefined);
-  assert.match(readonlyEmpty.description, /无创建对象库权限/);
+  const creatable = describeObjectsEmptyState({ canCreate: true, unavailable: false });
+  assert.equal(creatable.create, true);
+  assert.match(creatable.description, /地址组/);
+  const readonly = describeObjectsEmptyState({ canCreate: false, unavailable: false });
+  assert.equal(readonly.create, false);
+  assert.match(readonly.description, /无创建对象库权限/);
+  assert.equal(describeObjectsEmptyState({ canCreate: true, unavailable: true }).create, false);
 });
 
 test('egresses, installations, and node-topology empty-state helpers explain prerequisites and next steps', () => {
@@ -240,15 +216,8 @@ test('components preserve browser automation selectors and console glossary comp
   assert.equal(inventory.includes('describeBatchSelectionConstraint(visibleItems, selectedRoles)'), true);
 
   const objects = read('src/pages/objects.tsx');
-  assert.equal(objects.includes('配置对象库'), true);
-  assert.equal(objects.includes('编辑对象库'), true);
-  assert.equal(objects.includes('编辑服务组'), true);
-  assert.equal(objects.includes('focusSection={selectedFocus}'), true);
-
-  const workbench = read('src/components/object-workbench.tsx');
-  assert.equal(workbench.includes('OBJECT_LIBRARY_SECTIONS'), true);
-  assert.equal(workbench.includes('设备分组与出口分组'), true);
-  assert.equal(workbench.includes('外部地址源'), true);
+  assert.equal(objects.includes('<h1>对象库</h1>'), true);
+  assert.equal(objects.includes('管理对象库'), true);
 
   const installations = read('src/pages/installations.tsx');
   assert.equal(installations.includes('当前权限仅支持按编号查看记录'), true);
@@ -259,7 +228,9 @@ test('components preserve browser automation selectors and console glossary comp
   for (const file of [
     'src/pages/inventory.tsx',
     'src/pages/objects.tsx',
-    'src/components/object-workbench.tsx',
+    'src/components/library-objects.tsx',
+    'src/components/library-address-sources.tsx',
+    'src/components/policy-group-transfer.tsx',
     'src/pages/egresses.tsx',
     'src/pages/installations.tsx',
     'src/components/node-topology.tsx',

@@ -1,18 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Button, Collapse, Form, Input, Select, Space } from 'antd';
+import { Button, Select, Space } from 'antd';
 import type { ConsoleResource } from '../api/console-directory';
-import { ControlError, controlMessage } from '../api/control';
-import { readRegisteredSubjects, registeredEgresses, registeredSubjectName } from '../api/object-selection-group';
-import { InlineStateBanner } from './clear-track';
+import { ControlError } from '../api/control';
+import { readRegisteredSubjects, registeredSubjectName } from '../api/object-selection-group';
 
-export type SelectionGroupFields = { id: string; name: string; members: string[] };
 type Choice = { value: string; label: string };
-const required = [{ required: true, whitespace: true, message: '请输入分组名称' }];
-const membersRequired = [{ required: true, type: 'array' as const, min: 1, message: '至少选择一名成员' }];
 
-function RoleMembers({ value = [], onChange, options, disabled }: {
+export function RoleMembers({ value = [], onChange, options, disabled }: {
   value?: string[]; onChange?: (value: string[]) => void;
-  options: { label: string; options: Choice[] }[]; disabled: boolean;
+  options: { label: string; options: Choice[] }[]; disabled?: boolean;
 }) {
   const missing = value.filter(key => !options.some(node => node.options.some(row => row.value === key)));
   return <Select mode="multiple" aria-label="已登记设备" disabled={disabled} value={value} onChange={onChange}
@@ -20,8 +16,8 @@ function RoleMembers({ value = [], onChange, options, disabled }: {
     options={[...options, ...(missing.length ? [{ label: '不可用', options: missing.map(key => ({ value: key, label: '不可用设备' })) }] : [])]} />;
 }
 
-function OrderedEgresses({ value = [], onChange, options, disabled }: {
-  value?: string[]; onChange?: (value: string[]) => void; options: Choice[]; disabled: boolean;
+export function OrderedEgresses({ value = [], onChange, options, disabled }: {
+  value?: string[]; onChange?: (value: string[]) => void; options: Choice[]; disabled?: boolean;
 }) {
   function move(from: number, offset: number) {
     const order = [...value];
@@ -46,14 +42,13 @@ function OrderedEgresses({ value = [], onChange, options, disabled }: {
   </div>;
 }
 
-export function ObjectSelectionGroups({ tenantId, resources, disabled }: { tenantId: string; resources: ConsoleResource[]; disabled: boolean }) {
-  const [expanded, setExpanded] = useState<string[]>([]);
+/** Registered devices grouped by node. Loading starts once the choices are needed. */
+export function useRoleOptions(tenantId: string, resources: ConsoleResource[], needed: boolean) {
   const [roles, setRoles] = useState<Map<string, Choice[]>>(new Map());
   const [problem, setProblem] = useState<unknown>();
-  const roleOpen = expanded.includes('role');
   const nodes = resources.filter(row => row.kind === 'node' && row.operations.includes('inventory.list-subjects'));
   useEffect(() => {
-    if (!roleOpen) return;
+    if (!needed) return;
     const abort = new AbortController();
     setProblem(undefined);
     void readRegisteredSubjects(tenantId, nodes.map(node => node.resourceId), abort.signal).then(rows => {
@@ -72,30 +67,8 @@ export function ObjectSelectionGroups({ tenantId, resources, disabled }: { tenan
       else setProblem(error);
     });
     return () => abort.abort();
-  }, [tenantId, resources, roleOpen]);
-  const roleOptions = nodes.flatMap(node => roles.get(node.resourceId)?.length ? [{
+  }, [tenantId, resources, needed]);
+  return { problem, options: nodes.flatMap(node => roles.get(node.resourceId)?.length ? [{
     label: node.alias || node.resourceId, options: roles.get(node.resourceId)!,
-  }] : []);
-  const exits = registeredEgresses(resources).map(row => ({ value: row.egressId!, label: row.alias || '未命名稳定出口' }));
-  return <Collapse className="sy-binding-details" onChange={setExpanded} items={(['role', 'egress'] as const).map(kind => {
-    const role = kind === 'role';
-    const label = role ? '设备分组' : '出口分组';
-    return { key: kind, label, forceRender: true, children: <>
-      {role && problem !== undefined && <InlineStateBanner status="unknown" title={controlMessage(problem)} />}
-      <Form.List name={role ? 'roleGroups' : 'egressGroups'}>{(groups, {add,remove}) => <>
-        {groups.map(group => <div className="sy-object-group" key={group.key}>
-          <Form.Item name={[group.name, 'id']} hidden><Input /></Form.Item>
-          <div className="sy-object-group-heading">
-            <Form.Item name={[group.name, 'name']} label={`${label}名称`} rules={required}><Input maxLength={120} /></Form.Item>
-            {!disabled && <Button type="text" onClick={() => remove(group.name)}>删除分组</Button>}
-          </div>
-          <Form.Item name={[group.name, 'members']} label={role ? '设备成员' : '出口顺序'} rules={membersRequired}>
-            {role ? <RoleMembers options={roleOptions} disabled={disabled} /> : <OrderedEgresses options={exits} disabled={disabled} />}
-          </Form.Item>
-        </div>)}
-        {!groups.length && disabled && <div>尚未设置{label}</div>}
-        {!disabled && <Button onClick={() => add({ id: crypto.randomUUID(), name: '', members: [] })}>添加{label}</Button>}
-      </>}</Form.List>
-    </> };
-  })} />;
+  }] : []) };
 }

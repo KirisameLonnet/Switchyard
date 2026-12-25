@@ -8,6 +8,8 @@ import { ControlError, controlMessage, encodeCandidate, getIntent, getWork, logo
 import { listEgressCandidates } from '../api/egress-target';
 import { domainGroupKey, readDomainGroups } from '../api/domain-groups';
 import { getLibrary } from '../api/object-library';
+import { addressGroupChanges, addressGroupLibrary, containingGroups, linkGroups, localGroups, outdatedGroups, pickProblem, pruneLinkedGroups, ruleGroupIds,
+  type AddressGroupLibrary } from '../api/address-group';
 import { serviceGroupKey } from '../api/service-group';
 import { egressGroupKey, registeredEgresses, registeredSubjectName, type EgressGroupOption, type RoleGroupOption } from '../api/object-selection-group';
 import { createPolicyPackage, getPolicyPackage, updatePolicyPackage, type DraftPackage } from '../api/policy-package';
@@ -17,7 +19,9 @@ import { nodeLabel } from '../api/resource-label';
 import { getBindings, roleSubject } from '../api/role-binding';
 import { ConsoleLayout } from '../components/console-layout';
 import { ResourceSelect } from '../components/resource-select';
-import { PolicyRuleEditor, type DomainChoice, type RuleChoice, type ServiceChoice } from '../components/policy-rule-editor';
+import { AddressGroupChanges } from '../components/address-group-changes';
+import { PolicyGroupTransfer } from '../components/policy-group-transfer';
+import { PolicyRuleEditor, type AddressGroupChoice, type DomainChoice, type RuleChoice, type ServiceChoice } from '../components/policy-rule-editor';
 import { PolicyConditionSummary } from '../components/policy-condition-summary';
 import { formatConditionSummary } from '../components/policy-condition-summary-state';
 import { PolicyHistory } from '../components/policy-history';
@@ -40,6 +44,8 @@ export default function PoliciesPage() {
   const [packageProblem, setPackageProblem] = useState<unknown>();
   const [packageRetry, setPackageRetry] = useState(false);
   const [nativeImportOpen, setNativeImportOpen] = useState(false);
+  const [addressLibraries, setAddressLibraries] = useState<AddressGroupLibrary[]>();
+  const [transferring, setTransferring] = useState(false);
   const [applying, setApplying] = useState(false);
   const [historyScope, setHistoryScope] = useState<Scope>();
   const [nativeImportNode] = useState(() => new URLSearchParams(location.search).get('nativeNodeId') ?? undefined);
@@ -103,6 +109,7 @@ export default function PoliciesPage() {
     setServices([]);
     setRoleGroups([]);
     setEgressGroups([]);
+    setAddressLibraries(undefined);
     void Promise.allSettled(libraries.map(library => readDomainGroups({ tenantId: directory.tenantId, libraryId: library.libraryId! }, abort.signal)
       .then(catalog => (catalog.items ?? []).flatMap(item => item.reference ? [{
         value: domainGroupKey(item.reference), label: `${item.name} · ${library.alias || '对象库'} · 版本 ${item.reference.revision}`,
@@ -116,6 +123,7 @@ export default function PoliciesPage() {
     })).then(results => {
       if (abort.signal.aborted) return;
       const catalog = results.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : []);
+      setAddressLibraries(catalog.map(({current,label}) => addressGroupLibrary(current, label)));
       setServices(catalog.flatMap(({current, label}) => (current.library.serviceGroups ?? []).map(definition => {
         const reference = { tenantId: directory.tenantId, libraryId: current.libraryId!, revision: current.revision, sha256: current.contentDigest, definition };
         return { value: serviceGroupKey(reference), label: `${definition.name} · ${label} · 版本 ${reference.revision}`, reference };
@@ -133,6 +141,25 @@ export default function PoliciesPage() {
       })));
     });
     return () => abort.abort();
+  }, [directory]);
+  // Groups are edited in the object library, often in another tab.
+  async function refreshAddressLibraries(signal?: AbortSignal) {
+    const rows = directory.resources.filter(resource => resource.kind === 'object-library' && resource.libraryId &&
+      resource.operations.includes('intent.get-current') && resource.availability !== 'archived');
+    const results = await Promise.allSettled(rows.map(async row => {
+      const current = await getLibrary({ tenantId: directory.tenantId, libraryId: row.libraryId!, resourceId: row.resourceId }, signal ?? new AbortController().signal);
+      return current && addressGroupLibrary(current, row.alias || '对象库');
+    }));
+    if (signal?.aborted) return;
+    const fresh = results.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : []);
+    setAddressLibraries(old => old && [...old.filter(row => !fresh.some(item => item.libraryId === row.libraryId)), ...fresh]);
+  }
+  useEffect(() => {
+    if (directory.loading || !directory.tenantId) return;
+    const abort = new AbortController();
+    const visible = () => { if (document.visibilityState === 'visible') void refreshAddressLibraries(abort.signal); };
+    document.addEventListener('visibilitychange', visible);
+    return () => { document.removeEventListener('visibilitychange', visible); abort.abort(); };
   }, [directory]);
   useEffect(() => {
     if (!preparedPreview || locked || !current) return;
@@ -163,7 +190,7 @@ export default function PoliciesPage() {
     setProblem(error);
     if (error instanceof ControlError && [401, 403, 404].includes(error.status)) {
       setCurrent(undefined); setDraft(undefined); setSavedPackage(undefined); setPackageAction(undefined); setNativeImportOpen(false);
-      setReviewed(undefined); setEditor(undefined); setSubmission(undefined); setReviewOpen(false); setExits([]); setPreparedPath(false);
+      setReviewed(undefined); setEditor(undefined); setTransferring(false); setSubmission(undefined); setReviewOpen(false); setExits([]); setPreparedPath(false);
       setPrepared(undefined); setPreparedPreview(undefined); setPreparedEditor(false);
       setHistoryScope(undefined);
       if (error.status === 401) location.replace('/login');
@@ -221,7 +248,8 @@ export default function PoliciesPage() {
     } catch (error) { if (!abort.signal.aborted) fail(error); }
     finally { if (!abort.signal.aborted) setBusy(undefined); }
   }
-  function updateRules(rules: Rule[]) { if (!draft || locked) return; setDraft({ ...draft, rules }); setState('expired'); setReviewed(undefined); }
+  function updateRules(rules: Rule[], picks: Parameters<typeof linkGroups>[2] = []) { if (!draft || locked) return; setDraft(pruneLinkedGroups({ ...linkGroups(draft, addressLibraries ?? [], picks), rules })); setState('expired'); setReviewed(undefined); }
+  function updateGroups(next: Intent) { if (locked) return; setDraft(next); setState('expired'); setReviewed(undefined); }
   function moveRule(id: string, offset: number) {
     if (!draft) return;
     const rows = sorted(draft.rules), index = rows.findIndex(r => r.id === id), target = index + offset;
@@ -352,7 +380,25 @@ export default function PoliciesPage() {
   const archiveBlocked = packageReason === 'POLICY_PACKAGE_IN_USE' || packageReason === 'POLICY_PACKAGE_DEPLOYED';
   const canViewSubjects = directory.resources.some(resource => resource.operations.includes('inventory.list-subjects'));
   const canViewInstallations = selectedPolicy?.operations.includes('operation.list-commit-work');
-  const groups: RuleChoice[] = [...new Set([...(draft?.addressGroups ?? []).flatMap(g => g && typeof g === 'object' && 'id' in g && typeof g.id === 'string' ? [g.id] : []), ...rules.flatMap(r => [...(r.match.sourceGroups ?? []), ...(r.match.destinationGroups ?? [])].map(g => g.groupId))])].map(id => ({ value: id, label: id }));
+  const libraries = addressLibraries ?? [];
+  const baselineIntent = current?.intent ?? savedIntent;
+  const changedGroups = draft ? containingGroups(draft, addressGroupChanges(baselineIntent, draft).map(change => change.id)) : new Set<string>();
+  const reviewedGroups = reviewed?.preview.difference && !reviewed.draft.openWrtDnsWithdrawn ? addressGroupChanges(reviewed.baseline.intent, reviewed.draft) : [];
+  const updates = (draft && editable && !withdrawn ? outdatedGroups(draft, libraries) : []).map(pick => ({ ...pick,
+    problem: pickProblem(draft!, libraries.find(library => library.libraryId === pick.libraryId)!, pick.groupId) }));
+  const outdated = updates.filter(update => !update.problem);
+  // Until every readable library has loaded, a source group cannot be told from a package-only one.
+  const local = draft && editable && !withdrawn && addressLibraries ? localGroups(draft, libraries, savedPackage?.followObjectLibrary) : [];
+  const transferLibraries = directory.resources.filter(resource => resource.kind === 'object-library' && resource.libraryId &&
+    ['ready', 'unpublished'].includes(resource.availability ?? '') && resource.operations.includes('commit-intent'));
+  const packaged = new Set([...(draft?.addressGroups ?? []).map(group => group.id), ...rules.flatMap(ruleGroupIds)]);
+  const groups: AddressGroupChoice[] = [...[...packaged].map(id => ({ value: id, label: id, groupId: id })),
+    ...(draft ? libraries.flatMap(library => library.groups.filter(group => !packaged.has(group.id)).map(group => {
+      const problem = pickProblem(draft, library, group.id);
+      return { value: JSON.stringify([library.libraryId, group.id]), label: libraries.length > 1 ? `${group.id} · ${library.name}` : group.id,
+        groupId: group.id, libraryId: library.libraryId, disabled: !!problem, title: problem };
+    })) : [])];
+  const names = (ids: string[]) => ids.slice(0, 5).map(id => `「${id}」`).join('') + (ids.length > 5 ? ` 等 ${ids.length} 个地址组` : '');
   const policyNodes = directory.resources.filter(resource => resource.kind === 'node' && resource.operations.includes('inventory.list-subjects'))
     .map(resource => ({ value: resource.resourceId, label: resource.alias || resource.resourceId }));
   const registeredExits = registeredEgresses(directory.resources)
@@ -376,7 +422,7 @@ export default function PoliciesPage() {
     {state === 'conflict409' && !reviewOpen && <InlineStateBanner status="stale" title="策略已更新，你的修改已保留" actions={<Button onClick={() => void inspectDraft()}>重新预览</Button>} />}
     <div className="sy-surface">
       <div className="sy-toolbar sy-role-filters"><ResourceSelect label="策略包" resources={viewingArchive && selectedPolicy ? [...policies, selectedPolicy] : policies} value={selectedId || undefined} onChange={id => { if (!locked) void load({ tenantId: directory.tenantId, resourceId: id }); }} />
-        <Button disabled={locked || !selectedId} loading={busy === 'load'} onClick={() => void load({ tenantId: directory.tenantId, resourceId: selectedId })}>刷新</Button>
+        <Button disabled={locked || !selectedId} loading={busy === 'load'} onClick={() => { void refreshAddressLibraries(); void load({ tenantId: directory.tenantId, resourceId: selectedId }); }}>刷新</Button>
         {current && !firstPublication && <span>版本 <span data-testid="intent-revision">{current.revision}</span></span>}
         {boundDevices && boundDevices.length > 0 && <span data-testid="bound-device-count">{boundDevices.length} 台设备使用中</span>}
         {withdrawn && <span>已撤下</span>}
@@ -412,12 +458,19 @@ export default function PoliciesPage() {
           }}>{preparedRules.length ? '编辑对应规则' : '为设备添加规则'}</Button>}
           {!preparedPending && (changedFromPublished || preparedPath) && editable && <Button type="primary" disabled={locked} loading={busy === 'preview'} onClick={() => void inspectDraft()}>{firstPublication ? '预览首个版本' : preparedPath && !changedFromPublished ? '预览路径' : '预览变更'}</Button>}
         </Space></SyPresenceBar>
+        {outdated.length > 0 && <InlineStateBanner status="stale" title={`${names(outdated.map(pick => pick.groupId))}在对象库中有更新`}
+          actions={<Button disabled={locked} onClick={() => updateGroups(linkGroups(draft, libraries, outdated))}>更新到草稿</Button>} />}
+        {updates.filter(update => update.problem).map(update => <InlineStateBanner key={update.groupId} status="unsupported"
+          title={`「${update.groupId}」在对象库中的新版本暂不能用于此策略包`}>{update.problem}</InlineStateBanner>)}
+        {local.length > 0 && <InlineStateBanner status="config_only" title={`${names(local.map(group => group.id))}只保存在此策略包中，移入对象库后才能编辑`}
+          actions={transferLibraries.length > 0 ? <Button disabled={locked} onClick={() => setTransferring(true)}>移入对象库</Button> :
+            canCreate && <Button href={'/objects?' + new URLSearchParams({ tenantId: directory.tenantId })}>前往新建对象库</Button>} />}
         <div className="sy-toolbar sy-policy-actions"><Space size={12} wrap><span>{withdrawn ? '按设备原有规则转发' : `默认：${actionText(draft.defaultAction)}`}</span>{!withdrawn && <span style={{ color: 'var(--sy-text-2)', fontSize: 12.5 }}>按顺序首条命中，未命中按默认动作处理</span>}</Space>{editable && !withdrawn && <Space>
           <Button type="link" disabled={locked} onClick={() => setEditor({ defaultAction: draft.defaultAction })}>编辑默认动作</Button>
           <Button disabled={locked} onClick={() => setEditor({})}>添加规则</Button>
         </Space>}</div>
         <Table<Rule> key={selectedId} components={syMotionTable} className="sy-table" rowKey="id" dataSource={rules} pagination={false} size="small" scroll={{ x: 850 }} locale={{ emptyText: '尚无规则' }}
-          rowClassName={r => JSON.stringify((current?.intent ?? savedIntent)?.rules.find(before => before.id === r.id)) !== JSON.stringify(r) ? 'sy-rule-changed' : ''}
+          rowClassName={r => ruleGroupIds(r).some(id => changedGroups.has(id)) || JSON.stringify(baselineIntent?.rules.find(before => before.id === r.id)) !== JSON.stringify(r) ? 'sy-rule-changed' : ''}
           onRow={(r, index) => ({ 'data-sy-row-index': index, draggable: editable && !locked, onDragStart: () => { drag.current = r.id; }, onDragOver: e => e.preventDefault(), onDrop: e => { e.preventDefault(); if (drag.current) moveRule(drag.current, rules.findIndex(x => x.id === r.id) - rules.findIndex(x => x.id === drag.current)); drag.current = undefined; } })}
           columns={[
             { title: '顺序', key: 'order', width: 64, render: (_, r, i) => i + 1 },
@@ -437,17 +490,23 @@ export default function PoliciesPage() {
     {current && submission && <section className="sy-surface sy-install-detail"><div className="sy-install-detail-heading"><h2>提交结果</h2><Button disabled={locked} onClick={() => void checkWork()}>刷新状态</Button></div><WorkRecord work={submission.verified ?? submission.work} verified={!!submission.verified} stale={submission.stale} resourceId={current.resourceId} resources={directory.resources} /><Button type="link" href={`/installations?${new URLSearchParams({ tenantId: current.tenantId, resourceId: current.resourceId, workId: submission.work.workId, revision: submission.work.revision, ...(submission.work.planHash ? { planHash: submission.work.planHash } : {}) })}`}>查看安装记录</Button></section>}
     <SyDrawerPresence>{(editor || preparedEditor) && draft && <PolicyRuleEditor rule={editor?.rule} defaultAction={editor?.defaultAction}
       prefill={editor ? undefined : prepared ? { nodeId: prepared.nodeId, subjectId: prepared.subjectId, egressId: prepared.egressId } : undefined}
-      tenantId={draft.tenantId} groups={groups} domains={domains} services={services} nodes={policyNodes} exits={exits} egressGroups={egressGroups}
-      registeredExits={registeredExits} onClose={() => { setEditor(undefined); setPreparedEditor(false); }} onSave={rule => {
+      tenantId={draft.tenantId} groups={groups} groupsHref={'/objects?' + new URLSearchParams({ tenantId: draft.tenantId, section: 'address' })} domains={domains} services={services} nodes={policyNodes} exits={exits} egressGroups={egressGroups}
+      registeredExits={registeredExits} onClose={() => { setEditor(undefined); setPreparedEditor(false); }} onSave={(rule, picks) => {
       if (editor?.defaultAction && draft) {
         setDraft({ ...draft, defaultAction: rule.action });
         setState('expired');
         setReviewed(undefined);
       } else {
-        updateRules(editor?.rule ? rules.map(r => r.id === rule.id ? rule : r) : [...rules, { ...rule, order: (rules.length + 1) * 10 }]);
+        updateRules(editor?.rule ? rules.map(r => r.id === rule.id ? rule : r) : [...rules, { ...rule, order: (rules.length + 1) * 10 }], picks);
       }
       setEditor(undefined); setPreparedEditor(false);
     }} />}</SyDrawerPresence>
+    <SyDrawerPresence>{transferring && draft && <PolicyGroupTransfer tenantId={directory.tenantId} intent={draft} groups={local} libraries={transferLibraries}
+      resources={directory.resources} onClose={() => setTransferring(false)} onAccessLost={error => { setTransferring(false); setProblem(error); }}
+      onDone={(next, library) => {
+        updateGroups(next); setTransferring(false);
+        setAddressLibraries(rows => [...(rows ?? []).filter(row => row.libraryId !== library.libraryId), library]);
+      }} />}</SyDrawerPresence>
     <SyDrawerPresence>{applying && selectedPolicy && <PolicyApplyDevice tenantId={directory.tenantId} policy={selectedPolicy}
       resources={directory.resources} roleGroups={roleGroups} onClose={() => setApplying(false)} />}</SyDrawerPresence>
     <SyDrawerPresence>{historyScope && selectedPolicy?.resourceId === historyScope.resourceId && directory.tenantId === historyScope.tenantId &&
@@ -518,6 +577,7 @@ export default function PoliciesPage() {
                 <div><dt>变更后</dt><dd>{reviewed.draft.rules.flatMap(rule => rule.match.destinationDomainGroups ?? [])
                   .map(ref => domains.find(group => group.value === domainGroupKey(ref))?.label ?? `版本 ${ref.revision}`).join('、')}</dd></div>
               </dl>}
+            {reviewedGroups.length > 0 && <AddressGroupChanges changes={reviewedGroups} />}
             <Difference preview={reviewed.preview} exitText={exitText} />
           </> : <dl className="sy-detail-list">
             <div><dt>策略包</dt><dd>{savedPackage?.name}</dd></div>

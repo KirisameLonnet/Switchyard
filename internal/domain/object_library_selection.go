@@ -43,6 +43,19 @@ func (r PolicyEgressGroup) Reference() ObjectLibraryReference {
 
 func (r PolicyEgressGroup) Valid() bool { return r.Reference().Valid() && inventoryID(r.GroupID) }
 
+// PolicyLibraryPin names the library version an embedded address group was
+// copied from.
+type PolicyLibraryPin struct {
+	TenantID  string `json:"tenantId"`
+	LibraryID string `json:"libraryId"`
+	Revision  uint64 `json:"revision,string"`
+	Digest    string `json:"sha256"`
+}
+
+func (r PolicyLibraryPin) Reference() ObjectLibraryReference {
+	return ObjectLibraryReference{TenantID: r.TenantID, LibraryID: r.LibraryID, Revision: r.Revision, Digest: r.Digest}
+}
+
 func (l *ObjectLibraryIntent) canonicalSelectionGroups(ids map[string][]string, total int) bool {
 	valid := func(id, name string, size int, names map[string]bool) bool {
 		_, used := ids[id]

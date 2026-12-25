@@ -11,6 +11,8 @@ import { egressGroupKey, type EgressGroupOption } from '../api/object-selection-
 import { HashChip, InlineStateBanner } from './clear-track';
 import { PolicyConditionSummary } from './policy-condition-summary';
 export type RuleChoice = { value: string; label: string };
+/** A group already in the package, or one offered by an object library. */
+export type AddressGroupChoice = RuleChoice & { groupId: string; libraryId?: string; disabled?: boolean; title?: string };
 export type DomainChoice = RuleChoice & { reference: DomainGroupReference };
 export type ServiceChoice = RuleChoice & { reference: ServiceGroupReference };
 type Fields = {
@@ -42,10 +44,10 @@ function parsePort(text: string) {
   if (first <= last && last <= 65535) return { first, last };
 }
 const rangeText = ({ first, last }: { first: number; last: number }) => first === last ? String(first) : `${first}–${last}`;
-export function PolicyRuleEditor({ rule, defaultAction, prefill, tenantId, groups, domains, services, nodes, exits, egressGroups, registeredExits, onSave, onClose }: {
+export function PolicyRuleEditor({ rule, defaultAction, prefill, tenantId, groups, groupsHref, domains, services, nodes, exits, egressGroups, registeredExits, onSave, onClose }: {
   rule?: Rule; defaultAction?: Rule['action']; prefill?: { nodeId?: string; subjectId?: string; egressId?: string };
-  tenantId: string; groups: RuleChoice[]; domains: DomainChoice[]; services: ServiceChoice[];
-  nodes: RuleChoice[]; exits: RuleChoice[]; egressGroups: EgressGroupOption[]; registeredExits: RuleChoice[]; onSave: (rule: Rule) => void; onClose: () => void;
+  tenantId: string; groups: AddressGroupChoice[]; groupsHref: string; domains: DomainChoice[]; services: ServiceChoice[];
+  nodes: RuleChoice[]; exits: RuleChoice[]; egressGroups: EgressGroupOption[]; registeredExits: RuleChoice[]; onSave: (rule: Rule, picks: { libraryId: string; groupId: string }[]) => void; onClose: () => void;
 }) {
   const [form] = Form.useForm<Fields>();
   const action = Form.useWatch('action', form);
@@ -132,6 +134,9 @@ export function PolicyRuleEditor({ rule, defaultAction, prefill, tenantId, group
     [{ value: prefillEgressId, label: registeredExits.find(exit => exit.value === prefillEgressId)?.label || `所选出口 · …${prefillEgressId.slice(-6)}` }] : [];
   const choices = [...new Map([...availableExits, ...oldExits.flatMap(id => id && !availableExits.some(c => c.value === id) ?
     [{ value: id, label: registeredExits.find(exit => exit.value === id)?.label || staleExitLabel(id) }] : []), ...prefillExits].map(row => [row.value,row])).values()];
+  const pickedGroups = (fields: Pick<Fields, 'sourceGroups' | 'destinationGroups'>) =>
+    groups.filter(choice => fields.sourceGroups?.includes(choice.value) || fields.destinationGroups?.includes(choice.value));
+  const libraryPicks = () => pickedGroups(form.getFieldsValue(true)).flatMap(({ libraryId, groupId }) => libraryId ? [{ libraryId, groupId }] : []);
   async function next() {
     const fields = await form.validateFields().catch(() => undefined);
     if (!fields) return;
@@ -143,7 +148,15 @@ export function PolicyRuleEditor({ rule, defaultAction, prefill, tenantId, group
     if (sources.length) match.sources = sources;
     const domainRefs = domainChoices.filter(choice => fields.domainGroups?.includes(choice.value)).map(choice => choice.reference);
     if (domainRefs.length) match.destinationDomainGroups = domainRefs; else delete match.destinationDomainGroups;
-    for (const key of ['sourceGroups', 'destinationGroups'] as const) { if (fields[key]?.length) match[key] = fields[key].map(groupId => ({ tenantId, groupId })); else delete match[key]; }
+    for (const key of ['sourceGroups', 'destinationGroups'] as const) {
+      const chosen = (fields[key] ?? []).flatMap(value => groups.find(choice => choice.value === value) ?? []);
+      if (chosen.length) match[key] = chosen.map(({ groupId }) => ({ tenantId, groupId })); else delete match[key];
+    }
+    const picked = pickedGroups(fields);
+    if (new Set(picked.map(choice => choice.groupId)).size !== picked.length) {
+      form.setFields([{ name: 'sourceGroups', errors: ['不能同时选择不同对象库中的同名地址组'] }]);
+      return;
+    }
     const service = serviceChoices.find(choice => choice.value === fields.serviceGroup)?.reference;
     if (fields.serviceGroup && !service) return;
     if (service) match.serviceGroup = service; else delete match.serviceGroup;
@@ -175,7 +188,7 @@ export function PolicyRuleEditor({ rule, defaultAction, prefill, tenantId, group
     else delete result.action.egressGroup;
     setCandidate(result);
   }
-  return <SyDrawer rootClassName="sy-drawer" title={defaultAction ? '编辑默认动作' : rule ? '编辑规则' : '添加规则'} width={680} open onClose={onClose} footer={<div className="sy-binding-footer"><span /><Space><Button onClick={candidate ? () => setCandidate(undefined) : onClose}>{candidate ? '← 返回修改' : '取消'}</Button><Button type="primary" onClick={candidate ? () => onSave(candidate) : () => void next()}>{candidate ? '保存到草稿' : '下一步'}</Button></Space></div>}>
+  return <SyDrawer rootClassName="sy-drawer" title={defaultAction ? '编辑默认动作' : rule ? '编辑规则' : '添加规则'} width={680} open onClose={onClose} footer={<div className="sy-binding-footer"><span /><Space><Button onClick={candidate ? () => setCandidate(undefined) : onClose}>{candidate ? '← 返回修改' : '取消'}</Button><Button type="primary" onClick={candidate ? () => onSave(candidate, defaultAction ? [] : libraryPicks()) : () => void next()}>{candidate ? '保存到草稿' : '下一步'}</Button></Space></div>}>
     <div className="sy-binding-flow"><Steps size="small" current={candidate ? 1 : 0} items={[{ title: '配置' }, { title: '确认变更' }]} />
       <SyStepPanels reviewing={!!candidate} configuration={<div><Form form={form} layout="vertical" requiredMark={false} initialValues={{
         sources: rule?.match.sources?.join('\n'), destinations: rule?.match.destinations?.join('\n'),
@@ -199,7 +212,11 @@ export function PolicyRuleEditor({ rule, defaultAction, prefill, tenantId, group
             </Space.Compact>
           </Form.Item>}
           {deviceProblem !== undefined && <InlineStateBanner status="unknown" title={controlMessage(deviceProblem)} />}
+          <Form.Item name="sourceGroups" label="来源地址组" extra={<a href={groupsHref} target="_blank" rel="noreferrer">在对象库中管理地址组</a>}>
+            <Select mode="multiple" showSearch optionFilterProp="label" options={groups} placeholder="选择对象库中的地址组" notFoundContent="对象库中暂无地址组" /></Form.Item>
           <Form.Item name="sources" label="其他来源地址"><Input.TextArea rows={2} placeholder="每行一个地址或网段，留空表示不限" /></Form.Item>
+          <Form.Item name="destinationGroups" label="目的地址组"><Select mode="multiple" showSearch optionFilterProp="label" options={groups}
+            placeholder="选择对象库中的地址组" notFoundContent="对象库中暂无地址组" /></Form.Item>
           <Form.Item name="destinations" label="目的地址"><Input.TextArea rows={2} placeholder="每行一个地址或网段，留空表示不限" /></Form.Item>
           <Form.Item name="domainGroups" label="目的域名组"><Select mode="multiple" showSearch optionFilterProp="label" maxTagCount="responsive"
             options={domainChoices} placeholder="选择对象库中的域名组" notFoundContent="暂无可选域名组" /></Form.Item>
@@ -231,9 +248,7 @@ export function PolicyRuleEditor({ rule, defaultAction, prefill, tenantId, group
         {action === 'route' && <Form.Item name="alternatives" label="备选出口"><Select mode="multiple" disabled={!!activeGroup}
           options={activeGroup ? activeGroup.egressIds.map((id,index) => ({ value:id, label:activeGroup.names[index] })) : choices} /></Form.Item>}
         {!defaultAction && <Collapse className="sy-binding-details" size="small" items={[{ key: 'optional', label: '更多匹配条件', forceRender: true, children: <>
-          <Form.Item name="sourceGroups" label="来源地址组"><Select mode="multiple" options={groups} placeholder="留空表示不限" /></Form.Item>
           <Form.Item name="negateSources" valuePropName="checked"><Checkbox>排除以上来源</Checkbox></Form.Item>
-          <Form.Item name="destinationGroups" label="目的地址组"><Select mode="multiple" options={groups} placeholder="留空表示不限" /></Form.Item>
           <Form.Item name="negateDestinations" valuePropName="checked"><Checkbox>排除以上目的地址</Checkbox></Form.Item>
           <Form.Item name="protocols" label="协议">
             <Select disabled={!!selectedService} mode="multiple" placeholder="不限协议" maxTagCount="responsive" options={
