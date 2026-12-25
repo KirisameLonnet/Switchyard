@@ -66,7 +66,7 @@ designDescriptions:
 
           当前内部 JSON 的 schemaVersion 为 switchyard.intent.v1；根对象必须包含 tenantId、defaultAction、rules 和 addressGroups。动作 kind 为 block 或 route；route 必须包含 egress，可按顺序包含 alternatives，block 不得包含出口字段。每条 rule 必须包含 id、整数 order、match 和 action；match 可包含 sources、sourceGroups、destinations、destinationGroups、protocols、destinationPorts 及各自支持的 negate 字段。地址支持 IP 或 CIDR，协议以 0–255 的数字表示，端口范围以 first、last 表示并包含两端。同一字段的非空集合按 OR 组合，不同字段按 AND 组合；省略条件表示不限。
 
-          addressGroups 的每项包含 tenantId、id 和非空 members；成员包含稳定 id，且必须恰好提供 prefix 或 group 引用。组引用包含 tenantId 与 groupId，不能跨租户或形成环。规则的来源组和目的组分别使用 sourceGroups、destinationGroups；其成员与同字段直接地址按 OR 组合。空 rules 和空 addressGroups 允许，显式声明的空匹配集合不允许；布尔否定字段省略时为 false。
+          addressGroups 的每项包含 tenantId、id 和非空 members；成员包含稳定 id，且必须恰好提供 prefix 或 group 引用。组引用包含 tenantId 与 groupId，不能跨租户或形成环。规则的来源组和目的组分别使用 sourceGroups、destinationGroups；其成员与同字段直接地址按 OR 组合。空 rules 和空 addressGroups 允许，显式声明的空匹配集合不允许；布尔否定字段省略时为 false。每项可另带可选的 library（tenantId、libraryId、revision、sha256），固定其复制来源的对象库版本，不参与策略展开；保存草稿与发布时按该不可变版本核验同名地址组的成员完全一致（不计顺序），嵌套组须同样链接同一对象库或是该版本 ruleSources 的镜像组，跟随刷新不改写链接组的成员与引用。
 
           固定基线和候选的策略预览对 IPv4、IPv6、协议号和传输目的端口按双方谓词边界分区。每类复用首条匹配规则的语义，比较默认动作、主出口和有序备选，包含规则重排后的实际动作变化。预览报告 changed 与 indeterminate 类数和首个例子。未知条件保留未知；超出工作上限时返回 limit-exceeded 且不返回部分结果。类数只说明谓词覆盖，实际可达性、角色和安装由完整编译及平台验证确定。
 

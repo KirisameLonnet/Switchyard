@@ -26,7 +26,11 @@ func (s *Store) pinPolicyLibraryGroups(ctx context.Context, request controller.A
 	if err != nil {
 		return nil, domain.ErrPolicyPackageInvalid
 	}
-	if len(groups)+len(egresses) == 0 {
+	addresses, err := compiler.PolicyAddressGroupUses(request.TenantID, request.Content)
+	if err != nil {
+		return nil, domain.ErrPolicyPackageInvalid
+	}
+	if len(groups)+len(egresses)+len(addresses) == 0 {
 		return nil, nil
 	}
 	authorize, err := authorizer.New(s)
@@ -99,5 +103,46 @@ func (s *Store) pinPolicyLibraryGroups(ctx context.Context, request controller.A
 			return nil, domain.ErrPolicyPackageInvalid
 		}
 	}
+	for _, use := range addresses {
+		library, err := readLibrary(use.Library)
+		if err != nil {
+			return nil, err
+		}
+		if !matchesLibraryAddressGroup(library, use) {
+			return nil, domain.ErrPolicyPackageInvalid
+		}
+	}
 	return conditions, nil
+}
+
+// matchesLibraryAddressGroup compares members as a set keyed by member ID.
+func matchesLibraryAddressGroup(library domain.ObjectLibraryIntent, use compiler.PolicyAddressGroupUse) bool {
+	index := slices.IndexFunc(library.AddressGroups, func(row domain.LibraryAddressGroup) bool { return row.ID == use.Group.ID })
+	if index < 0 || len(library.AddressGroups[index].Members) != len(use.Group.Members) {
+		return false
+	}
+	pinned := make(map[string]domain.LibraryAddressMember, len(use.Group.Members))
+	for _, member := range library.AddressGroups[index].Members {
+		pinned[member.ID] = member
+	}
+	for _, member := range use.Group.Members {
+		row, found := pinned[member.ID]
+		if !found {
+			return false
+		}
+		delete(pinned, member.ID)
+		if member.Group == nil {
+			if row.Prefix == nil || *row.Prefix != member.Prefix {
+				return false
+			}
+		} else if row.GroupID == nil || *row.GroupID != member.Group.GroupID {
+			return false
+		}
+	}
+	for _, id := range use.UnlinkedNested {
+		if !slices.ContainsFunc(library.RuleSources, func(row domain.LibraryRuleSource) bool { return row.GroupID == id }) {
+			return false
+		}
+	}
+	return true
 }

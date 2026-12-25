@@ -201,9 +201,10 @@ type intentGroupRef struct {
 }
 
 type intentGroup struct {
-	TenantID string              `json:"tenantId"`
-	ID       string              `json:"id"`
-	Members  []intentGroupMember `json:"members"`
+	TenantID string                   `json:"tenantId"`
+	ID       string                   `json:"id"`
+	Library  *domain.PolicyLibraryPin `json:"library,omitempty"`
+	Members  []intentGroupMember      `json:"members"`
 }
 
 type intentGroupMember struct {
@@ -282,6 +283,9 @@ func (doc intentDocument) domainValues() (domain.GroupedPolicy, []domain.Address
 	for _, group := range doc.Groups {
 		if group.TenantID != doc.TenantID {
 			return domain.GroupedPolicy{}, nil, fmt.Errorf("address group is outside the intent tenant")
+		}
+		if pin := group.Library; pin != nil && (pin.TenantID != doc.TenantID || !pin.Reference().Valid()) {
+			return domain.GroupedPolicy{}, nil, fmt.Errorf("group %q requires a scoped library version", group.ID)
 		}
 		out := domain.AddressGroup{TenantID: group.TenantID, ID: group.ID}
 		for _, member := range group.Members {
@@ -432,7 +436,9 @@ func intentSchema() *intentJSONSchema {
 	})
 	rule := intentObjectSchema(map[string]intentJSONField{"id": required(str), "order": required(number), "match": required(match), "action": required(action)})
 	member := intentObjectSchema(map[string]intentJSONField{"id": required(str), "prefix": optional(str), "group": optional(ref)})
-	group := intentObjectSchema(map[string]intentJSONField{"tenantId": required(str), "id": required(str), "members": required(arrayOf(member))})
+	libraryPin := intentObjectSchema(map[string]intentJSONField{"tenantId": required(str), "libraryId": required(str),
+		"revision": required(str), "sha256": required(str)})
+	group := intentObjectSchema(map[string]intentJSONField{"tenantId": required(str), "id": required(str), "library": optional(libraryPin), "members": required(arrayOf(member))})
 	importSubject := intentObjectSchema(map[string]intentJSONField{"source": required(str), "interfaceKey": required(str), "device": required(str)})
 	nativeImport := intentObjectSchema(map[string]intentJSONField{"mode": required(str), "format": required(str), "nodeId": required(str), "namespaceId": required(str), "sourceSha256": required(str), "mappingSha256": required(str), "selections": required(arrayOf(str)), "ruleIds": required(arrayOf(str)), "subjects": required(arrayOf(importSubject))})
 	return intentObjectSchema(map[string]intentJSONField{

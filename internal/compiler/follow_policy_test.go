@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
+	"reflect"
 	"testing"
 
 	"switchyard/internal/domain"
@@ -146,5 +147,27 @@ func TestRepinFollowingPolicyReportsUnaffectedFollowers(t *testing.T) {
 	}
 	if _, err := RepinFollowingPolicy("tenant-a", "elsewhere", 2, digestOf("two"), nil, nil, dns); !errors.Is(err, domain.ErrPolicyPackageInvalid) {
 		t.Fatalf("draft not using the library: %v", err)
+	}
+}
+
+func TestRepinFollowingPolicyKeepsLinkedAddressGroupsAsAuthored(t *testing.T) {
+	library := testLibrary(t)
+	linked := `{"tenantId":"tenant-a","id":"chnroutes-group","library":{"tenantId":"tenant-a","libraryId":"regional","revision":"1","sha256":"` +
+		digestOf("one") + `"},"members":[{"id":"prefix:1.0.1.0/24","prefix":"1.0.1.0/24"}]}`
+	draft := func(action string) []byte {
+		return []byte(`{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-a","defaultAction":` + action + `,"addressGroups":[` + linked + `],"rules":[]}`)
+	}
+	refreshed := map[string][]netip.Prefix{"chnroutes-group": {netip.MustParsePrefix("1.0.16.0/20")}}
+	if _, err := RepinFollowingPolicy("tenant-a", "regional", 2, digestOf("two"), &library, refreshed, draft(`{"kind":"block"}`)); !errors.Is(err, ErrFollowingPolicyUnaffected) {
+		t.Fatalf("linked-only follower: %v", err)
+	}
+	egress := `{"kind":"route","egress":"` + registeredEgress(t) + `","egressGroup":{"tenantId":"tenant-a","libraryId":"regional","revision":"1","sha256":"` + digestOf("one") + `","groupId":"wan"}}`
+	raw, err := RepinFollowingPolicy("tenant-a", "regional", 2, digestOf("two"), &library, refreshed, draft(egress))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, want struct{ AddressGroups []any }
+	if json.Unmarshal(raw, &got) != nil || json.Unmarshal(draft(egress), &want) != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("linked group was rewritten: %s", raw)
 	}
 }

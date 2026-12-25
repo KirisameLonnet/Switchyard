@@ -21,6 +21,14 @@ func IntentObjectLibraryIDs(tenant string, raw []byte) ([]string, error) {
 		return nil, domain.ErrObjectLibrary
 	}
 	var ids []string
+	for _, group := range doc.Groups {
+		if pin := group.Library; pin != nil {
+			if pin.TenantID != tenant || !pin.Reference().Valid() {
+				return nil, domain.ErrObjectLibrary
+			}
+			ids = append(ids, pin.LibraryID)
+		}
+	}
 	if group := doc.Default.EgressGroup; group != nil {
 		if group.TenantID != tenant || !group.Valid() {
 			return nil, domain.ErrObjectLibrary
